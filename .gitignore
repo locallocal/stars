@@ -1,0 +1,5 @@
+/target/
+/.local/
+/dist/
+.DS_Store
+*.sqlite*
