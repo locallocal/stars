@@ -15,6 +15,9 @@ CREATE TABLE IF NOT EXISTS bot_config(
  name TEXT UNIQUE COLLATE NOCASE NOT NULL,
  root TEXT NOT NULL, agent TEXT NOT NULL, profile INTEGER NOT NULL REFERENCES profile(id),
  enabled INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS bot_template(
+ bot INTEGER PRIMARY KEY REFERENCES bot_config(id) ON DELETE CASCADE,
+ handle TEXT NOT NULL, goal TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bot_crew(
  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE COLLATE NOCASE NOT NULL);
 CREATE TABLE IF NOT EXISTS bot_member(
@@ -51,7 +54,7 @@ impl Desk {
             options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
         }
         let lock = options.open(base.join("scheduler.lock"))?;
-        lock.try_lock().context("另一个 Stars 窗口已接管常驻任务")?;
+        lock.try_lock().context("无法锁定星使数据目录")?;
         let db = Store::open()?.0;
         Ok((Self::init(db, base, tx)?, lock))
     }
@@ -74,7 +77,10 @@ impl Desk {
 
     pub(super) fn bots(&self) -> Result<Vec<Bot>> {
         let mut q = self.db.prepare(
-            "SELECT id,name,root,agent,profile,enabled FROM bot_config WHERE archived=0 ORDER BY id",
+            "SELECT b.id,b.name,b.root,b.agent,b.profile,b.enabled,
+                    coalesce(t.handle,''),coalesce(t.goal,'')
+             FROM bot_config b LEFT JOIN bot_template t ON t.bot=b.id
+             WHERE b.archived=0 ORDER BY b.id",
         )?;
         Ok(q.query_map([], |r| {
             let id = r.get(0)?;
@@ -86,6 +92,8 @@ impl Desk {
                 profile: r.get(4)?,
                 enabled: r.get(5)?,
                 home: memory::directory(&self.base, id),
+                template: r.get(6)?,
+                goal: r.get(7)?,
             })
         })?
         .collect::<Result<_, _>>()?)

@@ -35,6 +35,7 @@ mod remote;
 mod runs;
 mod sessions;
 mod settings;
+mod single_line;
 mod typography;
 
 use actions::Act;

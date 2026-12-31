@@ -4,41 +4,87 @@ impl Workspace {
     pub(super) fn bots_crews(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
         let state = &self.bots;
         if state.count() < 2 {
-            body = body.child(info(
-                "profile",
-                "组建协作群组",
-                "添加至少两位星使后，可用 @everyone 下发联合目标。",
-            ));
-        } else {
-            body = body.child(self.bot_create_crew(cx));
-            for crew in &state.data.crews {
-                body = body.child(self.bot_crew_card(crew, cx));
-            }
+            return body.child(
+                info(
+                    "profile",
+                    "组建协作群组",
+                    "添加至少两位星使后，可用 @everyone 下发联合目标。",
+                )
+                .child(self.bot_main("crew-add-bot", Action::New, "新建星使", cx)),
+            );
+        }
+        body = body.child(self.bot_create_crew(cx));
+        for crew in &state.data.crews {
+            body = body.child(self.bot_crew_card(crew, cx));
         }
         body
     }
 
-    fn bot_create_crew(&self, cx: &Cx) -> Div {
-        let mut members = row().flex_wrap().gap(px(7.));
-        for b in &self.bots.data.bots {
-            let selected = self.bots.members.contains(&b.id);
-            members = members.child(
-                self.bot_btn(
-                    ("crew-member", b.id as usize),
-                    Action::Member(b.id),
-                    format!("@{}", b.name),
-                    if selected { BLUE } else { SUB },
-                    cx,
+    // Keep the selection marker's space when a group member or schedule
+    // target is toggled, so the remaining buttons don't jump between rows.
+    pub(super) fn bot_member_button(
+        &self,
+        id: impl Into<ElementId>,
+        bot: &Bot,
+        action: Action,
+        selected: bool,
+        cx: &Cx,
+    ) -> Stateful<Div> {
+        let agent = preset(&bot.agent);
+        let selectable = matches!(action, Action::Member(_) | Action::Target(_));
+        let button = self
+            .plain_button(id, Act::Bots(action), cx)
+            .h(button_height())
+            .min_w_0()
+            .max_w_full()
+            .border_1()
+            .rounded(px(8.))
+            .border_color(rgb(if selected { NAV_ACCENT } else { LINE }))
+            .bg(rgb(CODE))
+            .child(agent.icon(16.))
+            .child(
+                label(
+                    format!("@{}", bot.name),
+                    if selected { NAV_ACCENT } else { MAIN },
+                    Role::Emphasis,
                 )
-                .when(selected, |d| {
-                    d.bg(rgb(0x123043)).child(icon("check", BLUE, 13.))
-                }),
-            );
+                .min_w_0()
+                .truncate(),
+            )
+            .when(selectable, |d| {
+                d.child(icon("check", NAV_ACCENT, 13.).when(!selected, |icon| icon.invisible()))
+            })
+            .tooltip(layout::hint(
+                format!(
+                    "{} · {} · {}",
+                    agent.name,
+                    self.profile_label(bot.profile),
+                    name(&bot.root)
+                )
+                .into(),
+                None,
+            ));
+        layout::Sidebar::interactive(button, selected)
+    }
+
+    fn bot_create_crew(&self, cx: &Cx) -> Div {
+        let mut members = row().flex_wrap().gap(px(8.));
+        for b in &self.bots.data.bots {
+            members = members.child(self.bot_member_button(
+                ("crew-member", b.id as usize),
+                b,
+                Action::Member(b.id),
+                self.bots.members.contains(&b.id),
+                cx,
+            ));
         }
         card()
+            .gap(px(14.))
             .child(
                 row()
-                    .child(title("组建 Crew"))
+                    .gap(px(9.))
+                    .child(icon("profile", NAV_ACCENT, 17.))
+                    .child(title("组建协作群组"))
                     .child(grow())
                     .child(self.bot_main(
                         "crew-new",
@@ -63,12 +109,11 @@ impl Workspace {
             cx,
         ));
         for b in crew.members.iter().filter_map(|&id| self.bots.data.bot(id)) {
-            let p = preset(&b.agent);
-            mentions = mentions.child(self.bot_btn(
+            mentions = mentions.child(self.bot_member_button(
                 SharedString::from(format!("crew-{key}-{}", b.id)),
+                b,
                 Action::SendGroup(crew.id, b.name.clone()),
-                format!("@{}", b.name),
-                p.color,
+                false,
                 cx,
             ));
         }
@@ -76,15 +121,14 @@ impl Workspace {
             .child(
                 row()
                     .gap(px(9.))
-                    .child(icon("chat", BLUE, 17.))
-                    .child(title(crew.name.clone()))
-                    .child(tag(tr!("成员  {0}", crew.members.len())))
-                    .child(grow())
+                    .child(icon("chat", NAV_ACCENT, 17.))
+                    .child(title(crew.name.clone()).flex_1())
+                    .child(tag(tr!("成员  {0}", crew.members.len())).flex_none())
                     .child(self.bot_btn(
                         ("crew-dismiss", key),
                         Action::Ask(Change::Disband(crew.id)),
                         "解散",
-                        MUTED,
+                        RED,
                         cx,
                     )),
             )
@@ -122,6 +166,7 @@ impl Workspace {
             .child(
                 row()
                     .gap(px(8.))
+                    .flex_wrap()
                     .child(pill(
                         if batch.pending {
                             "协作中"

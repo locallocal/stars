@@ -1,7 +1,8 @@
 //! Single-line fields share the workspace IME. Keep only selection and
 //! viewport state here, so changing the environment never commits a stale copy.
 use super::*;
-use std::{cell::RefCell, ops::Range};
+use crate::ui::single_line::{self, Selection, Viewport};
+use std::ops::Range;
 
 pub(super) fn fields(draft: &Draft) -> &'static [Edit] {
     use Edit::*;
@@ -31,53 +32,6 @@ pub(super) struct HostInput {
     anchor: usize,
     head: usize,
     viewport: Rc<Viewport>,
-}
-
-#[derive(Default)]
-struct Viewport {
-    offset: Cell<Pixels>,
-    caret: Cell<Bounds<Pixels>>,
-    reveal: Cell<bool>,
-}
-
-impl Viewport {
-    fn paint_selection(
-        &self,
-        line: &ShapedLine,
-        height: Pixels,
-        bounds: Bounds<Pixels>,
-        head: usize,
-        selection: Range<usize>,
-        window: &mut Window,
-    ) -> Pixels {
-        let x = line.x_for_index(head);
-        let width = (bounds.size.width - px(2.)).max(px(0.));
-        // Keep the cursor in view without shifting long paths on every arrow press.
-        let offset = self
-            .offset
-            .get()
-            .clamp(x - width, x)
-            .clamp(px(0.), (line.width - width).max(px(0.)));
-        self.offset.set(offset);
-        let left = bounds.left() - offset;
-        let top = bounds.center().y - height / 2.;
-        let caret = Bounds::new(point(left + x, top), size(px(1.5), height));
-        self.caret.set(caret);
-        if selection.is_empty() {
-            window.paint_quad(fill(caret, rgb(NAV_ACCENT)));
-        } else {
-            let from = line.x_for_index(selection.start);
-            let to = line.x_for_index(selection.end);
-            window.paint_quad(fill(
-                Bounds::new(
-                    point(left + from.min(to), top),
-                    size((to - from).abs(), height),
-                ),
-                gpui::rgb(themes::source().selection),
-            ));
-        }
-        left
-    }
 }
 
 impl HostInput {
@@ -279,16 +233,13 @@ impl Workspace {
         } else {
             (SharedString::from(value), MAIN)
         };
-        let viewport = input.viewport.clone();
-        let reveal = focused && viewport.reveal.replace(false);
-        let scroll = self.hosts.form_scroll.clone();
-        let hit = Rc::new(RefCell::new(None::<(ShapedLine, Pixels)>));
-        let painted = hit.clone();
-        let index = move |x: Pixels| {
-            hit.borrow()
-                .as_ref()
-                .map_or(0, |(line, left)| line.closest_index_for_x(x - *left))
-        };
+        let active = focused.then(|| Selection {
+            viewport: input.viewport.clone(),
+            scroll: self.hosts.form_scroll.clone(),
+            head,
+            range: selection,
+        });
+        let (line, index) = single_line::render(text, color, role, active);
         let drag_index = index.clone();
 
         div()
@@ -342,51 +293,7 @@ impl Workspace {
                     },
                 ))
             })
-            .child(
-                canvas(
-                    move |bounds, win, _| {
-                        if reveal {
-                            reveal_field(&scroll, bounds, win);
-                        }
-                    },
-                    move |bounds, _, win, cx| {
-                        let run = TextRun {
-                            len: text.len(),
-                            font: win.text_style().font(),
-                            color: rgb(color).into(),
-                            background_color: None,
-                            underline: None,
-                            strikethrough: None,
-                        };
-                        let line = win
-                            .text_system()
-                            .shape_line(text, role.size(), &[run], None);
-                        let height = role.line_height();
-                        let left = if focused {
-                            viewport.paint_selection(&line, height, bounds, head, selection, win)
-                        } else {
-                            bounds.left()
-                        };
-                        let origin = point(left, bounds.center().y - height / 2.);
-                        let _ = line.paint(origin, height, win, cx);
-                        painted.replace(Some((line, origin.x)));
-                    },
-                )
-                .size_full(),
-            )
-    }
-}
-
-fn reveal_field(scroll: &ScrollHandle, field: Bounds<Pixels>, window: &mut Window) {
-    let bounds = scroll.bounds();
-    let padding = px(36.);
-    let delta = (bounds.top() + padding - field.top()).max(px(0.))
-        + (bounds.bottom() - padding - field.bottom()).min(px(0.));
-    let offset = scroll.offset();
-    let y = (offset.y + delta).clamp(-scroll.max_offset().height, px(0.));
-    if y != offset.y {
-        scroll.set_offset(point(offset.x, y));
-        window.request_animation_frame();
+            .child(line)
     }
 }
 

@@ -52,7 +52,7 @@ pub(in crate::ui) struct Sidebar {
 }
 
 impl Workspace {
-    pub(super) fn nav_glyph(
+    pub(in crate::ui) fn nav_glyph(
         &self,
         id: &'static str,
         symbol: &'static str,

@@ -38,6 +38,109 @@ fn report(title: &str, text: &str) -> jobs::Event {
     })
 }
 
+fn reviewer(root: &std::path::Path, soul: &str, goal: &str) -> Change {
+    Change::Create {
+        name: " 审查员 ".into(),
+        root: root.into(),
+        agent: "codex".into(),
+        profile: 0,
+        template: "review".into(),
+        soul: Some(soul.into()),
+        goal: goal.into(),
+    }
+}
+
+#[test]
+fn desktop_creation_reports_each_result_and_never_runs_a_suggestion() -> Result<()> {
+    let (dir, desk, engine) = fixture()?;
+    let create = reviewer(dir.path(), "只读核对变更", "检查今天的提交");
+    let (tx, requests) = mpsc::channel();
+    let (ui, render) = async_channel::unbounded();
+    tx.send(Request::Change(create.clone()))?;
+    tx.send(Request::Change(create))?;
+    drop(tx);
+    desk.serve(requests, &ui)?;
+    assert!(matches!(
+        render.try_recv()?,
+        Update::Bots(Event::Snapshot(_))
+    ));
+    let Update::Bots(Event::Created(Ok(bot))) = render.try_recv()? else {
+        bail!("expected successful creation");
+    };
+    assert_eq!(bot.name, "审查员");
+    assert_eq!(bot.root, dir.path().canonicalize()?);
+    assert_eq!(bot.profile, 0);
+    assert_eq!(bot.template, "review");
+    assert_eq!(bot.goal, "检查今天的提交");
+    assert_eq!(
+        memory::read(&desk.base, bot.id, Document::Soul)?,
+        "# 审查员\n\n只读核对变更\n"
+    );
+    assert!(
+        matches!(render.try_recv()?, Update::Bots(Event::Snapshot(data)) if data.bots.len() == 3)
+    );
+    assert!(
+        matches!(render.try_recv()?, Update::Bots(Event::Created(Err(e))) if e.contains("名称重复"))
+    );
+    assert!(
+        matches!(render.try_recv()?, Update::Bots(Event::Snapshot(data)) if data.bots.len() == 3)
+    );
+    let desk = Desk::init(desk.db, desk.base, desk.tx)?;
+    let saved = desk.bot(bot.id)?;
+    assert_eq!(saved.goal, bot.goal);
+    assert_eq!(saved.template, bot.template);
+    let listing = serde_json::to_value(&saved)?;
+    assert!(listing.get("goal").is_none() && listing.get("template").is_none());
+    assert!(desk.plans()?.is_empty() && desk.jobs(None)?.is_empty() && engine.try_recv().is_err());
+    desk.change(Change::Run(bot.id, "仅检查说明".into()))?;
+    let (_, job) = launch(&engine)?;
+    assert!(job.prompt.contains("只读核对变更") && job.prompt.contains("仅检查说明"));
+    assert!(!job.prompt.contains(&bot.goal));
+    Ok(())
+}
+
+#[test]
+fn invalid_templates_create_neither_records_nor_files() -> Result<()> {
+    let (dir, desk, _) = fixture()?;
+    for (soul, goal) in [
+        ("api_key=mock-secret-value", "检查"),
+        ("检查", "api_key=mock-secret-value"),
+        ("检查", "不允许\x1b"),
+        (&"x".repeat(32768), "检查"),
+        ("检查", &"x".repeat(16385)),
+    ] {
+        assert!(desk.change(reviewer(dir.path(), soul, goal)).is_err());
+    }
+    assert!(desk.add("Scout2", dir.path(), "codex", 999).is_err());
+    assert_eq!(desk.bots()?.len(), 2);
+    assert!(!memory::directory(&desk.base, 3).exists());
+    assert!(desk.bot(1)?.goal.is_empty());
+    Ok(())
+}
+
+#[test]
+fn failed_commit_cleans_up_only_the_new_directory_and_allows_retry() -> Result<()> {
+    let (dir, desk, _) = fixture()?;
+    let occupied = memory::directory(&desk.base, 3);
+    std::fs::create_dir(&occupied)?;
+    std::fs::write(occupied.join("SOUL.md"), "保留")?;
+    // Fail after the memory files have been written, at SQL commit.
+    desk.db.execute_batch(
+        "CREATE TABLE blocked(id INTEGER REFERENCES bot_config(id) DEFERRABLE INITIALLY DEFERRED);
+         CREATE TRIGGER reject_creation AFTER INSERT ON bot_config
+             BEGIN INSERT INTO blocked VALUES(-1); END;",
+    )?;
+    let change = reviewer(dir.path(), "只读审查", "检查变更");
+    assert!(desk.change(change.clone()).is_err());
+    assert_eq!(desk.bots()?.len(), 2);
+    assert!(!memory::directory(&desk.base, 4).exists());
+    desk.db.execute_batch("DROP TRIGGER reject_creation")?;
+    desk.change(change)?;
+    assert_eq!(desk.bot(4)?.template, "review");
+    assert_eq!(std::fs::read_to_string(occupied.join("SOUL.md"))?, "保留");
+    Ok(())
+}
+
 #[test]
 fn memory_is_isolated_checked_for_concurrent_edits_and_read_on_dispatch() -> Result<()> {
     let (dir, desk, rx) = fixture()?;

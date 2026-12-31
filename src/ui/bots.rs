@@ -2,13 +2,18 @@
 //! the bot actor; the UI only holds the most recent snapshot and edit drafts.
 use super::*;
 use crate::bots::{Bot, Change, Data, Document, Event, Plan, Record, Request, schedule};
+use crate::extensions::themes::{self, NAV_ACCENT};
+pub(super) use editor::Edit;
+use templates::{TEMPLATES, Template};
 
 mod automation;
 mod commands;
 mod confirm;
 mod crew;
+mod editor;
 mod jobs;
 mod team;
+mod templates;
 
 #[cfg(test)]
 mod tests;
@@ -86,7 +91,11 @@ enum Page {
 pub(super) struct State {
     data: Box<Data>,
     page: Page,
-    adding: bool,
+    creator: editor::Creator,
+    templates_open: bool,
+    team_scroll: ScrollHandle,
+    recent: Option<i64>,
+    stopped: Option<String>,
     members: HashSet<i64>,
     target: Option<i64>,
     rule: String,
@@ -131,7 +140,9 @@ impl State {
 
     fn selected_rule(&self) -> &str {
         if self.rule.is_empty() {
-            schedule::PRESETS[2].2
+            self.target()
+                .and_then(template_for)
+                .map_or(schedule::PRESETS[2].2, |t| t.rule)
         } else {
             &self.rule
         }
@@ -148,8 +159,10 @@ pub(super) enum Action {
     Refresh,
     Dismiss,
     New,
-    Choose(&'static str),
-    Create(&'static str, PathBuf, i64),
+    Template(usize),
+    ToggleTemplates,
+    Edit(Edit),
+    Create,
     Run(i64),
     Read(i64, Document),
     Write(i64, Document, String),
@@ -172,7 +185,7 @@ pub(super) enum Action {
 }
 
 fn card() -> Div {
-    deck_card().flex_shrink_0().p(px(15.)).rounded(px(11.))
+    deck_card().flex_shrink_0().p(px(17.)).gap(px(13.))
 }
 
 fn title(s: impl UiText) -> Div {
@@ -181,7 +194,8 @@ fn title(s: impl UiText) -> Div {
 
 fn pill(t: impl Into<SharedString>, ink: u32) -> Div {
     label(t, ink, Role::Badge)
-        .bg(rgb(CODE))
+        .bg(tint(ink, 0.1))
+        .flex_none()
         .px(px(8.))
         .py(px(3.))
         .rounded(px(6.))
@@ -211,111 +225,177 @@ fn tone(job: &Record) -> u32 {
     }
 }
 
+fn tint(ink: u32, alpha: f32) -> Hsla {
+    Hsla::from(rgb(ink)).opacity(alpha)
+}
+
+fn template_for(bot: &Bot) -> Option<&'static Template> {
+    TEMPLATES.iter().find(|t| t.handle == bot.template)
+}
+
+fn button_height() -> Pixels {
+    (Role::Body.line_height() + px(12.)).max(px(31.))
+}
+
 impl Workspace {
     fn bot_btn(
         &self,
         id: impl Into<ElementId>,
         act: Action,
-        title: impl Into<SharedString>,
+        text: impl Into<SharedString>,
         ink: u32,
         cx: &Cx,
     ) -> Stateful<Div> {
-        self.button(id, Act::Bots(act), cx)
-            .px(px(9.))
-            .h(px(28.))
+        layout::Sidebar::interactive(self.plain_button(id, Act::Bots(act), cx), false)
+            .h(button_height())
             .bg(rgb(RAISED))
-            .child(label(title, ink, Role::Body))
+            .border_1()
+            .border_color(rgb(BORDER))
+            .child(label(text, ink, Role::Body))
     }
 
     fn bot_main(
         &self,
         id: impl Into<ElementId>,
         act: Action,
-        title: impl Into<SharedString>,
+        text: impl Into<SharedString>,
         cx: &Cx,
     ) -> Stateful<Div> {
-        self.button(id, Act::Bots(act), cx)
-            .h(px(28.))
-            .bg(rgb(GOLD))
-            .child(label(title, CODE, Role::Emphasis))
+        self.bot_primary(id, Act::Bots(act), cx)
+            .child(label(text, CANVAS, Role::Emphasis))
     }
 
-    fn bots_nav(&self, needs: usize, cx: &Cx) -> Stateful<Div> {
+    fn bot_primary(&self, id: impl Into<ElementId>, action: Act, cx: &Cx) -> Stateful<Div> {
+        let accent = Hsla::from(rgb(NAV_ACCENT));
+        self.plain_button(id, action, cx)
+            .h(button_height())
+            .px(px(13.))
+            .rounded(px(7.))
+            .bg(accent)
+            .hover(move |b| b.bg(accent.blend(tint(MAIN, 0.13))))
+            .active(move |b| b.bg(accent.blend(tint(CANVAS, 0.12))))
+    }
+
+    fn bots_nav(&self, needs: usize, width: f32, cx: &Cx) -> Stateful<Div> {
         let state = &self.bots;
+        let compact = px(width) < Role::Body.width_for(88) + px(130.);
         let mut nav = row()
             .id("bots-nav")
             .overflow_x_scroll()
-            .h(px(47.))
-            .flex_shrink_0()
-            .bg(rgb(SIDE))
-            .px(px(15.))
-            .gap(px(5.))
+            .flex_none()
+            .h(Role::Body.line_height() + px(26.))
+            .px(px(20.))
+            .gap(px(if compact { 5. } else { 15. }))
             .border_b_1()
             .border_color(rgb(BORDER));
-        for (i, (key, text, action)) in [
-            (Page::Team, tr!("星使  {0}", state.count()), Action::Home),
-            (Page::Inbox, tr!("待处理  {0}", needs), Action::Inbox),
+        for (i, (page, glyph, text, count, action)) in [
+            (
+                Page::Team,
+                "bots",
+                "我的星使",
+                Some(state.count()),
+                Action::Home,
+            ),
+            (Page::Inbox, "bell", "待处理", Some(needs), Action::Inbox),
             (
                 Page::Crew,
-                tr!("群组  {0}", state.data.crews.len()),
+                "grid",
+                "群组",
+                Some(state.data.crews.len()),
                 Action::Crew,
             ),
             (
                 Page::Schedule,
-                tr!("自动化  {0}", state.data.plans.len()),
+                "clock",
+                "自动化",
+                Some(state.data.plans.len()),
                 Action::Schedule,
             ),
-            (
-                Page::History,
-                "运行记录".ui_text().to_string(),
-                Action::History,
-            ),
+            (Page::History, "activity", "运行记录", None, Action::History),
         ]
         .into_iter()
         .enumerate()
         {
-            let active = key == state.page;
-            let attention = key == Page::Inbox && needs > 0;
-            nav = nav.child(
-                self.button(("bots-tab", i), Act::Bots(action), cx)
-                    .when(active, |b| b.bg(rgb(RAISED)))
-                    .when(attention, |b| b.child(dot(GOLD)))
-                    .child(label(
-                        text,
-                        if attention {
-                            GOLD
-                        } else if active {
-                            MAIN
-                        } else {
-                            SUB
-                        },
-                        Role::Body,
-                    )),
-            );
+            let selected = page == state.page;
+            let ink = if selected { NAV_ACCENT } else { SUB };
+            let attention = page == Page::Inbox && needs > 0;
+            let button = self
+                .plain_button(("bots-tab", i), Act::Bots(action), cx)
+                .debug_selector(move || format!("bots-tab-{i}"))
+                .h_full()
+                .rounded_none()
+                .border_b_2()
+                .border_color(if selected {
+                    Hsla::from(rgb(NAV_ACCENT))
+                } else {
+                    transparent_black()
+                })
+                .hover(|d| d.bg(tint(MAIN, 0.04)))
+                .when(!compact, |d| d.child(icon(glyph, ink, 15.)))
+                .child(label(
+                    text,
+                    ink,
+                    if selected { Role::Emphasis } else { Role::Body },
+                ))
+                .when_some(
+                    count.filter(|&n| n > 0 && (!compact || attention)),
+                    |d, n| {
+                        let color = if attention { GOLD } else { ink };
+                        d.child(
+                            label(n.to_string(), color, Role::Badge)
+                                .px(px(6.))
+                                .py(px(1.))
+                                .rounded(px(5.))
+                                .bg(tint(color, 0.12)),
+                        )
+                    },
+                );
+            nav = nav.child(button);
         }
         nav
     }
 
-    fn bots_header(&self, cx: &Cx) -> Div {
-        let state = &self.bots;
-        let running = state.data.jobs.iter().filter(|j| j.active()).count();
+    fn bots_header(&self, width: f32, cx: &Cx) -> Div {
+        let running = self.bots.data.jobs.iter().filter(|j| j.active()).count();
         row()
-            .px(px(20.))
-            .h(px(56.))
-            .gap(px(10.))
-            .flex_shrink_0()
-            .bg(rgb(SIDE))
-            .child(icon("bots", GOLD, 20.))
-            .child(label("Star Bots", MAIN, Role::Page))
-            .child(label("常驻星使", SUB, Role::Hint))
-            .child(grow())
-            .child(dot(if running > 0 { GREEN } else { MUTED }))
-            .child(label(tr!("{0} 活跃", running), SUB, Role::Badge))
-            .child(self.glyph("bots-refresh", "reload", Act::Bots(Action::Refresh), cx))
-            .child(self.bot_main("bots-add", Action::New, "＋ 新建星使", cx))
+            .px(px(24.))
+            .pt(px(19.))
+            .pb(px(12.))
+            .gap(px(12.))
+            .flex_none()
+            .child(icon("bots", NAV_ACCENT, 26.))
+            .child(
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(3.))
+                    .child(label("星使", MAIN, Role::Page))
+                    .child(label("常驻 AI 助手与自动化", SUB, Role::Hint).whitespace_normal()),
+            )
+            .when(
+                running > 0 && px(width) > Role::Body.width_for(72) + px(100.),
+                |d| {
+                    d.child(row().gap(px(6.)).child(dot(GREEN)).child(label(
+                        tr!("{0} 活跃", running),
+                        SUB,
+                        Role::Hint,
+                    )))
+                },
+            )
+            .child(
+                self.nav_glyph("bots-refresh", "reload", Act::Bots(Action::Refresh), cx)
+                    .tooltip(layout::hint("刷新".ui_text(), None)),
+            )
+            .child(
+                self.bot_primary("bots-add", Act::Bots(Action::New), cx)
+                    .debug_selector(|| "bots-add".into())
+                    .h(button_height() + px(4.))
+                    .child(icon("plus", CANVAS, 16.))
+                    .child(label("新建星使", CANVAS, Role::Emphasis)),
+            )
     }
 
-    pub(super) fn bots_view(&mut self, cx: &mut Cx) -> AnyElement {
+    pub(super) fn bots_view(&self, width: f32, cx: &Cx) -> AnyElement {
         let state = &self.bots;
         let needs = state.needs();
         let mut root = col()
@@ -323,19 +403,23 @@ impl Workspace {
             .size_full()
             .min_h_0()
             .bg(rgb(CANVAS))
-            .child(self.bots_header(cx))
-            .child(self.bots_nav(needs, cx));
+            .child(self.bots_header(width, cx))
+            .child(self.bots_nav(needs, width, cx));
         if let Some((message, ink)) = &state.notice {
             root = root.child(
                 row()
-                    .flex_shrink_0()
-                    .bg(rgb(0x152232))
-                    .px(px(18.))
+                    .flex_none()
+                    .bg(tint(*ink, 0.08))
+                    .px(px(24.))
                     .py(px(6.))
                     .gap(px(8.))
-                    .child(icon("info", *ink, 14.))
-                    .child(deck_text(message.clone(), *ink).flex_1())
-                    .child(self.glyph("bots-dismiss", "x", Act::Bots(Action::Dismiss), cx)),
+                    .child(icon(
+                        if *ink == GREEN { "check" } else { "info" },
+                        *ink,
+                        15.,
+                    ))
+                    .child(deck_text(message.clone(), *ink).min_w_0().flex_1())
+                    .child(self.nav_glyph("bots-dismiss", "x", Act::Bots(Action::Dismiss), cx)),
             );
         }
         let body = col()
@@ -343,11 +427,16 @@ impl Workspace {
             .overflow_y_scroll()
             .flex_1()
             .min_h_0()
-            .px(px(20.))
-            .py(px(18.))
-            .gap(px(12.));
+            .px(px(24.))
+            .py(px(20.))
+            .gap(px(15.));
         let body = match state.page {
-            Page::Team => self.bots_team(body, needs, cx),
+            Page::Team => self.bots_team(
+                body.track_scroll(&state.team_scroll),
+                needs,
+                width - 48.,
+                cx,
+            ),
             Page::Crew => self.bots_crews(body, cx),
             Page::Schedule => self.bots_schedules(body, cx),
             Page::Inbox | Page::History => self.bots_jobs(body, needs, cx),

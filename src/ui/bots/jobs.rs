@@ -10,7 +10,7 @@ impl Workspace {
         let state = &self.bots;
         let inbox = state.page == Page::Inbox;
         if (inbox && needs == 0) || state.data.jobs.is_empty() {
-            body = body.child(if inbox {
+            return body.child(if inbox {
                 info(
                     "check",
                     "没有待处理请求",
@@ -22,6 +22,9 @@ impl Workspace {
                     "尚无运行记录",
                     "派发任务后，可在这里查看执行状态和回报。",
                 )
+                .when(state.count() == 0, |d| {
+                    d.child(self.bot_main("history-add-bot", Action::New, "新建星使", cx))
+                })
             });
         }
         for job in state.data.jobs.iter().filter(|j| !inbox || j.waiting()) {
@@ -43,69 +46,104 @@ impl Workspace {
         } else {
             j.source.clone()
         };
+        let ink = tone(j);
+        let identity = row()
+            .size(px(36.))
+            .flex_none()
+            .justify_center()
+            .rounded(px(9.))
+            .bg(rgb(CODE));
+        let identity = match self.bots.data.bot(j.bot) {
+            Some(bot) => identity.child(preset(&bot.agent).icon(20.)),
+            None => identity.child(icon("bots", MUTED, 18.)),
+        };
         let mut panel = card()
-            .when(j.waiting(), |d| d.border_color(rgb(0x644824)))
+            .when(j.waiting(), |d| d.border_color(tint(ink, 0.52)))
             .child(
                 row()
-                    .gap(px(8.))
-                    .child(dot(tone(j)))
-                    .child(title(format!("@{}", j.name)))
-                    .child(label(source, SUB, Role::Caption).truncate())
-                    .child(grow())
-                    .child(label(
-                        format!("#{id}   {}", schedule::time(j.started)),
-                        MUTED,
-                        Role::Key,
-                    ))
-                    .child(pill(j.label(), tone(j))),
+                    .gap(px(11.))
+                    .child(identity)
+                    .child(
+                        col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(2.))
+                            .child(title(format!("@{}", j.name)))
+                            .child(label(source, SUB, Role::Caption).truncate()),
+                    )
+                    .child(
+                        label(
+                            format!("#{id}   {}", schedule::time(j.started)),
+                            MUTED,
+                            Role::Key,
+                        )
+                        .flex_none(),
+                    )
+                    .child(pill(j.label(), ink)),
             )
-            .child(deck_text(j.goal.clone(), SUB));
+            .child(deck_text(
+                j.goal.clone(),
+                if j.waiting() { SUB } else { MAIN },
+            ));
         if !j.detail.is_empty() {
             panel = panel.child(
                 deck_text(j.detail.clone(), MAIN)
-                    .bg(rgb(CODE))
-                    .p(px(11.))
+                    .bg(if j.waiting() {
+                        tint(ink, 0.08)
+                    } else {
+                        rgb(CODE).into()
+                    })
+                    .p(px(12.))
                     .rounded(px(7.)),
             );
         }
-        let mut actions = row().flex_wrap().gap(px(6.));
-        if j.state == "waiting" {
-            actions =
-                actions.child(self.bot_main(("bot-reply", id), Action::Reply(j.id), "回复", cx));
+        let session = self.bot_job_session(j, cx);
+        if j.state != "waiting" && session.is_none() && j.detail.is_empty() {
+            return panel;
         }
-        if let Some(session) = j.session
-            && let Some(s) = self.library.items.iter().find(|s| s.id == session)
-        {
-            if s.pid.is_some() {
-                actions = actions.child(
-                    self.button(("job-session", id), Act::Session(session), cx)
-                        .child(icon("terminal", BLUE, 14.))
-                        .child(label(
-                            if j.state == "approval" {
-                                "在原生会话确认"
-                            } else {
-                                "打开会话"
-                            },
-                            BLUE,
-                            Role::Body,
-                        )),
-                );
-            } else if s.metrics.transcript.is_some() {
-                actions = actions.child(
-                    self.button(("job-history", id), Act::History(session), cx)
-                        .child(label("历史对话", BLUE, Role::Body)),
-                );
-            }
+        panel.child(
+            row()
+                .flex_wrap()
+                .gap(px(6.))
+                .when(j.state == "waiting", |d| {
+                    d.child(self.bot_main(("bot-reply", id), Action::Reply(j.id), "回复", cx))
+                })
+                .children(session)
+                .when(!j.detail.is_empty(), |d| {
+                    d.child(self.bot_btn(
+                        ("job-copy", id),
+                        Action::Copy(j.detail.clone()),
+                        "复制回报",
+                        SUB,
+                        cx,
+                    ))
+                }),
+        )
+    }
+
+    fn bot_job_session(&self, job: &Record, cx: &Cx) -> Option<Stateful<Div>> {
+        let id = job.id as usize;
+        let session = job.session?;
+        let current = self.library.items.iter().find(|s| s.id == session)?;
+        if current.pid.is_some() && job.state == "approval" {
+            return Some(
+                self.bot_primary(("job-session", id), Act::Session(session), cx)
+                    .child(icon("shield", CANVAS, 15.))
+                    .child(label("在原生会话确认", CANVAS, Role::Emphasis)),
+            );
         }
-        if !j.detail.is_empty() {
-            actions = actions.child(self.bot_btn(
-                ("job-copy", id),
-                Action::Copy(j.detail.clone()),
-                "复制回报",
-                SUB,
-                cx,
-            ));
-        }
-        panel.child(actions)
+        let (key, action, symbol, text) = if current.pid.is_some() {
+            ("job-session", Act::Session(session), "terminal", "打开会话")
+        } else if current.metrics.transcript.is_some() {
+            ("job-history", Act::History(session), "chat", "历史对话")
+        } else {
+            return None;
+        };
+        Some(
+            layout::Sidebar::interactive(self.plain_button((key, id), action, cx), false)
+                .h(button_height())
+                .child(icon(symbol, NAV_ACCENT, 15.))
+                .child(label(text, NAV_ACCENT, Role::Body)),
+        )
     }
 }

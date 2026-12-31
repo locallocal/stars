@@ -1,11 +1,11 @@
 //! Configuration changes shared by the desktop and command line.
-use super::{Change, Desk, memory, now, schedule};
+use super::{Bot, Change, Desk, Receipt, memory, now, prompt, schedule};
 use crate::{agents::is_agent, redaction::sensitive};
 use anyhow::{Context, Result, ensure};
 use rusqlite::params;
 use std::path::Path;
 
-fn checked_name(value: &str) -> Result<&str> {
+pub(crate) fn validate_name(value: &str) -> Result<&str> {
     let name = value.trim();
     ensure!(
         (1..=24).contains(&name.chars().count())
@@ -19,42 +19,103 @@ fn checked_name(value: &str) -> Result<&str> {
     Ok(name)
 }
 
+struct Template {
+    handle: String,
+    soul: Option<String>,
+    goal: String,
+}
+
 impl Desk {
     pub(super) fn add(&self, name: &str, root: &Path, agent: &str, profile: i64) -> Result<String> {
-        let name = checked_name(name)?;
-        ensure!(is_agent(agent), "请选择一个 Agent，不支持 Shell 自动执行");
+        self.change(Change::Create {
+            name: name.into(),
+            root: root.into(),
+            agent: agent.into(),
+            profile,
+            template: String::new(),
+            soul: None,
+            goal: String::new(),
+        })
+    }
+
+    fn create(
+        &self,
+        name: &str,
+        root: &Path,
+        agent: String,
+        profile: i64,
+        template: Template,
+    ) -> Result<Bot> {
+        let name = validate_name(name)?;
+        let Template { handle, soul, goal } = template;
+        ensure!(
+            handle.len() <= 64
+                && handle
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+                && !sensitive(&handle),
+            "星使模板无效"
+        );
+        let goal = if goal.is_empty() {
+            goal
+        } else {
+            prompt(&goal)?
+        };
+        ensure!(is_agent(&agent), "请选择一个 Agent，不支持 Shell 自动执行");
         let root = root.canonicalize().context("项目目录不可用")?;
         let path = root.to_str().context("项目目录不是 UTF-8")?;
         ensure!(
             root.is_dir() && !path.contains(char::is_control),
             "请选择有效的项目目录或工作树"
         );
+        // Reserve the write before allocating an id so a concurrent workspace
+        // update cannot invalidate a deferred read snapshot in WAL mode.
+        let t = rusqlite::Transaction::new_unchecked(
+            &self.db,
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
         ensure!(
-            self.db.query_row(
+            t.query_row(
                 "SELECT EXISTS(SELECT 1 FROM profile WHERE id=?1)",
                 [profile],
                 |r| r.get::<_, bool>(0)
             )?,
             "账号不存在"
         );
-        let t = self.db.unchecked_transaction()?;
         let mut id: i64 = t.query_row("SELECT coalesce(max(id),0)+1 FROM bot_config", [], |r| {
             r.get(0)
         })?;
         while memory::directory(&self.base, id).symlink_metadata().is_ok() {
             id += 1;
         }
-        t.execute(
-            "INSERT INTO bot_config(id,name,root,agent,profile) VALUES(?1,?2,?3,?4,?5)",
+        let inserted = t.execute(
+            "INSERT INTO bot_config(id,name,root,agent,profile) VALUES(?1,?2,?3,?4,?5)
+             ON CONFLICT(name) DO NOTHING",
             params![id, name, path, agent, profile],
-        )
-        .context("Bot 名称重复，归档名称也会保留")?;
-        memory::create(&self.base, id, name)?;
+        )?;
+        ensure!(inserted == 1, "Bot 名称重复，归档名称也会保留");
+        if !handle.is_empty() || !goal.is_empty() {
+            t.execute(
+                "INSERT INTO bot_template(bot,handle,goal) VALUES(?1,?2,?3)",
+                params![id, handle, goal],
+            )?;
+        }
+        let dir = memory::create(&self.base, id, name, soul.as_deref())?;
         t.commit()?;
-        Ok(format!("已创建 @{name} · #{id}"))
+        Ok(Bot {
+            id,
+            name: name.into(),
+            root,
+            agent,
+            profile,
+            enabled: true,
+            home: dir.keep(),
+            template: handle,
+            goal,
+        })
     }
     pub(super) fn add_crew(&self, name: &str, mut ids: Vec<i64>) -> Result<String> {
-        let name = checked_name(name)?;
+        let name = validate_name(name)?;
         ids.sort_unstable();
         ids.dedup();
         ensure!((2..=16).contains(&ids.len()), "请选择 2–16 位不同的 Bot");
@@ -72,13 +133,32 @@ impl Desk {
         Ok(format!("已创建 Crew · {name}"))
     }
     pub(super) fn change(&self, change: Change) -> Result<String> {
-        match change {
-            Change::Add {
+        Ok(match self.apply(change)? {
+            Receipt::Created(bot) => format!("已创建 @{} · #{}", bot.name, bot.id),
+            Receipt::Saved(_, _, notice) | Receipt::Notice(notice) => notice,
+        })
+    }
+
+    pub(super) fn apply(&self, change: Change) -> Result<Receipt> {
+        let notice = match change {
+            Change::Create {
                 name,
                 root,
                 agent,
                 profile,
-            } => self.add(&name, &root, &agent, profile),
+                template,
+                soul,
+                goal,
+            } => {
+                let preset = Template {
+                    handle: template,
+                    soul,
+                    goal,
+                };
+                return self
+                    .create(&name, &root, agent, profile, preset)
+                    .map(Receipt::Created);
+            }
             Change::Toggle(id, enabled) => self.toggle(id, enabled),
             Change::Archive(id) => self.archive(id),
             Change::Save {
@@ -89,7 +169,11 @@ impl Desk {
             } => {
                 self.bot(bot)?;
                 memory::save(&self.base, bot, doc, &original, &text)?;
-                Ok(format!("已更新 {}，下次派发时生效", doc.name()))
+                return Ok(Receipt::Saved(
+                    bot,
+                    doc,
+                    format!("已更新 {}，下次派发时生效", doc.name()),
+                ));
             }
             Change::Run(id, goal) => self.launch(vec![self.bot(id)?], &goal, "手动", None, None),
             Change::Reply(id, text) => self.reply(id, &text),
@@ -117,7 +201,8 @@ impl Desk {
                 Ok("已移除计划".into())
             }
             Change::Fire(id) => self.fire(&self.plan(id)?, None),
-        }
+        }?;
+        Ok(Receipt::Notice(notice))
     }
 
     fn toggle(&self, id: i64, enabled: bool) -> Result<String> {

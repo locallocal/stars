@@ -14,7 +14,13 @@ impl Workspace {
 
     pub(in crate::ui) fn bots_event(&mut self, e: Event, cx: &mut Cx) {
         match e {
+            Event::Created(result) => self.bot_created(result),
             Event::Snapshot(data) => {
+                if self.bots.target.is_some_and(|id| data.bot(id).is_none()) {
+                    self.bots.target = None;
+                    self.bots.rule.clear();
+                    self.bots.filter.clear();
+                }
                 self.bots.members.retain(|&id| data.bot(id).is_some());
                 self.bots.data = data;
             }
@@ -26,6 +32,10 @@ impl Workspace {
                 self.bots.unsaved.remove(&(id, doc));
             }
             Event::Error(msg) => self.bots.notice = Some((msg, RED)),
+            Event::Stopped(reason) => {
+                self.bots.stopped = Some(editor::message(&reason));
+                self.bot_created(Err(reason));
+            }
             Event::Document(id, doc, body) => {
                 if self.deck == Some(Deck::Bots) && self.dialog.active.is_none() {
                     let bot = self
@@ -48,15 +58,6 @@ impl Workspace {
     pub(in crate::ui) fn bots_field(&mut self, a: Action, value: String, cx: &mut Cx) {
         self.dialog.active = None;
         match a {
-            Action::Create(agent, root, profile) => {
-                self.bots.adding = false;
-                self.bot_submit(Change::Add {
-                    name: value,
-                    root,
-                    agent: agent.into(),
-                    profile,
-                });
-            }
             Action::Run(id) => self.bots.pending = Some(Change::Run(id, value)),
             Action::Write(bot, doc, original) => {
                 self.bots.unsaved.insert((bot, doc), value.clone());
@@ -119,18 +120,6 @@ impl Workspace {
         }
     }
 
-    fn bot_choose_agent(&mut self, agent: &'static str) {
-        if let Some(root) = self.root() {
-            self.field(
-                &tr!("新建 {0} 星使 · 输入名称", preset(agent).name),
-                "",
-                Field::Bots(Action::Create(agent, root, self.profile)),
-            );
-        } else {
-            self.error = Some("请先打开项目或工作树".ui_text().to_string());
-        }
-    }
-
     fn bot_new_crew(&mut self) {
         if self.bots.members.len() < 2 {
             self.bots.notice = Some(("请先勾选至少两名成员".ui_text().to_string(), GOLD));
@@ -178,7 +167,7 @@ impl Workspace {
         }
         match a {
             Home | Inbox | Crew | Schedule | History => {
-                self.deck = Some(Deck::Bots);
+                self.route_deck(Some(Deck::Bots));
                 self.obs.visible = false;
                 self.bots.page = match a {
                     Inbox => Page::Inbox,
@@ -192,17 +181,26 @@ impl Workspace {
                 self.send(Cmd::Bots(Request::Refresh));
                 self.send(Cmd::Detect);
             }
-            Dismiss => self.bots.notice = None,
-            New => {
-                self.bots.adding = self.bots.page != Page::Team || !self.bots.adding;
-                self.bots.page = Page::Team;
+            Dismiss => {
+                self.bots.notice = None;
+                self.bots.recent = None;
             }
-            Choose(agent) => self.bot_choose_agent(agent),
+            New => self.start_bot_editor(None),
+            Template(index) => self.start_bot_editor(Some(index)),
+            ToggleTemplates => self.bots.templates_open = !self.bots.templates_open,
+            Edit(edit) => self.edit_bot(edit, cx),
             Run(id) => {
+                // Quick jump also opens this field from outside the bot deck.
+                // Its confirmation must be visible before anything can be sent.
+                if self.deck != Some(Deck::Bots) {
+                    self.route_deck(Some(Deck::Bots));
+                    self.obs.visible = false;
+                    self.bots.page = Page::Team;
+                }
                 if let Some(b) = self.bots.data.bot(id) {
                     self.field(
                         &tr!("发送给 @{0} · 填写任务", b.name),
-                        "",
+                        &b.goal.clone(),
                         Field::Bots(Run(id)),
                     );
                 }
@@ -220,8 +218,20 @@ impl Workspace {
             Target(id) => {
                 self.bots.page = Page::Schedule;
                 self.bots.target = Some(id);
+                self.bots.rule = self
+                    .bots
+                    .data
+                    .bot(id)
+                    .and_then(template_for)
+                    .map_or_else(String::new, |t| t.rule.to_owned());
+                self.bots.filter.clear();
             }
-            Rule(value) => self.bots.rule = value,
+            Rule(value) => {
+                if self.bots.rule != value {
+                    self.bots.filter.clear();
+                }
+                self.bots.rule = value;
+            }
             Cron => self.bot_cron(),
             Rrule => self.bot_rrule(),
             Filter => self.field(
@@ -231,7 +241,12 @@ impl Workspace {
             ),
             Goal(id, rule, filter) => self.field(
                 &"自动任务 · 触发后发送的提示词".ui_text(),
-                "",
+                &self
+                    .bots
+                    .data
+                    .bot(id)
+                    .map(|b| b.goal.clone())
+                    .unwrap_or_default(),
                 Field::Bots(Goal(id, rule, filter)),
             ),
             Reply(id) => self.field(&"回答星使的问题".ui_text(), "", Field::Bots(Reply(id))),
@@ -248,7 +263,7 @@ impl Workspace {
                 self.bots.notice = Some(("已复制到剪贴板".ui_text().to_string(), GREEN));
             }
             Expand(id) => toggle(&mut self.bots.expanded, id),
-            Create(..) | Write(..) => (),
+            Create | Write(..) => (),
         }
         cx.notify();
     }

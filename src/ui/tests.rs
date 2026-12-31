@@ -546,6 +546,8 @@ fn ga_jump_filters_hosts_sessions_bots_and_fuzzy_issues(cx: &mut TestAppContext)
                         agent: "codex".into(),
                         profile: 0,
                         enabled: true,
+                        template: String::new(),
+                        goal: String::new(),
                         home: "/test".into(),
                     }],
                     ..Default::default()

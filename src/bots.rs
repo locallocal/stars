@@ -18,6 +18,7 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use chrono::Local;
+pub(crate) use management::validate_name;
 pub use memory::Document;
 use rusqlite::Connection;
 use serde::Serialize;
@@ -32,6 +33,11 @@ pub struct Bot {
     pub profile: i64,
     pub enabled: bool,
     pub home: PathBuf,
+    // Local suggestions for the desktop form, never sent to the CLI or a worker.
+    #[serde(skip)]
+    pub template: String,
+    #[serde(skip)]
+    pub goal: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -171,11 +177,14 @@ pub enum Request {
 
 #[derive(Debug, Clone)]
 pub enum Change {
-    Add {
+    Create {
         name: String,
         root: PathBuf,
         agent: String,
         profile: i64,
+        template: String,
+        soul: Option<String>,
+        goal: String,
     },
     Toggle(i64, bool),
     Archive(i64),
@@ -204,10 +213,18 @@ pub enum Change {
 #[derive(Debug)]
 pub enum Event {
     Snapshot(Box<Data>),
+    Created(Result<Bot, String>),
     Document(i64, Document, String),
     Saved(i64, Document, String),
     Notice(String),
     Error(String),
+    Stopped(String),
+}
+
+enum Receipt {
+    Created(Bot),
+    Saved(i64, Document, String),
+    Notice(String),
 }
 
 fn now() -> i64 {
@@ -252,15 +269,15 @@ impl Desk {
             }
             Request::Refresh => Ok(true),
             Request::Change(change) => {
-                let saving = match &change {
-                    Change::Save { bot, doc, .. } => Some((*bot, *doc)),
-                    _ => None,
-                };
-                let notice = self.change(change)?;
-                let event = if let Some((id, doc)) = saving {
-                    Event::Saved(id, doc, notice)
-                } else {
-                    Event::Notice(notice)
+                let creating = matches!(change, Change::Create { .. });
+                let event = match self.apply(change) {
+                    Ok(Receipt::Created(bot)) => Event::Created(Ok(bot)),
+                    Ok(Receipt::Saved(id, doc, notice)) => Event::Saved(id, doc, notice),
+                    Ok(Receipt::Notice(notice)) => Event::Notice(notice),
+                    Err(error) if creating => {
+                        Event::Created(Err(clean(&format!("{error:#}"), 500)))
+                    }
+                    Err(error) => return Err(error),
                 };
                 send(ui, event);
                 Ok(true)
@@ -330,10 +347,16 @@ pub fn start(tx: Sender, ui: Ui) -> mpsc::Sender<Request> {
             desk.serve(rx, &ui)
         })();
         if let Err(err) = task {
-            send(
-                &ui,
-                Event::Error(clean(&format!("常驻任务已停止 · {err:#}"), 400)),
-            );
+            let reason = if matches!(
+                err.downcast_ref::<std::fs::TryLockError>(),
+                Some(std::fs::TryLockError::WouldBlock)
+            ) {
+                "另一个 Stars 实例正在管理星使。请在该实例中操作，或退出后重新打开 Stars。"
+                    .to_owned()
+            } else {
+                clean(&format!("星使服务已停止: {err:#}"), 400)
+            };
+            send(&ui, Event::Stopped(reason));
         }
     });
     send_req

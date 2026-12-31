@@ -55,6 +55,7 @@ pub(super) enum Act {
 pub(super) enum PathTarget {
     Project,
     Program(&'static str),
+    BotProject,
 }
 
 impl Workspace {
@@ -84,6 +85,7 @@ impl Workspace {
                                     w.busy = true;
                                     w.send(Cmd::Inspect(path));
                                 }
+                                PathTarget::BotProject => w.set_bot_root(path),
                                 PathTarget::Program(id) => w.send(Cmd::Configure(id, Some(path))),
                             }
                         }
@@ -166,7 +168,9 @@ impl Workspace {
             Runs(a) => self.runs_action(a, cx),
             Race(a) => self.race_action(a, cx),
             Bots(a) => {
-                self.dialog.active = None;
+                if !matches!(a, bots::Action::Edit(_)) {
+                    self.dialog.active = None;
+                }
                 self.bots_action(a, cx);
             }
             Issues(a) => self.issues_action(a, cx),
@@ -261,6 +265,7 @@ impl Workspace {
                 self.remember_layout();
             }
             Modal(d) => self.open_dialog(d, cx),
+            Dismiss if self.dismiss_bot_panel() => (),
             Dismiss => self.dismiss_dialog(),
             Submit => self.submit_dialog(window, cx),
             Acknowledge => (),
