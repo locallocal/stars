@@ -64,7 +64,7 @@ const GROUPS: &[(&str, &[Entry])] = &[
     (
         "布局与窗口",
         &[
-            (Side, "项目侧栏", "secondary-\\"),
+            (Side, "切换沉浸模式", "secondary-\\"),
             (Drawer, "文件与变更", "secondary-d"),
             (Split, "左右分屏", "secondary-shift-d"),
             (Stack, "上下分屏", "secondary-alt-shift-d"),

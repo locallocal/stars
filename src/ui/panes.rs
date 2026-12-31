@@ -272,8 +272,7 @@ impl Workspace {
                     if vertical { Edge::Bottom } else { Edge::Right },
                 );
                 self.panes.zoom = false;
-                self.layout.sidebar = Some(false);
-                self.layout.drawer = Some(false);
+                self.layout.make_room_for_split();
                 if let Some(id) = next {
                     self.activate(id)
                 } else {
@@ -323,8 +322,7 @@ impl Workspace {
                 self.panes.root.split(target, Some(id), edge);
             }
             self.panes.zoom = false;
-            self.layout.sidebar = Some(false);
-            self.layout.drawer = Some(false);
+            self.layout.make_room_for_split();
         }
         self.activate(id);
         cx.notify();

@@ -54,12 +54,13 @@ impl Workspace {
                             d.child(label(format!("#{}", s.id), SUB, Role::Key))
                         }),
                 );
+            let warn = suggest_handoff(s);
             if let Some(v) = s.metrics.context_pct
                 && w > 580.
             {
                 bar = bar.child(label(
                     format!("{v:.0}%"),
-                    if v >= 80. { GOLD } else { SUB },
+                    if warn { GOLD } else { SUB },
                     Role::Number,
                 ));
             }
@@ -92,7 +93,6 @@ impl Workspace {
                         .child(label("回传", BLUE, Role::Body)),
                 );
             }
-            let warn = s.metrics.context_pct.is_some_and(|v| v >= 80.);
             for (key, title, symbol) in [
                 ("handoff", if warn { "建议交接" } else { "交接" }, "handoff"),
                 ("review", "审查", "review"),

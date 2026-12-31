@@ -71,6 +71,7 @@ impl Workspace {
                 w.refresh_motion_preference(cx);
             }
             if !window.is_window_active() {
+                w.layout.peek.close();
                 w.finish_background_intensity(cx);
                 w.finish_resize(cx);
             } else if w.panes.parent.is_none()

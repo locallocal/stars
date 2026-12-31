@@ -4,14 +4,18 @@ use super::*;
 use crate::extensions::themes::NAV_ACCENT;
 use crate::ui::settings::shortcuts::Binding;
 
+const RAIL_ROW: f32 = 45.;
+
+fn session_action(s: &Session) -> Act {
+    if s.pid.is_none() && s.metrics.transcript.is_some() {
+        Act::History(s.id)
+    } else {
+        Act::Session(s.id)
+    }
+}
+
 impl Workspace {
-    pub(super) fn sidebar_panel(
-        &self,
-        wide: bool,
-        width: f32,
-        height: f32,
-        cx: &Cx,
-    ) -> impl IntoElement {
+    fn primary_links(&self, wide: bool, cx: &Cx) -> (Stateful<Div>, Stateful<Div>) {
         let new_active = self.on_workspace()
             && self.library.current.is_none()
             && self.inspector.preview.is_none();
@@ -21,80 +25,55 @@ impl Workspace {
         let observatory = self
             .plain_button("observatory", Act::Dashboard, cx)
             .debug_selector(|| "nav-observatory".into());
+        let item = if wide {
+            Sidebar::item
+        } else {
+            Sidebar::rail_item
+        };
+        (
+            item(new_session, "plus", "新建会话", new_active),
+            item(observatory, "activity", "观星台", self.obs.visible),
+        )
+    }
+
+    pub(super) fn sidebar_panel(&mut self, wide: bool, width: f32, height: f32, cx: &Cx) -> Div {
+        let switch = self
+            .sidebar_switch("toggle-rail", Act::ToggleRail, !wide, cx)
+            .tooltip(navigation::hint(
+                (if wide {
+                    "切为图标栏"
+                } else {
+                    "展开侧栏"
+                })
+                .ui_text(),
+                None,
+            ));
+        let cycle = self.shortcut_label(Binding::Cycle);
         if !wide {
-            let base = col()
+            // Keep expansion and cycling reachable even when the sessions scroll.
+            let footer = col()
+                .items_center()
+                .flex_none()
+                .border_t_1()
+                .border_color(rgb(BORDER))
+                .pt(px(6.))
+                .pb(px(12.))
+                .gap(px(5.))
+                .child(
+                    self.nav_glyph("run-rail", "activity", Act::Cycle, cx)
+                        .debug_selector(|| "cycle-sessions".into())
+                        .tooltip(navigation::hint("切换活跃会话".ui_text(), Some(cycle))),
+                )
+                .child(switch);
+            return col()
                 .w(px(width))
                 .h_full()
                 .flex_shrink_0()
                 .bg(self.background_options().surface(SIDE))
                 .border_r_1()
-                .border_color(rgb(BORDER));
-            return base.child(
-                col()
-                    .id("compact-nav")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .items_center()
-                    .pt(px(17.))
-                    .gap(px(7.))
-                    .child(icon("logo", NAV_ACCENT, 22.))
-                    .child(self.navigation(None, cx))
-                    .child(self.nav_glyph("open-folder", "folder", Act::Open, cx))
-                    .child(Sidebar::rail_item(
-                        new_session,
-                        "plus",
-                        "新建会话",
-                        new_active,
-                    ))
-                    .child(Sidebar::rail_item(
-                        observatory,
-                        "activity",
-                        "观星台",
-                        self.obs.visible,
-                    ))
-                    .child(self.nav_glyph(
-                        "stars-accounts",
-                        "profile",
-                        Act::Modal(Dialog::Profiles),
-                        cx,
-                    ))
-                    .child(self.nav_glyph("jump", "search", Act::Modal(Dialog::Jump), cx))
-                    .child(self.nav_glyph("diff-rail", "diff", Act::Tab(InspectorTab::Diff), cx))
-                    .child(col().flex_shrink_0().gap(px(8.)).children(
-                        self.library.items.iter().map(|s| {
-                            let p = preset(&s.agent);
-                            let signal = self.session_status(s).0.signal(p, s.id);
-                            let selected =
-                                self.on_workspace() && self.library.current == Some(s.id);
-                            Sidebar::interactive(
-                                self.plain_button(("rail", s.id as usize), Act::Session(s.id), cx),
-                                selected,
-                            )
-                            .on_drag(panes::Tab(s.id, p), |t, _, _, cx| cx.new(|_| *t))
-                            .size(px(34.))
-                            .relative()
-                            .justify_center()
-                            .when(selected, |d| d.border_1().border_color(rgb(NAV_ACCENT)))
-                            .child(p.icon(16.).when(s.pid.is_none(), |logo| logo.opacity(0.55)))
-                            .child(
-                                div()
-                                    .debug_selector(|| format!("rail-status-{}", s.id))
-                                    .absolute()
-                                    .bottom_0()
-                                    .right_0()
-                                    .rounded_full()
-                                    .bg(rgb(SIDE))
-                                    .p(px(1.))
-                                    .child(signal.indicator(9., &self.layout.motion)),
-                            )
-                        }),
-                    ))
-                    .child(grow())
-                    .child(
-                        self.nav_glyph("run-rail", "activity", Act::Cycle, cx)
-                            .mb(px(12.)),
-                    ),
-            );
+                .border_color(rgb(BORDER))
+                .child(self.rail_list(cx))
+                .child(footer);
         }
         let sidebar = Sidebar::new(width);
         let search = Sidebar::search(
@@ -102,8 +81,7 @@ impl Workspace {
             "快速跳转".ui_text(),
             false,
         );
-        let new_session = Sidebar::item(new_session, "plus", "新建会话", new_active);
-        let observatory = Sidebar::item(observatory, "activity", "观星台", self.obs.visible);
+        let (new_session, observatory) = self.primary_links(true, cx);
         let nav = Sidebar::section()
             .flex_shrink_0()
             .child(sidebar.with_shortcut(new_session, self.shortcut_label(Binding::New)))
@@ -147,15 +125,25 @@ impl Workspace {
                 .child(projects.flex_shrink_0())
                 .into_any_element()
         };
-        let running = Sidebar::footer(self.plain_button("cycle", Act::Cycle, cx))
-            .child(
-                row()
-                    .w(px(ICON))
-                    .flex_shrink_0()
-                    .justify_center()
-                    .child(dot(if active > 0 { GREEN } else { MUTED })),
-            )
-            .child(fitted_label(tr!("{0} 个运行中", active), SUB, Role::Number));
+        let running = Sidebar::interactive(
+            Sidebar::control(self.plain_button("cycle", Act::Cycle, cx)),
+            false,
+        )
+        .debug_selector(|| "cycle-sessions".into())
+        .tooltip(navigation::hint(
+            "切换活跃会话".ui_text(),
+            Some(cycle.clone()),
+        ))
+        .flex_1()
+        .pr(px(5.))
+        .child(
+            row()
+                .w(px(ICON))
+                .flex_shrink_0()
+                .justify_center()
+                .child(dot(if active > 0 { GREEN } else { MUTED })),
+        )
+        .child(fitted_label(tr!("{0} 个运行中", active), SUB, Role::Number));
         sidebar
             .frame(false, self.background_options())
             .child(
@@ -166,7 +154,182 @@ impl Workspace {
             )
             .child(sidebar.with_shortcut(search, self.shortcut_label(Binding::Jump)))
             .child(content)
-            .child(sidebar.with_shortcut(running, self.shortcut_label(Binding::Cycle)))
+            .child(
+                row()
+                    .debug_selector(|| "sidebar-footer".into())
+                    .h(px(ROW))
+                    .w_full()
+                    .flex_none()
+                    .gap(px(5.))
+                    .child(sidebar.with_shortcut(running, cycle))
+                    .child(switch),
+            )
+    }
+
+    fn rail_list(&mut self, cx: &Cx) -> gpui::List {
+        // A single scroll region keeps short windows usable. Row zero holds
+        // navigation. All other rows have equal height, so only the tail of
+        // the measurement cache changes when sessions are added or removed.
+        let count = self.library.items.len() + 1;
+        let reduce = self.background_options().reduced_motion;
+        let mounted = self.layout.rail.is_some();
+        // Measure past the navigation block even at minimum window height
+        // so a single wheel gesture can reach the first session.
+        let state = self
+            .layout
+            .rail
+            .get_or_insert_with(|| ListState::new(count, ListAlignment::Top, px(RAIL_ROW * 5.)));
+        let old = state.item_count();
+        if old != count {
+            state.splice(old.min(count)..old, count.saturating_sub(old));
+        }
+        // Follow a newly selected session once. Subsequent redraws must not
+        // pull the user back when they scroll to a different row.
+        if self.layout.rail_current != self.library.current {
+            self.layout.rail_current = self.library.current;
+            if let Some(id) = self.library.current
+                && let Some(index) = self.library.items.iter().position(|s| s.id == id)
+                && (mounted || index > 0)
+            {
+                let item_ix = index + 1;
+                if state.bounds_for_item(item_ix).is_some() {
+                    state.scroll_to_reveal_item(item_ix);
+                } else {
+                    state.scroll_to(ListOffset {
+                        item_ix,
+                        offset_in_item: px(0.),
+                    });
+                }
+            }
+        }
+        list(
+            state.clone(),
+            cx.processor(move |w, index: usize, _, cx| {
+                if index == 0 {
+                    return w.rail_navigation(cx).into_any_element();
+                }
+                row()
+                    .w_full()
+                    .h(px(RAIL_ROW))
+                    .justify_center()
+                    .child(w.rail_session(&w.library.items[index - 1], reduce, cx))
+                    .into_any_element()
+            }),
+        )
+        .min_h_0()
+        .flex_1()
+        .w_full()
+    }
+
+    fn rail_navigation(&self, cx: &Cx) -> Stateful<Div> {
+        let (new_session, observatory) = self.primary_links(false, cx);
+        col()
+            .id("compact-nav")
+            .w_full()
+            .items_center()
+            .pt(px(10.))
+            .pb(px(3.))
+            .gap(px(5.))
+            .child(icon("logo", NAV_ACCENT, 22.))
+            .child(
+                self.nav_glyph("jump", "search", Act::Modal(Dialog::Jump), cx)
+                    .tooltip(navigation::hint(
+                        "快速跳转".ui_text(),
+                        Some(self.shortcut_label(Binding::Jump)),
+                    )),
+            )
+            .child(new_session)
+            .child(observatory)
+            .child(self.navigation(None, cx))
+            .child(
+                self.nav_glyph("open-folder", "folder", Act::Open, cx)
+                    .tooltip(navigation::hint(
+                        "打开项目".ui_text(),
+                        Some(self.shortcut_label(Binding::Open)),
+                    )),
+            )
+            .child(
+                self.nav_glyph(
+                    "stars-accounts",
+                    "profile",
+                    Act::Modal(Dialog::Profiles),
+                    cx,
+                )
+                .tooltip(navigation::hint("账号与配额".ui_text(), None)),
+            )
+            .child(
+                self.nav_glyph("diff-rail", "diff", Act::Tab(InspectorTab::Diff), cx)
+                    .tooltip(navigation::hint("文件与变更".ui_text(), None)),
+            )
+            .when(!self.library.items.is_empty(), |list| {
+                list.child(
+                    div()
+                        .w(px(31.))
+                        .h(px(1.))
+                        .my(px(4.))
+                        .bg(rgb(LINE))
+                        .flex_none(),
+                )
+            })
+    }
+
+    fn rail_session(&self, s: &Session, reduce: bool, cx: &Cx) -> Stateful<Div> {
+        let id = s.id;
+        let agent = preset(&s.agent);
+        let signal = self.session_activity(s).signal(agent, id);
+        let selected = self.on_workspace() && self.library.current == Some(id);
+        let workspace = cx.weak_entity();
+        Sidebar::interactive(
+            self.plain_button(("rail", id as usize), session_action(s), cx),
+            selected,
+        )
+        .debug_selector(move || format!("rail-session-{id}"))
+        .on_drag(panes::Tab(id, agent), |t, _, _, cx| cx.new(|_| *t))
+        .tooltip(move |window, cx| {
+            // Resolve the current state and project only when the hint opens.
+            let title = workspace
+                .upgrade()
+                .and_then(|w| {
+                    let w = w.read(cx);
+                    let s = w.library.items.iter().find(|s| s.id == id)?;
+                    let project = cut(&name(&s.root), 24);
+                    let status = w.session_status(s).1;
+                    Some(format!("{} #{id} · {project} · {status}", agent.name).into())
+                })
+                .unwrap_or_else(|| agent.name.into());
+            navigation::hint(title, None)(window, cx)
+        })
+        .size(px(40.))
+        .px_0()
+        .rounded(px(9.))
+        .justify_center()
+        .relative()
+        .when(selected, |d| d.border_1().border_color(rgb(NAV_ACCENT)))
+        .child(
+            row()
+                .debug_selector(move || format!("rail-status-{id}"))
+                .relative()
+                .size(px(32.))
+                .justify_center()
+                .child(signal.rail_ring(&self.layout.motion, reduce))
+                .child(
+                    agent
+                        .icon(17.)
+                        .when(s.pid.is_none(), |logo| logo.opacity(0.55)),
+                ),
+        )
+        .when(!signal.state.active(), |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .right_0()
+                    .rounded_full()
+                    .bg(rgb(SIDE))
+                    .p(px(1.))
+                    .child(signal.indicator(10., &self.layout.motion)),
+            )
+        })
     }
 
     fn project_list(&self, sidebar: Sidebar, cx: &Cx) -> (Div, usize) {
@@ -344,15 +507,7 @@ impl Workspace {
             .when(selected, |d| d.bg(Sidebar::selection()))
             .child(
                 Sidebar::interactive(
-                    self.plain_button(
-                        ("session", s.id as usize),
-                        if !live && s.metrics.transcript.is_some() {
-                            Act::History(s.id)
-                        } else {
-                            Act::Session(s.id)
-                        },
-                        cx,
-                    ),
+                    self.plain_button(("session", s.id as usize), session_action(s), cx),
                     selected,
                 )
                 .on_drag(panes::Tab(s.id, p), |t, _, _, cx| cx.new(|_| *t))

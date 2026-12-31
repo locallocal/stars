@@ -426,7 +426,7 @@ impl Workspace {
             ("打开 Shell", Binding::Shell),
             ("切换活跃会话", Binding::Cycle),
             ("快速跳转", Binding::Jump),
-            ("项目侧栏", Binding::Side),
+            ("切换沉浸模式", Binding::Side),
             ("文件与变更", Binding::Drawer),
             ("关闭当前会话", Binding::Close),
         ] {

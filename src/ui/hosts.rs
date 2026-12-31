@@ -31,6 +31,10 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn overlay_open(&self) -> bool {
+        self.pending.is_some() || self.picker.is_some()
+    }
+
     pub(super) fn count(&self) -> usize {
         self.fleet.configs.len()
     }

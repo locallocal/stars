@@ -36,6 +36,7 @@ pub(super) enum Act {
     Keep(Option<i64>),
     Cycle,
     ToggleSide,
+    ToggleRail,
     ToggleDrawer,
     Modal(Dialog),
     Dismiss,
@@ -125,6 +126,7 @@ impl Workspace {
     }
     pub(super) fn apply(&mut self, action: Act, window: &mut Window, cx: &mut Cx) {
         use Act::*;
+        self.layout.peek.close();
         self.error = None;
         self.focus.focus(window);
         if matches!(
@@ -256,10 +258,8 @@ impl Workspace {
                     self.switch(None);
                 }
             }
-            ToggleSide => {
-                self.layout.sidebar = Some(!self.layout.sidebar.unwrap_or(!self.layout.compact));
-                self.remember_layout();
-            }
+            ToggleSide => self.toggle_sidebar(layout::SidebarMode::Immersive, window),
+            ToggleRail => self.toggle_sidebar(layout::SidebarMode::Rail, window),
             ToggleDrawer => {
                 self.layout.drawer = Some(!self.layout.drawer.unwrap_or(!self.layout.compact));
                 self.remember_layout();

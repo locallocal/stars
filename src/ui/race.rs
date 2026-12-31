@@ -50,6 +50,10 @@ pub(super) enum Action {
 }
 
 impl Workspace {
+    pub(super) fn race_confirming(&self) -> bool {
+        self.deck == Some(Deck::Race) && self.race.pending.is_some()
+    }
+
     fn race_history(&self, cx: &Cx) -> Stateful<Div> {
         let r = &self.race;
         let mut strip = row()

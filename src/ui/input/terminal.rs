@@ -157,7 +157,9 @@ impl Workspace {
             String::new()
         };
         let live = active && self.library.active().is_some_and(|s| s.pid.is_some());
-        let measure = active || !self.panes.windows.contains_key(&id);
+        // Resizing the PTY on every animation frame would reflow scrollback
+        // and deliver a stream of SIGWINCH events to the running program.
+        let measure = !self.layout.sliding() && (active || !self.panes.windows.contains_key(&id));
         let term_font = terminal_font(self.terminal.font.clone());
         let cell = self.terminal.cell;
         let width = f32::from(cell.width);

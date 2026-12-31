@@ -4,8 +4,10 @@ mod connections;
 mod header;
 mod motion_preference;
 mod navigation;
+mod peek;
 mod resize;
 mod sidebar;
+mod sidebar_mode;
 #[cfg(test)]
 mod tests;
 mod viewport;
@@ -13,15 +15,27 @@ mod viewport;
 use super::*;
 pub(super) use navigation::{Sidebar, hint};
 pub(super) use resize::Panel;
+pub(super) use sidebar_mode::SidebarMode;
 
 const RAIL: f32 = 56.;
 const HEADER: f32 = 44.;
 pub(super) const MIN_WINDOW_WIDTH: f32 = 720.;
 const MIN_TOOL_WIDTH: f32 = MIN_WINDOW_WIDTH - RAIL;
 
+fn suggest_handoff(session: &Session) -> bool {
+    session
+        .metrics
+        .context_pct
+        .is_some_and(|value| value >= 80.)
+}
+
 #[derive(Default)]
 pub(super) struct State {
-    pub(super) sidebar: Option<bool>,
+    pub(super) sidebar_mode: Option<SidebarMode>,
+    pub(super) peek: peek::State,
+    rail: Option<ListState>,
+    rail_current: Option<i64>,
+    slide: Option<sidebar_mode::Slide>,
     pub(super) drawer: Option<bool>,
     pub(super) compact: bool,
     pub(super) compact_runs: bool,
@@ -34,7 +48,7 @@ pub(super) struct State {
 
 #[derive(Debug)]
 struct Columns {
-    expanded: bool,
+    mode: SidebarMode,
     sidebar: f32,
     drawer: f32,
     overlay: bool,
@@ -56,7 +70,21 @@ impl Render for Workspace {
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let height = f32::from(viewport.height);
+        let allow_motion = !satellite
+            && self.deck != Some(Deck::Settings)
+            && window.is_window_active()
+            && !self.system_reduced_motion()
+            && !self.background_options().reduced_motion;
+        if !allow_motion {
+            self.layout.slide = None;
+        }
         let columns = self.layout.measure(width);
+        if self.layout.sliding() {
+            window.request_animation_frame();
+        }
+        if satellite || !self.can_peek() {
+            self.layout.peek.close();
+        }
         if self.run_preview.is_some()
             && (self.deck != Some(Deck::Runs)
                 || self.layout.compact_runs
@@ -173,6 +201,18 @@ impl Render for Workspace {
 }
 
 impl Workspace {
+    fn can_peek(&self) -> bool {
+        self.layout.immersive()
+            && !self.layout.sliding()
+            && self.deck != Some(Deck::Settings)
+            && self.dialog.active.is_none()
+            && self.layout.resize.is_none()
+            && !self.bot_confirming()
+            && !self.race_confirming()
+            && !(self.deck == Some(Deck::Hosts) && self.hosts.overlay_open())
+            && !self.host_editor_active()
+    }
+
     pub(super) fn on_workspace(&self) -> bool {
         self.deck.is_none() && !self.obs.visible
     }
@@ -219,7 +259,9 @@ impl Workspace {
             .flex_1()
             .min_h_0()
             .w_full()
-            .child(self.sidebar_panel(columns.expanded, columns.sidebar, height, cx))
+            .when(columns.sidebar > 0., |row| {
+                row.child(self.visible_sidebar(&columns, width, height, cx))
+            })
             .child(center);
         if show_drawer {
             let right = self.inspector(columns.drawer, cx);
@@ -239,11 +281,15 @@ impl Workspace {
                 body.child(right)
             };
         }
-        body.when(columns.expanded, |row| {
-            row.child(self.resize_handle(Panel::Sidebar, columns.sidebar, cx))
-        })
+        body.when(
+            columns.mode == SidebarMode::Full && !self.layout.sliding(),
+            |row| row.child(self.resize_handle(Panel::Sidebar, columns.sidebar, cx)),
+        )
         .when(show_drawer, |row| {
             row.child(self.resize_handle(Panel::Drawer, columns.drawer, cx))
+        })
+        .when(self.can_peek(), |row| {
+            row.child(self.session_peek(height - HEADER, cx))
         })
     }
 }

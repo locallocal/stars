@@ -29,11 +29,22 @@ Drag to select text, double-click a word or triple-click a line. **Shift-click**
 
 Press **⌘A** to select all and **⌘C** to copy. With no selection, **⌘C** copies the entire preview.
 
+### Switch sidebar modes
+
+The title bar and the bottom of the sidebar use the same icon. Choose the button based on how much of the sidebar you want to keep.
+
+- **Title bar** — Hide the entire sidebar in immersive mode. Click again to restore the full sidebar at its saved width. The default shortcut is `⌘\` on macOS or `Ctrl+\` on Windows and Linux. Change it under **Settings → Keyboard shortcuts → Toggle immersive mode**.
+- **Bottom of the sidebar** — Switch between the full sidebar and a 56 px icon rail. Click an agent icon to switch sessions while keeping the rail in place.
+
+In immersive mode, hover over or click a colored strip at the left edge to open **Session overview**. Cyan marks running, thinking or streaming sessions. Amber flags a request for input, a failure or a suggested handoff. Green marks idle sessions and completed tasks. Only sessions with a live process appear in the list. When all processes have exited, the strips disappear.
+
+Select a session to switch without leaving immersive mode. Move the pointer away or press **Esc** to dismiss the list. Choose **Expand sidebar** to restore the full sidebar.
+
 ### Resize the sidebar and inspector
 
 Drag the inner edge of either panel to resize it. Double-click a divider to reset just that panel. The workspace and Settings share the sidebar width (200–400 px, default 260 px). All inspector tabs share the right panel width (260–600 px, default 340 px).
 
-In smaller windows, Stars narrows or collapses panels and can float the inspector over the workspace. Widen the window to recover your preferred widths. Keep **Restore the last workspace on startup** enabled to remember the layout across restarts.
+By default, Stars chooses the full sidebar or icon rail based on window width. Smaller windows can narrow the panels or float the inspector over the workspace. Widen the window to recover your preferred widths. Settings always shows its full navigation. Enable **Restore the last workspace on startup** to keep your choice of mode and panel widths across restarts.
 
 ### Split or detach a terminal
 
@@ -68,7 +79,7 @@ Open [General → Interface language](images/languages.png) to choose 简体中�
 
 In **General → Background effects**, select one preview to apply it across the workspace. Choose from Dot grid, Meteors, Twinkling stars, Rainy night, Orbits, Fireflies, Bokeh and Aurora. The default is **Twinkling stars** at 25% intensity. Colors adapt to your theme, and the effects stay clear of terminal text and diffs.
 
-Drag the intensity slider from 0% to 100%. Turn on **Reduce motion** to keep a still background, or switch off **Background effects** to hide it without losing your selection.
+Drag the intensity slider from 0% to 100%. Turn on **Reduce motion** for a still background, instant sidebar transitions and static status rings and edge strips. Switch off **Background effects** to hide the background without losing your selection.
 
 Use **General → Fonts** to adjust text throughout the interface. Body text defaults to 13 px with an 18 px line height. Page titles, section headings, hints and captions start at 20, 15, 12 and 11 px. They scale with the body text. Stars uses Inter when installed and otherwise uses the system font. Code, shortcuts and live counters use a fixed-width font. The terminal has an independent font and size, defaulting to 13 px with a 20 px line height.
 
@@ -215,7 +226,7 @@ These shortcuts apply in the main workspace. Dialogs, detached windows and the O
 | **⌘⇧J** / **⌘⇧H** / **⌘⇧R** | Toggle Terminal and Chat, hand off or request a review |
 | **⌘⇧D** / **⌘⌥⇧D** | Split right or below |
 | **⌘⇧W** | Detach the current running terminal |
-| **⌘ + Backslash** / **⌘D** | Toggle the sidebar or inspector |
+| `⌘\` / **⌘D** | [Toggle immersive mode](#switch-sidebar-modes) or toggle the inspector |
 | **⌘R** | Refresh files, changes and the current preview |
 | **⌘A** | Select all text in the preview or on the active side of a split diff |
 | **⌘C** / **⌘V** | Copy a selection or preview, or paste into the terminal. Risky pastes require confirmation |

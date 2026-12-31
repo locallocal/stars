@@ -8,7 +8,7 @@ use std::io::{Read, Write};
 #[derive(Default, Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct Layout {
-    sidebar: Option<bool>,
+    sidebar_mode: Option<layout::SidebarMode>,
     drawer: Option<bool>,
     sidebar_width: f32,
     drawer_width: f32,
@@ -125,7 +125,7 @@ impl Workspace {
             p.terminal.font_family.clear();
         }
         if p.restore {
-            self.layout.sidebar = p.layout.sidebar;
+            self.layout.sidebar_mode = p.layout.sidebar_mode;
             self.layout.drawer = p.layout.drawer;
             self.layout.sidebar_width = p.layout.sidebar_width;
             self.layout.drawer_width = p.layout.drawer_width;
@@ -143,7 +143,7 @@ impl Workspace {
             return;
         }
         let layout = Layout {
-            sidebar: self.layout.sidebar,
+            sidebar_mode: self.layout.sidebar_mode,
             drawer: self.layout.drawer,
             sidebar_width: self.layout.sidebar_width,
             drawer_width: self.layout.drawer_width,
