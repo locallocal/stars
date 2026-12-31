@@ -1,4 +1,7 @@
-use super::*;
+use super::{Control, Decision, Dispatch, Scheduler, Stage};
+use crate::jobs;
+use anyhow::{Context, Result, bail, ensure};
+use std::collections::BTreeSet;
 
 fn require<'a>(cli: &'a jobs::Cli, flag: &str) -> Result<&'a str> {
     cli.flag(flag)
@@ -83,31 +86,7 @@ impl Scheduler {
             return Ok((None, serde_json::to_string_pretty(&summary)?));
         }
         if cmd == "dispatch" {
-            let agent = c.flag("--agent").unwrap_or("codex");
-            let plan = c.flag("--json").map(String::from);
-            let goal = c
-                .flag("--prompt")
-                .or_else(|| c.flag("--name"))
-                .or_else(|| plan.as_ref().map(|_| "任务图"))
-                .context("缺少 --prompt 或 --json")?;
-            let id = self.create(Dispatch {
-                root: c
-                    .flag("--root")
-                    .map_or_else(|| c.cwd.clone(), |p| c.cwd.join(p)),
-                profile: c
-                    .flag("--profile")
-                    .map(str::parse)
-                    .transpose()?
-                    .unwrap_or_else(|| self.db.selected_profile()),
-                agent: agent.to_owned(),
-                goal: goal.to_owned(),
-                plan,
-                parallel: c
-                    .flag("--parallel")
-                    .unwrap_or("3")
-                    .parse()
-                    .context("并发数须为 1–5")?,
-            })?;
+            let id = self.dispatch_cli(c)?;
             return Ok((Some(id), serde_json::json!({"run":id}).to_string()));
         }
         let id = id.context("缺少 --run ID")?;
@@ -123,29 +102,77 @@ impl Scheduler {
                 "仅本 Run 的运行中协调器可提交计划"
             );
         }
-        let msg = c.flag("--message").unwrap_or_default().to_owned();
-        let command = match cmd {
-            "status" => return Ok((None, serde_json::to_string_pretty(&run)?)),
-            "plan" => Control::Plan(require(c, "--json")?.into()),
-            "gate" => {
-                let choice = match require(c, "--decision")? {
-                    "approve" => Decision::Approve,
-                    "reject" => Decision::Reject,
-                    "revise" => Decision::Revise,
-                    _ => bail!("--decision 可用 approve、reject 或 revise"),
-                };
-                Control::Decision(require(c, "--task")?.into(), choice, msg)
-            }
-            "retry" => Control::Retry(require(c, "--task")?.into()),
-            "pause" => Control::Pause,
-            "resume" => Control::Resume,
-            "cancel" => Control::Cancel,
-            _ => bail!("未知的 run 子命令"),
-        };
+        if cmd == "status" {
+            return Ok((None, serde_json::to_string_pretty(&run)?));
+        }
+        let command = parse_control(cmd, c)?;
         self.act(id, command)?;
         Ok((
             Some(id),
             serde_json::json!({"run":id,"accepted":cmd}).to_string(),
         ))
     }
+
+    fn dispatch_cli(&self, c: &jobs::Cli) -> Result<i64> {
+        let agent = c.flag("--agent").unwrap_or("codex");
+        let plan = c.flag("--json").map(String::from);
+        let goal = c
+            .flag("--prompt")
+            .or_else(|| c.flag("--name"))
+            .or_else(|| plan.as_ref().map(|_| "任务图"))
+            .context("缺少 --prompt 或 --json")?;
+        self.create(Dispatch {
+            root: c
+                .flag("--root")
+                .map_or_else(|| c.cwd.clone(), |p| c.cwd.join(p)),
+            profile: c
+                .flag("--profile")
+                .map(str::parse)
+                .transpose()?
+                .unwrap_or_else(|| self.db.selected_profile()),
+            agent: agent.to_owned(),
+            goal: goal.to_owned(),
+            plan,
+            parallel: c
+                .flag("--parallel")
+                .unwrap_or("3")
+                .parse()
+                .context("并发数须为 1–5")?,
+        })
+    }
+
+    pub(super) fn reply_cli(&self, c: jobs::Cli) -> Option<i64> {
+        match self.cli(&c) {
+            Ok((id, body)) => {
+                let _ = c.reply.send(Ok(body));
+                id
+            }
+            Err(err) => {
+                let _ = c.reply.send(Err(super::safe(&err.to_string(), 1024)));
+                None
+            }
+        }
+    }
+}
+
+fn parse_control(cmd: &str, c: &jobs::Cli) -> Result<Control> {
+    let msg = c.flag("--message").unwrap_or_default().to_owned();
+    let command = match cmd {
+        "plan" => Control::Plan(require(c, "--json")?.into()),
+        "gate" => {
+            let choice = match require(c, "--decision")? {
+                "approve" => Decision::Approve,
+                "reject" => Decision::Reject,
+                "revise" => Decision::Revise,
+                _ => bail!("--decision 可用 approve、reject 或 revise"),
+            };
+            Control::Decision(require(c, "--task")?.into(), choice, msg)
+        }
+        "retry" => Control::Retry(require(c, "--task")?.into()),
+        "pause" => Control::Pause,
+        "resume" => Control::Resume,
+        "cancel" => Control::Cancel,
+        _ => bail!("未知的 run 子命令"),
+    };
+    Ok(command)
 }

@@ -246,7 +246,7 @@ pub fn listen(tx: Sender) -> Result<Server> {
                     let Some(result) = process(&stream, tx.clone()).transpose() else {
                         continue;
                     };
-                    let result = result.map_err(|e| crate::telemetry::redact(&format!("{e:#}")));
+                    let result = result.map_err(|e| crate::redaction::redact(&format!("{e:#}")));
                     let _ = serde_json::to_writer(&mut stream, &result);
                     let _ = stream.write_all(b"\n");
                 }

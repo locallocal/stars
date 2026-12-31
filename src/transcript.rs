@@ -1,7 +1,7 @@
 //! Bounded, in-memory projection of native JSONL records. Only explicit
 //! public message/tool fields are projected; never echo raw records, system
 //! instructions, reasoning or inline attachment data to the UI.
-use crate::telemetry::redact;
+use crate::{redaction::redact, session::Message};
 use anyhow::{Context, Result, ensure};
 use chrono::DateTime;
 use serde_json::Value;
@@ -16,14 +16,6 @@ const HISTORY_BYTES: u64 = 4 * 1024 * 1024;
 const CHAT_BYTES: usize = 256 * 1024;
 const ENTRY_BYTES: usize = 16 * 1024;
 const MAX_CARDS: usize = 160;
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Message {
-    pub role: String,
-    pub text: String,
-    pub title: String,
-    pub elapsed_ms: Option<u64>,
-}
 
 fn field<'a>(value: &'a Value, names: &[&str]) -> Option<&'a str> {
     names

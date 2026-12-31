@@ -1,0 +1,144 @@
+use super::*;
+
+fn countdown(end: i64, now: i64) -> String {
+    let secs = end - now;
+    if end == 0 {
+        "—".into()
+    } else if secs <= 0 {
+        "待刷新".into()
+    } else if secs >= 86400 {
+        format!("{}天 {}h", secs / 86400, secs % 86400 / 3600)
+    } else {
+        format!(
+            "{:02}:{:02}:{:02}",
+            secs / 3600,
+            secs % 3600 / 60,
+            secs % 60
+        )
+    }
+}
+
+fn quota_reading(l: &Limits, i: usize, now: i64, profile: Option<&Profile>) -> Div {
+    let quota = [l.five, l.week][i];
+    let pct = quota.map_or(0., |v| v.used_pct);
+    let color = if pct >= 95. {
+        RED
+    } else if pct >= 85. {
+        GOLD
+    } else {
+        [BLUE, GREEN][i]
+    };
+    let bar = div()
+        .h(px(5.))
+        .rounded_full()
+        .flex_1()
+        .min_w(px(32.))
+        .bg(rgb(LINE))
+        .child(
+            div()
+                .h_full()
+                .rounded_full()
+                .w(relative((pct / 100.).clamp(0., 1.) as f32))
+                .bg(rgb(color)),
+        );
+    let amount = if l.local[i] {
+        let cap = profile.map_or(0, |p| [p.short, p.long][i]);
+        format!("{}/{}", number(l.spent[i]), number(cap))
+    } else if quota.is_some() {
+        format!("{pct:.1}%")
+    } else {
+        "未上报".to_string()
+    };
+    let reset = quota.map_or_else(|| "—".into(), |q| countdown(q.resets_at, now));
+    row()
+        .gap(px(9.))
+        .child(mono(["5H", "7D"][i], SUB, 10.))
+        .child(bar)
+        .child(
+            mono(amount, if quota.is_some() { color } else { MUTED }, 11.)
+                .w(px(102.))
+                .text_right(),
+        )
+        .child(mono(reset, SUB, 11.).w(px(66.)).text_right())
+}
+
+impl Workspace {
+    fn quota_card(&self, l: &Limits, now: i64) -> Div {
+        let agent = preset(&l.agent);
+        let mut title = row()
+            .gap(px(7.))
+            .child(icon(agent.id, agent.color, 15.))
+            .child(
+                label(
+                    format!("{} · {}", self.profile_label(l.profile), agent.name),
+                    MAIN,
+                    12.,
+                )
+                .truncate(),
+            )
+            .child(grow());
+        let profile = self.profiles.iter().find(|p| p.id == l.profile);
+        if [l.five, l.week]
+            .into_iter()
+            .flatten()
+            .any(|q| q.used_pct >= 85.)
+        {
+            title = title.child(label("接近上限", GOLD, 11.));
+        } else if l.local.contains(&true) {
+            title = title.child(label("含本地预算", MUTED, 10.));
+        }
+        let mut item = col()
+            .flex_shrink_0()
+            .p(px(11.))
+            .rounded(px(8.))
+            .gap(px(6.))
+            .bg(rgb(RAISED))
+            .child(title);
+        for i in 0..2 {
+            item = item.child(quota_reading(l, i, now, profile));
+        }
+        item
+    }
+
+    pub(super) fn quota_list(&self) -> Div {
+        let now = Local::now().timestamp();
+        let mut list = col()
+            .id("obs-limits")
+            .flex_1()
+            .min_h_0()
+            .gap(px(8.))
+            .overflow_y_scroll();
+        for q in &self.limits {
+            list = list.child(self.quota_card(q, now));
+        }
+        if self.limits.is_empty() {
+            list = list.child(
+                col()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(9.))
+                    .child(icon("clock", MUTED, 23.))
+                    .child(label("尚无账号用量", SUB, 13.))
+                    .child(label("启动 Agent 后显示其配额或本地预算", MUTED, 11.)),
+            );
+        }
+        panel()
+            .min_w_0()
+            .flex_1()
+            .child(
+                row()
+                    .gap(px(8.))
+                    .child(deck_title("账号配额与限额"))
+                    .child(grow())
+                    .child(dot(GREEN))
+                    .child(label("当前快照", SUB, 11.)),
+            )
+            .child(label(
+                "已用比例或 Token 预算  ·  右列为重置倒计时",
+                MUTED,
+                11.,
+            ))
+            .child(list)
+    }
+}

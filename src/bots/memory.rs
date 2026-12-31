@@ -107,7 +107,7 @@ fn validate(text: &str) -> Result<()> {
         "认知文件超过 32 KiB 或含控制字符"
     );
     ensure!(
-        !crate::telemetry::sensitive(text),
+        !crate::redaction::sensitive(text),
         "认知文件疑似包含凭据，请先在本机清理"
     );
     Ok(())

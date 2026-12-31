@@ -1,6 +1,6 @@
 //! Handoff packages are local, editable text. Never send a prompt merely
 //! because a CLI wrote to its event stream or a WebView picked an element.
-use crate::{projects::Snapshot, store::Session, telemetry::redact, transcript::Message};
+use crate::{projects::Snapshot, redaction::redact, session::Message, session::Session};
 use std::path::PathBuf;
 
 pub fn package(

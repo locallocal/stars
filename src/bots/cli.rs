@@ -1,5 +1,9 @@
 //! All CLI paths submit the same typed changes as the desktop.
-use super::*;
+use super::{Change, Desk, Record, schedule};
+use crate::jobs;
+use anyhow::{Context, Result, bail, ensure};
+use rusqlite::OptionalExtension;
+use serde::Serialize;
 use std::collections::BTreeMap;
 
 fn json(value: impl Serialize) -> Result<String> {

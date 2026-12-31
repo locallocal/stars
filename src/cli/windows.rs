@@ -249,7 +249,7 @@ fn serve(pipe: HANDLE, stop: &AtomicBool, limit: usize, handle: &Handler) -> Res
     ensure!(peer == session()?, "本地会话不匹配");
     let body = read_frame(pipe, limit, IO_TIMEOUT)?;
     ensure!(!stop.load(Ordering::Acquire), "会话已关闭");
-    let response = handle(&body).map_err(|e| crate::telemetry::redact(&format!("{e:#}")));
+    let response = handle(&body).map_err(|e| crate::redaction::redact(&format!("{e:#}")));
     let bytes = serde_json::to_vec(&response)?;
     send_frame(pipe, &bytes)?;
     // DisconnectNamedPipe discards unconsumed bytes. Wait for a bounded

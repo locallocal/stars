@@ -1,5 +1,11 @@
 use super::*;
-use crate::transcript::Message;
+use crate::session::Message;
+use crate::{
+    engine::Command,
+    jobs::{Launch, Owner},
+    store::Store,
+};
+use anyhow::bail;
 
 fn fixture() -> Result<(tempfile::TempDir, Desk, mpsc::Receiver<Command>)> {
     let dir = tempfile::tempdir()?;
@@ -68,6 +74,20 @@ fn memory_is_isolated_checked_for_concurrent_edits_and_read_on_dispatch() -> Res
 }
 
 #[test]
+fn invalid_last_crew_member_prevents_the_entire_batch() -> Result<()> {
+    let (dir, desk, rx) = fixture()?;
+    assert!(desk.add("Terminal", dir.path(), "shell", 0).is_err());
+    desk.add_crew("Ship", vec![1, 2])?;
+    desk.change(Change::Toggle(2, false))?;
+    assert!(desk.group(1, "@everyone verify").is_err());
+    assert!(rx.try_recv().is_err());
+    assert!(desk.jobs(None)?.is_empty());
+    assert!(desk.batches()?.is_empty());
+    assert!(!desk.busy(1)?);
+    Ok(())
+}
+
+#[test]
 fn crew_mentions_inbox_and_aggregate_are_bound_to_job_and_session() -> Result<()> {
     let (_dir, desk, rx) = fixture()?;
     desk.add_crew("Ship", vec![1, 2])?;
@@ -83,7 +103,7 @@ fn crew_mentions_inbox_and_aggregate_are_bound_to_job_and_session() -> Result<()
     assert_eq!(desk.jobs(None)?.iter().filter(|j| j.waiting()).count(), 2);
     assert!(desk.reply(second, "通过").is_err());
     desk.reply(first, "v0.6")?;
-    assert!(matches!(rx.try_recv()?,Command::Deliver(71,s,None) if s=="v0.6"));
+    assert!(matches!(rx.try_recv()?,Command::Reply(r) if r.session==71 && r.text=="v0.6"));
     assert!(desk.reply(first, "不能重复回复").is_err());
     desk.job_event(first, report("worker_done", "版本通过"))?;
     assert!(!desk.job_event(first, jobs::Event::Exited(1))?);
@@ -194,7 +214,7 @@ fn native_approval_precedes_a_pending_question_and_never_authorizes_a_reply() ->
         assert_eq!(desk.jobs(None)?[0].state, "waiting");
         assert_eq!(desk.jobs(None)?[0].detail, "使用哪个版本？");
         desk.reply(id, "v0.6")?;
-        assert!(matches!(rx.try_recv()?,Command::Deliver(71,s,None) if s=="v0.6"));
+        assert!(matches!(rx.try_recv()?,Command::Reply(r) if r.session==71 && r.text=="v0.6"));
     }
     desk.job_event(id, report("approval", "下一项确认"))?;
     desk.job_event(id, report("approval_resolved", ""))?;
@@ -282,7 +302,9 @@ fn actor_routes_cli_to_session_and_publishes_final_snapshot() -> Result<()> {
         "--text",
         "仅检查测试",
     ])?;
-    assert!(matches!(engine.try_recv()?,Command::Deliver(51,s,None) if s=="仅检查测试"));
+    assert!(
+        matches!(engine.try_recv()?,Command::Reply(r) if r.session==51 && r.owner==Owner::Bot(key) && r.text=="仅检查测试")
+    );
     tx.send(Request::Job(key, report("worker_done", "检查完毕")))?;
     drop(tx);
     task.join().expect("actor joined")?;
@@ -294,5 +316,26 @@ fn actor_routes_cli_to_session_and_publishes_final_snapshot() -> Result<()> {
     assert_eq!(snapshot.jobs.len(), 1);
     assert_eq!(snapshot.jobs[0].detail, "检查完毕");
     assert_eq!(snapshot.jobs[0].state, "done");
+    Ok(())
+}
+
+#[test]
+fn rejected_answer_restores_the_question_without_overriding_new_input() -> Result<()> {
+    let (_dir, desk, rx) = fixture()?;
+    desk.change(Change::Run(1, "准备测试".into()))?;
+    let (id, _) = launch(&rx)?;
+    desk.job_event(id, jobs::Event::Started(71))?;
+    desk.job_event(id, report("question", "使用哪个版本？"))?;
+    desk.reply(id, "v1")?;
+    let Command::Reply(reply) = rx.try_recv()? else {
+        bail!("缺少答复")
+    };
+    assert_eq!(reply.owner, Owner::Bot(id));
+    desk.job_event(id, jobs::Event::ReplyRejected(reply.question.clone()))?;
+    assert_eq!(desk.jobs(None)?[0].detail, "使用哪个版本？");
+    desk.reply(id, "v2")?;
+    desk.job_event(id, report("question", "新的问题"))?;
+    assert!(!desk.job_event(id, jobs::Event::ReplyRejected(reply.question))?);
+    assert_eq!(desk.jobs(None)?[0].detail, "新的问题");
     Ok(())
 }

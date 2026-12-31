@@ -1,0 +1,246 @@
+//! Git and file reads stay on a serial worker. Only the engine may apply a
+//! snapshot to the library, select a new project or start a worktree session.
+use super::{Command, Core, Sender, Ui, Update, protocol::Reply};
+use crate::{
+    notes,
+    projects::{self, Snapshot},
+    redaction::{redact, sensitive},
+    session::Link,
+};
+use anyhow::{Context, Result, ensure};
+use std::{
+    path::PathBuf,
+    sync::{Arc, mpsc},
+    thread,
+};
+
+pub(super) enum Scan {
+    Symbols(Arc<Snapshot>, String, i64),
+    Files(PathBuf, i64, Vec<PathBuf>),
+    History(i64, PathBuf),
+    Read(PathBuf, bool),
+    Create(PathBuf, String),
+    Preview(PathBuf, String, bool),
+}
+
+pub(super) fn scanner(tx: Sender, ui: Ui) -> mpsc::Sender<Scan> {
+    let (jobs, queue) = mpsc::channel::<Scan>();
+    thread::spawn(move || {
+        for job in queue {
+            if let Err(e) = job.execute(&tx, &ui) {
+                let _ = tx.send(Command::Failed(format!("{e:#}")));
+            }
+        }
+    });
+    jobs
+}
+
+impl Scan {
+    fn execute(self, tx: &Sender, ui: &Ui) -> Result<()> {
+        let update = match self {
+            Self::Symbols(project, q, id) => {
+                let results = crate::context::symbols(&project, q.trim_start_matches('#'));
+                Update::Symbols(id, q, results)
+            }
+            Self::Files(root, id, files) => {
+                let refs = files
+                    .iter()
+                    .take(24)
+                    .map(|file| crate::context::reference(&root, file))
+                    .collect::<Result<Vec<_>>>()?;
+                Update::Seed(id, refs.join(" "))
+            }
+            Self::History(id, path) => Update::Messages(id, crate::transcript::history(&path)?),
+            Self::Preview(path, file, diff) => {
+                let contents = projects::preview(&path, &file, diff)?;
+                Update::Preview(path, file, diff, contents)
+            }
+            Self::Read(root, select) => return Self::inspect(tx, root, select),
+            Self::Create(root, slug) => {
+                let tree = projects::create_worktree(&root, &slug)?;
+                return Self::inspect(tx, tree.path, true);
+            }
+        };
+        let _ = ui.send_blocking(update);
+        Ok(())
+    }
+
+    fn inspect(tx: &Sender, root: PathBuf, select: bool) -> Result<()> {
+        let snapshot = projects::inspect(&root)?;
+        let _ = tx.send(Command::Inspected(Arc::new(snapshot), select));
+        Ok(())
+    }
+}
+
+impl Core {
+    pub(super) fn prepared(
+        &mut self,
+        path: PathBuf,
+        agent: Option<String>,
+        prompt: String,
+        reply: Option<Reply>,
+    ) -> Result<()> {
+        let result = self.open_worktree(path, agent, prompt, reply.is_some());
+        if let Some(ch) = reply {
+            let _ = ch.send(result.map_err(|e| redact(&format!("{e:#}"))));
+        } else {
+            result?;
+        }
+        Ok(())
+    }
+
+    fn open_worktree(
+        &mut self,
+        path: PathBuf,
+        agent: Option<String>,
+        prompt: String,
+        from_cli: bool,
+    ) -> Result<String> {
+        self.jobs.send(Scan::Read(path.clone(), true))?;
+        let Some(agent) = agent else {
+            return Ok(path.display().to_string());
+        };
+        let link = Link {
+            profile: self.db.selected_profile(),
+            ..Default::default()
+        };
+        let id = self.launch(path.clone(), agent, None, link)?;
+        if !prompt.is_empty() {
+            if from_cli {
+                self.queue_prompt(id, prompt);
+            } else {
+                self.send(Update::Seed(id, prompt));
+            }
+        }
+        Ok(format!("{} · session #{id}", path.display()))
+    }
+
+    pub(super) fn inspected(&mut self, s: Arc<Snapshot>, select: bool) -> Result<()> {
+        if select {
+            self.db.visit(&s.root)?;
+            self.library()?;
+            if self.host_root.as_ref().is_some_and(|r| r != &s.root) {
+                self.hide_browser();
+            }
+        } else {
+            self.refresh_inflight = false;
+        }
+        self.send(Update::Project(s.clone(), select));
+        if select {
+            self.send(Update::Address(
+                s.root.clone(),
+                self.db.preview_for(&s.root),
+            ));
+        }
+        let notes = crate::notes::refresh(&self.db.0, &s)?;
+        self.send(Update::Notes(s.root.clone(), notes));
+        Ok(())
+    }
+
+    pub(super) fn forget(&mut self, root: PathBuf) -> Result<()> {
+        ensure!(
+            !self.live.values().any(|l| l.root == root),
+            "请先关闭该项目所有运行中的会话"
+        );
+        if self.host_root.as_ref() == Some(&root) {
+            self.hide_browser();
+        }
+        self.db.remove_project(&root)?;
+        self.library()
+    }
+
+    pub(super) fn history(&self, id: i64) -> Result<()> {
+        if let Some(path) = self
+            .db
+            .sessions()?
+            .into_iter()
+            .find(|s| s.id == id && !self.live.contains_key(&id))
+            .and_then(|s| s.metrics.transcript)
+        {
+            self.jobs.send(Scan::History(id, path))?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn notes(&self, request: notes::Request) -> Result<()> {
+        let root = request.root().to_owned();
+        self.send(Update::Notes(root, notes::handle(&self.db.0, request)?));
+        Ok(())
+    }
+
+    pub(super) fn run_preview(&mut self, target: Option<(i64, String)>) -> Result<()> {
+        self.run_host.close();
+        let Some((id, target)) = target else {
+            return Ok(());
+        };
+        self.run_host.position(0., 0., 0., 0.);
+        let ui = self.ui.clone();
+        let result = self
+            .db
+            .sessions()?
+            .into_iter()
+            .find(|s| s.id == id)
+            .context("找不到工作树")
+            .and_then(|s| {
+                self.run_host.open(&s.root, &target, move |text| {
+                    let _ = ui.send_blocking(Update::Seed(id, text));
+                })
+            });
+        if let Err(e) = result {
+            self.send(Update::RunPreviewError(id, redact(&format!("{e:#}"))));
+        }
+        Ok(())
+    }
+
+    pub(super) fn browser(&mut self, root: PathBuf, target: String) -> Result<()> {
+        ensure!(self.db.roots()?.contains(&root), "请先打开项目");
+        let ui = self.ui.clone();
+        let path = root.clone();
+        self.host.open(&root, &target, move |s| {
+            let _ = ui.send_blocking(Update::Picked(path.clone(), s));
+        })?;
+        self.host_root = Some(root.clone());
+        if !sensitive(&target) && !target.contains(['?', '#']) {
+            self.db.0.execute(
+                "INSERT OR REPLACE INTO preview_target VALUES(?1,?2)",
+                rusqlite::params![root.to_string_lossy(), target],
+            )?;
+        }
+        self.send(Update::Address(root, Some(target)));
+        Ok(())
+    }
+
+    pub(super) fn hide_browser(&mut self) {
+        self.host.close();
+        self.host_root = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn failed_preview_returns_to_engine_and_scanner_keeps_serving_the_ui() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path().canonicalize()?;
+        std::fs::write(root.join("hello.rs"), "fn main() {}")?;
+        let (tx, commands) = mpsc::sync_channel(4);
+        let (ui, updates) = async_channel::bounded(4);
+        let jobs = scanner(tx, ui);
+        for file in ["missing.rs", "hello.rs"] {
+            jobs.send(Scan::Preview(root.clone(), file.into(), false))?;
+        }
+        drop(jobs);
+        assert!(matches!(
+            commands.recv_timeout(Duration::from_secs(5))?,
+            Command::Failed(_)
+        ));
+        assert!(
+            matches!(updates.recv_blocking()?,Update::Preview(path,file,false,text)
+            if path==root && file=="hello.rs" && text=="fn main() {}")
+        );
+        Ok(())
+    }
+}

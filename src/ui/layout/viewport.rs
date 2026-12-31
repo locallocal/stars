@@ -1,0 +1,233 @@
+use super::*;
+use crate::ui::chat::Action as Chat;
+
+impl Workspace {
+    pub(in crate::ui) fn viewport(&self, w: f32, h: f32, cx: &Cx) -> Div {
+        let mut bar = row()
+            .overflow_hidden()
+            .h(px(44.))
+            .flex_shrink_0()
+            .px(px(if w < 480. { 6. } else { 12. }))
+            .gap(px(if w < 620. { 3. } else { 6. }))
+            .border_b_1()
+            .border_color(rgb(BORDER))
+            .child(
+                self.button("terminal-tab", Act::Chat(Chat::Terminal), cx)
+                    .px(px(6.))
+                    .h(px(26.))
+                    .when(self.inspector.preview.is_none() && !self.is_chat(), |d| {
+                        d.bg(rgb(RAISED))
+                    })
+                    .child(icon("terminal", SUB, 14.))
+                    .when_some(self.library.current, |el, id| {
+                        el.on_drag(panes::Tab(id), |t, _, _, cx| cx.new(|_| *t))
+                    })
+                    .when(w > 510., |el| el.child(label("Terminal", MAIN, 12.))),
+            );
+        if let Some(s) = self.library.active() {
+            let p = preset(&s.agent);
+            bar = bar
+                .child(
+                    self.button("chat-tab", Act::Chat(Chat::Chat), cx)
+                        .px(px(6.))
+                        .h(px(26.))
+                        .when(self.is_chat() && self.inspector.preview.is_none(), |d| {
+                            d.bg(rgb(RAISED))
+                        })
+                        .child(icon("chat", if self.is_chat() { BLUE } else { SUB }, 14.))
+                        .on_drag(panes::Tab(s.id), |t, _, _, cx| cx.new(|_| *t))
+                        .when(w > 510., |el| el.child(label("Chat", MAIN, 12.))),
+                )
+                .when(w > 650., |d| {
+                    d.child(self.glyph("pair", "pair", Act::Chat(Chat::Split), cx))
+                })
+                .child(
+                    self.tab_handle(s.id, cx)
+                        .child(icon(p.id, p.color, 14.))
+                        .when(w > 510., |d| d.child(mono(format!("#{}", s.id), SUB, 11.))),
+                );
+            if let Some(v) = s.metrics.context_pct
+                && w > 580.
+            {
+                bar = bar.child(mono(
+                    format!("{v:.0}%"),
+                    if v >= 80. { GOLD } else { SUB },
+                    11.,
+                ));
+            }
+            bar = bar
+                .child(grow())
+                .child(self.glyph(
+                    "pane-right",
+                    "split",
+                    Act::Pane(panes::Action::Split(false)),
+                    cx,
+                ))
+                .when(w > 330., |d| {
+                    d.child(self.glyph(
+                        "pane-down",
+                        "stack",
+                        Act::Pane(panes::Action::Split(true)),
+                        cx,
+                    ))
+                })
+                .when(w > 290., |d| {
+                    d.child(self.glyph("pane-pop", "open", Act::Pane(panes::Action::Detach), cx))
+                })
+                .when(self.panes.multi(), |d| {
+                    d.child(self.glyph("pane-zoom", "max", Act::Pane(panes::Action::Zoom), cx))
+                });
+            if s.link.kind == "review" && s.link.parent.is_some() {
+                bar = bar.child(
+                    self.button("return", Act::Chat(Chat::Return), cx)
+                        .px(px(4.))
+                        .child(label("回传", BLUE, 12.)),
+                );
+            }
+            let warn = s.metrics.context_pct.is_some_and(|v| v >= 80.);
+            for (key, title, symbol) in [
+                ("handoff", if warn { "建议交接" } else { "交接" }, "handoff"),
+                ("review", "审查", "review"),
+                ("fork", "分叉", "branch"),
+            ] {
+                if w < 490. || (key == "fork" && w < 630.) {
+                    continue;
+                }
+                bar = bar.child(
+                    self.button(key, Act::Modal(Dialog::Branch(key)), cx)
+                        .px(px(4.))
+                        .child(icon(
+                            symbol,
+                            if key == "handoff" && warn { GOLD } else { SUB },
+                            14.,
+                        ))
+                        .when(w > 890., |d| {
+                            d.child(label(
+                                title,
+                                if key == "handoff" && warn { GOLD } else { SUB },
+                                12.,
+                            ))
+                        }),
+                );
+            }
+        }
+        bar = bar
+            .when(self.library.active().is_none(), |d| d.child(grow()))
+            .when(
+                self.checking || self.busy || self.inspector.pending.is_some(),
+                |d| {
+                    d.child(label(
+                        if self.checking {
+                            "检查端口…"
+                        } else {
+                            "读取中…"
+                        },
+                        MUTED,
+                        11.,
+                    ))
+                },
+            )
+            .when(w > 580., |d| {
+                d.child(self.glyph("search-center", "search", Act::Modal(Dialog::Jump), cx))
+            })
+            .when(w > 325., |d| {
+                d.child(self.glyph("new-agent", "plus", Act::Modal(Dialog::Quick), cx))
+            })
+            .when(self.panes.multi(), |d| {
+                d.child(self.glyph("pane-close", "x", Act::Pane(panes::Action::Close), cx))
+            });
+        let mut main = col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .bg(rgb(CANVAS))
+            .overflow_hidden()
+            .child(bar);
+        let content = div().relative().min_h_0().flex_1().overflow_hidden();
+        main = if let Some(p) = &self.inspector.preview {
+            main.child(content.child(self.preview_panel(p, cx)))
+        } else if self.is_chat() && (!self.split || w < 620.) {
+            main.child(content.child(self.chat_panel(w, cx)))
+        } else if let Some(s) = self.library.active() {
+            let mut term = content
+                .bg(rgb(CODE))
+                .p(px(13.))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|ws, _, win, cx| ws.apply(Act::Chat(Chat::Focus(false)), win, cx)),
+                )
+                .child(self.terminal(cx));
+            if s.exit.is_some() {
+                term = term.child(
+                    self.button("restart", Act::Session(s.id), cx)
+                        .absolute()
+                        .bottom(px(12.))
+                        .right(px(12.))
+                        .bg(rgb(RAISED))
+                        .child(icon("reload", GOLD, 14.))
+                        .child(label("进程已退出，按回车重新启动", MAIN, 12.)),
+                );
+            } else if self.library.frame().scrolled && !self.library.frame().alternate {
+                term = term.child(
+                    self.button("resume", Act::ScrollEnd, cx)
+                        .absolute()
+                        .bottom(px(12.))
+                        .right(px(12.))
+                        .bg(rgb(RAISED))
+                        .child("回到底部"),
+                );
+            }
+            if self.split && self.is_chat() {
+                main.child(
+                    row().flex_1().min_h_0().child(term.h_full()).child(
+                        div()
+                            .w(relative(0.50))
+                            .h_full()
+                            .border_l_1()
+                            .border_color(rgb(LINE))
+                            .child(self.chat_panel(w * 0.5, cx)),
+                    ),
+                )
+            } else {
+                main.child(term)
+            }
+        } else {
+            main.child(content.child(self.launchpad(w, h, cx)))
+        };
+        let mut status = row()
+            .flex_shrink_0()
+            .h(px(30.))
+            .border_t_1()
+            .border_color(rgb(BORDER))
+            .px(px(14.))
+            .gap(px(8.));
+        if let Some(p) = &self.project {
+            status = status
+                .child(icon(if p.is_git { "branch" } else { "folder" }, MUTED, 12.))
+                .child(
+                    mono(
+                        if p.is_git {
+                            p.branch.clone()
+                        } else {
+                            name(&p.root)
+                        },
+                        SUB,
+                        11.,
+                    )
+                    .truncate(),
+                );
+        }
+        status = status.child(grow());
+        if let Some(s) = self.library.active()
+            && let Some(pid) = s.pid
+        {
+            let (cols, rows) = self.terminal.last_size.get();
+            status = status.child(mono(format!("PID {pid}   {cols} × {rows}"), MUTED, 11.));
+        } else {
+            status = status
+                .child(icon("shield", GREEN, 12.))
+                .child(label("本地运行", SUB, 11.));
+        }
+        main.child(status)
+    }
+}

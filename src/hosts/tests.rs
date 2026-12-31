@@ -24,7 +24,7 @@ fn target_is_bound_to_one_checkout_and_never_falls_back_after_removal() -> Resul
     let id = add(&store, draft(&root))?;
     assert!(add(&store, draft(&root)).is_err());
     let alt = add(&store, draft(&other))?;
-    let session = store.create(&root, "codex")?;
+    let session = store.create(&root, "codex", &Default::default())?;
     assert!(for_session(&store, session)?.is_none());
     assert!(remember(&store, session, alt).is_err());
     remember(&store, session, id)?;

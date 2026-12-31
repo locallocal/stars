@@ -1,7 +1,7 @@
 //! File-scoped review notes. The terminal transcript is never part of a note.
 use crate::{
     projects::{self, Snapshot},
-    telemetry::redact,
+    redaction::redact,
 };
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, params};

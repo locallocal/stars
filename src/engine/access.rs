@@ -1,6 +1,15 @@
 //! Keep control decisions serialized with PTY lifecycle changes.
-use super::*;
-use crate::remote::{Info, Mobile, Mutation};
+use super::Core;
+use crate::{
+    agents::is_agent,
+    jobs::{self, Owner},
+    redaction::redact,
+    remote::{self, Info, Mobile, Mutation},
+    session::Message,
+};
+#[cfg(unix)]
+use crate::{session::Link, vt::Frame};
+use anyhow::{Context, Result, ensure};
 
 impl Core {
     pub(super) fn companion(&mut self, req: Mobile) {
@@ -12,8 +21,8 @@ impl Core {
                     .filter(|(_, l)| !l.remote)
                     .map(|(&id, l)| {
                         let metrics = l.stats.snapshot();
-                        let summary = if !l.summary.is_empty() {
-                            l.summary.clone()
+                        let summary = if !l.worker.summary.is_empty() {
+                            l.worker.summary.clone()
                         } else {
                             l.messages
                                 .iter()
@@ -25,14 +34,13 @@ impl Core {
                         Info {
                             id,
                             run: l.run,
-                            status: if l.done {
+                            status: if l.worker.done() {
                                 "空闲".into()
                             } else {
                                 metrics.status.clone()
                             },
-                            approval: l.approval
-                                && !l.messages.iter().any(|m| m.role == "approval"),
-                            waiting: l.waiting || metrics.status == "等待输入",
+                            approval: l.worker.approval() && l.approval().is_none(),
+                            waiting: l.worker.waiting() || metrics.status == "等待输入",
                             summary,
                         }
                     })
@@ -58,7 +66,7 @@ impl Core {
                     .iter()
                     .find(|(_, l)| l.owner == Some(Owner::Bot(job)))
                     .context("该任务已结束")?;
-                ensure!(l.waiting && l.approval, "请在原生终端完成安全确认");
+                ensure!(l.worker.approval(), "请在原生终端完成安全确认");
                 let decision = if yes {
                     "已批准本次请求。"
                 } else {
@@ -68,14 +76,12 @@ impl Core {
             }
         };
         let live = self.live.get(&id).context("会话已结束")?;
-        ensure!(!live.remote && live.agent != "shell", "仅可回复本机 Agent");
-        ensure!(
-            !live.messages.iter().any(|m| m.role == "approval"),
-            "请在原生终端核对安全提示"
-        );
+        ensure!(!live.remote && is_agent(&live.agent), "仅可回复本机 Agent");
+        ensure!(live.approval().is_none(), "请在原生终端核对安全提示");
         if !decision {
             ensure!(
-                !live.approval && !(live.waiting && matches!(live.owner, Some(Owner::Bot(_)))),
+                !live.worker.approval()
+                    && !(live.worker.waiting() && matches!(live.owner, Some(Owner::Bot(_)))),
                 "请使用待处理卡片回复"
             );
             ensure!(
@@ -84,7 +90,7 @@ impl Core {
             );
         }
         let owner = live.owner;
-        self.handle(Command::Deliver(id, text, None))?;
+        self.deliver(id, text, None)?;
         if decision && let Some(owner) = owner {
             self.services.event(
                 owner,
@@ -147,9 +153,8 @@ impl Core {
                             profile: self.db.selected_profile(),
                             ..Default::default()
                         },
-                        None,
                     )?;
-                    self.live.get_mut(&id).unwrap().alias = alias;
+                    self.live.get_mut(&id).context("会话已结束")?.alias = alias;
                     id
                 }
             }

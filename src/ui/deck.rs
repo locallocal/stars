@@ -14,7 +14,7 @@ impl Workspace {
     pub(super) fn run_surface(&self, _cx: &Cx) -> AnyElement {
         let tx = self.tx.clone();
         let last = self.run_bounds.clone();
-        let show = self.dialog.is_none();
+        let show = self.dialog.active.is_none();
         let live = self.run_preview.is_some();
         col()
             .flex_1()
@@ -65,12 +65,12 @@ impl Workspace {
             .into_any_element()
     }
     pub(super) fn field(&mut self, title: &str, value: &str, field: Field) {
-        self.form = Default::default();
-        self.form.insert(value);
-        self.form_scroll = ScrollHandle::new();
-        self.form_scroll.scroll_to_bottom();
+        self.dialog.form = Default::default();
+        self.dialog.form.insert(value);
+        self.dialog.form_scroll = ScrollHandle::new();
+        self.dialog.form_scroll.scroll_to_bottom();
         self.marked.clear();
-        self.dialog = Some(Dialog::Field(title.into(), field));
+        self.dialog.active = Some(Dialog::Field(title.into(), field));
     }
     pub(super) fn navigation(&self, compact: bool, cx: &Cx) -> Div {
         let items = [

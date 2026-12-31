@@ -25,9 +25,7 @@ impl Workspace {
             .is_none_or(|p| !matches!(p.content, Content::Panel { .. }))
         {
             self.extensions.active_panel = None;
-            if self.panel == "extensions" {
-                self.panel = "";
-            }
+            self.inspector.close_extension();
         }
     }
     pub(in crate::ui) fn extension_tabs(&self, cx: &Cx) -> Option<AnyElement> {
@@ -47,8 +45,8 @@ impl Workspace {
             }
             any = true;
             let p = &item.package;
-            let active =
-                self.panel == "extensions" && self.extensions.active_panel.as_ref() == Some(&p.id);
+            let active = self.inspector.tab == InspectorTab::Extension
+                && self.extensions.active_panel.as_ref() == Some(&p.id);
             buttons = buttons.child(
                 self.button(
                     SharedString::from(format!("inspect-{}", p.id)),
@@ -103,7 +101,13 @@ impl Workspace {
             match section {
                 Section::Sessions => {
                     panel = panel.child(heading("会话"));
-                    for s in self.sessions.iter().filter(|s| s.pid.is_some()).take(40) {
+                    for s in self
+                        .library
+                        .items
+                        .iter()
+                        .filter(|s| s.pid.is_some())
+                        .take(40)
+                    {
                         panel = panel.child(metric(
                             format!("#{}  {}", s.id, preset(&s.agent).name),
                             s.metrics
@@ -111,12 +115,12 @@ impl Workspace {
                                 .map_or("—".into(), |n| format!("{n:.0}%")),
                         ));
                     }
-                    if !self.sessions.iter().any(|s| s.pid.is_some()) {
+                    if !self.library.items.iter().any(|s| s.pid.is_some()) {
                         panel = panel.child(label("暂无活动会话", MUTED, 12.));
                     }
                 }
                 Section::Usage => {
-                    let sessions = self.sessions.iter().filter(|s| s.pid.is_some());
+                    let sessions = self.library.items.iter().filter(|s| s.pid.is_some());
                     let (count, input, output) =
                         sessions.fold((0, 0u64, 0u64), |(count, i, o), s| {
                             (
@@ -165,6 +169,7 @@ impl Workspace {
                             panel = panel.child(heading("待处理"));
                             let mut count = 0;
                             for note in self
+                                .inspector
                                 .notes
                                 .iter()
                                 .filter(|n| {

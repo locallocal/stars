@@ -1,5 +1,5 @@
 //! This module lives on the engine thread. No Ghostty handle crosses a thread.
-use crate::telemetry::sensitive;
+use crate::redaction::sensitive;
 use anyhow::Result;
 use ghostty_vt::{
     Event, RenderState, Terminal, TerminalOptions, key, mouse, paste,

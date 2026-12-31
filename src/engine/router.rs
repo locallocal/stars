@@ -1,0 +1,102 @@
+//! Only route here. Each destination owns its validation, effects and replies.
+use super::{Command, Core, Update, project::Scan};
+use crate::{agents::is_agent, jobs, redaction::redact};
+use anyhow::{Result, ensure};
+use std::{ops::ControlFlow, sync::mpsc};
+
+fn forward<T>(tx: &mpsc::Sender<T>, request: T, service: &str) -> Result<()> {
+    tx.send(request)
+        .map_err(|_| anyhow::anyhow!("{service}服务已停止"))
+}
+
+impl Core {
+    pub(super) fn dispatch(&mut self, cmd: Command) -> Result<ControlFlow<()>> {
+        use Command::*;
+        match cmd {
+            Hosts(r) => forward(&self.services.hosts, r, "主机")?,
+            Runs(r) => forward(&self.services.runs, r, "编排")?,
+            Bots(r) => forward(&self.services.bots, r, "星使")?,
+            Race(r) => forward(&self.services.race, r, "竞速")?,
+            Issues(r) => forward(&self.services.issues, r, "集成")?,
+            Remote(r) => {
+                self.mobile.run(r, &self.db)?;
+            }
+            Mobile(r) => self.companion(r),
+            #[cfg(unix)]
+            Attach(r) => self.attach(r),
+            Cli(c) => self.dispatch_cli(c),
+            Launch(job) => {
+                let owner = job.owner;
+                let result = match self.launch_job(job) {
+                    Ok(id) => jobs::Event::Started(id),
+                    Err(e) => jobs::Event::Failed(redact(&format!("{e:#}"))),
+                };
+                self.services.event(owner, result);
+            }
+            Reply(reply) => self.reply_to_job(reply)?,
+            OpenHost(id, agent) => self.open_host(id, agent)?,
+            Start(root, agent, existing, link) => {
+                self.launch(root, agent, existing, link)?;
+            }
+            Branch(root, agent, link, text) => {
+                ensure!(link.parent.is_some() && is_agent(&agent), "请选择 Agent");
+                let id = self.launch(root, agent, None, link)?;
+                self.send(Update::Seed(id, text));
+            }
+            Prepared(path, agent, prompt, reply) => self.prepared(path, agent, prompt, reply)?,
+            Inspect(path) => self.jobs.send(Scan::Read(path, true))?,
+            Inspected(s, select) => self.inspected(s, select)?,
+            Forget(root) => self.forget(root)?,
+            Failed(e) => {
+                self.refresh_inflight = false;
+                self.error(e);
+            }
+            Preview(path, file, diff) => self.jobs.send(Scan::Preview(path, file, diff))?,
+            Create(path, slug) => self.jobs.send(Scan::Create(path, slug))?,
+            Symbols(project, q, id) => self.jobs.send(Scan::Symbols(project, q, id))?,
+            Files(root, id, files) => self.jobs.send(Scan::Files(root, id, files))?,
+            History(id) => self.history(id)?,
+            Notes(root, request) => {
+                ensure!(request.root() == root, "批注不属于当前项目");
+                self.notes(request)?;
+            }
+            Detect => self.detect()?,
+            Configure(id, path) => self.configure(id, path)?,
+            Profile(id) => {
+                self.db.select_profile(id)?;
+                self.profiles()?;
+            }
+            AddProfile(name) => {
+                let id = self.db.add_profile(&name)?;
+                self.db.select_profile(id)?;
+                self.profiles()?;
+            }
+            Budget(id, values) => {
+                self.db.budget(id, &values)?;
+                self.profiles()?;
+            }
+            Dashboard => self.dashboard()?,
+            View(id, chat) => self.db.set_view(id, chat)?,
+            Hook(id, g, msg) => self.hook(id, g, msg),
+            Deliver(id, text, notes) => self.deliver(id, text, notes)?,
+            RunPreview(target) => self.run_preview(target)?,
+            RunBounds([x, y, w, h]) => self.run_host.position(x, y, w, h),
+            Browser(root, target) => self.browser(root, target)?,
+            HideBrowser => self.hide_browser(),
+            Position([x, y, w, h]) => self.host.position(x, y, w, h),
+            Select(id) => self.views.select(id),
+            Visible(ids) => self.views.show(ids),
+            Size(id, cols, rows) => self.set_size(id, cols, rows)?,
+            Stream(id, g, event) => self.stream(id, g, event)?,
+            Input(id, input) => self.input(id, input)?,
+            Check(target) => self.check_ports(target),
+            Close(Some(id)) => self.close(id)?,
+            Close(None) => {
+                self.close_all()?;
+                return Ok(ControlFlow::Break(()));
+            }
+            Shutdown => return Ok(ControlFlow::Break(())),
+        }
+        Ok(ControlFlow::Continue(()))
+    }
+}
