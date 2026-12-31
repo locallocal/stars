@@ -1,7 +1,26 @@
 use super::*;
+pub(super) const FILTERS: [&str; 7] = ["全部", "主机", "项目", "会话", "Bots", "Issues", "命令"];
+fn score(name: &str, query: &str) -> Option<usize> {
+    if query.is_empty() {
+        return Some(0);
+    }
+    let value = name.to_lowercase();
+    if let Some(pos) = value.find(query) {
+        return Some(pos.min(99));
+    }
+    let mut rest = value.as_str();
+    let mut cost = 100;
+    for c in query.chars().filter(|c| !c.is_whitespace()) {
+        let offset = rest.find(c)?;
+        cost += offset;
+        rest = &rest[offset + c.len_utf8()..];
+    }
+    Some(cost)
+}
+
 impl Workspace {
     pub(super) fn results(&self) -> Vec<(String, Act)> {
-        let mut entries = vec![
+        let mut entries: Vec<(String, Act)> = vec![
             ("打开项目".into(), Act::Open),
             ("Needs You · 待处理".into(), Act::Bots(bots::Action::Inbox)),
             ("新建会话".into(), Act::New),
@@ -15,6 +34,15 @@ impl Workspace {
             (
                 "Issues · GitHub / Linear / Jira".into(),
                 Act::Deck(Some(Deck::Issues)),
+            ),
+            (
+                "Hosts · 宿主机与云沙箱".into(),
+                Act::Deck(Some(Deck::Hosts)),
+            ),
+            ("Remote · 移动接管".into(), Act::Deck(Some(Deck::Remote))),
+            (
+                "Marketplace · 扩展与主题".into(),
+                Act::Deck(Some(Deck::Extensions)),
             ),
             ("左右分屏".into(), Act::Pane(panes::Action::Split(false))),
             ("上下分屏".into(), Act::Pane(panes::Action::Split(true))),
@@ -39,33 +67,73 @@ impl Workspace {
                 ("分叉会话".into(), Act::Modal(Dialog::Branch("fork"))),
             ]);
         }
+        for (text, _) in &mut entries {
+            if let Some(localized) = crate::extensions::locale::translate(text) {
+                *text = localized;
+            }
+        }
         for s in &self.sessions {
             entries.push((
-                format!("{}  ·  {}  #{}", name(&s.root), preset(&s.agent).name, s.id),
+                format!(
+                    "{}  ·  {}  ·  {}  #{}",
+                    self.hosts.name(s.id).unwrap_or("Local"),
+                    name(&s.root),
+                    preset(&s.agent).name,
+                    s.id
+                ),
                 Act::Session(s.id),
             ));
         }
         for p in PRESETS.iter().filter(|p| self.available.contains(&p.id)) {
-            entries.push((format!("启动 {}", p.name), Act::Start(p.id)));
+            entries.push((format!("{} {}", "启动".ui_text(), p.name), Act::Start(p.id)));
         }
         for root in &self.roots {
-            entries.push((format!("打开 {}", name(root)), Act::Inspect(root.clone())));
+            entries.push((
+                format!("{} {}", "打开".ui_text(), name(root)),
+                Act::Inspect(root.clone()),
+            ));
         }
-        let q = self.query.to_lowercase();
-        entries.retain(|(s, _)| s.to_lowercase().contains(&q));
+        entries.extend(self.host_results());
+        entries.extend(self.bots.jump_bots());
+        entries.extend(self.jump_issues());
+        let query = self.query.trim().to_lowercase();
+        let filter = if query.starts_with('@') {
+            4
+        } else {
+            self.jump_filter
+        };
+        let q = query.trim_start_matches('@').trim();
         if !q.is_empty()
+            && matches!(filter, 0 | 2)
             && let Some(p) = &self.project
         {
             entries.extend(
                 p.files
                     .iter()
-                    .filter(|f| f.to_lowercase().contains(&q))
-                    .take(10)
+                    .filter(|f| score(f, q).is_some())
+                    .take(40)
                     .map(|f| (f.clone(), Act::File(f.clone(), false))),
             );
         }
-        entries.truncate(9);
-        entries
+        let mut hits = entries
+            .into_iter()
+            .filter_map(|(text, act)| {
+                let group = match &act {
+                    Act::Hosts(_) => 1,
+                    Act::Inspect(_) | Act::File(..) => 2,
+                    Act::Session(_) => 3,
+                    Act::Bots(bots::Action::Run(_) | bots::Action::Home) => 4,
+                    Act::Issues(issues::Action::Jump(..)) => 5,
+                    _ => 6,
+                };
+                if filter != 0 && filter != group {
+                    return None;
+                }
+                Some((score(&text, q)?, text, act))
+            })
+            .collect::<Vec<_>>();
+        hits.sort_by_key(|(s, _, _)| *s);
+        hits.into_iter().map(|(_, text, act)| (text, act)).collect()
     }
     fn primary(&self, id: &'static str, title: &'static str, act: Act, cx: &Cx) -> Stateful<Div> {
         row()
@@ -272,7 +340,7 @@ impl Workspace {
             Dialog::Create => "新建 Git Worktree",
             Dialog::Jump => "快速跳转",
             Dialog::Programs => "配置 CLI 程序",
-            Dialog::Info => "Stars   ·   v0.6 RC",
+            Dialog::Info => "Stars   ·   v1.0 GA",
             Dialog::Metrics => "当前会话遥测",
             Dialog::Remove(_) => "移除项目记录",
             Dialog::Confirm { ports, .. } if !ports.is_empty() => "检测到正在监听的服务",
@@ -281,7 +349,11 @@ impl Workspace {
         };
         let mut body = col()
             .id("modal-body")
-            .w(px(460.))
+            .w(px(if matches!(dialog, Dialog::Jump) {
+                640.
+            } else {
+                460.
+            }))
             .max_h(relative(0.88))
             .overflow_y_scroll()
             .p(px(19.))
@@ -296,7 +368,15 @@ impl Workspace {
                     .w_full()
                     .child(icon("logo", GOLD, 18.))
                     .gap(px(9.))
-                    .child(label(title.to_owned(), MAIN, 15.).font_weight(FontWeight::SEMIBOLD))
+                    .child(
+                        label(
+                            crate::extensions::locale::translate(title)
+                                .unwrap_or_else(|| title.to_owned()),
+                            MAIN,
+                            15.,
+                        )
+                        .font_weight(FontWeight::SEMIBOLD),
+                    )
                     .child(grow())
                     .child(self.glyph("dismiss", "x", Act::Dismiss, cx)),
             );
@@ -305,6 +385,7 @@ impl Workspace {
                 .child(label("取消", SUB, 13.))
         };
         let paragraph = |s: String| {
+            let s = crate::extensions::locale::translate(&s).unwrap_or(s);
             div()
                 .text_color(rgb(SUB))
                 .line_height(px(21.))
@@ -451,13 +532,15 @@ impl Workspace {
                     );
             }
             Dialog::Jump => {
-                body = body.child(self.single_field("搜索项目、命令、会话或文件…"));
+                body = body.child(self.single_field("搜索主机、项目、会话、星使、任务或命令…"));
                 let results = self.results();
                 if results.is_empty() {
                     body = body.child(label("没有匹配结果", SUB, 13.));
                 }
                 let mut list = col().gap(px(3.));
-                for (n, (name, act)) in results.into_iter().enumerate() {
+                let count=results.len();
+                let offset=self.index.saturating_sub(4).min(count.saturating_sub(9));
+                for (n, (name, act)) in results.into_iter().enumerate().skip(offset).take(9) {
                     list = list.child(
                         self.button(("result", n), act, cx)
                             .when(n == self.index, |d| d.bg(rgb(RAISED)))
@@ -467,7 +550,7 @@ impl Workspace {
                             ),
                     );
                 }
-                body = body.child(list);
+                body = body.child(list).child(row().gap(px(8.)).child(self.button("jump-filter",Act::JumpFilter,cx).child(tag("Tab")).child(label(if self.query.starts_with('@'){"Bots"}else{FILTERS[self.jump_filter]},GOLD,12.))).child(mono(count.to_string(),SUB,11.)).child(grow()).child(mono("↵ Open    Esc Close    ↑↓ Move    @ Bots",SUB,11.)));
             }
             Dialog::Info => {
                 body=body.child(paragraph("Rust  ·  GPUI  ·  Ghostty VT".into()))

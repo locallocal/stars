@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Stars
+Comment=Native workspace for CLI agents
+Comment[zh_CN]=本机与远端终端工作台
+Exec=stars-desktop
+TryExec=stars-desktop
+Icon=dev.stars.Stars
+Terminal=false
+Categories=Development;Utility;
+StartupNotify=true

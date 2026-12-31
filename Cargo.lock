@@ -5639,15 +5639,17 @@ dependencies = [
 
 [[package]]
 name = "stars"
-version = "0.6.0-rc.1"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "async-channel 2.5.0",
  "chrono",
  "croner",
  "directories",
+ "getrandom 0.3.4",
  "ghostty-vt",
  "gpui",
+ "httparse",
  "libc",
  "portable-pty",
  "regex",
@@ -5657,9 +5659,11 @@ dependencies = [
  "serde_json",
  "serde_yaml_ng",
  "sha2 0.10.9",
+ "subtle",
  "sysinfo 0.37.2",
  "tempfile",
  "unicode-width",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

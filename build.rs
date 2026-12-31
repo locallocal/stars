@@ -3,7 +3,9 @@ use std::{env, path::PathBuf, process::Command};
 fn main() {
     println!("cargo:rerun-if-changed=preview");
     println!("cargo:rerun-if-env-changed=DEVELOPER_DIR");
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
+    if env::var_os("CARGO_FEATURE_DESKTOP").is_none()
+        || env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos")
+    {
         return;
     }
     let arch = match env::var("CARGO_CFG_TARGET_ARCH").as_deref() {

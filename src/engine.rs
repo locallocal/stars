@@ -1,9 +1,10 @@
 //! A single writer owns session lifetimes, Ghostty and the SQLite connection.
 //! Git operations run on a serial worker so a large diff cannot stall keystrokes.
+mod access;
 use crate::{
-    bots, integrations as issues,
+    bots, hosts, integrations as issues,
     jobs::{self, Owner},
-    race, runs,
+    race, remote, runs,
 };
 use crate::{
     collaboration::Inbox,
@@ -28,6 +29,12 @@ use std::{
 };
 
 pub enum Command {
+    Hosts(hosts::Request),
+    OpenHost(i64, String),
+    Remote(remote::Request),
+    Mobile(remote::Mobile),
+    #[cfg(unix)]
+    Attach(crate::cli::attach::Request),
     Launch(jobs::Launch),
     Cli(jobs::Cli),
     Runs(runs::Request),
@@ -77,6 +84,8 @@ pub enum Command {
 }
 
 pub enum Update {
+    Hosts(hosts::Event),
+    Remote(remote::Status),
     Runs(runs::Event),
     Bots(bots::Event),
     Race(race::Event),
@@ -112,6 +121,13 @@ pub type Sender = SyncSender<Command>;
 type Ui = async_channel::Sender<Update>;
 
 struct Live {
+    remote: bool,
+    alias: Option<String>,
+    clients: Vec<async_channel::Sender<Arc<[u8]>>>,
+    summary: String,
+    waiting: bool,
+    done: bool,
+    approval: bool,
     owner: Option<Owner>,
     size: (u16, u16),
     initial: Option<(Instant, Instant, String)>,
@@ -185,12 +201,21 @@ fn scanner(tx: Sender, ui: Ui) -> mpsc::Sender<Scan> {
 }
 
 pub fn start(initial: Option<PathBuf>) -> (Sender, async_channel::Receiver<Update>) {
+    start_as(initial, remote::Mode::Desktop)
+}
+pub fn start_as(
+    initial: Option<PathBuf>,
+    mode: remote::Mode,
+) -> (Sender, async_channel::Receiver<Update>) {
     let (ui, events) = async_channel::bounded(64);
     let (tx, rx) = mpsc::sync_channel(1024);
     let sender = tx.clone();
     thread::spawn(move || {
         let result = (|| -> Result<()> {
             let db = Store::open().or_else(|e| {
+                if mode.headless() {
+                    return Err(e);
+                }
                 ui.send_blocking(Update::Error(redact(&format!(
                     "无法写入本地索引，使用临时会话 · {e}"
                 ))))
@@ -199,6 +224,7 @@ pub fn start(initial: Option<PathBuf>) -> (Sender, async_channel::Receiver<Updat
             })?;
             let server = crate::cli::listen(sender.clone())?;
             let mut core = Core {
+                mobile: remote::Server::new(mode, sender.clone(), ui.clone(), &db)?,
                 services: Services::start(sender.clone(), ui.clone()),
                 server,
                 visible: Default::default(),
@@ -282,6 +308,7 @@ pub fn start(initial: Option<PathBuf>) -> (Sender, async_channel::Receiver<Updat
 }
 
 struct Services {
+    hosts: mpsc::Sender<hosts::Request>,
     runs: mpsc::Sender<runs::Request>,
     race: mpsc::Sender<race::Request>,
     bots: mpsc::Sender<bots::Request>,
@@ -290,6 +317,7 @@ struct Services {
 impl Services {
     fn start(tx: Sender, ui: Ui) -> Self {
         Self {
+            hosts: hosts::start(tx.clone(), ui.clone()),
             runs: runs::start(tx.clone(), ui.clone()),
             bots: bots::start(tx.clone(), ui.clone()),
             race: race::start(tx.clone(), ui.clone()),
@@ -311,6 +339,7 @@ impl Services {
     }
 }
 struct Core {
+    mobile: remote::Server,
     server: crate::cli::Server,
     services: Services,
     visible: BTreeSet<i64>,
@@ -394,6 +423,7 @@ impl Core {
         Ok(changed)
     }
     fn poll(&mut self) -> Result<()> {
+        self.mobile.tick(&self.db)?;
         let mut changed = false;
         for (&id, l) in &mut self.live {
             let bot = l.owner.filter(|owner| matches!(owner, Owner::Bot(_)));
@@ -492,8 +522,23 @@ impl Core {
         root: PathBuf,
         agent: String,
         existing: Option<i64>,
+        link: Link,
+        owner: Option<Owner>,
+    ) -> Result<i64> {
+        let host = existing
+            .map(|id| hosts::for_session(&self.db, id))
+            .transpose()?
+            .flatten();
+        self.launch_at(root, agent, existing, link, owner, host)
+    }
+    fn launch_at(
+        &mut self,
+        root: PathBuf,
+        agent: String,
+        existing: Option<i64>,
         mut link: Link,
         owner: Option<Owner>,
+        host: Option<hosts::Config>,
     ) -> Result<i64> {
         if let Some(id) = existing {
             link = self
@@ -518,13 +563,15 @@ impl Core {
                 "父会话不可用"
             );
         }
-        if agent == "shell" {
+        if agent == "shell" || host.is_some() {
             link = Link::default();
         }
         let home = self.db.profile_home(link.profile, &agent)?;
         let (cols, rows) = self.size;
         let vt = Vt::new(cols, rows)?;
-        let stats = if home.is_none() {
+        let stats = if host.is_some() {
+            Telemetry::new("shell", &root)
+        } else if home.is_none() {
             Telemetry::new(&agent, &root)
         } else {
             Telemetry::for_profile(&agent, &root, home.as_deref())
@@ -540,7 +587,7 @@ impl Core {
         let tx = self.tx.clone();
         let paths = self.db.launchers()?;
         let hook = self.tx.clone();
-        let inbox = if agent != "shell" {
+        let inbox = if agent != "shell" && host.is_none() {
             Inbox::open(move |msg| {
                 let _ = hook.send(Command::Hook(id, generation, msg));
             })
@@ -548,21 +595,28 @@ impl Core {
         } else {
             None
         };
-        let pty = match Pty::spawn(
-            &agent,
-            &root,
-            paths.get(&agent).map(|p| p.as_path()),
-            home.as_deref(),
-            inbox
-                .as_ref()
-                .map(Inbox::path)
-                .as_deref()
-                .map(|path| (path, id, self.server.path.as_path())),
-            (cols, rows),
-            move |e| {
-                let _ = tx.send(Command::Stream(id, generation, e));
-            },
-        ) {
+        let emit = move |e| {
+            let _ = tx.send(Command::Stream(id, generation, e));
+        };
+        let started = if let Some(config) = &host {
+            ensure!(config.root == root, "目标绑定的工作树不匹配");
+            Pty::spawn_host(config, &agent, (cols, rows), emit)
+        } else {
+            Pty::spawn(
+                &agent,
+                &root,
+                paths.get(&agent).map(|p| p.as_path()),
+                home.as_deref(),
+                inbox
+                    .as_ref()
+                    .map(Inbox::path)
+                    .as_deref()
+                    .map(|path| (path, id, self.server.path.as_path())),
+                (cols, rows),
+                emit,
+            )
+        };
+        let pty = match started {
             Ok(p) => p,
             Err(e) => {
                 if existing.is_none() {
@@ -572,6 +626,15 @@ impl Core {
                 return Err(e);
             }
         };
+        if let Some(config) = &host
+            && existing.is_none()
+        {
+            if let Err(e) = hosts::remember(&self.db, id, config.id) {
+                self.db.delete(id)?;
+                return Err(e);
+            }
+            let _ = self.services.hosts.send(hosts::Request::Refresh);
+        }
         self.db.set_link(id, &link)?;
         let run = self.db.begin_run(id)?;
         let pid = pty.pid();
@@ -580,6 +643,13 @@ impl Core {
         self.live.insert(
             id,
             Live {
+                remote: host.is_some(),
+                alias: None,
+                clients: vec![],
+                summary: String::new(),
+                waiting: false,
+                done: false,
+                approval: false,
                 owner,
                 size: (cols, rows),
                 initial: None,
@@ -597,7 +667,7 @@ impl Core {
                 root: root.clone(),
             },
         );
-        if owner.is_some() {
+        if owner.is_some() || self.mobile.mode.headless() {
             self.library()?;
             return Ok(id);
         }
@@ -625,6 +695,10 @@ impl Core {
         };
         match event {
             pty::Event::Output(b) => {
+                if !l.clients.is_empty() {
+                    let shared: Arc<[u8]> = Arc::from(b.as_slice());
+                    l.clients.retain(|c| c.try_send(shared.clone()).is_ok());
+                }
                 l.stats.feed(&b);
                 // FinalTerm markers should reach the sidebar on the same turn,
                 // independently of the slower native transcript refresh.
@@ -712,6 +786,25 @@ impl Core {
             ensure!(self.live.contains_key(&id), "来源会话不可用");
         }
         match c.args.first().map(String::as_str) {
+            Some("remote" | "pair" | "devices" | "revoke" | "daemon") => {
+                ensure!(c.session.is_none(), "请在独立终端管理接管服务");
+                if c.args.first().is_some_and(|s| s == "daemon") && action == Some("stop") {
+                    ensure!(self.mobile.mode.headless(), "当前实例为桌面端");
+                    ensure!(
+                        self.live.is_empty() || c.flag("--confirm") == Some("stop"),
+                        "仍有运行中的会话，确认结束全部进程请加 --confirm stop"
+                    );
+                    self.tx
+                        .try_send(Command::Close(None))
+                        .map_err(|_| anyhow::anyhow!("引擎繁忙"))?;
+                    let _ = c.reply.send(Ok("starsd 正在退出".into()));
+                } else {
+                    let result = self
+                        .mobile
+                        .run(remote::Request::parse(&c.args)?, &self.db)?;
+                    let _ = c.reply.send(Ok(result));
+                }
+            }
             Some("run") => {
                 self.services
                     .runs
@@ -746,6 +839,7 @@ impl Core {
                     .map_err(|_| anyhow::anyhow!("集成服务不可用"))?;
             }
             Some("preview") if action == Some("open") => {
+                ensure!(!self.mobile.mode.headless(), "无头服务未启用桌面预览");
                 let target = c.args.get(2).context("缺少预览地址")?;
                 let shot = c.args.iter().any(|s| s == "--screenshot");
                 ensure!(
@@ -822,6 +916,28 @@ impl Core {
     fn handle(&mut self, cmd: Command) -> Result<bool> {
         use Command::*;
         match cmd {
+            Hosts(r) => self
+                .services
+                .hosts
+                .send(r)
+                .map_err(|_| anyhow::anyhow!("主机服务已停止"))?,
+            OpenHost(id, agent) => {
+                let cfg = hosts::load(&self.db, id)?;
+                self.launch_at(
+                    cfg.root.clone(),
+                    agent,
+                    None,
+                    Link::default(),
+                    None,
+                    Some(cfg),
+                )?;
+            }
+            Remote(r) => {
+                self.mobile.run(r, &self.db)?;
+            }
+            Mobile(r) => self.companion(r),
+            #[cfg(unix)]
+            Attach(r) => self.attach(r),
             Runs(r) => self
                 .services
                 .runs
@@ -1020,6 +1136,23 @@ impl Core {
                     if let Some(o) = self.live[&id].owner {
                         self.services.event(o, jobs::Event::Message(m.clone()));
                     }
+                    if let Some(l) = self.live.get_mut(&id) {
+                        if m.role == "system"
+                            && matches!(
+                                m.title.as_str(),
+                                "question" | "waiting_user" | "worker_done" | "heartbeat"
+                            )
+                        {
+                            if m.title != "heartbeat" || !l.waiting {
+                                l.waiting = matches!(m.title.as_str(), "question" | "waiting_user");
+                                l.done = m.title == "worker_done";
+                                l.approval = m.title == "waiting_user";
+                                l.summary = crate::remote::summary(&m.text);
+                            }
+                        } else if m.role == "approval" {
+                            l.approval = false;
+                        }
+                    }
                     self.send(Update::Hook(id, m));
                 }
             }
@@ -1029,6 +1162,7 @@ impl Core {
                     .get_mut(&id)
                     .ok_or_else(|| anyhow::anyhow!("会话未运行，草稿已保留"))?;
                 ensure!(l.agent != "shell", "不能将反馈发送到 Shell");
+                ensure!(!l.remote, "请在目标终端核对当前连接并直接输入");
                 ensure!(l.initial.is_none(), "任务正在准备中，请等待首次投递");
                 ensure!(
                     !text.trim().is_empty()
@@ -1043,6 +1177,10 @@ impl Core {
                     "批注工作区不一致"
                 );
                 l.pty.deliver(bytes, text)?;
+                l.waiting = false;
+                l.done = false;
+                l.approval = false;
+                l.summary.clear();
                 l.outbox = Some(notes);
             }
             Notes(root, request) => {

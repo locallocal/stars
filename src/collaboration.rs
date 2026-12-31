@@ -110,18 +110,22 @@ impl Drop for Inbox {
         }
     }
 }
-#[cfg(not(unix))]
-pub struct Inbox;
-#[cfg(not(unix))]
+#[cfg(windows)]
+pub struct Inbox(crate::cli::windows::Listener);
+#[cfg(windows)]
 impl Inbox {
-    pub fn open(_: impl Fn(Message) + Send + 'static) -> anyhow::Result<Self> {
-        anyhow::bail!("Unix only")
+    pub fn open(on_message: impl Fn(Message) + Send + 'static) -> anyhow::Result<Self> {
+        Ok(Self(crate::cli::windows::inbox(move |bytes| {
+            let event = hook(bytes).ok_or_else(|| anyhow::anyhow!("不支持的会话事件"))?;
+            on_message(event);
+            Ok(String::new())
+        })?))
     }
     pub fn path(&self) -> PathBuf {
-        PathBuf::new()
+        self.0.path.clone()
     }
 }
-#[cfg(unix)]
+
 fn hook(bytes: &[u8]) -> Option<Message> {
     let v: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     let role = match v["type"].as_str()? {

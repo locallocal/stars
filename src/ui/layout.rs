@@ -97,9 +97,12 @@ impl Workspace {
                         label(
                             format!(
                                 "{} · {}",
-                                self.profile_label(
-                                    current.map_or(self.profile, |s| s.link.profile)
-                                ),
+                                current
+                                    .and_then(|s| self.hosts.name(s.id))
+                                    .map(str::to_owned)
+                                    .unwrap_or_else(|| self.profile_label(
+                                        current.map_or(self.profile, |s| s.link.profile)
+                                    )),
                                 if model.is_empty() { agent } else { model }
                             ),
                             tint,
@@ -307,7 +310,7 @@ impl Workspace {
                 let selected = self.current == Some(s.id);
                 let live = s.pid.is_some();
                 let state = if let Some(code) = s.exit {
-                    format!("已退出 · {code}")
+                    format!("{} · {code}", "已退出".ui_text())
                 } else if !live {
                     "休眠 · 点击重启".into()
                 } else if s.metrics.status.is_empty() {
@@ -316,15 +319,15 @@ impl Workspace {
                     s.metrics.status.clone()
                 };
                 let relation = match (s.link.parent, s.link.kind.as_str()) {
-                    (Some(n), "handoff") => format!("接棒 #{n}"),
-                    (Some(n), "review") => format!("审查 #{n}"),
-                    (Some(n), "fork") => format!("分叉 #{n}"),
+                    (Some(n), "handoff") => format!("{} #{n}", "接棒".ui_text()),
+                    (Some(n), "review") => format!("{} #{n}", "审查".ui_text()),
+                    (Some(n), "fork") => format!("{} #{n}", "分叉".ui_text()),
                     _ if self
                         .sessions
                         .iter()
                         .any(|c| c.link.parent == Some(s.id) && c.link.kind == "handoff") =>
                     {
-                        "已交棒".into()
+                        "已交棒".ui_text().to_string()
                     }
                     _ => String::new(),
                 };
@@ -339,6 +342,7 @@ impl Workspace {
                 } else {
                     MUTED
                 };
+                let state = crate::extensions::locale::translate(&state).unwrap_or(state);
                 group = group.child(
                     row()
                         .ml(px(depth.min(3) as f32 * 9.))
@@ -376,7 +380,12 @@ impl Workspace {
                                                 label(p.name, if live { MAIN } else { SUB }, 13.)
                                                     .truncate(),
                                             )
-                                            .child(mono(format!("#{}", s.id), MUTED, 10.)),
+                                            .child(mono(format!("#{}", s.id), MUTED, 10.))
+                                            .when_some(self.hosts.name(s.id), |row, host| {
+                                                row.child(
+                                                    label(cut(host, 14), BLUE, 10.).truncate(),
+                                                )
+                                            }),
                                     )
                                     .child(
                                         row()
@@ -388,7 +397,7 @@ impl Workspace {
                                             .child(
                                                 label(
                                                     if !live && s.metrics.transcript.is_some() {
-                                                        "休眠 · 回看".into()
+                                                        "休眠 · 回看".ui_text().to_string()
                                                     } else if s.link.profile != 0 {
                                                         format!(
                                                             "{} · {state}",
@@ -505,7 +514,11 @@ impl Workspace {
                     self.button("cycle", Act::Cycle, cx)
                         .flex_1()
                         .child(dot(if self.running() > 0 { GREEN } else { MUTED }))
-                        .child(mono(format!("{} Running", self.running()), SUB, 12.))
+                        .child(mono(
+                            format!("{} {}", self.running(), "Running".ui_text()),
+                            SUB,
+                            12.,
+                        ))
                         .child(grow())
                         .child(tag(format!("{MOD}."))),
                 ),

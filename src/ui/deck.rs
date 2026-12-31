@@ -123,10 +123,36 @@ impl Workspace {
                     }),
             );
         }
-        list
+        let mut tools = if compact {
+            col()
+        } else {
+            row().justify_between().mt(px(3.))
+        };
+        for (d, symbol, title) in [
+            (Deck::Hosts, "hosts", "主机"),
+            (Deck::Remote, "phone", "接管"),
+            (Deck::Extensions, "extensions", "扩展"),
+        ] {
+            let selected = self.deck == Some(d);
+            let ink = if selected { BLUE } else { SUB };
+            tools = tools.child(
+                self.button(symbol, Act::Deck((!selected).then_some(d)), cx)
+                    .gap(px(4.))
+                    .px(px(5.))
+                    .justify_center()
+                    .when(selected, |el| el.bg(rgb(RAISED)))
+                    .when(compact, |el| el.size(px(31.)).px_0())
+                    .child(icon(symbol, ink, 15.))
+                    .when(!compact, |el| el.child(label(title, ink, 12.).truncate())),
+            );
+        }
+        list.child(tools)
     }
     pub(super) fn deck_page(&mut self, deck: Deck, cx: &mut Cx) -> Div {
         let content = match deck {
+            Deck::Hosts => self.hosts_view(cx),
+            Deck::Extensions => self.extensions_view(cx),
+            Deck::Remote => self.remote_view(cx),
             Deck::Runs => self.runs_view(cx),
             Deck::Race => self.race_view(cx),
             Deck::Bots => self.bots_view(cx),

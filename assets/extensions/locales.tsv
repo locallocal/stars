@@ -1,0 +1,535 @@
+项目	專案	Projects	プロジェクト	프로젝트	Projekte
+会话	工作階段	Sessions	セッション	세션	Sitzungen
+新建会话	新增工作階段	New session	新規セッション	새 세션	Neue Sitzung
+快速跳转	快速跳轉	Quick jump	クイック移動	빠른 이동	Schnellzugriff
+观星台	觀星台	Observatory	統計	관측소	Statistik
+星阵编排	星陣編排	Orchestration	タスク編成	작업 구성	Abläufe
+竞速	競速	Race	レース	경쟁	Vergleich
+星使	星使	Bots	ボット	봇	Bots
+任务	任務	Issues	課題	이슈	Aufgaben
+主机	主機	Hosts	ホスト	호스트	Hosts
+接管	接管	Control	操作	제어	Zugriff
+扩展	擴充	Add-ons	拡張	확장	Extras
+打开项目	開啟專案	Open project	プロジェクトを開く	프로젝트 열기	Projekt öffnen
+打开其他项目	開啟其他專案	Open another project	別のプロジェクトを開く	다른 프로젝트 열기	Anderes Projekt öffnen
+打开本地目录	開啟本機目錄	Open local folder	フォルダを開く	로컬 폴더 열기	Lokalen Ordner öffnen
+打开本地项目	開啟本機專案	Open local project	ローカルプロジェクトを開く	로컬 프로젝트 열기	Lokales Projekt öffnen
+欢迎使用 Stars	歡迎使用 Stars	Welcome to Stars	Stars へようこそ	Stars에 오신 것을 환영합니다	Willkommen bei Stars
+支持普通目录与 Git 仓库	支援一般目錄與 Git 儲存庫	Folders and Git repositories	フォルダと Git リポジトリに対応	폴더와 Git 저장소 지원	Ordner und Git-Repositorys
+新建工作树	新增工作樹	New worktree	ワークツリーを作成	새 워크트리	Neuer Worktree
+新建 Worktree	新增 Worktree	New worktree	ワークツリーを作成	새 워크트리	Neuer Worktree
+新建 Git Worktree	新增 Git Worktree	New Git worktree	Git ワークツリーを作成	새 Git 워크트리	Neuer Git-Worktree
+新建隔离工作树	新增隔離工作樹	Create isolated worktree	独立ワークツリーを作成	격리 워크트리 만들기	Isolierter Worktree
+切换工作树	切換工作樹	Switch worktree	ワークツリーの切替	워크트리 전환	Worktree wechseln
+切换活跃会话	切換作用中工作階段	Switch active session	セッションの切替	활성 세션 전환	Sitzung wechseln
+创建并打开	建立並開啟	Create and open	作成して開く	만들고 열기	Erstellen und öffnen
+创建并选用	建立並使用	Create and select	作成して選択	만들고 선택	Erstellen und wählen
+打开	開啟	Open	開く	열기	Öffnen
+打开 Shell	開啟 Shell	Open shell	シェルを開く	셸 열기	Shell öffnen
+启动	啟動	Start	起動	시작	Starten
+打开预览	開啟預覽	Open preview	プレビューを開く	미리보기 열기	Vorschau öffnen
+打开观星台	開啟觀星台	Open observatory	統計を開く	관측소 열기	Statistik öffnen
+账号与配额	帳號與配額	Accounts & quotas	アカウントと上限	계정 및 할당량	Konten & Limits
+本地滚动预算	本機滾動預算	Rolling budget	期間予算	이동 예산	Rollierendes Budget
+保存预算	儲存預算	Save budget	予算を保存	예산 저장	Budget speichern
+本地预算	本機預算	Local budget	ローカル予算	로컬 예산	Lokales Budget
+默认	預設	Default	既定	기본값	Standard
+新建隔离账号	新增隔離帳號	New isolated account	独立アカウントを作成	격리 계정 만들기	Isoliertes Konto
+独立配置目录	獨立設定目錄	Separate configuration	独立設定	독립 설정	Separate Konfiguration
+沿用系统环境	沿用系統環境	Use system environment	システム環境を使用	시스템 환경 사용	Systemumgebung
+账号别名，例如 Work	帳號別名，例如 Work	Account name, e.g. Work	アカウント名（例 Work）	계정 이름 예시 Work	Kontoname, z. B. Work
+使用独立 HOME、配置和日志目录。请勿在此输入密钥。	使用獨立 HOME、設定和記錄目錄。請勿輸入金鑰。	Uses separate HOME, config and log directories. Do not enter secrets here.	HOME、設定、ログを分離します。秘密鍵を入力しないでください。	HOME, 설정, 로그를 분리합니다. 여기에 키를 입력하지 마세요.	Eigenes HOME und eigene Konfiguration und Protokolle. Keine Schlüssel eingeben.
+设置新会话账号与预算	設定新工作階段帳號與預算	Set account and budget for new sessions	新規セッションのアカウントと予算	새 세션 계정 및 예산	Konto und Budget neuer Sitzungen
+配置	設定	Configure	設定	설정	Einrichten
+配置程序	設定程式	Configure program	プログラム設定	프로그램 설정	Programm einrichten
+配置 CLI 程序	設定 CLI 程式	Configure CLI programs	CLI の設定	CLI 프로그램 설정	CLI einrichten
+配置 CLI	設定 CLI	Configure CLI	CLI 設定	CLI 설정	CLI einrichten
+配置其他 CLI	設定其他 CLI	Configure other CLIs	他の CLI を設定	다른 CLI 설정	Weitere CLI einrichten
+选择程序	選擇程式	Choose program	プログラムを選択	프로그램 선택	Programm wählen
+选择可执行程序	選擇可執行程式	Choose executable	実行ファイルを選択	실행 파일 선택	Programmdatei wählen
+未检测到	未偵測到	Not found	未検出	없음	Nicht gefunden
+已检测到	已偵測到	Detected	検出済み	감지됨	Erkannt
+重置	重設	Reset	リセット	초기화	Zurücksetzen
+关闭当前会话	關閉目前工作階段	Close current session	現在のセッションを閉じる	현재 세션 닫기	Aktuelle Sitzung schließen
+关闭运行中的会话	關閉執行中的工作階段	Close running session	実行中のセッションを閉じる	실행 중인 세션 닫기	Laufende Sitzung schließen
+终止并关闭	終止並關閉	Terminate and close	終了して閉じる	종료 후 닫기	Beenden und schließen
+保持后台运行并隐藏	在背景繼續執行並隱藏	Keep running in background	バックグラウンドで続行	백그라운드에서 계속 실행	Im Hintergrund fortsetzen
+确认多行粘贴	確認多行貼上	Confirm multiline paste	複数行の貼り付けを確認	여러 줄 붙여넣기 확인	Mehrzeiliges Einfügen
+继续粘贴	繼續貼上	Paste anyway	貼り付ける	계속 붙여넣기	Einfügen
+确认	確認	Confirm	確認	확인	Bestätigen
+确认  ↵	確認  ↵	Confirm  ↵	確認  ↵	확인  ↵	Bestätigen  ↵
+取消	取消	Cancel	キャンセル	취소	Abbrechen
+完成	完成	Done	完了	완료	Fertig
+移除	移除	Remove	削除	삭제	Entfernen
+移除项目记录	移除專案記錄	Remove project record	プロジェクト履歴を削除	프로젝트 기록 삭제	Projekteintrag entfernen
+移除记录	移除記錄	Remove record	履歴を削除	기록 삭제	Eintrag entfernen
+打开会话	開啟工作階段	Open session	セッションを開く	세션 열기	Sitzung öffnen
+选择会话	選擇工作階段	Select session	セッションを選択	세션 선택	Sitzung wählen
+左右分屏	左右分割	Split left/right	左右に分割	좌우 분할	Links und rechts
+上下分屏	上下分割	Split top/bottom	上下に分割	상하 분할	Oben und unten
+独立副窗	獨立副視窗	Detached window	別ウィンドウ	분리된 창	Eigenes Fenster
+移至独立窗口	移至獨立視窗	Move to separate window	別ウィンドウへ移動	독립 창으로 이동	In eigenes Fenster
+移回主窗	移回主視窗	Return to main window	メインに戻す	기본 창으로 이동	Zum Hauptfenster
+名称，例如 auth-refactor	名稱，例如 auth-refactor	Name, e.g. auth-refactor	名前（例 auth-refactor）	이름 예시 auth-refactor	Name, z. B. auth-refactor
+可用英文字母、数字、连字符和下划线	可用英文字母、數字、連字號和底線	Use letters, digits, hyphens and underscores	英数字、ハイフン、下線を使用	영문자, 숫자, 하이픈, 밑줄 허용	Buchstaben, Ziffern, Bindestrich und Unterstrich
+没有匹配结果	沒有符合結果	No matches	一致なし	일치 항목 없음	Keine Treffer
+搜索项目、命令、会话或文件…	搜尋專案、指令、工作階段或檔案…	Search projects, commands, sessions or files…	プロジェクト、コマンド、セッション、ファイルを検索…	프로젝트, 명령, 세션 또는 파일 검색…	Projekte, Befehle, Sitzungen oder Dateien suchen…
+⇧ ↵ 换行    ⌘ A 全选    Esc 取消	⇧ ↵ 換行    ⌘ A 全選    Esc 取消	⇧ ↵ New line    ⌘ A Select all    Esc Cancel	⇧ ↵ 改行    ⌘ A 全選択    Esc 取消	⇧ ↵ 줄 바꿈    ⌘ A 전체 선택    Esc 취소	⇧ ↵ Umbruch    ⌘ A Alles    Esc Abbruch
+切换	切換	Switch	切替	전환	Wechseln
+项目侧栏	專案側欄	Project sidebar	プロジェクトサイドバー	프로젝트 사이드바	Projektleiste
+文件与变更	檔案與變更	Files & changes	ファイルと変更	파일 및 변경	Dateien und Änderungen
+Files & Diff	檔案與差異	Files & Diff	ファイルと差分	파일 및 차이	Dateien & Diff
+Files	檔案	Files	ファイル	파일	Dateien
+Diff	差異	Diff	差分	차이	Diff
+Prompts	提示詞	Prompts	指示	프롬프트	Prompts
+Browser	瀏覽器	Browser	ブラウザ	브라우저	Browser
+预览与 Design Mode	預覽與設計模式	Preview & Design Mode	プレビューとデザイン	미리보기 및 디자인	Vorschau & Design
+输入 localhost 地址…	輸入 localhost 位址…	Enter localhost address…	localhost アドレスを入力…	localhost 주소 입력…	Lokale Adresse eingeben…
+localhost:3000 或项目内路径	localhost:3000 或專案內路徑	localhost:3000 or project path	localhost:3000 またはプロジェクト内のパス	localhost:3000 또는 프로젝트 경로	localhost:3000 oder Projektpfad
+仅访问本机回环地址和项目内的预览文件。	僅存取本機回送位址和專案內的預覽檔案。	Only loopback addresses and project preview files are allowed.	ローカルのループバックとプロジェクト内のファイルに限定されます。	루프백 주소와 프로젝트 미리보기 파일만 허용됩니다.	Nur lokale Loopback-Adressen und Vorschaudateien im Projekt sind erlaubt.
+预览本地服务或项目文件	預覽本機服務或專案檔案	Preview local service or project file	ローカルサービスやファイルをプレビュー	로컬 서비스 또는 프로젝트 파일 미리보기	Lokale Vorschau
+打开浮窗	開啟浮窗	Open window	開く	창 열기	Fenster öffnen
+关闭浮窗	關閉浮窗	Close window	閉じる	창 닫기	Schließen
+加入当前 Agent 草稿	加入目前 Agent 草稿	Add to agent draft	エージェントの下書きに追加	에이전트 초안에 추가	Zum Entwurf hinzufügen
+项目预览文件	專案預覽檔案	Project previews	プロジェクトのプレビュー	프로젝트 미리보기	Projektvorschauen
+Needs You · 待处理	Needs You · 待處理	Needs You	要対応	확인 필요	Handlungsbedarf
+Observatory · 观星台	Observatory · 觀星台	Observatory	統計	관측소	Statistik
+Constellation · 星阵编排	Constellation · 星陣編排	Constellation · Orchestration	タスク編成	작업 구성	Abläufe
+Race · 多 Agent 竞速	Race · 多 Agent 競速	Race · Compare agents	レース · エージェントを比較	경쟁 · 에이전트 비교	Agenten vergleichen
+@ Bots · 常驻星使	@ Bots · 常駐星使	@ Bots · Persistent agents	@ ボット · 常駐エージェント	@ 봇 · 상시 에이전트	@ Bots · Daueragenten
+Browser · 网页预览	Browser · 網頁預覽	Browser · Web preview	ブラウザ · ウェブプレビュー	브라우저 · 웹 미리보기	Browser · Webvorschau
+Prompts · 提示词	Prompts · 提示詞	Prompts	指示	프롬프트	Prompts
+Files · 浏览文件	Files · 瀏覽檔案	Files · Browse files	ファイルの一覧	파일 탐색	Dateien durchsuchen
+Diff · 查看变更	Diff · 檢視變更	Diff · Review changes	差分の確認	변경 검토	Änderungen prüfen
+Terminal	終端機	Terminal	端末	터미널	Terminal
+Chat	聊天	Chat	チャット	채팅	Chat
+终端	終端機	Terminal	端末	터미널	Terminal
+等待输入	等待輸入	Waiting	入力待ち	입력 대기	Bereit
+等待确认	等待確認	Awaiting approval	確認待ち	확인 대기	Bestätigung nötig
+输出中	輸出中	Streaming	出力中	출력 중	Ausgabe
+运行中	執行中	Running	実行中	실행 중	Aktiv
+休眠 · 回看	休眠 · 回顧	Sleeping · History	休止 · 履歴	절전 · 기록	Ruht · Verlauf
+休眠 · 点击重启	休眠 · 點擊重啟	Sleeping · Restart	休止 · 再起動	절전 · 재시작	Ruht · Neustart
+进程已退出	程序已結束	Process exited	終了済み	프로세스 종료	Prozess beendet
+进程已退出，按回车重新启动	程序已結束，按 Enter 重新啟動	Process exited. Press Enter to restart.	プロセス終了。Enter で再起動。	프로세스 종료. Enter로 다시 시작합니다.	Beendet. Mit Enter neu starten.
+检查端口…	檢查連接埠…	Checking ports…	ポート確認中…	포트 확인 중…	Prüfe Ports…
+读取中…	讀取中…	Loading…	読込中…	불러오는 중…	Laden…
+本地运行	本機執行	Local	ローカル	로컬	Lokal
+回到底部	回到底部	Jump to bottom	末尾に移動	맨 아래로	Nach unten
+交接	交接	Handoff	引継ぎ	인계	Übergabe
+接棒	接棒	Received	受領	인수	Übernommen
+已交棒	已交棒	Handed off	引継ぎ済み	인계됨	Übergeben
+交棒 · Handoff	交棒 · Handoff	Handoff	引継ぎ	인계	Übergabe
+阶段交接 · Handoff	階段交接 · Handoff	Stage handoff	段階の引継ぎ	단계 인계	Phasenübergabe
+阶段交接	階段交接	Stage handoff	段階の引継ぎ	단계 인계	Phasenübergabe
+建议交接	建議交接	Handoff advised	引継ぎを推奨	인계 권장	Übergabe empfohlen
+回传	回傳	Return	返送	회신	Zurück
+审查	審查	Review	レビュー	검토	Prüfen
+发起独立审查	發起獨立審查	Request independent review	独立レビューを依頼	독립 검토 요청	Unabhängige Prüfung
+独立审查	獨立審查	Independent review	独立レビュー	독립 검토	Unabhängige Prüfung
+跨 Agent 审查	跨 Agent 審查	Cross-agent review	エージェント間レビュー	교차 검토	Agentenprüfung
+分叉	分支	Fork	分岐	분기	Abzweig
+分叉会话	分支工作階段	Fork session	セッションを分岐	세션 분기	Sitzung verzweigen
+独立新会话	獨立新工作階段	New separate session	独立セッション	독립 세션	Eigene Sitzung
+独立配置	獨立設定	Separate configuration	独立設定	독립 설정	Eigene Konfiguration
+数字键 1–0 选择，方向键切换，回车启动	數字鍵 1–0 選擇，方向鍵切換，Enter 啟動	1–0 select, arrows navigate, Enter starts	1–0 で選択、矢印で移動、Enter で起動	1–0 선택, 방향키 이동, Enter 시작	1–0 wählen, Pfeile wechseln, Enter startet
+↵ 启动会话	↵ 啟動工作階段	↵ Start session	↵ セッションを開始	↵ 세션 시작	↵ Starten
+主题	主題	Themes	テーマ	테마	Designs
+语言	語言	Language	言語	언어	Sprache
+界面语言	介面語言	Interface language	表示言語	표시 언어	Anzeigesprache
+插件市场	外掛市集	Marketplace	マーケット	마켓	Katalog
+已安装	已安裝	Installed	導入済み	설치됨	Installiert
+安装	安裝	Install	インストール	설치	Installieren
+更新	更新	Update	更新	업데이트	Aktualisieren
+管理	管理	Manage	管理	관리	Verwalten
+卸载	解除安裝	Uninstall	削除	제거	Entfernen
+停用	停用	Disable	無効化	비활성화	Deaktivieren
+已停用	已停用	Disabled	無効	비활성	Inaktiv
+启用	啟用	Enable	有効化	활성화	Aktivieren
+应用	套用	Apply	適用	적용	Anwenden
+运行	執行	Run	実行	실행	Starten
+运行一次	執行一次	Run once	一度だけ実行	한 번 실행	Einmal starten
+应用内置清单	應用程式內建清單	Bundled manifest	同梱のマニフェスト	기본 제공 명세	Enthaltenes Manifest
+内置	內建	Bundled	標準	기본	Integriert
+社区	社群	Community	コミュニティ	커뮤니티	Community
+社区清单，作者身份未经验证	社群清單，作者身分未驗證	Community manifest, unverified author	コミュニティ提供、作者未確認	커뮤니티 명세, 작성자 미확인	Community-Paket, Autor ungeprüft
+检视面板	檢視面板	Inspector	インスペクタ	검사 패널	Inspektor
+工具适配器	工具配接器	Tool adapter	ツール連携	도구 어댑터	Werkzeugadapter
+语言包	語言套件	Language pack	言語パック	언어 팩	Sprachpaket
+无需额外权限	無需額外權限	No additional access	追加権限なし	추가 권한 없음	Keine Zusatzrechte
+所需权限	所需權限	Permissions required	必要な権限	필요한 권한	Erforderliche Rechte
+读取工作区	讀取工作區	Read workspace	ワークスペースの読取	작업 공간 읽기	Arbeitsbereich lesen
+监听会话状态	監聽工作階段狀態	Observe session state	セッション状態の参照	세션 상태 관찰	Sitzungsstatus lesen
+执行终端命令	執行終端機指令	Execute terminal commands	端末コマンドの実行	터미널 명령 실행	Terminalbefehle ausführen
+发送桌面通知	傳送桌面通知	Send desktop notifications	デスクトップ通知の送信	데스크톱 알림 보내기	Desktopmeldungen senden
+确认授权	確認授權	Review permissions	権限の確認	권한 확인	Rechte prüfen
+同意并启用	同意並啟用	Allow and enable	許可して有効化	허용 및 활성화	Zulassen und aktivieren
+卸载插件	解除安裝外掛	Uninstall extension	拡張機能を削除	확장 제거	Erweiterung entfernen
+确认卸载	確認解除安裝	Uninstall	削除する	제거 확인	Entfernen
+确认运行	確認執行	Review command	実行の確認	명령 확인	Befehl prüfen
+打开面板	開啟面板	Open panel	パネルを開く	패널 열기	Panel öffnen
+浏览插件市场	瀏覽外掛市集	Browse extensions	拡張機能を探す	확장 찾아보기	Erweiterungen suchen
+导入社区目录	匯入社群目錄	Import local catalog	カタログを読み込む	로컬 목록 가져오기	Katalog importieren
+输入路径	輸入路徑	Enter path	パスを入力	경로 입력	Pfad eingeben
+社区插件目录或 JSON 路径	社群外掛目錄或 JSON 路徑	Local catalog or JSON path	カタログまたは JSON のパス	로컬 목록 또는 JSON 경로	Pfad zu Katalog oder JSON
+已载入目录，尚未授权	已載入目錄，尚未授權	Catalog loaded, no permissions granted	読込完了。権限は未付与です	목록 불러옴, 권한 미부여	Katalog geladen, keine Rechte erteilt
+深色	深色	Dark	ダーク	어두운 테마	Dunkel
+浅色	淺色	Light	ライト	밝은 테마	Hell
+正文对比度至少 7:1，切换不会中断会话。	內文對比度至少 7:1，切換不會中斷工作階段。	Body text contrast is at least 7:1. Sessions stay connected.	本文のコントラストは 7:1 以上です。セッションは継続します。	본문 명암비는 7:1 이상이며 세션은 유지됩니다.	Textkontrast ab 7:1. Sitzungen bleiben aktiv.
+立即切换，终端内容与用户数据保留原文。	立即切換，終端機內容與使用者資料保留原文。	Switch instantly. Terminal output and user content stay unchanged.	すぐに切り替わります。端末やユーザーの内容は変更されません。	즉시 전환하며 터미널과 사용자 데이터는 원문을 유지합니다.	Sofort wechseln. Terminalausgabe und Benutzerdaten bleiben unverändert.
+可随时停用并撤销权限。	可隨時停用並撤銷權限。	Disable an extension to revoke access at any time.	無効にすると権限が取り消されます。	언제든지 비활성화하여 권한을 취소할 수 있습니다.	Deaktivieren entzieht jederzeit die Rechte.
+浏览内置目录或从本机导入社区清单。安装前逐项核对权限。	瀏覽內建目錄或匯入本機社群清單。安裝前逐項核對權限。	Browse bundled extensions or import local manifests. Review permissions before installing.	標準の拡張機能を選ぶか、ローカルのカタログを読み込みます。事前に権限を確認してください。	기본 목록을 보거나 로컬 명세를 가져옵니다. 설치 전에 권한을 확인하세요.	Enthaltene Erweiterungen ansehen oder lokale Pakete importieren. Vor Installation Rechte prüfen.
+仅启用声明的功能。命令和通知需要另行确认。	僅啟用宣告的功能。指令和通知需要另行確認。	Only the listed capabilities are granted. Commands and notifications require separate confirmation.	記載の機能だけを有効にします。コマンドと通知は別途確認します。	표시된 기능만 허용합니다. 명령과 알림은 따로 확인합니다.	Nur aufgeführte Rechte werden erteilt. Befehle und Meldungen separat bestätigen.
+撤销授权并移除本地安装副本。	撤銷授權並移除本機安裝副本。	Revoke access and remove the local installation.	権限を取り消してローカルのコピーを削除します。	권한을 취소하고 로컬 설치본을 제거합니다.	Rechte entziehen und lokale Installation entfernen.
+请核对工作目录、可执行文件和参数。	請核對工作目錄、執行檔和參數。	Check the working directory, executable and arguments.	作業ディレクトリ、実行ファイル、引数を確認してください。	작업 디렉터리, 실행 파일, 인수를 확인하세요.	Arbeitsverzeichnis, Programm und Argumente prüfen.
+并排核查 Git 变更、增删行数和未解决的批注。	檢視 Git 變更、增刪行數和未解決的批註。	Review Git changes, line counts and open notes.	Git の変更、行数、未解決の注釈を確認します。	Git 변경, 줄 수, 미해결 메모를 확인합니다.	Git-Änderungen, Zeilen und offene Notizen prüfen.
+查看活动会话、运行状态和用量。	檢視活動工作階段、執行狀態和用量。	Inspect active sessions, status and usage.	実行中のセッション、状態、使用量を確認します。	활성 세션, 상태 및 사용량을 확인합니다.	Aktive Sitzungen, Status und Nutzung anzeigen.
+按文件类型汇总当前项目的文件分布。	依檔案類型統計專案檔案。	Count project files by type.	プロジェクトの種類別ファイル数を集計します。	유형별 프로젝트 파일 수를 집계합니다.	Projektdateien nach Typ zählen.
+读取本地 Git 历史中最近十条提交摘要。	讀取本機 Git 記錄中最近十次提交摘要。	Read the ten most recent local Git commits.	ローカル Git の最新 10 件のコミットを表示します。	최근 로컬 Git 커밋 10개를 읽습니다.	Die letzten zehn lokalen Git-Commits anzeigen.
+用本地 ripgrep 列出 Rust 源文件。	使用本機 ripgrep 列出 Rust 原始檔。	List Rust sources with local ripgrep.	ローカルの ripgrep で Rust ソースを一覧表示します。	로컬 ripgrep으로 Rust 소스를 나열합니다.	Rust-Dateien mit lokalem ripgrep auflisten.
+发送一条仅包含固定文本的桌面通知。	傳送固定文字的桌面通知。	Send a desktop notification with fixed text.	定型文の通知を送信します。	고정 문구의 데스크톱 알림을 보냅니다.	Desktopmeldung mit festem Text senden.
+紫色高对比度界面与纯色代码底。	紫色高對比介面與純色程式碼背景。	High-contrast violet with solid code backgrounds.	高コントラストの紫と不透明なコード背景。	고대비 보라색과 단색 코드 배경입니다.	Kontrastreiches Violett mit deckendem Codehintergrund.
+法语导航示例，其余文案沿用英文。	法文導覽範例，其餘文字使用英文。	Sample French navigation with English fallback.	フランス語のナビゲーション例。その他は英語です。	프랑스어 탐색 예시이며 나머지는 영어입니다.	Französische Navigation, sonst Englisch.
+暂无活动会话	暫無活動工作階段	No active sessions	実行中のセッションなし	활성 세션 없음	Keine aktiven Sitzungen
+活跃会话	活躍工作階段	Active sessions	実行中のセッション	활성 세션	Aktive Sitzungen
+用量	用量	Usage	使用量	사용량	Nutzung
+输入	輸入	Input	入力	입력	Eingabe
+输出	輸出	Output	出力	출력	Ausgabe
+费用	費用	Cost	費用	비용	Kosten
+缓存写入	快取寫入	Cache write	キャッシュ書込	캐시 쓰기	Cache schreiben
+缓存读取	快取讀取	Cache read	キャッシュ読取	캐시 읽기	Cache lesen
+当前会话遥测	目前工作階段遙測	Session metrics	セッション統計	세션 지표	Sitzungsdaten
+总计	總計	Total	合計	합계	Gesamt
+检测到正在监听的服务	偵測到監聽中的服務	Listening services detected	待受中のサービスを検出	수신 서비스 감지	Aktive Dienste erkannt
+无法完全检查子进程的监听端口。	無法完整檢查子程序的監聽連接埠。	Some child process ports could not be checked.	子プロセスの一部のポートを確認できません。	일부 하위 프로세스의 포트를 확인하지 못했습니다.	Einige Ports der Kindprozesse konnten nicht geprüft werden.
+工作树	工作樹	Worktree	ワークツリー	워크트리	Worktree
+工作区	工作區	Workspace	ワークスペース	작업 공간	Arbeitsbereich
+文件类型	檔案類型	File types	ファイル種別	파일 유형	Dateitypen
+待处理	待處理	Needs You	要対応	확인 필요	Ausstehend
+变更	變更	Changes	変更	변경	Änderungen
+尚未打开项目	尚未開啟專案	No project open	プロジェクト未選択	프로젝트 없음	Kein Projekt geöffnet
+打开目录以浏览本地文件	開啟目錄以瀏覽本機檔案	Open a folder to browse files	フォルダを開いてください	파일을 보려면 폴더 열기	Ordner zum Durchsuchen öffnen
+普通目录	一般目錄	Folder	フォルダ	일반 폴더	Ordner
+打开 Git 仓库以查看变更	開啟 Git 儲存庫以檢視變更	Open a Git repository to see changes	Git リポジトリを開いてください	변경을 보려면 Git 저장소 열기	Für Änderungen Git-Projekt öffnen
+工作区干净	工作區乾淨	Clean working tree	変更なし	변경 없음	Keine Änderungen
+没有待审阅的变更	沒有待審閱的變更	No changes to review	レビューする変更なし	검토할 변경 없음	Nichts zu prüfen
+暂无文件	暫無檔案	No files	ファイルなし	파일 없음	Keine Dateien
+可在终端中创建文件	可在終端機中建立檔案	Create files in the terminal	端末でファイルを作成できます	터미널에서 파일 만들기	Dateien im Terminal anlegen
+本地只读预览	本機唯讀預覽	Local read-only preview	ローカル読取専用	로컬 읽기 전용	Lokale Leseansicht
+相对 HEAD · 含未跟踪文件	相對 HEAD · 含未追蹤檔案	Against HEAD · untracked included	HEAD 比 · 未追跡含む	HEAD 기준 · 미추적 포함	Gegen HEAD · inkl. neue Dateien
+列表已达上限	清單已達上限	List limit reached	一覧の上限	목록 한도 도달	Listenlimit erreicht
+空文件	空白檔案	Empty file	空ファイル	빈 파일	Leere Datei
+点击变更行添加批注	點選變更行新增批註	Select a changed line to comment	変更行を選択して注釈	변경 줄을 선택해 메모	Geänderte Zeile anklicken
+添加批注	新增批註	Add note	注釈を追加	메모 추가	Notiz hinzufügen
+编辑批注	編輯批註	Edit note	注釈を編集	메모 편집	Notiz bearbeiten
+保存批注  ↵	儲存批註  ↵	Save note  ↵	注釈を保存  ↵	메모 저장  ↵	Speichern  ↵
+删除批注	刪除批註	Delete note	注釈を削除	메모 삭제	Notiz löschen
+描述问题及期望的修改…	描述問題與期望的修改…	Describe the issue and desired change…	問題と修正内容を入力…	문제와 원하는 수정 입력…	Problem und Änderung beschreiben…
+仅保存至本机 · 发送前可编辑	僅儲存至本機 · 傳送前可編輯	Saved locally · editable before sending	ローカル保存 · 送信前に編集可	로컬 저장 · 전송 전 편집 가능	Lokal gespeichert · vor Versand änderbar
+正在保存…	正在儲存…	Saving…	保存中…	저장 중…	Speichern…
+仅待解决	僅待解決	Open only	未解決のみ	미해결만	Nur offene
+已解决	已解決	Resolved	解決済み	해결됨	Erledigt
+已发送	已傳送	Sent	送信済み	전송됨	Gesendet
+解决	解決	Resolve	解決	해결	Erledigen
+重开	重開	Reopen	再開	다시 열기	Öffnen
+编辑	編輯	Edit	編集	편집	Bearbeiten
+确认删除	確認刪除	Delete	削除する	삭제 확인	Löschen
+自动解决 · 行已变化	自動解決 · 行已變更	Resolved · line changed	解決済み · 行が変更済み	자동 해결 · 줄 변경	Erledigt · Zeile geändert
+原	原	Old	旧	이전	Alt
+新	新	New	新	신규	Neu
+你	你	You	自分	나	Du
+事件	事件	Event	イベント	이벤트	Ereignis
+需要确认	需要確認	Review required	要確認	확인 필요	Prüfung nötig
+发送 ↵	傳送 ↵	Send ↵	送信 ↵	전송 ↵	Senden ↵
+发送中	傳送中	Sending	送信中	전송 중	Sendet
+中断	中斷	Interrupt	中断	중단	Abbrechen
+⇧↵ 换行	⇧↵ 換行	⇧↵ New line	⇧↵ 改行	⇧↵ 줄 바꿈	⇧↵ Umbruch
+输入消息，@ 文件，@# 符号…	輸入訊息，@ 檔案，@# 符號…	Message, @ file, @# symbol…	メッセージ、@ ファイル、@# シンボル…	메시지, @ 파일, @# 심볼…	Nachricht, @ Datei, @# Symbol…
+等待原生日志。终端输出和提示会同步显示在下方。	等待原生記錄。終端輸出和提示會同步顯示在下方。	Waiting for logs. Terminal output and prompts appear below.	ログ待ちです。端末の出力とプロンプトは下に表示されます。	로그 대기 중입니다. 터미널 출력과 프롬프트는 아래에 표시됩니다.	Warte auf Protokolle. Terminalausgabe und Hinweise erscheinen unten.
+未找到可回看的对话，可重新启动进程。	未找到可回看的對話，可重新啟動程序。	No conversation history. Restart the process to continue.	履歴がありません。プロセスを再起動してください。	기록이 없습니다. 프로세스를 다시 시작하세요.	Kein Verlauf verfügbar. Prozess neu starten.
+Terminal · 实时画面	終端機 · 即時畫面	Live terminal	端末 · ライブ	실시간 터미널	Live-Terminal
+填回	填回	Restore	復元	복원	Einfügen
+引用文件	引用檔案	Reference file	ファイルを参照	파일 참조	Datei einfügen
+展开	展開	Expand	展開	펼치기	Einblenden
+收起	收合	Collapse	折りたたむ	접기	Ausblenden
+在原生终端核对并审批 →	在原生終端機核對並核准 →	Review and approve in terminal →	端末で確認して承認 →	터미널에서 확인 및 승인 →	Im Terminal prüfen und bestätigen →
+在终端操作 Shell	在終端機操作 Shell	Use shell in terminal	端末でシェルを操作	터미널에서 셸 사용	Shell im Terminal bedienen
+启动新的 CLI 进程	啟動新的 CLI 程序	Start a new CLI process	CLI を起動	새 CLI 프로세스 시작	Neuen CLI-Prozess starten
+处理中…	處理中…	Working…	処理中…	처리 중…	In Arbeit…
+刷新	重新整理	Refresh	更新	새로 고침	Aktualisieren
+Hosts · 宿主机与云沙箱	Hosts · 主機與雲端沙箱	Hosts · Machines and sandboxes	ホストとクラウド環境	호스트 및 클라우드 환경	Hosts und Cloud-Sandboxes
+Marketplace · 扩展与主题	市集 · 擴充與主題	Marketplace · Extensions and themes	拡張機能とテーマ	확장 및 테마	Erweiterungen und Designs
+Remote · 移动接管	Remote · 行動接管	Remote · Mobile access	モバイル操作	모바일 제어	Mobilzugriff
+全部	全部	All	すべて	전체	Alle
+命令	指令	Commands	コマンド	명령	Befehle
+搜索主机、项目、会话、星使、任务或命令…	搜尋主機、專案、工作階段、星使、任務或指令…	Search hosts, projects, sessions, bots, issues or commands…	ホスト、プロジェクト、セッション、ボット、課題、コマンドを検索…	호스트, 프로젝트, 세션, 봇, 작업, 명령 검색…	Hosts, Projekte, Sitzungen, Bots, Aufgaben oder Befehle suchen…
+本机	本機	Local	ローカル	로컬	Lokal
+本机终端	本機終端機	Local terminal	ローカル端末	로컬 터미널	Lokales Terminal
+本机资源	本機資源	Local resources	ローカルリソース	로컬 리소스	Lokale Ressourcen
+本机启动器	本機啟動器	Local launcher	ローカルランチャー	로컬 실행기	Lokaler Starter
+自定义启动器	自訂啟動器	Custom launcher	カスタム起動ツール	사용자 실행기	Eigener Starter
+远端 starsd	遠端 starsd	Remote starsd	リモート starsd	원격 starsd	Remote-starsd
+云沙箱	雲端沙箱	Cloud sandbox	クラウド環境	클라우드 환경	Cloud-Sandbox
+主机舰队	主機群組	Host fleet	ホスト一覧	호스트 목록	Hostübersicht
+目标	目標	Target	接続先	대상	Ziel
+目标名称	目標名稱	Target name	接続先名	대상 이름	Zielname
+运行环境	執行環境	Environment	実行環境	실행 환경	Umgebung
+添加运行目标	新增執行目標	Add target	接続先を追加	실행 대상 추가	Ziel hinzufügen
+＋ 添加目标	＋ 新增目標	＋ Add target	＋ 接続先を追加	＋ 대상 추가	＋ Neues Ziel
+管理运行目标	管理執行目標	Manage targets	接続先の管理	대상 관리	Ziele verwalten
+在其他环境工作	在其他環境工作	Work in another environment	別の環境で作業	다른 환경에서 작업	Andere Umgebung verwenden
+在此环境启动	在此環境啟動	Start in this environment	この環境で起動	이 환경에서 시작	Hier starten
+保存目标	儲存目標	Save target	接続先を保存	대상 저장	Ziel speichern
+移除目标	移除目標	Remove target	接続先を削除	대상 제거	Ziel entfernen
+复制为新目标	複製為新目標	Duplicate target	接続先を複製	대상 복제	Ziel duplizieren
+已移除目标	已移除目標	Target removed	削除済み	대상 제거됨	Ziel entfernt
+确认连接	確認連線	Confirm connection	接続確認	연결 확인	Verbindung bestätigen
+绑定工作目录	綁定工作目錄	Working directory	作業ディレクトリ	작업 디렉터리	Arbeitsverzeichnis
+绑定项目或 Worktree	綁定專案或 Worktree	Project or worktree	プロジェクトまたはワークツリー	프로젝트 또는 워크트리	Projekt oder Worktree
+远端目录	遠端目錄	Remote directory	リモートフォルダ	원격 디렉터리	Remote-Ordner
+远端会话	遠端工作階段	Remote session	リモートセッション	원격 세션	Remote-Sitzung
+恢复远端会话	恢復遠端工作階段	Resume remote session	リモートを再開	원격 세션 재개	Sitzung fortsetzen
+连接已有会话	連線既有工作階段	Connect to session	セッションに接続	기존 세션 연결	Sitzung verbinden
+连接指定会话	連線指定工作階段	Connect by ID	ID で接続	ID로 연결	Mit ID verbinden
+会话名或 ID	工作階段名稱或 ID	Session name or ID	セッション名か ID	세션 이름 또는 ID	Sitzungsname oder ID
+SSH 目标	SSH 目標	SSH destination	SSH 接続先	SSH 대상	SSH-Ziel
+user@host  或  ~/.ssh/config 别名	user@host 或 ~/.ssh/config 別名	user@host or SSH alias	user@host または SSH 別名	user@host 또는 SSH 별칭	user@host oder SSH-Alias
+例如  /srv/project	例如  /srv/project	e.g. /srv/project	例 /srv/project	예시 /srv/project	z. B. /srv/project
+例如  build-main  或  42	例如 build-main 或 42	e.g. build-main or 42	例 build-main または 42	예시 build-main 또는 42	z. B. build-main oder 42
+例如  开发机	例如 開發機	e.g. Dev server	例 開発サーバー	예시 개발 서버	z. B. Testserver
+例如  devtools:stable	例如 devtools:stable	e.g. devtools:stable	例 devtools:stable	예시 devtools:stable	z. B. devtools:stable
+本地镜像	本機映像檔	Local image	ローカルイメージ	로컬 이미지	Lokales Image
+启动参数	啟動參數	Launch arguments	起動引数	실행 인수	Startargumente
+允许联网	允許連網	Network enabled	ネットワーク有効	네트워크 허용	Netz aktiv
+禁用网络	停用網路	Network disabled	ネットワーク無効	네트워크 차단	Netz aus
+仅此容器，点击切换	僅此容器，點選切換	Toggle for this container only	このコンテナのみ切替	이 컨테이너에서만 전환	Nur für diesen Container
+在线	線上	Online	オンライン	온라인	Online
+未连接	未連線	Offline	未接続	연결 안 됨	Getrennt
+终端活跃	終端機活躍	Terminal active	端末稼働中	터미널 활성	Terminal aktiv
+活动终端	活動終端機	Active terminals	稼働中の端末	활성 터미널	Aktive Terminals
+暂无活动终端	暫無活動終端機	No active terminals	稼働中の端末なし	활성 터미널 없음	Keine aktiven Terminals
+监测资源	監測資源	Monitor resources	リソース監視	리소스 모니터링	Ressourcen prüfen
+未采集	未收集	No samples	データなし	데이터 없음	Keine Daten
+采样中	取樣中	Sampling	測定中	측정 중	Messung läuft
+开始采样	開始取樣	Start sampling	測定開始	측정 시작	Messung starten
+停止采样	停止取樣	Stop sampling	測定停止	측정 중지	Messung beenden
+保存后仍需手动连接。	儲存後仍需手動連線。	Connect manually after saving.	保存後に手動で接続してください。	저장 후 직접 연결하세요.	Nach dem Speichern manuell verbinden.
+每个运行目标只绑定一个项目或工作树。默认启动和自动化保持本机运行。	每個執行目標僅綁定一個專案或工作樹。預設啟動和自動化仍在本機執行。	Each target uses one project or worktree. Default launches and automations stay local.	接続先にはプロジェクトまたはワークツリーを 1 つ指定します。通常の起動と自動処理はローカルで実行されます。	대상마다 프로젝트나 워크트리 하나를 연결합니다. 기본 실행과 자동화는 로컬에서 실행합니다.	Jedes Ziel ist mit einem Projekt oder Worktree verbunden. Standardstarts und Automationen bleiben lokal.
+程序需已安装在目标环境中。连接时不会自动发送提示词或本机账号凭据。	程式需已安裝在目標環境。連線時不會自動傳送提示詞或本機帳號憑證。	Programs must be installed on the target. Connecting does not send prompts or local credentials.	プログラムは接続先に必要です。接続時にプロンプトやローカル認証情報は送信されません。	대상에 프로그램이 설치되어 있어야 합니다. 연결 시 프롬프트나 로컬 인증 정보를 보내지 않습니다.	Das Programm muss am Ziel installiert sein. Beim Verbinden werden keine Prompts oder lokalen Zugangsdaten gesendet.
+在远端目录启动原生终端。请在终端核对主机指纹并登录。关闭连接可能会终止远端程序。	在遠端目錄啟動原生終端機。請核對主機指紋並登入。中斷連線可能終止遠端程式。	Opens a remote terminal. Verify the host fingerprint before login. Disconnecting may stop remote processes.	リモート端末を開きます。ホスト指紋を確認してログインしてください。切断するとリモートプロセスが終了する場合があります。	원격 터미널을 엽니다. 호스트 지문을 확인한 뒤 로그인하세요. 연결 해제 시 원격 프로세스가 종료될 수 있습니다.	Öffnet ein Remote-Terminal. Vor Anmeldung Fingerabdruck prüfen. Beim Trennen können Remote-Prozesse enden.
+通过 SSH 连接对端已运行的 starsd。会话名用于创建或复用会话，数字编号仅连接已有会话。断开后远端程序继续运行。	透過 SSH 連線遠端 starsd。以名稱新增或重用工作階段，數字編號只連線已有工作階段。中斷後程式繼續執行。	Connects to starsd over SSH. A name creates or resumes a session, a number resumes only. Disconnecting leaves it running.	SSH で starsd に接続します。名前で作成または再開、番号で既存のセッションに接続します。切断後も実行されます。	SSH로 starsd에 연결합니다. 이름으로 생성 또는 재개하고 번호는 기존 세션만 연결합니다. 연결 해제 후에도 계속됩니다.	SSH-Verbindung zu starsd. Namen starten oder öffnen Sitzungen, Nummern öffnen bestehende. Nach Trennung laufen sie weiter.
+移动接管	行動接管	Mobile control	モバイル操作	모바일 제어	Mobilzugriff
+已开启	已開啟	On	有効	켜짐	Ein
+未开启	未開啟	Off	無効	꺼짐	Aus
+本机服务	本機服務	Local service	ローカルサービス	로컬 서비스	Lokaler Dienst
+开启服务	開啟服務	Start service	開始	서비스 시작	Dienst starten
+停止服务	停止服務	Stop service	停止	서비스 중지	Dienst stoppen
+配对新设备	配對新裝置	Pair a device	端末を追加	새 기기 연결	Gerät koppeln
+生成配对码	產生配對碼	Generate code	コードを生成	코드 생성	Code erstellen
+已配对设备	已配對裝置	Paired devices	ペアリング済み	연결된 기기	Gekoppelte Geräte
+暂无设备	暫無裝置	No devices	端末なし	기기 없음	Keine Geräte
+撤销访问	撤銷存取	Revoke access	アクセス取消	접근 취소	Zugriff entziehen
+消息桥接	訊息橋接	Messaging bridge	メッセージ連携	메시지 브리지	Nachrichtenbrücke
+仅监听本机。手机请通过 Tailscale Serve 或可信 HTTPS 反向代理打开伴侣。停止服务会断开接管，会话继续运行。	僅監聽本機。請透過 Tailscale Serve 或可信 HTTPS 反向代理開啟行動伴侶。停止服務後，工作階段會繼續執行。	Listens locally only. Use Tailscale Serve or a trusted HTTPS reverse proxy on mobile. Stopping disconnects remote access and keeps sessions running.	ローカルのみ待受。スマホは Tailscale Serve または信頼できる HTTPS リバースプロキシ経由で接続します。停止してもセッションは続きます。	로컬에서만 수신합니다. 모바일에서는 Tailscale Serve 또는 신뢰할 수 있는 HTTPS 역방향 프록시를 사용하세요. 중지해도 세션은 유지됩니다.	Nur lokal erreichbar. Mobilzugriff über Tailscale Serve oder einen vertrauenswürdigen HTTPS-Reverse-Proxy. Beim Stoppen laufen Sitzungen weiter.
+配对后可查看任务摘要和暂存区 Diff，向 Agent 下发指令，审批任务、切换账号和提交 Git。仅向可信设备提供一次性配对码。	配對後可查看任務摘要和暫存區 Diff、傳送指令、核准任務、切換帳號和提交 Git。一次性配對碼僅供可信裝置使用。	Paired devices can read task summaries and staged diffs, instruct agents, approve tasks, switch accounts and commit to Git. Share codes only with trusted devices.	端末からタスク概要とステージ済み差分の閲覧、指示、承認、アカウントの切替、Git コミットが可能です。コードは信頼できる端末だけに共有してください。	연결한 기기에서 작업 요약과 스테이징된 차이를 보고 지시, 승인, 계정 전환, Git 커밋을 할 수 있습니다. 신뢰하는 기기에만 코드를 공유하세요.	Gekoppelte Geräte können Aufgaben und vorgemerkte Änderungen lesen, Agenten anweisen, Aufgaben genehmigen, Konten wechseln und Git-Commits erstellen. Codes nur mit vertrauenswürdigen Geräten teilen.
+微信（企业微信机器人）、Slack、飞书可使用独立桥接进程。配置允许的会话和成员后，用配对码绑定。	微信（企業微信機器人）、Slack、飛書可使用獨立橋接程序。設定允許的工作階段和成員後，以配對碼綁定。	WeCom bots, Slack and Feishu can use a separate bridge. Allow sessions and members first, then enter the pairing code.	WeCom、Slack、Feishu は専用ブリッジに対応します。セッションとメンバーの許可後にペアリングしてください。	WeCom 봇, Slack, Feishu는 독립 브리지를 사용할 수 있습니다. 세션과 구성원을 허용한 후 연결 코드를 입력하세요.	WeCom-Bots, Slack und Feishu nutzen einen eigenen Prozess. Sitzungen und Mitglieder freigeben und dann koppeln.
+Running	執行中	Running	実行中	실행 중	Aktiv
+已退出	已結束	Exited	終了	종료됨	Beendet
+在本机 WebKit 中预览	在本機 WebKit 中預覽	Preview in local WebKit	WebKit で表示	로컬 WebKit 미리보기	In WebKit ansehen
+选择 Worker 并打开本机页面	選擇 Worker 並開啟本機頁面	Select worker and open local page	ワーカーを選んでローカル表示	워커 선택 후 로컬 페이지 열기	Worker wählen und lokale Seite öffnen
+今天	今天	Today	今日	오늘	Heute
+昨天	昨天	Yesterday	昨日	어제	Gestern
+7 天	7 天	7 days	7 日	7일	7 Tage
+30 天	30 天	30 days	30 日	30일	30 Tage
+1 年	1 年	1 year	1 年	1년	1 Jahr
+少	少	Less	少	적음	Wenig
+多	多	More	多	많음	Viel
+一	一	Mon	月	월	Mo
+概览	概覽	Overview	概要	개요	Übersicht
+本地设备	本機裝置	Local device	ローカル端末	로컬 장치	Lokales Gerät
+全部 Agent	全部 Agent	All agents	全エージェント	모든 에이전트	Alle Agenten
+全部模型	全部模型	All models	全モデル	모든 모델	Alle Modelle
+全部账号	全部帳號	All accounts	全アカウント	모든 계정	Alle Konten
+全部项目	全部專案	All projects	全プロジェクト	모든 프로젝트	Alle Projekte
+模型 / Agent	模型 / Agent	Models / Agents	モデル / エージェント	모델 / 에이전트	Modelle / Agenten
+年度活跃度	年度活躍度	Yearly activity	年間アクティビティ	연간 활동	Jahresaktivität
+年度票根	年度票根	Year in review	年間まとめ	연간 요약	Jahresrückblick
+成功率	成功率	Success rate	成功率	성공률	Erfolgsquote
+峰值并发	最高並行數	Peak concurrency	最大同時数	최대 동시 실행	Max. parallel
+平均响应	平均回應	Avg response	平均応答	평균 응답	Ø Antwortzeit
+复制报告	複製報告	Copy report	レポートをコピー	보고서 복사	Bericht kopieren
+已复制	已複製	Copied	コピー済み	복사됨	Kopiert
+当前快照	目前快照	Snapshot	スナップショット	스냅샷	Momentaufnahme
+账号配额与限额	帳號配額與限制	Account quotas	アカウント上限	계정 할당량	Kontolimits
+接近上限	接近上限	Near limit	上限間近	한도 임박	Fast am Limit
+缓存写	快取寫	Cache write	書込	캐시 쓰기	Cache-Schreiben
+缓存读	快取讀	Cache read	読取	캐시 읽기	Cache-Lesen
+缓存读写	快取讀寫	Cache I/O	キャッシュ入出力	캐시 읽기·쓰기	Cache-E/A
+含本地预算	含本機預算	Includes local budget	ローカル予算を含む	로컬 예산 포함	Inkl. lokalem Budget
+已上报费用	已回報費用	Reported cost	報告済み費用	보고된 비용	Erfasste Kosten
+每日用量	每日用量	Daily usage	日別使用量	일일 사용량	Tagesnutzung
+未上报	未回報	Not reported	未報告	보고 안 됨	Nicht gemeldet
+待刷新	待更新	Refresh pending	更新待ち	갱신 대기	Aktualisierung steht aus
+尚无账号用量	尚無帳號用量	No account usage	アカウントの利用なし	계정 사용 기록 없음	Keine Kontonutzung
+当日无匹配的会话	當日無符合的工作階段	No matching sessions that day	該当するセッションなし	그날 일치하는 세션 없음	Keine passenden Sitzungen
+当日没有模型用量上报	當日沒有模型用量回報	No model usage reported that day	モデル使用量の報告なし	보고된 모델 사용량 없음	Keine Modellnutzung gemeldet
+此时间段没有 Token 上报	此時段沒有 Token 回報	No tokens reported	トークン報告なし	토큰 보고 없음	Keine Tokens gemeldet
+此时间段没有活动	此時段沒有活動	No activity in this period	期間中の実行なし	기간 내 활동 없음	Keine Aktivität
+此时间段没有费用上报	此時段沒有費用回報	No costs reported	費用報告なし	비용 보고 없음	Keine Kosten gemeldet
+清除	清除	Clear	クリア	지우기	Leeren
+创建中…	建立中…	Creating…	作成中…	생성 중…	Erstellen…
+只读同步	唯讀同步	Read-only sync	読取専用同期	읽기 전용 동기화	Nur lesen
+同步中…	同步中…	Syncing…	同期中…	동기화 중…	Synchronisieren…
+填入当前 Agent	填入目前 Agent	Fill agent draft	下書きに追加	에이전트 초안에 추가	Entwurf füllen
+复制 PR 草稿	複製 PR 草稿	Copy PR draft	PR 下書きをコピー	PR 초안 복사	PR-Entwurf kopieren
+复制提交摘要	複製提交摘要	Copy commit summary	コミット概要をコピー	커밋 요약 복사	Zusammenfassung kopieren
+新建星轨并填入草稿	新增星軌並填入草稿	Create worktree and draft	作業ツリーと下書きを作成	워크트리와 초안 생성	Worktree und Entwurf anlegen
+更新项目	更新專案	Update project	プロジェクトを更新	프로젝트 갱신	Projekt aktualisieren
+没有匹配的记录	沒有符合的記錄	No matching records	一致する項目なし	일치하는 기록 없음	Keine Treffer
+请打开项目	請開啟專案	Open a project first	プロジェクトを開いてください	프로젝트를 먼저 여세요	Projekt öffnen
+读取任务	讀取任務	Load issues	課題を取得	작업 불러오기	Aufgaben laden
+选择一个来源，读取指派给你的任务。	選擇來源，讀取分派給你的任務。	Choose a source to load your assigned issues.	課題を読み込むサービスを選択してください。	할당된 작업을 불러올 서비스를 선택하세요.	Quelle für zugewiesene Aufgaben wählen.
+Race · 竞速	Race · 競速	Race	エージェント対決	에이전트 경쟁	Agentenvergleich
+开始竞速	開始競速	Start race	レースを開始	경쟁 시작	Vergleich starten
+新建竞速	新增競速	New race	新規レース	새 경쟁	Neuer Vergleich
+创建并发送	建立並傳送	Create and send	作成して送信	만들고 전송	Erstellen und senden
+清理工作树	清理工作樹	Clean worktrees	作業ツリーを整理	워크트리 정리	Worktrees bereinigen
+并行测试	並行測試	Run in parallel	並列テスト	병렬 테스트	Parallel testen
+运行测试	執行測試	Run tests	テスト実行	테스트 실행	Tests starten
+命令成功	指令成功	Command passed	実行成功	명령 성공	Erfolgreich
+命令失败	指令失敗	Command failed	実行失敗	명령 실패	Fehlgeschlagen
+工作树已清理	工作樹已清理	Worktree removed	作業ツリー削除済み	워크트리 제거됨	Worktree entfernt
+已采纳	已採用	Accepted	採用済み	채택됨	Übernommen
+已采纳此方案	已採用此方案	Solution accepted	採用済み	선택한 결과	Lösung übernommen
+保留原始分支	保留原始分支	Branch retained	元ブランチを保持	기존 브랜치 유지	Branch bleibt erhalten
+打开 Git 仓库	開啟 Git 儲存庫	Open Git repository	Git リポジトリを開く	Git 저장소 열기	Git-Projekt öffnen
+推送并创建 PR	推送並建立 PR	Push and create PR	プッシュして PR 作成	푸시 및 PR 생성	Push und PR erstellen
+无法显示差异	無法顯示差異	Cannot display diff	差分を表示できません	차이 표시 불가	Diff nicht verfügbar
+暂无变更	暫無變更	No changes	変更なし	변경 없음	Keine Änderungen
+未测试	未測試	Not tested	未テスト	미검증	Ungetestet
+测试中…	測試中…	Testing…	テスト中…	테스트 중…	Test läuft…
+等待测试完成	等待測試完成	Waiting for tests	テスト待ち	테스트 대기	Warte auf Tests
+确认采纳	確認採用	Accept changes	変更を採用	변경 채택	Übernehmen
+确认清理	確認清理	Confirm cleanup	整理を確認	정리 확인	Bereinigen
+选择项目	選擇專案	Select project	プロジェクト選択	프로젝트 선택	Projekt wählen
+输入竞速任务与验收标准…	輸入競速任務與驗收標準…	Enter a task and acceptance criteria…	タスクと合格条件を入力…	작업과 승인 조건 입력…	Aufgabe und Kriterien eingeben…
+设置测试命令，例如 cargo test	設定測試指令，例如 cargo test	Test command, e.g. cargo test	テストコマンド（例 cargo test）	테스트 명령 예시 cargo test	Testbefehl, z. B. cargo test
+灰色选项尚未检测到 CLI	灰色選項尚未偵測到 CLI	Gray agents have no detected CLI	灰色は CLI 未検出	회색은 CLI 미감지	Graue CLI nicht gefunden
+竞速任务 · 原文发送给所有选手	競速任務 · 原文傳送給所有選手	Race task · sent to all agents	全エージェントに送るタスク	모든 에이전트에 보낼 작업	Aufgabe an alle Agenten
+在各选手工作树执行本地测试	在各選手工作樹執行本機測試	Run local tests in each worktree	各作業ツリーでテスト	각 워크트리에서 테스트	In jedem Worktree testen
+刷新后可审阅并采纳	更新後可審閱並採用	Refresh to review changes	更新して変更を確認	새로 고침 후 검토	Zur Prüfung aktualisieren
+编排目标	編排目標	Goal	目標	목표	Ziel
+新建	新增	New	新規	새로 만들기	Neu
+新建 Run	新增 Run	New run	新規実行	새 실행	Neuer Lauf
+切换 Run	切換 Run	Switch run	実行を切替	실행 전환	Lauf wechseln
+返回当前 Run	返回目前 Run	Current run	現在の実行に戻る	현재 실행으로	Aktueller Lauf
+并发上限	並行上限	Concurrency	同時実行数	동시 실행 수	Parallelität
+任务依赖	任務相依性	Dependencies	依存関係	종속성	Abhängigkeiten
+任务图 · JSON 数组	任務圖 · JSON 陣列	Task graph · JSON array	タスクグラフ · JSON 配列	작업 그래프 · JSON 배열	Aufgabengraph · JSON-Array
+编辑 JSON	編輯 JSON	Edit JSON	JSON 編集	JSON 편집	JSON bearbeiten
+人工验收	人工驗收	Manual review	手動確認	수동 검토	Manuell prüfen
+填写指令	填寫指令	Enter instructions	指示を入力	지시 입력	Anweisung
+准备中	準備中	Preparing	準備中	준비 중	Vorbereitung
+待调度	待排程	Queued	待機中	대기열	Wartet
+执行中	執行中	Running	実行中	실행 중	Aktiv
+待答复	待回覆	Needs reply	返信待ち	응답 대기	Antwort nötig
+待审批	待審核	Needs approval	承認待ち	승인 대기	Freigabe nötig
+待恢复	待恢復	Ready to resume	再開待ち	재개 대기	Fortsetzbar
+等待处理	等待處理	Waiting	待機中	대기 중	Wartet
+已暂停	已暫停	Paused	一時停止中	일시 중지됨	Pausiert
+已停止调度	已停止排程	Scheduling stopped	配分停止	일정 중지	Planung beendet
+已完成	已完成	Completed	完了	완료됨	Fertig
+已驳回	已駁回	Rejected	却下	거부됨	Abgelehnt
+已中断	已中斷	Interrupted	中断済み	중단됨	Unterbrochen
+失败	失敗	Failed	失敗	실패	Fehler
+批准	核准	Approve	承認	승인	Freigeben
+批准继续	核准繼續	Approve and continue	承認して続行	승인 후 계속	Freigeben und weiter
+驳回	駁回	Reject	却下	거절	Ablehnen
+驳回并挂起	駁回並擱置	Reject and hold	却下して保留	거절 후 보류	Ablehnen und anhalten
+提问	提問	Question	質問	질문	Frage
+补充	補充	Add details	補足	추가	Ergänzen
+补充指示	補充指示	More instructions	追加指示	추가 지시	Zusatzhinweise
+答复并继续	回覆並繼續	Reply and continue	返信して続行	응답 후 계속	Antworten und weiter
+答复并批准继续	回覆並核准繼續	Reply and approve	返信して承認	응답 및 승인	Antworten und freigeben
+启动协调器	啟動協調器	Start coordinator	調整役を開始	조정기 시작	Koordinator starten
+按任务图执行	依任務圖執行	Run task graph	グラフを実行	작업 그래프 실행	Graph ausführen
+提交任务图	提交任務圖	Submit graph	グラフを送信	그래프 제출	Graph senden
+改为自动拆解	改為自動拆解	Plan automatically	自動分解	자동 계획	Automatisch planen
+填入只读示例	填入唯讀範例	Read-only example	読取専用の例	읽기 전용 예시	Lesebeispiel
+暂停调度	暫停排程	Pause scheduling	配分を一時停止	일정 일시 중지	Planung pausieren
+恢复调度	恢復排程	Resume scheduling	配分を再開	일정 재개	Planung fortsetzen
+停止	停止	Stop	停止	중지	Stopp
+确认停止 · 保留终端	確認停止 · 保留終端機	Stop and keep terminals	端末を残して停止	터미널 유지 후 중지	Stopp, Terminals behalten
+打开页面	開啟頁面	Open page	ページを開く	페이지 열기	Seite öffnen
+进度	進度	Progress	進捗	진행	Fortschritt
+计划	計畫	Plan	計画	계획	Plan
+重试	重試	Retry	再試行	재시도	Erneut
+预览	預覽	Preview	プレビュー	미리보기	Vorschau
+未选择项目	未選擇專案	No project selected	プロジェクト未選択	프로젝트 미선택	Kein Projekt gewählt
+没有关联终端	沒有關聯終端機	No terminal linked	関連端末なし	연결된 터미널 없음	Kein Terminal verbunden
+费用未上报	費用未回報	Cost unavailable	費用未報告	비용 미보고	Kosten unbekannt
+常驻星使	常駐星使	Persistent bots	常駐ボット	상시 봇	Dauerhafte Bots
+＋ 新建星使	＋ 新增星使	＋ New bot	＋ ボットを追加	＋ 새 봇	＋ Neuer Bot
+历史对话	歷史對話	History	履歴	기록	Verlauf
+查看收件箱	檢視收件匣	View inbox	受信箱	받은 편지함	Posteingang
+回复	回覆	Reply	返信	답변	Antworten
+回复星使	回覆星使	Reply to bot	ボットに返信	봇에 답변	Bot antworten
+回答星使的问题	回答星使的問題	Answer bot question	質問に回答	봇 질문에 답변	Bot-Frage beantworten
+发送回复	傳送回覆	Send reply	返信する	답변 전송	Antwort senden
+处理请求	處理請求	Review request	リクエストを確認	요청 검토	Anfrage prüfen
+没有待处理请求	沒有待處理請求	No pending requests	保留中の依頼なし	대기 중인 요청 없음	Keine offenen Anfragen
+即将运行	即將執行	Starting soon	まもなく実行	곧 실행	Startet bald
+启用自动化	啟用自動化	Enable automation	自動化を有効化	자동화 활성화	Automation aktivieren
+启用计划	啟用計畫	Enable schedule	予定を有効化	일정 활성화	Zeitplan aktivieren
+启动并发送	啟動並傳送	Start and send	起動して送信	시작 후 전송	Starten und senden
+在原生会话确认	在原生工作階段確認	Confirm in session	セッションで確認	세션에서 확인	In Sitzung bestätigen
+复制回报	複製回報	Copy result	結果をコピー	결과 복사	Ergebnis kopieren
+复制指令	複製指令	Copy instructions	指示をコピー	지시 복사	Anweisung kopieren
+复制汇总	複製摘要	Copy summary	概要をコピー	요약 복사	Übersicht kopieren
+复制目录	複製目錄	Copy folder path	パスをコピー	폴더 경로 복사	Pfad kopieren
+尚无运行记录	尚無執行記錄	No run history	実行履歴なし	실행 기록 없음	Noch keine Läufe
+已复制到剪贴板	已複製到剪貼簿	Copied to clipboard	コピーしました	클립보드에 복사됨	Kopiert
+就绪	就緒	Ready	準備完了	준비됨	Bereit
+协作中	協作中	Collaborating	連携中	협업 중	Zusammenarbeit
+归档	封存	Archive	アーカイブ	보관	Archivieren
+归档星使	封存星使	Archive bot	ボットを保管	봇 보관	Bot archivieren
+恢复	恢復	Resume	再開	재개	Fortsetzen
+暂停	暫停	Pause	一時停止	일시 중지	Pause
+星使已暂停	星使已暫停	Bot paused	ボット停止中	봇 일시 중지	Bot pausiert
+派发	派送	Dispatch	割当	배정	Zuweisen
+派发任务	派送任務	Dispatch task	タスクを割当	작업 배정	Aufgabe zuweisen
+立即派发	立即派送	Dispatch now	今すぐ割当	지금 배정	Jetzt zuweisen
+派发联合任务	派送聯合任務	Assign group task	共同タスクを割当	공동 작업 배정	Gruppenauftrag
+组建 Crew	建立 Crew	Create crew	チームを作成	팀 생성	Team erstellen
+组建协作群组	建立協作群組	Create a team	チームを作成	협업 그룹 생성	Team bilden
+联合回报	聯合回報	Team report	共同報告	팀 보고서	Teambericht
+解散	解散	Disband	解散	해산	Auflösen
+解散 Crew	解散 Crew	Disband crew	チームを解散	팀 해산	Team auflösen
+新建 Crew · 输入群组名称	新增 Crew · 輸入群組名稱	Create crew · enter name	チーム名を入力	팀 이름 입력	Teamnamen eingeben
+新建自动化	新增自動化	New automation	自動化を作成	새 자동화	Neue Automation
+还没有自动任务	還沒有自動任務	No automations	自動タスクなし	자동화 없음	Keine Automationen
+按事件  ·  由本地入口触发	依事件  ·  本機入口觸發	Event · local trigger	イベント · ローカル	이벤트 · 로컬 트리거	Lokales Ereignis
+按时间  ·  系统时区	依時間  ·  系統時區	Time · system timezone	時刻 · システム時間	시간 · 시스템 시간대	Zeit · Systemzeitzone
+等待事件	等待事件	Waiting for event	イベント待ち	이벤트 대기	Wartet auf Ereignis
+事件筛选词	事件篩選詞	Event filter	イベント条件	이벤트 필터	Ereignisfilter
+事件筛选词 · 留空匹配全部	事件篩選詞 · 留空符合全部	Event filter · blank matches all	イベント条件 · 空白で全件	이벤트 필터 · 비우면 전체	Ereignisfilter · leer für alle
+匹配此类型的所有事件	符合此類型的所有事件	All events of this type	この種類のすべてのイベント	이 유형의 모든 이벤트	Alle Ereignisse dieses Typs
+自定义 Cron	自訂 Cron	Custom cron	カスタム Cron	사용자 Cron	Eigener Cron
+RRULE · 本地时间	RRULE · 本地時間	RRULE · local time	RRULE · 現地時間	RRULE · 현지 시간	RRULE · Ortszeit
+Cron · 分 时 日 月 星期	Cron · 分 時 日 月 星期	Cron · min hour day month weekday	Cron · 分 時 日 月 曜日	Cron · 분 시 일 월 요일	Cron · Min Std Tag Monat Wochentag
+运行记录	執行記錄	Run history	実行履歴	실행 기록	Verlauf
+添加计划	新增計畫	Add schedule	予定を追加	일정 추가	Zeitplan hinzufügen
+移除计划	移除計畫	Remove schedule	予定を削除	일정 제거	Zeitplan entfernen
+立即运行一次	立即執行一次	Run now	今すぐ実行	지금 한 번 실행	Jetzt starten
+确认操作	確認操作	Confirm action	操作を確認	작업 확인	Aktion bestätigen
+选择星使使用的 Agent	選擇星使使用的 Agent	Select the bot's agent	使用するエージェントを選択	봇에서 사용할 에이전트	Agent für Bot wählen
+先新建一位星使，再选择定时或事件触发。	先新增星使，再選擇定時或事件觸發。	Create a bot, then select a schedule or event trigger.	ボットを作成し、時刻またはイベントを選択してください。	봇을 만든 후 일정이나 이벤트를 선택하세요.	Bot erstellen, dann Zeitplan oder Ereignis wählen.
+派发任务后，可在这里查看执行状态和回报。	派送任務後，在此檢視狀態和回報。	Dispatch a task to see progress and results here.	タスクを割り当てると進捗と結果が表示されます。	작업을 배정하면 진행 상황과 결과가 표시됩니다.	Aufgabe zuweisen, um Fortschritt und Ergebnis zu sehen.
+星使发来的问题和授权请求会在此集中显示。	星使提出的問題和授權請求會在此顯示。	Bot questions and approval requests appear here.	ボットの質問と承認依頼がここに表示されます。	봇 질문과 승인 요청이 여기에 표시됩니다.	Hier erscheinen Fragen und Freigabeanfragen der Bots.
+灰色表示未检测到程序，点击可配置路径。	灰色表示未偵測到程式，點選以設定路徑。	Gray means missing. Select to set a path.	灰色は未検出です。選択してパスを設定してください。	회색은 미감지 상태입니다. 선택해 경로를 설정하세요.	Grau markierte Programme fehlen. Zum Einrichten anklicken.
+允许容器联网。整个工作树以只读方式挂载，包含隐藏文件。容器内修改只写入临时副本，退出即清除。请核对镜像和目录中的敏感数据。	允許容器連網。整個工作樹含隱藏檔案以唯讀方式掛載。變更只寫入暫存副本，結束即清除。請檢查映像與敏感資料。	The container has network access. The whole worktree, including hidden files, is mounted read-only. Changes are discarded on exit. Check the image and sensitive files.	通信可能です。隠しファイルを含む全体が読取専用でマウントされ、変更は終了時に消去されます。イメージと機密情報を確認してください。	컨테이너가 네트워크를 사용합니다. 숨김 파일을 포함한 전체 워크트리가 읽기 전용으로 연결되고 변경은 종료 시 삭제됩니다. 이미지와 민감 정보를 확인하세요.	Netzwerk aktiv. Der ganze Worktree inkl. versteckter Dateien wird schreibgeschützt eingebunden. Änderungen verfallen beim Beenden. Image und sensible Daten prüfen.
+默认禁用网络。整个工作树以只读方式挂载，包含隐藏文件。容器内修改只写入临时副本，退出即清除。镜像需在本机已存在。	預設停用網路。整個工作樹含隱藏檔案以唯讀方式掛載。變更只寫入暫存副本，結束即清除。需本機映像。	Network disabled by default. The whole worktree, including hidden files, is mounted read-only. Changes are discarded on exit. A local image is required.	通信は既定で無効です。隠しファイルを含む全体が読取専用でマウントされ、変更は終了時に消去されます。ローカルイメージが必要です。	기본적으로 네트워크가 꺼집니다. 숨김 파일을 포함한 전체 워크트리가 읽기 전용으로 연결되고 변경은 종료 시 삭제됩니다. 로컬 이미지가 필요합니다.	Netzwerk standardmäßig aus. Der ganze Worktree inkl. versteckter Dateien ist schreibgeschützt. Änderungen verfallen beim Beenden. Lokales Image erforderlich.
+将运行你指定的本机程序。启动器可访问本机文件，也可能上传项目、创建计费资源。请自行核对配方与服务商的隔离、回收策略。	將執行指定的本機程式。啟動器可讀取檔案，也可能上傳專案、建立付費資源。請確認隔離與回收策略。	This local launcher can read files, upload your project or create billable resources. Check the provider's isolation and cleanup policy.	指定の起動ツールはローカルファイルへのアクセス、プロジェクトの送信、課金リソースの作成が可能です。隔離と削除の方針を確認してください。	로컬 실행기가 파일을 읽거나 프로젝트를 업로드하고 유료 리소스를 만들 수 있습니다. 격리 및 정리 정책을 확인하세요.	Der Starter kann Dateien lesen, Projekte hochladen und Kosten verursachen. Isolierung und Freigabe der Ressourcen prüfen.
+将每 15 秒建立只读 SSH 连接，读取 Linux 的 CPU 与内存计数。仅使用已受信任的主机和非交互式登录。采样设置不会跨重启保留。	每 15 秒以唯讀 SSH 取得 Linux CPU 和記憶體計數。僅用可信主機與非互動登入。重啟後停止取樣。	Reads Linux CPU and memory over SSH every 15 seconds. Only trusted hosts and noninteractive login are used. Sampling resets on restart.	15 秒ごとに信頼済みの SSH 接続で CPU とメモリを取得します。非対話ログインのみです。再起動で解除されます。	15초마다 신뢰한 호스트에서 비대화형 SSH로 CPU와 메모리를 읽습니다. 재시작하면 초기화됩니다.	Liest Linux-CPU und RAM alle 15 Sekunden per SSH. Nur vertraute Hosts und nichtinteraktive Anmeldung. Nach Neustart deaktiviert.
+每 15 秒向本机 Docker 查询该目标在本次运行中创建的容器资源。停止采样或退出 Stars 即结束。	每 15 秒向本機 Docker 查詢此次建立的容器資源。停止取樣或退出 Stars 即結束。	Checks local Docker metrics for containers created in this run every 15 seconds until sampling stops or Stars exits.	今回作成した Docker コンテナを 15 秒ごとに確認します。監視停止かアプリ終了で止まります。	이번에 생성한 로컬 Docker 컨테이너를 15초마다 확인하며 측정 중지 또는 종료 시 멈춥니다.	Fragt lokale Docker-Container dieses Laufs alle 15 Sekunden bis zum Stopp oder App-Ende ab.
+不更改项目和远端资源。原先绑定的终端记录会保留，无法再从旧记录重连。	專案和遠端資源維持不變。保留原有終端記錄，但無法再從舊記錄連線。	Projects and remote resources stay unchanged. Terminal history is kept but cannot reconnect.	プロジェクトとリモートリソースは変更されません。履歴は残りますが再接続はできません。	프로젝트와 원격 리소스는 그대로 유지됩니다. 터미널 기록은 남지만 다시 연결할 수 없습니다.	Projekt und Remote-Ressourcen bleiben erhalten. Aus dem Verlauf ist keine neue Verbindung möglich.

@@ -27,6 +27,22 @@ pub(super) struct State {
     expanded: HashSet<i64>,
 }
 impl State {
+    pub(super) fn jump_bots(&self) -> Vec<(String, Act)> {
+        self.data
+            .bots
+            .iter()
+            .map(|b| {
+                (
+                    format!("@{}  ·  {}  ·  {}", b.name, b.agent, name(&b.root)),
+                    Act::Bots(if b.enabled {
+                        Action::Run(b.id)
+                    } else {
+                        Action::Home
+                    }),
+                )
+            })
+            .collect()
+    }
     pub(super) fn needs(&self) -> usize {
         self.data.jobs.iter().filter(|j| j.waiting()).count()
     }
@@ -101,7 +117,7 @@ fn text(s: impl Into<SharedString>, color: u32) -> Div {
         .text_size(px(12.))
         .line_height(px(19.))
         .text_color(rgb(color))
-        .child(s.into())
+        .child(s.ui_text())
 }
 fn pill(t: impl Into<SharedString>, ink: u32) -> Div {
     label(t, ink, 11.)

@@ -1,8 +1,12 @@
+#![cfg_attr(not(feature = "desktop"), allow(dead_code, unused_imports))]
 mod bots;
 mod cli;
 mod collaboration;
 mod context;
 mod engine;
+#[cfg(feature = "desktop")]
+mod extensions;
+mod hosts;
 mod integrations;
 mod jobs;
 mod ledger;
@@ -12,13 +16,16 @@ mod projects;
 mod pty;
 mod race;
 mod recipe;
+mod remote;
 mod runs;
 mod store;
 mod telemetry;
 mod transcript;
+#[cfg(feature = "desktop")]
 mod ui;
 mod vt;
 
+#[cfg(feature = "desktop")]
 use gpui::{prelude::*, *};
 
 fn main() {
@@ -32,6 +39,16 @@ fn main() {
         }
         return;
     }
+    #[cfg(feature = "desktop")]
+    desktop();
+    #[cfg(not(feature = "desktop"))]
+    {
+        eprintln!("请使用 stars daemon 或 stars --help");
+        std::process::exit(2);
+    }
+}
+#[cfg(feature = "desktop")]
+fn desktop() {
     // With no arguments a Finder launch restores the last visited project.
     // Never index the filesystem root or the entire home directory by default.
     let project = std::env::args_os()

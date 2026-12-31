@@ -8,6 +8,14 @@ use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::mpsc, time::Duration};
 
+#[cfg(unix)]
+pub mod attach;
+#[cfg(windows)]
+pub(crate) mod windows;
+#[cfg(windows)]
+use windows::request;
+#[cfg(windows)]
+pub use windows::{Server, listen};
 const HELP: &str = r#"Stars · 原生工作台与本地自动化
   stars [项目路径]
   stars worktree create --name <slug> [--agent codex --prompt "..."]
@@ -16,21 +24,49 @@ const HELP: &str = r#"Stars · 原生工作台与本地自动化
   stars run status [--run ID] | pause | resume | retry | cancel
   stars run plan --run ID --json JSON
   stars run gate --run ID --task KEY --decision approve|reject|revise [--message "..."]
-  stars worker done|heartbeat|question [text]
+  stars worker done|heartbeat|question|approval [text]
   stars bot list | create | run | crew
   stars schedule add --bot ID --cron "0 9 * * 1-5" --prompt "..."
   stars trigger webhook|github.pr|github.ci|linear.assigned|jira.assigned "..."
   stars preview open <localhost-url 或项目文件> [--screenshot]
   stars issues github|linear|jira|ci|"PR Review"
+  stars daemon [--listen 127.0.0.1:7827] [--root PATH] | daemon status | daemon stop
+  stars remote start [127.0.0.1:7827] | stop | status
+  stars pair | devices | revoke ID
+  stars attach ID | attach --new AGENT --cwd PATH [--name KEY]   (Ctrl+] 离开)
   stars status
 命令连接当前用户下运行中的 Stars。stars worker 使用会话专属 IPC。"#;
 
 pub fn entry() -> Option<Result<String>> {
-    let args: Vec<_> = std::env::args_os()
+    let mut args: Vec<_> = std::env::args_os()
         .skip(1)
         .map(|a| a.to_string_lossy().to_string())
         .collect();
+    if std::env::args_os().next().is_some_and(|s| {
+        std::path::Path::new(&s)
+            .file_stem()
+            .is_some_and(|v| v == "starsd")
+    }) && args
+        .first()
+        .is_none_or(|s| s == "--listen" || s == "--root")
+    {
+        args.insert(0, "daemon".into());
+    }
     match args.first()?.as_str() {
+        "daemon"
+            if !args
+                .get(1)
+                .is_some_and(|s| matches!(s.as_str(), "stop" | "status")) =>
+        {
+            Some(crate::remote::daemon(&args[1..]))
+        }
+        "daemon" | "remote" | "pair" | "devices" | "revoke" => Some(request(args)),
+        #[cfg(unix)]
+        "attach" => Some(attach::client(args)),
+        #[cfg(windows)]
+        "attach" => Some(Err(anyhow::anyhow!(
+            "请在 Unix starsd 主机上使用 attach，或从主机舰队连接"
+        ))),
         "--help" | "-h" | "help" => Some(Ok(HELP.to_string())),
         "--version" | "-V" => Some(Ok(format!("stars {}", env!("CARGO_PKG_VERSION")))),
         "worker" => Some(worker(&args)),
@@ -49,24 +85,32 @@ pub fn entry() -> Option<Result<String>> {
     }
 }
 
-#[cfg(unix)]
 fn worker(args: &[String]) -> Result<String> {
     let kind = match args.get(1).map(String::as_str) {
         Some("done" | "worker_done") => "worker_done",
         Some("question") => "question",
+        Some("approval") => "waiting_user",
         Some("heartbeat") => "heartbeat",
-        _ => bail!("stars worker done | heartbeat | question [text]"),
+        _ => bail!("stars worker done | heartbeat | question | approval [text]"),
     };
     let text = args[2..].join(" ");
-    ensure!(kind != "question" || !text.is_empty(), "请输入问题");
+    ensure!(
+        !matches!(kind, "question" | "waiting_user") || !text.trim().is_empty(),
+        "请输入问题"
+    );
     let raw = serde_json::to_vec(&serde_json::json!({"type":kind,"text":text}))?;
     ensure!(raw.len() <= 32768, "事件太长");
-    let sock = std::os::unix::net::UnixDatagram::unbound()?;
-    sock.set_write_timeout(Some(Duration::from_secs(2)))?;
-    sock.send_to(
-        &raw,
-        std::env::var_os("STARS_EVENT_SOCKET").context("请在 Stars 会话内执行")?,
-    )?;
+    #[cfg(windows)]
+    windows::send_worker(&raw)?;
+    #[cfg(unix)]
+    {
+        let sock = std::os::unix::net::UnixDatagram::unbound()?;
+        sock.set_write_timeout(Some(Duration::from_secs(2)))?;
+        sock.send_to(
+            &raw,
+            std::env::var_os("STARS_EVENT_SOCKET").context("请在 Stars 会话内执行")?,
+        )?;
+    }
     Ok(format!("已发送 {kind}"))
 }
 #[derive(Serialize, Deserialize)]
@@ -90,7 +134,7 @@ fn read_line(stream: &UnixStream, limit: u64) -> Result<Vec<u8>> {
     Ok(data)
 }
 #[cfg(unix)]
-fn request(args: Vec<String>) -> Result<String> {
+fn open(args: Vec<String>) -> Result<UnixStream> {
     let path = if let Some(path) = std::env::var_os("STARS_CONTROL_SOCKET") {
         PathBuf::from(path)
     } else {
@@ -114,12 +158,25 @@ fn request(args: Vec<String>) -> Result<String> {
     ensure!(body.len() < 262144, "请求超过 256 KiB");
     s.write_all(&body)?;
     s.write_all(b"\n")?;
+    Ok(s)
+}
+#[cfg(unix)]
+fn request(args: Vec<String>) -> Result<String> {
+    let s = open(args)?;
     let result: Result<String, String> = serde_json::from_slice(&read_line(&s, 4 << 20)?)?;
     result.map_err(anyhow::Error::msg)
 }
 #[cfg(unix)]
-fn process(s: &UnixStream, tx: Sender) -> Result<String> {
+fn process(s: &UnixStream, tx: Sender) -> Result<Option<String>> {
     let Wire { args, cwd, session } = serde_json::from_slice(&read_line(s, 262144)?)?;
+    if args.first().is_some_and(|s| s == "attach") {
+        ensure!(session.is_none(), "不能从 Agent 内部接管其他会话");
+        attach::serve(s.try_clone()?, tx, &args[1..])?;
+        return Ok(None);
+    }
+    dispatch(Wire { args, cwd, session }, tx).map(Some)
+}
+fn dispatch(Wire { args, cwd, session }: Wire, tx: Sender) -> Result<String> {
     let (reply, rx) = mpsc::channel();
     ensure!(cwd.is_absolute() && cwd.is_dir(), "项目路径不可用");
     tx.try_send(Command::Cli(Cli {
@@ -186,8 +243,10 @@ pub fn listen(tx: Sender) -> Result<Server> {
                 while let Ok(mut stream) = rx.recv_blocking() {
                     let _ = stream.set_read_timeout(Some(Duration::from_secs(4)));
                     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
-                    let result = process(&stream, tx.clone())
-                        .map_err(|e| crate::telemetry::redact(&format!("{e:#}")));
+                    let Some(result) = process(&stream, tx.clone()).transpose() else {
+                        continue;
+                    };
+                    let result = result.map_err(|e| crate::telemetry::redact(&format!("{e:#}")));
                     let _ = serde_json::to_writer(&mut stream, &result);
                     let _ = stream.write_all(b"\n");
                 }
@@ -206,25 +265,6 @@ pub fn listen(tx: Sender) -> Result<Server> {
         path,
         stopped,
     })
-}
-
-#[cfg(not(unix))]
-pub struct Server {
-    pub path: PathBuf,
-}
-#[cfg(not(unix))]
-pub fn listen(_: Sender) -> Result<Server> {
-    Ok(Server {
-        path: PathBuf::new(),
-    })
-}
-#[cfg(not(unix))]
-fn request(_: Vec<String>) -> Result<String> {
-    bail!("本地 CLI 需要 Unix socket")
-}
-#[cfg(not(unix))]
-fn worker(_: &[String]) -> Result<String> {
-    bail!("Worker 需要 Unix socket")
 }
 
 #[cfg(all(test, unix))]

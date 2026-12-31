@@ -1,0 +1,317 @@
+//! Installation approvals are bound to one manifest, and adapter execution
+//! requires a second confirmation independent of installation.
+use super::*;
+use crate::extensions::{
+    self as library, Content, Invocation, Package, Settings,
+    locale::{LANGUAGES, translate},
+    themes::THEMES,
+};
+
+mod inspector;
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Page {
+    #[default]
+    Themes,
+    Languages,
+    Market,
+    Installed,
+}
+
+#[derive(Clone)]
+pub(super) enum Action {
+    Back,
+    Page(Page),
+    Theme(usize),
+    Language(usize),
+    Import,
+    Browse,
+    Install(String),
+    Disable(String),
+    Remove(String),
+    Use(String),
+    Run(String),
+    Confirm,
+    Cancel,
+    Dismiss,
+}
+enum Approval {
+    Install(Box<Package>, String),
+    Remove(String),
+    Run(String, Invocation),
+}
+pub(super) struct State {
+    settings: Settings,
+    path: Option<PathBuf>,
+    catalog: Vec<Package>,
+    page: Page,
+    approval: Option<Approval>,
+    active_panel: Option<String>,
+    working: bool,
+    output: Option<String>,
+    message: Option<String>,
+}
+impl Default for State {
+    fn default() -> Self {
+        #[cfg(test)]
+        let path: Option<PathBuf> = None;
+        #[cfg(not(test))]
+        let path = crate::store::Store::directory()
+            .map(|dir| dir.join("extensions.json"))
+            .ok();
+        let (settings, message) = match path.as_deref().map(Settings::load).transpose() {
+            Ok(loaded) => (loaded.unwrap_or_default(), None),
+            Err(err) => (Settings::default(), Some(format!("{err:#}"))),
+        };
+        settings.apply();
+        Self {
+            settings,
+            path,
+            catalog: library::catalog(),
+            page: Page::default(),
+            approval: None,
+            active_panel: None,
+            working: false,
+            output: None,
+            message,
+        }
+    }
+}
+impl State {
+    fn save(&mut self, next: Settings) -> anyhow::Result<()> {
+        if let Some(path) = &self.path {
+            next.save(path)?;
+        } else if !cfg!(test) {
+            anyhow::bail!("应用数据目录不可用");
+        }
+        next.apply();
+        self.settings = next;
+        Ok(())
+    }
+    fn package(&self, id: &str) -> Option<&Package> {
+        self.catalog
+            .iter()
+            .find(|p| p.id == id)
+            .or_else(|| self.settings.installed.get(id).map(|p| &p.package))
+    }
+}
+
+impl Workspace {
+    pub(super) fn extensions_field(&mut self, a: Action, value: String, cx: &mut Cx) {
+        self.dialog = None;
+        if matches!(a, Action::Import) {
+            self.load_extensions(PathBuf::from(value.trim()), cx);
+        }
+        cx.notify();
+    }
+
+    fn load_extensions(&mut self, path: PathBuf, cx: &mut Cx) {
+        if self.extensions.working {
+            return;
+        }
+        self.extensions.working = true;
+        let read = cx.background_spawn(async move { library::import(&path) });
+        cx.spawn(async move |this, cx| {
+            let result = read.await;
+            let _ = this.update(cx, |w, cx| {
+                let state = &mut w.extensions;
+                state.working = false;
+                match result {
+                    Ok(packages) => {
+                        state.catalog = library::catalog();
+                        state.catalog.extend(packages);
+                        state.page = Page::Market;
+                        state.message = Some("已载入目录，尚未授权".ui_text().to_string());
+                    }
+                    Err(e) => w.error = Some(crate::telemetry::redact(&format!("{e:#}"))),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn extensions_action(&mut self, a: Action, cx: &mut Cx) {
+        if let Err(err) = self.extension_change(a, cx) {
+            self.error = Some(crate::telemetry::redact(&format!("{err:#}")));
+        }
+        cx.notify();
+    }
+    fn extension_change(&mut self, action: Action, cx: &mut Cx) -> anyhow::Result<()> {
+        use self::Action::*;
+        use anyhow::{Context as _, ensure};
+        if !matches!(action, Confirm) {
+            self.extensions.approval = None;
+        }
+        if !matches!(action, Dismiss) {
+            self.extensions.message = None;
+        }
+        match action {
+            Back => self.deck = None,
+            Page(p) => {
+                self.extensions.page = p;
+                self.extensions.output = None;
+            }
+            Cancel => (),
+            Dismiss => {
+                self.extensions.message = None;
+                self.extensions.output = None;
+            }
+            Import => self.field("社区插件目录或 JSON 路径", "", Field::Extensions(Import)),
+            Browse => {
+                let choice = cx.prompt_for_paths(PathPromptOptions {
+                    files: true,
+                    directories: true,
+                    multiple: false,
+                    prompt: Some("导入社区目录".ui_text()),
+                });
+                cx.spawn(async move |this, cx| {
+                    let choice = choice.await;
+                    let _ = this.update(cx, |w, cx| {
+                        match choice {
+                            Ok(Ok(Some(paths))) => {
+                                if let Some(p) = paths.first() {
+                                    w.load_extensions(p.clone(), cx);
+                                }
+                            }
+                            Ok(Err(err)) => w.error = Some(err.to_string()),
+                            _ => (),
+                        }
+                        cx.notify();
+                    });
+                })
+                .detach();
+            }
+            Theme(i) => {
+                ensure!(i < THEMES.len(), "主题不可用");
+                let mut next = self.extensions.settings.clone();
+                next.custom_theme = None;
+                next.theme = i;
+                self.extensions.save(next)?;
+                cx.refresh_windows();
+            }
+            Language(i) => {
+                ensure!(i < LANGUAGES.len(), "语言不可用");
+                let mut next = self.extensions.settings.clone();
+                next.custom_language = None;
+                next.language = i;
+                self.extensions.save(next)?;
+                cx.refresh_windows();
+            }
+            Install(id) => {
+                let p = self.extensions.package(&id).context("插件不可用")?.clone();
+                let digest = p.digest();
+                self.extensions.approval = Some(Approval::Install(Box::new(p), digest));
+            }
+            Disable(id) => {
+                let mut next = self.extensions.settings.clone();
+                next.disable(&id);
+                self.extensions.save(next)?;
+                self.extensions.output = None;
+                self.validate_extension_panel();
+                cx.refresh_windows();
+            }
+            Remove(id) => {
+                self.extensions.approval = Some(Approval::Remove(id));
+            }
+            Use(id) => {
+                let package = self
+                    .extensions
+                    .settings
+                    .enabled(&id)
+                    .context("插件未启用")?;
+                match package.content {
+                    Content::Panel { .. } => {
+                        self.extensions.active_panel = Some(id);
+                        self.deck = None;
+                        self.dialog = None;
+                        self.panel = "extensions";
+                        self.drawer = Some(true);
+                    }
+                    Content::Adapter { .. } => return self.extension_change(Run(id), cx),
+                    _ => {
+                        let mut next = self.extensions.settings.clone();
+                        next.select(&id)?;
+                        self.extensions.save(next)?;
+                        cx.refresh_windows();
+                    }
+                }
+            }
+            Run(id) => {
+                ensure!(!self.extensions.working, "请等待当前操作完成");
+                let Some(Content::Adapter { tool }) =
+                    self.extensions.settings.enabled(&id).map(|p| &p.content)
+                else {
+                    anyhow::bail!("适配器未授权")
+                };
+                let invocation = tool.plan(self.project.as_ref().map(|p| p.root.as_path()))?;
+                self.extensions.approval = Some(Approval::Run(id, invocation));
+            }
+            Confirm => {
+                let Some(approval) = self.extensions.approval.take() else {
+                    return Ok(());
+                };
+                match approval {
+                    Approval::Install(pkg, digest) => {
+                        ensure!(
+                            self.extensions.package(&pkg.id) == Some(&pkg),
+                            "插件已变化，请重新授权"
+                        );
+                        let mut next = self.extensions.settings.clone();
+                        next.install(*pkg, &digest)?;
+                        self.extensions.save(next)?;
+                        self.extensions.page = self::Page::Installed;
+                        self.validate_extension_panel();
+                        cx.refresh_windows();
+                    }
+                    Approval::Remove(id) => {
+                        let mut next = self.extensions.settings.clone();
+                        next.remove(&id);
+                        self.extensions.save(next)?;
+                        self.extensions.output = None;
+                        self.validate_extension_panel();
+                        cx.refresh_windows();
+                    }
+                    Approval::Run(id, invocation) => {
+                        ensure!(!self.extensions.working, "请等待当前操作完成");
+                        let Some(Content::Adapter { tool }) =
+                            self.extensions.settings.enabled(&id).map(|p| &p.content)
+                        else {
+                            anyhow::bail!("适配器未授权")
+                        };
+                        ensure!(
+                            tool.plan(self.project.as_ref().map(|p| p.root.as_path()))?
+                                == invocation,
+                            "目标已变化，请重新确认"
+                        );
+                        self.extensions.working = true;
+                        self.extensions.output = None;
+                        let task = cx.background_spawn(async move { invocation.execute() });
+                        cx.spawn(async move |this, cx| {
+                            let result = task.await;
+                            let _ = this.update(cx, |w, cx| {
+                                w.extensions.working = false;
+                                if w.extensions.settings.enabled(&id).is_some() {
+                                    match result {
+                                        Ok(s) => w.extensions.output = Some(s),
+                                        Err(e) => {
+                                            w.error =
+                                                Some(crate::telemetry::redact(&format!("{e:#}")))
+                                        }
+                                    }
+                                }
+                                cx.notify();
+                            });
+                        })
+                        .detach();
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+mod market;
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,19 @@
+{
+  "name": "stars-control-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test.mjs",
+    "start": "node main.mjs"
+  },
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "1.78.0",
+    "@slack/bolt": "5.2.1",
+    "@wecom/aibot-node-sdk": "1.0.7",
+    "web-push": "4.0.0"
+  }
+}

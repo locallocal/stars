@@ -1,4 +1,4 @@
-//! Direct, local PTYs. No agent protocol proxy, command interpolation or log files.
+//! Direct PTYs for local CLIs and explicitly selected interactive transports.
 use anyhow::{Context, Result, bail, ensure};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use std::{
@@ -167,6 +167,7 @@ pub struct Pty {
     pid: u32,
     closing: bool,
     exited: Arc<AtomicBool>,
+    container: Option<crate::hosts::Container>,
     #[cfg(windows)]
     killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
 }
@@ -231,6 +232,20 @@ fn isolate(cmd: &mut CommandBuilder, home: &Path) -> Result<()> {
 }
 
 impl Pty {
+    /// Remote login prompts stay in the real terminal. In particular, this
+    /// path cannot inherit a local profile, worker IPC, or an initial prompt.
+    pub fn spawn_host(
+        config: &crate::hosts::Config,
+        agent: &str,
+        dimensions: (u16, u16),
+        emit: impl Fn(Event) + Send + Sync + 'static,
+    ) -> Result<Self> {
+        let (cmd, container) = crate::hosts::build(config, agent)?;
+        let mut session = Self::start(cmd, size(dimensions.0, dimensions.1), emit)?;
+        session.container = container;
+        Ok(session)
+    }
+
     pub fn spawn(
         id: &str,
         cwd: &Path,
@@ -350,6 +365,7 @@ impl Pty {
             pid,
             closing: false,
             exited: exited.clone(),
+            container: None,
             #[cfg(windows)]
             killer: child.clone_killer(),
         };
