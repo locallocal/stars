@@ -1,0 +1,255 @@
+[← Back to README](../README.md) · [简体中文](workspace.md)
+
+# Working in Stars
+
+This guide uses macOS shortcuts. If Stars opens in Chinese, choose **扩展 → 语言 → English** in the sidebar. Running sessions stay connected.
+
+[Sessions](#sessions-and-worktrees) · [Agent setup](#connect-a-cli) · [Review](#chat-and-code-review) · [Automation](#use-the-stars-cli) · [Shortcuts](#macos-shortcuts) · [Data](#what-stars-reads-and-stores) · [Verification](#verification)
+
+## Sessions and worktrees
+
+1. Press **⌘O** to open a folder. Any folder supports a shell, agents and file previews. A Git repository also shows branches, worktrees and diffs.
+2. Press **⌘T** for your default shell or **⌘N** to choose a detected CLI. A green dot indicates availability. **⌘.** cycles through running sessions and leaves their processes running.
+3. To let two agents edit the same repository independently, choose **Create isolated worktree** on the launch screen. Entering `feature_a` creates branch `wt/feature_a` at the current HEAD, checks it out in the sibling folder `<repo>-wt-feature_a`, and switches to that folder. Uncommitted changes stay in the original checkout. The repository needs at least one commit. Names accept 1–64 ASCII letters, digits, hyphens or underscores.
+4. Press **⌘D** to toggle the inspector. Select an entry in **Files** or **Diff** to preview it in the center. Diff includes staged, unstaged and untracked changes. Press **Esc** to return to the terminal or **⌘R** to refresh after an external edit.
+
+### Split or detach a terminal
+
+Press **⌘⇧D** to split to the right or **⌘⌥⇧D** to split below. Stars first looks for a running session outside the visible panes. If none is available, the new pane shows the launcher. You can also drag a sidebar session or top tab to a highlighted pane edge. Click a pane to move input focus and the project inspector to that session.
+
+Press **⌘⇧W** or drag a tab outside the main window to detach a running terminal. The new window supports text input, including IME composition, scrolling and copy/paste. Select **Return to main window**, close the detached window or select the session again in the main window to bring it back. Moving a view keeps the same process alive.
+
+### Close, hide or restart
+
+Use the sidebar close button to end a session. Stars checks for TCP listeners in the associated process tree. Services that have detached from the tree can escape detection.
+
+- **Keep running in background** hides the session. When closing the whole window, it minimizes the window.
+- **Terminate and close** ends the affected processes. Unsaved process state is lost.
+
+After restarting Stars, previous sessions appear as sleeping entries. Open one to read its history if a compatible log exists. Restarting launches a new process in the original directory and starts a new usage counter. Each CLI handles its own conversation resumption. Closing an individual session removes its entry. [Removing a project](#local-data) leaves files, branches and worktrees on disk.
+
+## Connect a CLI
+
+Stars launches each CLI you install in a separate pseudoterminal (PTY). The CLI handles sign-in, model requests and billing. The app includes no agent executables. A shell works without a model account.
+
+| Agent | Executable | Agent | Executable |
+| --- | --- | --- | --- |
+| Antigravity | `agy` | Codex | `codex` |
+| Claude Code | `claude` | Kimi Code | `kimi` |
+| Grok | `grok` | MiniMax Code | `mcode` |
+| ZCode | `zcode` | Qoder | `qoder` or `qodercli` |
+| TRAE CLI | `traecli` | Pi | `pi` |
+
+If a program shows **Not found** after launching from Finder, open **New session → Configure → Choose program** and select a trusted executable. This saves the path. Select the agent again to launch it. **Reset** restores automatic detection. Script-based CLIs also need their interpreter available in the launch environment.
+
+Stars checks the saved path first, then an absolute path in `STARS_BIN_<ID>` such as `STARS_BIN_CODEX=/opt/homebrew/bin/codex`, then the startup `PATH` and common installation directories. Clear a stale override before relying on automatic detection.
+
+### Accounts and budgets
+
+The default account inherits the system environment. Use the launcher or sidebar account control to create an isolated account. Each account and agent combination gets separate home, XDG, temporary and CLI configuration directories. Sign in through the CLI on first use. Stars does not copy existing keys. Switching accounts affects future launches only. Programs still run with your OS user permissions and may share credentials through the system keychain.
+
+The top bar and quota cards prefer CLI-reported usage for the five-hour and seven-day windows. To supply fallback token budgets per agent, enter two space-separated integers in that order on the account page. Use `0` to disable either budget. An asterisk marks a local rolling estimate based on minute buckets. The countdown shows when the oldest usage leaves the window. A dash means the cost or quota is unavailable.
+
+### Observatory
+
+Press **⌘⇧O**. Use **1–6** for overview, today, yesterday, seven days, 30 days and one year. **T**, **C** and **S** select tokens, cost and sessions. Press **R** to refresh or **Esc** to return.
+
+Filter by agent, project, account or model. Select a heatmap cell or chart bar for that day's model breakdown. Quotas always reflect current usage. You can copy the annual summary.
+
+Stars calculates usage from changes in cumulative CLI counters. Costs come from reported amounts. Success rates use recorded process exit codes. Response time uses the first token when available, otherwise the first visible reply. Time-series tracking began in the beta release. Older totals without reliable timestamps stay separate from the upgrade day's usage.
+
+## Chat and code review
+
+### Terminal, Chat and Prompts
+
+Select a running agent and press **⌘⇧J** to switch between Terminal and Chat. In a wide pane, use the split control to see both. The views share the same PTY. Click the view you want to type into. Shell sessions stay in Terminal.
+
+Chat shows messages, expandable tool activity, diffs and approval requests. Check the live prompt in Terminal before approving an action. When structured logs are unavailable, Chat shows live terminal output.
+
+- Press **Enter** to send or **Shift+Enter** for a new line. macOS text input supports IMEs and system dictation.
+- Type `@` to find a project file or `@#` to search declarations. **Tab** picks the first result. Symbol search scans changed files first and limits how much it reads.
+- Drag a file into Chat or use **+** to reference an image, PDF or source file. Stars sends a path reference. The receiving CLI decides whether to read the file.
+- Open **Prompts** to see available instructions, newest first. Restore or copy one to edit it. Drafts stay in memory per session and survive a failed terminal write. A successful write confirms delivery to the PTY only.
+
+### Hand off, fork or request a review
+
+1. From the source session, press **⌘⇧H** for a handoff or **⌘⇧R** for an independent review. Select another installed CLI or a fresh instance of the same one. The new session uses the selected account. The source keeps running. If Stars cannot parse the answer, select the relevant terminal text first.
+2. Check the draft before sending. It includes the workspace, changed files and task. A handoff can also include the latest answer, outstanding checks and open notes. The review prompt requests read-only work. Actual access depends on the receiving CLI and OS permissions.
+3. In a review session, choose **Return** to add the latest assistant reply or terminal selection to the parent draft. Sidebar indentation and session IDs show the relationship.
+
+**Fork** starts a related session from the available context or inserts `/fork` for a CLI that supports it. Related sessions share a worktree by default. Create a separate worktree first if the agents need independent files.
+
+### Comment on a diff
+
+Open **Diff**, select a file and choose **Unified** or **Split**. Click an added or deleted line to attach a note. In the inspector you can jump to a note, edit it, select it, resolve it or reopen it.
+
+Select a running agent in the same worktree, check the notes to send and use the feedback action. Review the Chat draft before sending. Tracking begins after a successful PTY write. On refresh, Stars can resolve a note when the original added or deleted line no longer appears in the diff. **Review the fix yourself** before accepting it.
+
+### Browser and Design Mode
+
+In **Browser**, enter a loopback address such as `localhost:5173` or select a project HTML, Markdown, image, PDF, audio or video file. The macOS preview helper starts on demand, follows the workspace window and supports reload, back and forward. Web previews allow same-origin loopback resources. External CDN assets may be missing.
+
+In the preview, choose the element picker, hover to locate a component, click and inspect the crop. Add it to the draft to bring the selector, structure, computed styles and temporary PNG path back to the current worktree. If no agent is active, start one and add the selection from **Browser**. Check screenshots and page text for private data before sending. Stars clears temporary screenshots when the desktop instance exits.
+
+## Use the Stars CLI
+
+The desktop app and CLI share an executable. Start the app, then open another terminal. From the source root, choose the path that matches how you started Stars. If you installed the app in Applications, use `/Applications/Stars.app/Contents/MacOS` as the directory instead.
+
+```sh
+# When running with cargo run
+export PATH="$PWD/target/debug:$PATH"
+
+# For the packaged app, use this line instead
+# export PATH="$PWD/dist/Stars.app/Contents/MacOS:$PATH"
+stars --version
+stars --help
+stars status
+stars run status
+stars bot list
+stars schedule list
+```
+
+On case-sensitive filesystems, invoke the executable as `Stars` or create a lowercase `stars` symlink on your `PATH`. The following examples run from the target repository. **The first command creates a worktree and sends a real task to Codex using your signed-in account.** The second requires a local server and returns a temporary PNG path.
+
+```sh
+stars worktree create --name docs-review --agent codex --prompt 'Review the documented flags against the CLI. Do not edit files.'
+stars preview open http://localhost:3000 --screenshot
+```
+
+One desktop instance or daemon owns the scheduler for each data directory. Local IPC uses private sockets on Unix and named pipes on Windows. Agent sessions with local event support receive `STARS_CLI`, `STARS_SESSION_ID`, `STARS_EVENT_SOCKET` and `STARS_CONTROL_SOCKET`. A worker can report progress, request a decision or mark work complete from inside its assigned session.
+
+```sh
+stars worker heartbeat '45% complete. Checked the API.'
+stars worker question 'Should I include the migration?'
+stars worker done 'Verified the flags against the CLI.'
+```
+
+The agent CLI must allow these commands. Completing a task can start dependent work. Handle first-time login, repository trust and permission prompts yourself. Taking over the terminal before the initial automated input cancels that input. A terminal write alone cannot establish that the model accepted the task.
+
+Scheduling runs while the desktop app or daemon is active. Check unfinished runs before resuming after a restart. Approval gates control dispatch. Processes already running keep the permissions of the local account. Only automate trusted repositories and reviewed tasks. See [remote access](remote.md) for mobile approvals.
+
+### Initialize worktrees with stars.yaml
+
+Place `stars.yaml` at the original repository root. Every field is optional. This example shares credentials and dependencies with the new worktree. Remove any entries you do not need. Shared files expose their contents to both worktrees, and concurrent dependency changes can interfere with each other.
+
+```yaml
+symlinks:
+  - .env
+  - node_modules
+port: true
+setup:
+  - [npm, run, prepare]
+```
+
+From an independent terminal in the original repository, run `stars recipe show`. Review the file, the scripts it calls and the displayed fingerprint. Authorize with `stars recipe trust <full-SHA-256>`, replacing the placeholder with the full digest. Use `stars recipe revoke` to withdraw trust.
+
+Trust is tied to the original repository's resolved path and recipe contents. A new or changed recipe skips initialization until approved. Review code invoked by setup scripts separately. Ordinary worktrees, runs, races and issue tasks use the same recipe.
+
+| Field | Behavior |
+| --- | --- |
+| `symlinks` | Accepts top-level regular files and directories only. Nested paths, existing symlinks and `.git` are rejected. A destination collision preserves the existing file and reports an error. |
+| `port` | Chooses a distinct local port for each new worktree in this app run. Setup commands and sessions receive `PORT`. Another program can claim the port before your server binds it. |
+| `setup` | Runs argument arrays in order without implicit shell expansion. Each command has a 120-second timeout. If setup fails, the new worktree remains available for inspection. |
+
+## macOS shortcuts
+
+These shortcuts apply in the main workspace. Dialogs, detached windows and the Observatory handle some keys locally.
+
+| Keys | Action |
+| --- | --- |
+| **⌘O** / **⌘N** / **⌘T** | Open a folder, choose an agent or start a shell |
+| **⌘.** | Cycle through running sessions |
+| **⌥Space** | Open the launcher. Use arrows and Enter, or press 1–9 or 0 to launch a preset |
+| **⌘K** | Search hosts, projects, sessions, bots, loaded issues, commands and files. Tab changes categories, arrows select and Enter opens. Prefix a query with `@` for bots only |
+| **⌘M** / **Esc** | Open orchestration or return from an active tool page |
+| **⌘⇧O** | Open Observatory |
+| **⌘⇧J** / **⌘⇧H** / **⌘⇧R** | Toggle Terminal and Chat, hand off or request a review |
+| **⌘⇧D** / **⌘⌥⇧D** | Split right or below |
+| **⌘⇧W** | Detach the current running terminal |
+| **⌘ + Backslash** / **⌘D** | Toggle the sidebar or inspector |
+| **⌘R** | Refresh files, changes and the current preview |
+| **⌘C** / **⌘V** | Copy a selection or preview, or paste into the terminal. Risky pastes require confirmation |
+| **Ctrl+C** | In Terminal, copy and clear a selection. Otherwise pass Ctrl+C to the program |
+| **Shift+Page Up** / **Shift+Page Down** | Scroll through terminal history |
+| **⌘W** | Return a detached terminal to the main window. In a split, close the focused pane. In a single pane, close the preview first or close the session |
+| **⌘Q** | Request app exit, including checks for running sessions |
+
+**⌘K** searches the current project's already loaded GitHub, Linear, Jira, PR review and CI entries. Type a nonempty query in All or Projects to include files. For terminal programs that capture mouse input, hold **Shift** while dragging to select text. If shell icons are missing, install a compatible Nerd Font such as Hack Nerd Font Mono.
+
+## What Stars reads and stores
+
+### Terminal signals (L1)
+
+Stars interprets OSC `133`, `633` and `9;4` when a program emits them. The top bar uses fixed-width numbers and includes system CPU and memory usage.
+
+### Local logs (L2)
+
+Stars reads Codex, Claude Code, Kimi Code and Pi session logs incrementally. Other presets use terminal signals by default. To point Stars at compatible JSONL files, set an absolute directory in `STARS_<ID>_LOG_DIR`, for example `STARS_CODEX_LOG_DIR`. Records need matching workspace and session identifiers and supported usage fields. Concurrent instances of the same CLI in one directory can make attribution ambiguous. Separate worktrees help.
+
+### Optional local events
+
+An adapter can send up to 32 KiB of UTF-8 JSON to the session's `STARS_EVENT_SOCKET` over a Unix datagram or Windows named pipe. Stars leaves third-party hook configuration alone.
+
+```json
+{"type":"tool_result","title":"Test","text":"Passed","elapsed_ms":820}
+```
+
+Event types include `tool`, `tool_start`, `tool_result`, `approval`, `diff` and `status`. The task engine also handles `worker_done`, `heartbeat`, `question` and `waiting_user`.
+
+### Local data
+
+Stars uses SQLite in WAL mode. The default macOS database is `~/Library/Application Support/dev.Stars.Stars/stars.sqlite3`. Set `STARS_DATA_DIR` before launch to choose another data directory.
+
+- The database stores projects, host bindings, pairing-token digests, optional push subscriptions, executable paths, account aliases, session relationships, log paths, preview URLs, notes and aggregate metrics.
+- Stars keeps terminal scrollback in memory and omits ordinary conversation bodies and terminal output from the database. Agent CLIs may keep their own logs.
+- Recovery data includes run goals, tasks, human instructions, up to 96 recent redacted reports, race metadata and test results, bot schedules and task summaries. `SOUL.md` and `MEMORY.md` live in separate files.
+- **Pause related schedules before removing a project.** Removing the project clears local session, note and usage indexes. Automation records are managed separately. Source files, Git worktrees, branches and CLI logs remain on disk.
+
+Standard text and patch previews are limited to 512 KiB each. The file index lists up to 20,000 items. Preview checks reject paths outside the project, symlinks and known sensitive files. Redaction covers common API keys, authorization headers and proxy credentials. Custom secrets can still appear. Worktrees isolate edits, and account profiles separate configuration. Neither restricts a program running with your OS permissions.
+
+## Source map
+
+| Source | Responsibility |
+| --- | --- |
+| [main.rs](../src/main.rs), [ui](../src/ui/) | GPUI windows, layout, text input, command palette and file previews |
+| [engine.rs](../src/engine.rs) | Sessions, event channels, snapshots and background Git operations |
+| [pty.rs](../src/pty.rs), [vt.rs](../src/vt.rs) | PTY processes, port checks, Ghostty VT state and key encoding |
+| [projects.rs](../src/projects.rs) | File indexing, worktrees, diffs and path checks |
+| [telemetry.rs](../src/telemetry.rs), [transcript.rs](../src/transcript.rs) | Terminal signals, log parsing, redaction and Chat messages |
+| [ledger.rs](../src/ledger.rs), [store.rs](../src/store.rs) | SQLite, accounts, session links, minute buckets and quotas |
+| [collaboration.rs](../src/collaboration.rs), [context.rs](../src/context.rs), [notes.rs](../src/notes.rs) | Handoffs, local events, file references and line notes |
+| [cli.rs](../src/cli.rs), [jobs.rs](../src/jobs.rs), [recipe.rs](../src/recipe.rs) | CLI, local IPC, job events and worktree initialization |
+| [runs.rs](../src/runs.rs), [bots.rs](../src/bots.rs), [race.rs](../src/race.rs), [integrations.rs](../src/integrations.rs) | Scheduling, bots, comparisons and issue providers |
+| [hosts.rs](../src/hosts.rs), [attach.rs](../src/cli/attach.rs) | Host management and remote terminals |
+| [remote.rs](../src/remote.rs), [mobile](../mobile/), [bridge](../bridge/) | Remote API, companion apps and messaging bridges |
+| [extensions.rs](../src/extensions.rs), [extension assets](../assets/extensions/) | Themes, translations, manifests and adapters |
+| [preview.rs](../src/preview.rs), [preview](../preview/), [build.rs](../build.rs) | Swift AppKit and WebKit helper, media previews and Design Mode |
+
+## Verification
+
+Run these checks from the source root. Some tests require loopback networking and Unix sockets.
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+For optional macOS checks, install Codex and [build the app](../README.md) first. The local app bundle uses an ad hoc signature. Developer ID signing and notarization are separate [release steps](release.md). GPUI compiles Metal shaders at runtime. You do not need to install the Ghostty application.
+
+```sh
+# Query the installed Codex version through a real PTY.
+cargo test --locked local_codex_version_in_terminal -- --ignored --nocapture
+
+# Load a page and capture a screenshot in offscreen WebKit.
+dist/Stars.app/Contents/Helpers/StarsPreview --self-test --offscreen
+
+# Include the optional checks using the packaged binaries and cached dependencies.
+STARS_TEST_CLI="$PWD/dist/Stars.app/Contents/MacOS/Stars" \
+STARS_TEST_PREVIEW="$PWD/dist/Stars.app/Contents/Helpers/StarsPreview" \
+cargo test --locked --offline -- --include-ignored
+```
+
+The [1.0 release record](release.md) reports 115 passing tests on Apple Silicon, including database upgrades, ten PTYs, Chinese input, pane and window transfers, task dependencies and approvals, race adoption, schedules, inboxes, recipe authorization, local webhooks, temporary Git repositories and offscreen WebKit screenshots.
+
+The live Codex check queries its version. Multi-agent tests use local stand-ins, and provider tests use offline fixtures. These checks do not cover live model accounts, third-party issue trackers or remote PR writes. GPUI test windows leave cross-display dragging, occlusion and hover behavior to manual verification. Intel hardware, native Linux and Windows builds, and sustained 120 Hz rendering also need separate validation.
