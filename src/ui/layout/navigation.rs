@@ -52,6 +52,32 @@ pub(in crate::ui) struct Sidebar {
 }
 
 impl Workspace {
+    // Both switches use the title-bar glyph. Selection and the tooltip tell
+    // the user which of the two independent modes the button controls.
+    pub(super) fn sidebar_switch(
+        &self,
+        id: &'static str,
+        action: Act,
+        active: bool,
+        cx: &Cx,
+    ) -> Stateful<Div> {
+        // GPUI stores pending hover hints by element ID. Switching direction
+        // must drop the previous hint even if the pointer hasn't moved.
+        Sidebar::interactive(
+            self.plain_button((id, usize::from(active)), action, cx),
+            active,
+        )
+        .debug_selector(move || id.into())
+        .size(px(27.))
+        .px_0()
+        .justify_center()
+        .when(active, |b| {
+            b.border_1()
+                .border_color(Hsla::from(rgb(NAV_ACCENT)).opacity(0.42))
+        })
+        .child(Sidebar::symbol("sidebar", active, 15.))
+    }
+
     pub(in crate::ui) fn nav_glyph(
         &self,
         id: &'static str,
@@ -120,7 +146,7 @@ impl Sidebar {
             .flex_shrink_0()
     }
 
-    fn control(button: Stateful<Div>) -> Stateful<Div> {
+    pub(super) fn control(button: Stateful<Div>) -> Stateful<Div> {
         button
             .w_full()
             .min_w_0()
@@ -218,5 +244,55 @@ impl Sidebar {
             !self.compact && Role::Key.width_for(shortcut.chars().count()) < px(self.width * 0.25),
             |d| d.child(keycap(shortcut).flex_shrink_0()),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ui::tests::fixture;
+    use gpui::{Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, point, px, size};
+    use std::time::Duration;
+
+    #[gpui::test]
+    fn visibility_density_and_session_controls_show_hints(cx: &mut TestAppContext) {
+        let (_view, cx, _rx) = fixture(cx);
+        for (width, control) in [
+            (1280., "toggle-left"),
+            (1280., "toggle-rail"),
+            (800., "toggle-rail"),
+            (800., "rail-session-7"),
+        ] {
+            cx.simulate_resize(size(px(width), px(880.)));
+            let target = cx.debug_bounds(control).unwrap();
+            cx.simulate_mouse_move(target.center(), None, Modifiers::none());
+            cx.cx
+                .background_executor
+                .advance_clock(Duration::from_millis(600));
+            cx.run_until_parked();
+            assert!(
+                cx.debug_bounds("navigation-hint").is_some(),
+                "{width} {control}"
+            );
+            cx.simulate_mouse_move(point(px(490.), px(270.)), None, Modifiers::none());
+        }
+    }
+
+    #[gpui::test]
+    fn compact_footer_stays_reachable_when_scrolling(cx: &mut TestAppContext) {
+        let (_view, cx, _rx) = fixture(cx);
+        cx.simulate_resize(size(px(720.), px(480.)));
+        let before = cx.debug_bounds("toggle-rail").unwrap();
+        assert!(before.bottom() <= px(480.));
+        let cycle = cx.debug_bounds("cycle-sessions").unwrap();
+        assert!(cycle.bottom() < before.top());
+        cx.simulate_event(ScrollWheelEvent {
+            position: point(px(26.), px(180.)),
+            delta: ScrollDelta::Pixels(point(px(0.), px(-420.))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.debug_bounds("toggle-rail"), Some(before));
+        assert_eq!(cx.debug_bounds("cycle-sessions"), Some(cycle));
+        assert!(cx.debug_bounds("rail-session-7").unwrap().bottom() < cycle.top());
     }
 }

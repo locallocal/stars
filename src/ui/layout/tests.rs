@@ -1,3 +1,4 @@
+use super::SidebarMode;
 use crate::ui::{
     Act, Cmd, Deck, Frame, InspectorTab, settings,
     tests::{act, fixture},
@@ -113,7 +114,7 @@ fn navigation_preserves_sidebar_width_and_manual_collapse(cx: &mut TestAppContex
                 assert!(bounds(cx, name).right() <= px(super::RAIL), "{name}");
             }
         }
-        act(&view, cx, Act::ToggleSide);
+        click(cx, "toggle-rail");
     }
     assert_eq!(sidebar(cx), expanded);
     drag(cx, LEFT, 32.);
@@ -157,6 +158,9 @@ fn narrow_tools_scroll_separately_and_keep_the_sidebar_reachable(cx: &mut TestAp
     click(cx, "nav-observatory");
     assert_eq!(bounds(cx, "tool-content").right(), px(720.));
     cx.simulate_keystrokes(toggle);
+    assert_eq!(bounds(cx, "tool-content").left(), px(0.));
+    assert!(view.read_with(cx, |w, _| w.layout.immersive()));
+    cx.simulate_keystrokes(toggle);
     let expanded = sidebar(cx);
     let initial = bounds(cx, "tool-content");
     assert_eq!(initial.left(), px(260.));
@@ -176,11 +180,188 @@ fn narrow_tools_scroll_separately_and_keep_the_sidebar_reachable(cx: &mut TestAp
     assert!(view.read_with(cx, |w, _| w.on_workspace() && w.library.current == Some(7)));
     assert_eq!(sidebar(cx), expanded);
     click(cx, "nav-bots");
-    cx.simulate_keystrokes(toggle);
+    click(cx, "toggle-rail");
     assert!(bounds(cx, "nav-bots").right() <= px(super::RAIL));
     cx.simulate_keystrokes("escape");
     assert!(view.read_with(cx, |w, _| w.on_workspace()));
     assert!(bounds(cx, "nav-bots").right() <= px(super::RAIL));
+}
+
+#[gpui::test]
+fn switches_are_independent_and_immersive_mode_survives_settings(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    resize(cx, 1440.);
+    drag(cx, LEFT, 78.);
+    let expanded = sidebar(cx);
+    let drawer = bounds(cx, RIGHT);
+    let full = view.read_with(cx, |w, _| w.terminal.bounds.get());
+    click(cx, "toggle-rail");
+    let rail = view.read_with(cx, |w, _| w.terminal.bounds.get());
+    assert_eq!(full.left() - rail.left(), px(338. - super::RAIL));
+    assert!(bounds(cx, "toggle-rail").right() <= px(super::RAIL));
+    click(cx, "toggle-left");
+    let immersive = view.read_with(cx, |w, _| w.terminal.bounds.get());
+    assert_eq!(rail.left() - immersive.left(), px(super::RAIL));
+    assert_eq!(bounds(cx, RIGHT), drawer);
+    act(&view, cx, settings::open());
+    assert_eq!(sidebar(cx), expanded);
+    cx.simulate_keystrokes("escape");
+    assert!(view.read_with(cx, |w, _| w.layout.immersive()));
+    click(cx, "toggle-left");
+    assert_eq!(sidebar(cx), expanded);
+    assert_eq!(view.read_with(cx, |w, _| w.terminal.bounds.get()), full);
+}
+
+#[gpui::test]
+fn rail_only_builds_visible_sessions_and_handles_removed_rows(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    resize(cx, 840.);
+    view.update(cx, |w, cx| {
+        let first = w.library.items[0].clone();
+        w.library
+            .items
+            .extend((8..=206).map(|id| crate::ui::Session {
+                id,
+                ..first.clone()
+            }));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let switch = bounds(cx, "toggle-rail");
+    assert!(cx.debug_bounds("rail-session-206").is_none());
+    act(&view, cx, Act::Session(205));
+    assert!(bounds(cx, "rail-session-206").bottom() < switch.top());
+    click(cx, "rail-session-206");
+    assert!(view.read_with(cx, |w, _| w.library.current == Some(206)
+        && w.layout.mode() == SidebarMode::Rail));
+    act(&view, cx, Act::Session(7));
+    view.update(cx, |w, cx| {
+        w.library.items.truncate(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(bounds(cx, "toggle-rail"), switch);
+    assert!(bounds(cx, "rail-session-7").bottom() < switch.top());
+    assert!(
+        !rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Input(..) | Cmd::Start(..)))
+    );
+}
+
+#[gpui::test]
+fn reduced_motion_switches_immediately_and_losing_focus_dismisses_peek(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    resize(cx, 1200.);
+    cx.deactivate_window();
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    view.update(cx, |w, cx| {
+        w.change_prefs(cx, |p| p.background.reduced_motion = true)
+    });
+    rx.try_iter().for_each(drop);
+    click(cx, "toggle-left");
+    assert!(view.read_with(cx, |w, _| w.layout.immersive() && !w.layout.sliding()));
+    click(cx, "session-edge");
+    cx.simulate_keystrokes("escape");
+    assert!(!view.read_with(cx, |w, _| w.layout.peek.is_open()));
+    click(cx, "session-edge");
+    assert!(view.read_with(cx, |w, _| w.layout.peek.is_open()));
+    cx.deactivate_window();
+    assert!(view.read_with(cx, |w, _| w.layout.immersive() && !w.layout.peek.is_open()));
+    assert_eq!(
+        rx.try_iter()
+            .filter(|cmd| matches!(cmd, Cmd::Size(7, ..)))
+            .count(),
+        1
+    );
+}
+
+#[gpui::test]
+fn immersive_peek_switches_live_sessions_without_resizing_or_typing(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    resize(cx, 1220.);
+    view.update(cx, |w, cx| {
+        for (id, status) in [(8, "等待输入"), (9, "空闲"), (10, "已退出")] {
+            let mut session = w.library.items[0].clone();
+            session.id = id;
+            session.metrics.status = status.into();
+            session.metrics.context_pct = None;
+            if id == 10 {
+                session.pid = None;
+                session.exit = Some(0);
+            }
+            w.library.items.push(session);
+        }
+        cx.notify();
+    });
+    click(cx, "toggle-left");
+    let before = view.read_with(cx, |w, _| w.terminal.bounds.get());
+    let edge = bounds(cx, "session-edge");
+    for strip in ["edge-running", "edge-attention", "edge-done"] {
+        assert!(edge.contains(&bounds(cx, strip).center()));
+    }
+    assert!(edge.right() <= before.left());
+    rx.try_iter().for_each(drop);
+    cx.simulate_mouse_move(edge.center(), None, Modifiers::none());
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |w, _| w.layout.peek.is_open()));
+    let panel = bounds(cx, "session-peek");
+    assert!(panel.left() >= edge.right());
+    assert!(cx.debug_bounds("peek-session-10").is_none());
+    assert!(panel.contains(&bounds(cx, "peek-session-8").center()));
+    cx.simulate_mouse_move(panel.center(), None, Modifiers::none());
+    assert!(view.read_with(cx, |w, _| w.layout.peek.is_open()));
+    cx.simulate_keystrokes("escape");
+    assert!(!view.read_with(cx, |w, _| w.layout.peek.is_open()));
+    click(cx, "session-edge");
+    assert!(view.read_with(cx, |w, _| w.layout.peek.is_open()));
+    click(cx, "peek-session-7");
+    assert!(!view.read_with(cx, |w, _| w.layout.peek.is_open()));
+    click(cx, "session-edge");
+    cx.simulate_mouse_move(point(px(770.), px(330.)), None, Modifiers::none());
+    assert!(!view.read_with(cx, |w, _| w.layout.peek.is_open()));
+    assert!(
+        !rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Input(..) | Cmd::Size(..) | Cmd::Select(..)))
+    );
+    click(cx, "session-edge");
+    click(cx, "peek-session-8");
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.library.current, Some(8));
+        assert!(w.layout.immersive() && !w.layout.peek.is_open());
+        assert_eq!(w.terminal.bounds.get(), before);
+    });
+    assert!(!rx.try_iter().any(|cmd| matches!(
+        cmd,
+        Cmd::Input(..) | Cmd::Deliver(..) | Cmd::Start(..) | Cmd::Close(..)
+    )));
+    click(cx, "session-edge");
+    click(cx, "peek-expand");
+    assert_eq!(
+        view.read_with(cx, |w, _| w.layout.mode()),
+        SidebarMode::Full
+    );
+    assert_eq!(bounds(cx, LEFT).center().x, px(260.));
+}
+
+#[gpui::test]
+fn immersive_survives_split_and_peek_closes_as_last_session_exits(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    resize(cx, 1440.);
+    click(cx, "toggle-left");
+    act(&view, cx, Act::Pane(crate::ui::panes::Action::Split(false)));
+    assert!(view.read_with(cx, |w, _| w.layout.immersive() && w.panes.multi()));
+    click(cx, "session-edge");
+    assert!(view.read_with(cx, |w, _| w.layout.peek.is_open()));
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            w.update(crate::ui::Update::Exited(7, 0), window, cx);
+            cx.notify();
+        });
+    });
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |w, _| w.layout.immersive() && !w.layout.peek.is_open()));
+    assert!(!rx.try_iter().any(|cmd| matches!(cmd, Cmd::Start(..))));
 }
 
 #[gpui::test]
@@ -267,19 +448,19 @@ fn resizing_over_a_mouse_aware_terminal_only_changes_its_size(cx: &mut TestAppCo
 fn narrow_windows_only_limit_the_rendered_widths() {
     let mut state = super::State::default();
     let narrow = state.measure(720.);
-    assert!(state.compact && !narrow.expanded);
+    assert!(state.compact && narrow.mode == SidebarMode::Rail);
     assert_eq!(
         (narrow.sidebar, narrow.drawer, narrow.center),
         (56., 0., 664.)
     );
     let normal = state.measure(1100.);
-    assert!(normal.expanded && !normal.overlay);
+    assert!(normal.mode == SidebarMode::Full && !normal.overlay);
     assert_eq!(
         (normal.sidebar, normal.drawer, normal.center),
         (260., 340., 500.)
     );
 
-    state.sidebar = Some(true);
+    state.sidebar_mode = Some(SidebarMode::Full);
     state.drawer = Some(true);
     state.drawer_width = 600.;
     state.sidebar_width = 400.;
@@ -303,7 +484,7 @@ fn constrained_drawer_remains_resizable_without_losing_split_focus(cx: &mut Test
     act(&view, cx, Act::Chat(crate::ui::chat::Action::Split));
     act(&view, cx, Act::Chat(crate::ui::chat::Action::Focus(false)));
     view.update(cx, |w, _| {
-        w.layout.sidebar = Some(true);
+        w.layout.sidebar_mode = Some(SidebarMode::Full);
         w.layout.drawer = Some(true);
     });
     resize(cx, 720.);
@@ -343,7 +524,7 @@ fn activity_aligns_with_nested_sessions_and_survives_rail_and_font_changes(
     for (width, font) in [(1440., 13), (960., 19), (720., 19)] {
         cx.simulate_resize(size(px(width), px(1120.)));
         view.update(cx, |w, cx| {
-            w.layout.sidebar = Some(true);
+            w.layout.sidebar_mode = Some(SidebarMode::Full);
             w.change_prefs(cx, |p| p.ui_size = font);
             cx.notify();
         });
@@ -363,7 +544,7 @@ fn activity_aligns_with_nested_sessions_and_survives_rail_and_font_changes(
         assert_eq!(first.size.height, super::connections::row_height());
         act(&view, cx, Act::Session(8));
         assert_eq!(bounds(cx, "telemetry-pill"), pill);
-        act(&view, cx, Act::ToggleSide);
+        act(&view, cx, Act::ToggleRail);
         assert!(bounds(cx, "nav-observatory").right() <= px(super::RAIL));
         assert!(bounds(cx, "rail-status-8").right() <= px(super::RAIL));
         act(&view, cx, Act::Session(7));

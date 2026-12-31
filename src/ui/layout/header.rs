@@ -1,5 +1,6 @@
 use super::*;
 use crate::extensions::themes::{self, NAV_ACCENT, NAV_ICON};
+use crate::ui::settings::shortcuts::Binding;
 
 fn spark(values: Vec<f32>, color: u32) -> impl IntoElement {
     canvas(
@@ -112,7 +113,7 @@ impl Workspace {
             let a = preset(&s.agent);
             (
                 SharedString::from(a.name),
-                Some(self.session_status(s).0.signal(a, s.id)),
+                Some(self.session_activity(s).signal(a, s.id)),
                 a.icon(14.).into_any_element(),
             )
         } else {
@@ -160,13 +161,25 @@ impl Workspace {
         } else {
             agent.to_string()
         };
+        let immersive = self.layout.immersive();
+        let side_action = if immersive {
+            "展开侧栏"
+        } else {
+            "进入沉浸模式"
+        };
         let left = row()
             .flex_1()
             .min_w_0()
             .overflow_hidden()
             .gap(px(5.))
             .pl(px(LEADING))
-            .child(self.nav_glyph("toggle-left", "sidebar", Act::ToggleSide, cx))
+            .child(
+                self.sidebar_switch("toggle-left", Act::ToggleSide, immersive, cx)
+                    .tooltip(navigation::hint(
+                        side_action.ui_text(),
+                        Some(self.shortcut_label(Binding::Side)),
+                    )),
+            )
             .child(
                 self.button("root-menu", Act::Modal(Dialog::Trees), cx)
                     .min_w_0()

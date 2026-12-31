@@ -70,14 +70,6 @@ impl State {
             .min((width - MIN_SETTINGS).max(panel.widths().min))
     }
 
-    fn sidebar_size(&self, width: f32) -> f32 {
-        if self.expanded() {
-            self.expanded_width(width)
-        } else {
-            RAIL
-        }
-    }
-
     fn available_drawer(available: f32) -> (bool, f32) {
         let min = Panel::Drawer.widths().min;
         let overlay = available < MIN_CENTER + min;
@@ -88,8 +80,8 @@ impl State {
 
     pub(super) fn measure(&mut self, width: f32) -> Columns {
         self.compact = width < COMPACT_WINDOW;
-        let expanded = self.expanded();
-        let sidebar = self.sidebar_size(width);
+        let mode = self.mode();
+        let sidebar = self.current_width(width, std::time::Instant::now());
         // The preview dock needs space beside the run monitors.
         self.compact_runs = width - sidebar < COMPACT_WINDOW - RAIL;
         let (overlay, maximum) = Self::available_drawer(width - sidebar);
@@ -99,16 +91,12 @@ impl State {
             0.
         };
         Columns {
-            expanded,
+            mode,
             sidebar,
             drawer,
             overlay: overlay && drawer > 0.,
             center: width - sidebar - if overlay { 0. } else { drawer },
         }
-    }
-
-    fn expanded(&self) -> bool {
-        self.sidebar.unwrap_or(!self.compact)
     }
 
     fn preferred_mut(&mut self, panel: Panel) -> &mut f32 {
@@ -152,6 +140,8 @@ impl Workspace {
                 MouseButton::Left,
                 cx.listener(move |w, e: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
+                    w.layout.slide = None;
+                    w.layout.peek.close();
                     w.layout.resize = Some(Resize {
                         panel,
                         down_x: e.position.x.into(),

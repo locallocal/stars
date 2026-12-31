@@ -220,30 +220,33 @@ fn resize_commits_both_panel_preferences_on_release(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn layout_is_restored_only_when_enabled(cx: &mut TestAppContext) {
+    use crate::ui::layout::SidebarMode::{Full, Immersive, Rail};
     let (view, cx, _rx) = fixture(cx);
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("preferences.json");
     view.update(cx, |w, cx| {
         w.settings.path = Some(path.clone());
-        w.layout.sidebar = Some(false);
-        w.layout.drawer = Some(true);
-        w.layout.sidebar_width = 332.;
-        w.layout.drawer_width = 585.;
-        w.remember_layout();
-        w.layout = Default::default();
-        w.settings.prefs = super::Preferences::load(&path).unwrap();
-        w.init_settings(cx);
-        assert_eq!(w.layout.sidebar, Some(false));
-        assert_eq!(w.layout.drawer, Some(true));
-        assert_eq!(w.layout.sidebar_width, 332.);
-        assert_eq!(w.layout.drawer_width, 585.);
+        for mode in [Rail, Full, Immersive] {
+            w.layout.sidebar_mode = Some(mode);
+            w.layout.drawer = Some(true);
+            w.layout.sidebar_width = 332.;
+            w.layout.drawer_width = 585.;
+            w.remember_layout();
+            w.layout = Default::default();
+            w.settings.prefs = super::Preferences::load(&path).unwrap();
+            w.init_settings(cx);
+            assert_eq!(w.layout.sidebar_mode, Some(mode));
+            assert_eq!(w.layout.drawer, Some(true));
+            assert_eq!(w.layout.sidebar_width, 332.);
+            assert_eq!(w.layout.drawer_width, 585.);
+        }
 
         w.change_prefs(cx, |p| p.restore = false);
         w.remember_layout();
         w.layout = Default::default();
         w.settings.prefs = super::Preferences::load(&path).unwrap();
         w.init_settings(cx);
-        assert_eq!(w.layout.sidebar, None);
+        assert_eq!(w.layout.sidebar_mode, None);
         assert_eq!(w.layout.drawer, None);
         assert_eq!(w.layout.sidebar_width, 0.);
         assert_eq!(w.layout.drawer_width, 0.);

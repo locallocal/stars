@@ -15,22 +15,44 @@ pub(super) enum Activity {
     Stopped,
 }
 
+// Icon-only views can classify every session without translating labels or
+// allocating strings for exit codes and host-provided status text.
+enum Caption<'a> {
+    Key(&'static str),
+    Exit(u32),
+    Host(&'a str),
+}
+
 impl Workspace {
     pub(in crate::ui) fn system_reduced_motion(&self) -> bool {
         self.layout.motion.reduced
     }
 
     pub(super) fn session_status(&self, s: &Session) -> (Activity, SharedString) {
+        let (state, caption) = self.classify_session(s);
+        let text = match caption {
+            Caption::Key(key) => key.ui_text(),
+            Caption::Exit(code) => tr!("已退出 · {0}", code).into(),
+            Caption::Host(text) => text.to_owned().into(),
+        };
+        (state, text)
+    }
+
+    pub(super) fn session_activity(&self, s: &Session) -> Activity {
+        self.classify_session(s).0
+    }
+
+    fn classify_session<'s>(&self, s: &'s Session) -> (Activity, Caption<'s>) {
         use Activity::*;
         if s.pid.is_none() && s.metrics.transcript.is_some() && s.exit.unwrap_or(0) == 0 {
-            return (Stopped, "休眠 · 回看".ui_text());
+            return (Stopped, Caption::Key("休眠 · 回看"));
         }
         if let Some(code) = s.exit {
             let state = if code == 0 { Stopped } else { Failed };
-            return (state, tr!("已退出 · {0}", code).into());
+            return (state, Caption::Exit(code));
         }
         if s.pid.is_none() {
-            return (Stopped, "休眠 · 点击重启".ui_text());
+            return (Stopped, Caption::Key("休眠 · 点击重启"));
         }
         let turn = self.observed_turn(s.id);
         let (state, text) = match s.metrics.status.as_str() {
@@ -50,9 +72,9 @@ impl Workspace {
             "命令失败" => (Failed, "命令失败"),
             "出错" => (Failed, "出错"),
             // Host-provided labels are data and must not pass through localization.
-            other => return (Stopped, other.to_owned().into()),
+            other => return (Stopped, Caption::Host(other)),
         };
-        (state, text.ui_text())
+        (state, Caption::Key(text))
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -113,6 +135,53 @@ impl Signal {
         };
         let offset = self.id.rem_euclid(97) as f64 * 0.382;
         ((seconds / if track { travel } else { spin } + offset).fract()) as f32
+    }
+
+    pub(super) fn rail_ring(self, motion: &Motion, reduce: bool) -> impl IntoElement {
+        // Reuse the indicator clock, including its reduced-motion policy.
+        let motion = (self.state.active() && !reduce).then(|| motion.clone());
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                if !bounds.intersects(&window.content_mask().bounds) {
+                    return;
+                }
+                let r = bounds.size.width * 0.5;
+                let active = self.state.active();
+                window.paint_quad(
+                    fill(bounds, transparent_black())
+                        .corner_radii(r)
+                        .border_widths(px(if active { 2. } else { 1. }))
+                        .border_color(self.ink.opacity(if active { 0.32 } else { 0.45 })),
+                );
+                if !active {
+                    return;
+                }
+                let phase = motion
+                    .as_ref()
+                    .filter(|_| window.is_window_active())
+                    .and_then(|clock| clock.time(window, false))
+                    .map_or(0., |t| self.phase(t, false));
+                let (sin, cos) = (std::f32::consts::TAU * phase).sin_cos();
+                let r = r - px(1.);
+                let center = bounds.center();
+                let mut arc = PathBuilder::stroke(px(2.));
+                arc.move_to(center + point(r * sin, -r * cos));
+                arc.arc_to(
+                    point(r, r),
+                    px(0.),
+                    false,
+                    true,
+                    center + point(r * cos, r * sin),
+                );
+                if let Ok(path) = arc.build() {
+                    window.paint_path(path, self.ink);
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+        .size_full()
     }
 
     pub(super) fn indicator(self, side: f32, motion: &Motion) -> impl IntoElement {
@@ -227,7 +296,7 @@ fn schedule(window: &Window, view: EntityId, due: Rc<Cell<Option<Instant>>>) {
 #[cfg(test)]
 mod tests {
     use super::{
-        Activity, Message, Motion, RAISED, Rgba, SURFACE, Update, color, intensity, preset,
+        Activity, Message, Motion, RAISED, Rgba, SIDE, SURFACE, Update, color, intensity, preset,
         programs, rgb, themes,
     };
     use crate::session::Metrics;
@@ -278,6 +347,8 @@ mod tests {
                     let fg = u32::from(Rgba::from(ink)) >> 8;
                     for bg in [
                         color(SURFACE),
+                        color(SIDE),
+                        themes::navigation().selected,
                         themes::navigation().selected_pressed,
                         u32::from(capsule) >> 8,
                     ] {
@@ -329,7 +400,9 @@ mod tests {
                     (Update::Exited(7, 17), Failed),
                 ] {
                     w.update(event, window, cx);
-                    assert_eq!(w.session_status(w.library.active().unwrap()).0, expected);
+                    let session = w.library.active().unwrap();
+                    assert_eq!(w.session_activity(session), expected);
+                    assert_eq!(w.session_status(session).0, expected);
                 }
                 let mut s = w.library.active().unwrap().clone();
                 s.exit = None;

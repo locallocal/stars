@@ -91,6 +91,12 @@ impl Workspace {
     pub(super) fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Cx) {
         let k = &event.keystroke;
         let key = k.key.as_str();
+        if key == "escape" && self.layout.peek.is_open() {
+            self.layout.peek.close();
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         let m = k.modifiers;
         let cmd = if cfg!(target_os = "macos") {
             m.platform

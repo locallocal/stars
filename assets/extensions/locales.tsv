@@ -77,6 +77,11 @@
 ⇧ ↵ 换行    ⌘ A 全选    Esc 取消	⇧ ↵ Saut de ligne    ⌘ A Tout sélectionner    Échap Annuler	⇧ ↵ New line    ⌘ A Select all    Esc Cancel	⇧ ↵ 改行    ⌘ A 全選択    Esc 取消	⇧ ↵ 줄 바꿈    ⌘ A 전체 선택    Esc 취소	⇧ ↵ Umbruch    ⌘ A Alles    Esc Abbruch
 切换	Changer	Switch	切替	전환	Wechseln
 项目侧栏	Barre latérale des projets	Project sidebar	プロジェクトサイドバー	프로젝트 사이드바	Projektleiste
+切换沉浸模式	Basculer le mode immersif	Toggle immersive mode	没入モードの切り替え	몰입 모드 전환	Immersiven Modus umschalten
+进入沉浸模式	Activer le mode immersif	Enter immersive mode	没入モードに入る	몰입 모드 시작	Immersiven Modus aktivieren
+展开侧栏	Déployer la barre latérale	Expand sidebar	サイドバーを展開	사이드바 펼치기	Seitenleiste ausklappen
+切为图标栏	Afficher les icônes seules	Switch to icon rail	アイコンのみ表示	아이콘만 표시	Nur Symbole anzeigen
+会话速览	Aperçu des sessions	Session overview	セッション一覧	세션 요약	Sitzungsübersicht
 文件与变更	Fichiers et diff	Files & changes	ファイルと変更	파일 및 변경	Dateien & Diff
 Files & Diff	Fichiers et diff	Files & Diff	ファイルと差分	파일 및 차이	Dateien & Diff
 Files	Fichiers	Files	ファイル	파일	Dateien
@@ -104,7 +109,7 @@ Diff · 查看变更	Diff · Examiner les modifications	Diff · Review changes	�
 Terminal	Terminal	Terminal	端末	터미널	Terminal
 Chat	Discussion	Chat	チャット	채팅	Chat
 终端	Terminal	Terminal	端末	터미널	Terminal
-等待输入	En attente de saisie	Waiting	入力待ち	입력 대기	Bereit
+等待输入	En attente de saisie	Waiting	入力待ち	입력 대기	Eingabe nötig
 等待确认	En attente d’approbation	Awaiting approval	確認待ち	확인 대기	Bestätigung nötig
 输出中	Réponse en cours	Streaming	出力中	출력 중	Ausgabe
 运行中	En cours	Running	実行中	실행 중	Aktiv

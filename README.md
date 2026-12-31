@@ -51,6 +51,7 @@ Stars has [presets for ten CLIs](docs/workspace.en.md#connect-a-cli). Each CLI h
 | Try a change in isolation | Select **Create isolated worktree**. Stars starts a branch at `HEAD` and leaves uncommitted changes in the original directory. |
 | Ask for a second opinion | Press **⌘⇧R** for an independent review or **⌘⇧H** to hand off the task. Check the new session’s draft before sending. |
 | Find a session or file | Press **⌘K** and type a name. Press **⌘.** to cycle through live sessions. |
+| Give the terminal more room | Use the bottom sidebar button to keep only icons. Press `⌘\` for [immersive mode](docs/workspace.en.md#switch-sidebar-modes) and hover over a colored strip to switch sessions. |
 | Check usage | Press **⌘⇧O** to open Observatory. Filter by project, agent, account or model. Costs appear when the CLI reports them. |
 
 <details>
