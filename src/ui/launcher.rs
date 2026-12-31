@@ -150,6 +150,7 @@ impl Workspace {
         let w = (width - 48.).clamp(276., 504.);
         let mut panel = col()
             .w(px(w))
+            .max_w_full()
             .flex_shrink_0()
             .items_center()
             .child(
@@ -167,10 +168,10 @@ impl Workspace {
                         "欢迎使用 Stars"
                     },
                     MAIN,
-                    21.,
+                    Role::Page,
                 )
-                .line_height(px(36.))
-                .font_weight(FontWeight::SEMIBOLD),
+                .mt(px(5.))
+                .mb(px(5.)),
             );
         if let Some(project) = &self.project {
             panel = panel
@@ -182,9 +183,9 @@ impl Workspace {
                         .child(icon("folder", MUTED, 13.))
                         .child(
                             label(
-                                cut(&project.root.to_string_lossy(), (w / 7.) as usize - 3),
+                                project.root.to_string_lossy().into_owned(),
                                 MUTED,
-                                12.,
+                                Role::Code,
                             )
                             .truncate(),
                         ),
@@ -201,9 +202,13 @@ impl Workspace {
                         .rounded(px(9.))
                         .gap(px(10.))
                         .child(icon("terminal", GOLD, 18.))
-                        .child(label("打开 Shell", 0xffd694, 14.).font_weight(FontWeight::MEDIUM))
+                        .child(label("打开 Shell", 0xffd694, Role::Emphasis))
                         .child(grow())
-                        .child(mono(self.shortcut_label(Binding::Shell), 0xc79c5e, 11.))
+                        .child(label(
+                            self.shortcut_label(Binding::Shell),
+                            0xc79c5e,
+                            Role::Key,
+                        ))
                         .child(icon("right", GOLD, 13.)),
                 )
                 .child(
@@ -213,9 +218,18 @@ impl Workspace {
                         .mb(px(7.))
                         .child(
                             self.button("profile-launch", Act::Modal(Dialog::Profiles), cx)
+                                .min_w_0()
+                                .flex_shrink()
                                 .px(px(3.))
                                 .child(icon("profile", GOLD, 14.))
-                                .child(label(cut(&self.profile_label(self.profile), 13), MAIN, 12.))
+                                .child(
+                                    label(
+                                        cut(&self.profile_label(self.profile), 13),
+                                        MAIN,
+                                        Role::Body,
+                                    )
+                                    .truncate(),
+                                )
                                 .child(icon("down", MUTED, 11.)),
                         )
                         .child(grow())
@@ -229,15 +243,20 @@ impl Workspace {
                                     .count()
                             ),
                             MUTED,
-                            11.,
+                            Role::Caption,
                         ))
                         .child(
                             self.button("launch-paths", Act::Modal(Dialog::Programs), cx)
-                                .child(label("配置", BLUE, 11.)),
+                                .child(label("配置", BLUE, Role::Body)),
                         )
                         .child(self.glyph("detect", "reload", Act::Detect, cx)),
                 );
-            for pair in AGENTS.chunks(2) {
+            let columns = if px(w.min(width)) < Role::Number.width_for(25) + px(68.) {
+                1
+            } else {
+                2
+            };
+            for pair in AGENTS.chunks(columns) {
                 let mut line = row().w_full().gap(px(9.)).mb(px(8.));
                 for p in pair {
                     let ready = self.launcher.available.contains(&p.id);
@@ -267,13 +286,19 @@ impl Workspace {
                             label(
                                 p.name,
                                 if ready { MAIN } else { SUB },
-                                if wide { 13. } else { 12. },
+                                if self.settings.prefs.default_agent == p.id && ready {
+                                    Role::Emphasis
+                                } else {
+                                    Role::Body
+                                },
                             )
                             .truncate(),
                         )
                         .child(grow())
                         .when(ready, |d| d.child(dot(GREEN)))
-                        .when(!ready && wide, |d| d.child(label("未检测到", MUTED, 10.))),
+                        .when(!ready && wide, |d| {
+                            d.child(label("未检测到", MUTED, Role::Caption))
+                        }),
                     );
                 }
                 panel = panel.child(line);
@@ -283,17 +308,24 @@ impl Workspace {
                     self.button("isolated", Act::Modal(Dialog::Create), cx)
                         .mt(px(8.))
                         .child(icon("branch", BLUE, 14.))
-                        .child(label("新建隔离工作树", BLUE, 12.)),
+                        .child(label("新建隔离工作树", BLUE, Role::Body)),
                 );
             }
         } else {
             panel = panel
-                .child(label("选择一个本地目录，开始并行使用 CLI Agent", SUB, 13.).mt(px(8.)))
+                .child(
+                    div()
+                        .typography(Role::Body)
+                        .text_color(rgb(SUB))
+                        .text_center()
+                        .mt(px(8.))
+                        .child("选择一个本地目录，开始并行使用 CLI Agent".ui_text()),
+                )
                 .child(
                     self.primary("open-first", "打开项目", Act::Open, cx)
                         .mt(px(24.)),
                 )
-                .child(label("支持普通目录与 Git 仓库", MUTED, 11.).mt(px(14.)));
+                .child(label("支持普通目录与 Git 仓库", MUTED, Role::Hint).mt(px(14.)));
         }
         div().id("launchpad").size_full().overflow_y_scroll().child(
             col()

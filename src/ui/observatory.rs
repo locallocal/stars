@@ -149,7 +149,6 @@ impl Workspace {
 
     fn obs_ticket(&self, r: &Report, cx: &Cx) -> Div {
         panel()
-            .flex_1()
             .border_color(rgb(0x4a3a2b))
             .child(
                 row()
@@ -159,7 +158,7 @@ impl Workspace {
                     .child(grow())
                     .child(
                         self.button("copy-report", Act::Obs(Action::Copy(r.ticket())), cx)
-                            .h(px(25.))
+                            .h(Role::Body.line_height() + px(7.))
                             .bg(rgb(RAISED))
                             .child(icon(
                                 if self.obs.copied { "check" } else { "copy" },
@@ -173,29 +172,38 @@ impl Workspace {
                                     "复制报告"
                                 },
                                 GOLD,
-                                11.,
+                                Role::Body,
                             )),
                     ),
             )
-            .child(mono(
-                format!("{} tok  ·  {}", number(r.year.tokens()), r.year.cost()),
-                MAIN,
-                19.,
-            ))
-            .child(label(
-                format!(
-                    "近 365 天  ·  {} 次会话  ·  {} 个 Agent",
-                    r.year.sessions(),
-                    r.year.agents()
-                ),
-                SUB,
-                11.,
-            ))
+            .child(
+                row()
+                    .gap(px(10.))
+                    .flex_wrap()
+                    .child(label(
+                        format!("{} tok", number(r.year.tokens())),
+                        MAIN,
+                        Role::Metric,
+                    ))
+                    .child(label(r.year.cost(), SUB, Role::Number)),
+            )
+            .child(
+                label(
+                    format!(
+                        "近 365 天  ·  {} 次会话  ·  {} 个 Agent",
+                        r.year.sessions(),
+                        r.year.agents()
+                    ),
+                    SUB,
+                    Role::Hint,
+                )
+                .whitespace_normal(),
+            )
     }
 
     pub(super) fn observatory(&self, width: f32, _height: f32, cx: &Cx) -> AnyElement {
         let r = Report::new(&self.buckets, &self.obs, Local::now().date_naive());
-        let narrow = width < 960.;
+        let narrow = px(width) < (Role::Number.width_for(100) + px(180.)).max(px(960.));
         let mut page = col()
             .id("observatory-page")
             .size_full()
@@ -208,22 +216,38 @@ impl Workspace {
         let usage = self.obs_usage(&r, cx);
         let quotas = self.quota_list();
         page = if narrow {
-            page.child(usage.h(px(321.)).flex_none())
-                .child(quotas.h(px(286.)).flex_none())
+            page.child(usage.flex_none()).child(
+                quotas
+                    .h(px(190.) + Role::Number.line_height() * 6.)
+                    .flex_none(),
+            )
         } else {
             page.child(
                 div()
                     .flex()
                     .flex_row()
                     .gap(px(14.))
-                    .h(px(321.))
                     .flex_shrink_0()
-                    .child(usage)
-                    .child(quotas),
+                    .child(usage.flex_1())
+                    // The graph sets the row height. Scroll any extra accounts
+                    // within the matching card instead of stretching the chart.
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .child(quotas.absolute().inset_0()),
+                    ),
             )
         };
         if let Some(day) = self.obs.day {
             page = page.child(self.day_detail(&r, day, cx));
+        }
+        if narrow {
+            return page
+                .child(self.fleet_strip(cx))
+                .child(self.obs_ticket(&r, cx).flex_none())
+                .into_any_element();
         }
         page.child(
             div()
@@ -232,7 +256,11 @@ impl Workspace {
                 .gap(px(14.))
                 .flex_shrink_0()
                 .child(self.fleet_strip(cx).flex_1().min_w_0())
-                .child(self.obs_ticket(&r, cx).max_w(px(355.))),
+                .child(
+                    self.obs_ticket(&r, cx)
+                        .flex_1()
+                        .max_w(Role::Metric.width_for(23)),
+                ),
         )
         .into_any_element()
     }

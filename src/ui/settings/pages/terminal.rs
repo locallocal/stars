@@ -18,10 +18,10 @@ impl Workspace {
             "ls"
         };
         let line = |text: &'static str, color| {
-            label(text, color, size)
-                .text_size(px(size))
-                .font_family(self.terminal.font.clone())
-                .line_height(px(size * 1.5))
+            self.terminal_preview(div())
+                .text_color(rgb(color))
+                .whitespace_nowrap()
+                .child(text)
         };
         col()
             .w_full()
@@ -37,11 +37,15 @@ impl Workspace {
                     .bg(rgb(SURFACE))
                     .child(icon("terminal", SUB, 15.))
                     .child(
-                        label(self.terminal.font.clone(), MAIN, 12.)
+                        label(self.terminal.font.clone(), MAIN, Role::Body)
                             .min_w_0()
                             .truncate(),
                     )
-                    .child(mono(format!("{} px", terminal.font_size), SUB, 11.))
+                    .child(label(
+                        format!("{} px", terminal.font_size),
+                        SUB,
+                        Role::Number,
+                    ))
                     .child(grow())
                     .child(self.pref_button(
                         "prefs-terminal-font",
@@ -84,7 +88,11 @@ impl Workspace {
                     .h(px(26.))
                     .px(px(9.))
                     .when(selected, |button| button.bg(rgb(RAISED)))
-                    .child(label(title, if selected { GOLD } else { SUB }, 12.)),
+                    .child(label(
+                        title,
+                        if selected { GOLD } else { SUB },
+                        if selected { Role::Emphasis } else { Role::Body },
+                    )),
             );
         }
         choices

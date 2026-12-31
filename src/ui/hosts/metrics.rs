@@ -15,7 +15,7 @@ impl Workspace {
         if self.hosts.failures.contains_key(&id.unwrap_or_default()) || series.is_empty() {
             return row()
                 .h(px(30.))
-                .child(mono("CPU  —      MEM  —", MUTED, 11.));
+                .child(label("CPU  —      MEM  —", MUTED, Role::Number));
         }
         let (cpu, mem) = series[series.len() - 1];
         let graph = canvas(
@@ -53,10 +53,10 @@ impl Workspace {
             });
         row()
             .gap(px(11.))
-            .child(mono(format!("CPU {cpu:.1}%"), MAIN, 12.))
-            .child(mono(format!("MEM {mem:.1} GB"), SUB, 11.))
+            .child(label(format!("CPU {cpu:.1}%"), MAIN, Role::Number))
+            .child(label(format!("MEM {mem:.1} GB"), SUB, Role::Number))
             .child(graph)
-            .when_some(stamp, |d, t| d.child(mono(t, MUTED, 10.)))
+            .when_some(stamp, |d, t| d.child(label(t, MUTED, Role::Key)))
     }
 
     fn fleet_target(&self, cfg: Option<&Config>, cx: &Cx) -> Stateful<Div> {
@@ -82,14 +82,15 @@ impl Workspace {
             .child(heading(title.to_owned()))
             .child(grow())
             .child(dot(tone))
-            .child(label(status, tone, 11.));
+            .child(label(status, tone, Role::Badge));
         self.button(
             ("fleet-target", id.unwrap_or_default() as usize),
             Act::Hosts(Action::Select(id)),
             cx,
         )
-        .w(px(315.))
-        .h(px(119.))
+        .w((Role::Number.width_for(31) + px(75.)).max(px(315.)))
+        .h_auto()
+        .min_h(px(119.))
         .rounded(px(10.))
         .bg(rgb(SURFACE))
         .border_1()
@@ -110,7 +111,7 @@ impl Workspace {
                         .child(label(
                             format!("{} 工作目录  ·  {} 会话", roots.len(), active.len()),
                             SUB,
-                            11.,
+                            Role::Caption,
                         ))
                         .child(icon("right", MUTED, 12.)),
                 ),
@@ -134,7 +135,7 @@ impl Workspace {
                     .gap(px(8.))
                     .child(icon("hosts", BLUE, 16.))
                     .child(heading("主机舰队"))
-                    .child(label("Constellation Fleet", MUTED, 12.))
+                    .child(label("Constellation Fleet", MUTED, Role::Hint))
                     .child(grow())
                     .child(self.host_button(
                         "fleet-open",

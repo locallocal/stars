@@ -1,4 +1,4 @@
-use super::{Action, Page, open, ui_size};
+use super::{Action, Page, Role, open};
 use crate::{
     extensions::{Settings, locale, themes},
     ui::{
@@ -121,15 +121,15 @@ fn fonts_save_reset_and_failures_are_scoped_to_preferences(cx: &mut TestAppConte
     );
     let prefs = super::Preferences::load(&path).unwrap();
     assert_eq!(prefs.ui_font, "Menlo");
-    assert_eq!((prefs.ui_size, prefs.terminal.font_size), (15, 15));
-    assert_eq!(ui_size(14.), 15.);
+    assert_eq!((prefs.ui_size, prefs.terminal.font_size), (14, 15));
+    assert_eq!(Role::Body.size(), px(14.));
     act(&view, cx, Act::Settings(Action::Reset));
     cx.simulate_keystrokes("escape");
-    assert_eq!(ui_size(14.), 15.);
+    assert_eq!(Role::Body.size(), px(14.));
     act(&view, cx, Act::Settings(Action::Reset));
     cx.simulate_keystrokes("enter");
     let restored = super::Preferences::load(&path).unwrap();
-    assert_eq!(restored.ui_size, 14);
+    assert_eq!(restored.ui_size, 13);
     assert_eq!(restored.terminal.font_size, 13);
     assert_eq!(restored.default_agent, "claude");
     assert!(restored.ui_font.is_empty());
@@ -138,7 +138,7 @@ fn fonts_save_reset_and_failures_are_scoped_to_preferences(cx: &mut TestAppConte
     });
     act(&view, cx, grow);
     assert!(view.read_with(cx, |w, _| w.settings.failure.is_some()
-        && w.settings.prefs.ui_size == 14));
+        && w.settings.prefs.ui_size == 13));
     act(&view, cx, Act::Settings(Action::Back));
     act(&view, cx, Act::Modal(Dialog::Quick));
     assert!(
@@ -162,7 +162,7 @@ fn unreadable_preferences_and_extension_grants_are_preserved(cx: &mut TestAppCon
         w.extensions = crate::ui::extensions::State::from_path(Some(extensions.clone()));
         assert!(!w.settings.prefs.terminal.native_logs);
         w.change_prefs(cx, |p| p.ui_size = 17);
-        assert_eq!(w.settings.prefs.ui_size, 14);
+        assert_eq!(w.settings.prefs.ui_size, 13);
         w.layout.drawer = Some(true);
         w.remember_layout();
     });

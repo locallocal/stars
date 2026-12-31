@@ -19,6 +19,7 @@ impl Workspace {
         if items.is_empty() {
             list = list.child(
                 div()
+                    .typography(Role::Hint)
                     .text_color(rgb(MUTED))
                     .child("暂无提示词。发送后可在这里复制或填回本次会话的指令。"),
             );
@@ -31,10 +32,10 @@ impl Workspace {
                     .rounded(px(8.))
                     .p(px(10.))
                     .gap(px(5.))
-                    .child(div().text_size(ui_px(12.)).child(cut(&m.text, 220)))
+                    .child(div().typography(Role::Body).child(cut(&m.text, 220)))
                     .child(
                         row()
-                            .child(mono(format!("#{}", i + 1), MUTED, 11.))
+                            .child(label(format!("#{}", i + 1), MUTED, Role::Key))
                             .child(grow())
                             .child(
                                 self.button(
@@ -42,7 +43,11 @@ impl Workspace {
                                     Act::Chat(Action::Insert(m.text.clone())),
                                     cx,
                                 )
-                                .child(label("填回", GOLD, 11.)),
+                                .child(label(
+                                    "填回",
+                                    GOLD,
+                                    Role::Body,
+                                )),
                             )
                             .child(
                                 self.button(
@@ -72,23 +77,31 @@ impl Workspace {
         let mut head = row()
             .gap(px(7.))
             .when(m.role == "assistant", |head| head.child(agent.icon(14.)))
-            .child(label(name, tint, 11.).font_weight(FontWeight::SEMIBOLD))
-            .child(label(cut(&m.title, if wide { 55 } else { 18 }), SUB, 11.).truncate())
+            .child(label(name, tint, Role::Emphasis))
+            .child(
+                label(
+                    cut(&m.title, if wide { 55 } else { 18 }),
+                    SUB,
+                    Role::Caption,
+                )
+                .min_w_0()
+                .truncate(),
+            )
             .child(grow());
         if let Some(ms) = m.elapsed_ms {
-            head = head.child(mono(format!("{ms} ms"), MUTED, 10.));
+            head = head.child(label(format!("{ms} ms"), MUTED, Role::Number));
         }
         if tool || m.text.chars().count() > 1400 {
             head = head.child(
                 self.button(("expand-msg", i), Act::Chat(Action::Expand(i)), cx)
-                    .h(px(20.))
-                    .child(label(if open { "收起" } else { "展开" }, BLUE, 11.)),
+                    .h(Role::Hint.line_height() + px(8.))
+                    .child(label(if open { "收起" } else { "展开" }, BLUE, Role::Hint)),
             );
         }
         head = head.child(
             self.button(("copy-msg", i), Act::Chat(Action::Copy(m.text.clone())), cx)
                 .px(px(4.))
-                .h(px(20.))
+                .h(Role::Hint.line_height() + px(8.))
                 .child(icon("copy", MUTED, 12.)),
         );
         let mut body = col()
@@ -113,8 +126,14 @@ impl Workspace {
             }))
             .child(head);
         if tool && !open {
-            return body
-                .child(mono(cut(m.text.lines().next().unwrap_or(""), 100), MUTED, 11.).truncate());
+            return body.child(
+                label(
+                    cut(m.text.lines().next().unwrap_or(""), 100),
+                    MUTED,
+                    Role::Code,
+                )
+                .truncate(),
+            );
         }
         let text = if open {
             m.text.clone()
@@ -137,8 +156,8 @@ impl Workspace {
                 };
                 body = body.child(
                     div()
-                        .text_size(ui_px(12.))
-                        .when(code, |d| d.bg(rgb(CODE)).font_family(MONO))
+                        .typography(if code { Role::Code } else { Role::Body })
+                        .when(code, |d| d.bg(rgb(CODE)))
                         .text_color(rgb(c))
                         .child(line.to_owned()),
                 );
@@ -146,10 +165,8 @@ impl Workspace {
         } else {
             body = body.child(
                 div()
-                    .text_size(ui_px(13.))
-                    .line_height(ui_px(21.))
+                    .typography(if tool { Role::Code } else { Role::Body })
                     .text_color(rgb(MAIN))
-                    .when(tool, |d| d.font_family(MONO))
                     .child(text),
             );
         }
@@ -157,7 +174,7 @@ impl Workspace {
             body = body.child(
                 self.button(("approve", i), Act::Chat(Action::Terminal), cx)
                     .bg(rgb(RAISED))
-                    .child(label("在原生终端核对并审批 →", GOLD, 12.)),
+                    .child(label("在原生终端核对并审批 →", GOLD, Role::Emphasis)),
             );
         }
         body
@@ -184,17 +201,18 @@ impl Workspace {
                 col()
                     .gap(px(8.))
                     .py(px(8.))
-                    .child(
-                        row()
-                            .gap(px(9.))
-                            .child(agent.icon(18.))
-                            .child(label(agent.name, MAIN, 15.)),
-                    )
-                    .child(div().text_color(rgb(SUB)).child(if s.pid.is_some() {
-                        "等待原生日志。终端输出和提示会同步显示在下方。".ui_text()
-                    } else {
-                        "未找到可回看的对话，可重新启动进程。".ui_text()
-                    })),
+                    .child(row().gap(px(9.)).child(agent.icon(18.)).child(label(
+                        agent.name,
+                        MAIN,
+                        Role::Heading,
+                    )))
+                    .child(div().typography(Role::Hint).text_color(rgb(SUB)).child(
+                        if s.pid.is_some() {
+                            "等待原生日志。终端输出和提示会同步显示在下方。".ui_text()
+                        } else {
+                            "未找到可回看的对话，可重新启动进程。".ui_text()
+                        },
+                    )),
             );
         }
         for (i, m) in f.cards().enumerate() {
@@ -219,11 +237,10 @@ impl Workspace {
                         .rounded(px(9.))
                         .gap(px(6.))
                         .flex_shrink_0()
-                        .child(label("Terminal · 实时画面", MUTED, 11.))
+                        .child(label("Terminal · 实时画面", MUTED, Role::Badge))
                         .child(
                             div()
-                                .font_family(MONO)
-                                .text_size(ui_px(12.))
+                                .typography(Role::Code)
                                 .text_color(rgb(SUB))
                                 .child(output.to_owned()),
                         ),
@@ -243,7 +260,7 @@ impl Workspace {
                         .m(px(12.))
                         .bg(rgb(RAISED))
                         .justify_center()
-                        .child(label(title, GOLD, 12.)),
+                        .child(label(title, GOLD, Role::Emphasis)),
                 )
                 .into_any_element();
         }
@@ -277,8 +294,8 @@ impl Workspace {
         for (i, x) in self.suggestions().into_iter().enumerate() {
             editor_box = editor_box.child(
                 self.button(("suggest", i), Act::Chat(Action::Pick(x.clone())), cx)
-                    .h(px(24.))
-                    .child(label(x, SUB, 12.).truncate()),
+                    .h(Role::Code.line_height() + px(6.))
+                    .child(label(x, SUB, Role::Code).min_w_0().truncate()),
             );
         }
         let empty = editor.text.is_empty() && self.marked.is_empty();
@@ -306,24 +323,25 @@ impl Workspace {
                     .px(px(4.))
                     .py(px(4.))
                     .text_color(rgb(if empty { MUTED } else { MAIN }))
-                    .line_height(ui_px(20.))
+                    .typography(Role::Body)
                     .when(editor.all, |d| d.bg(rgb(0x29496a)))
                     .child(text),
             )
             .child(
                 row()
+                    .flex_wrap()
                     .gap(px(3.))
                     .child(self.glyph("attach", "plus", Act::Chat(Action::Attach), cx))
                     .child(
                         self.button("mention", Act::Chat(Action::Insert("@".into())), cx)
-                            .child(label("@", BLUE, 13.)),
+                            .child(label("@", BLUE, Role::Body)),
                     )
                     .child(self.glyph("latest", "down", Act::Chat(Action::Latest), cx))
                     .child(grow())
-                    .when(!short, |d| d.child(label("⇧↵ 换行", MUTED, 11.)))
+                    .when(!short, |d| d.child(label("⇧↵ 换行", MUTED, Role::Key)))
                     .child(
                         self.button("stop-chat", Act::Chat(Action::Interrupt), cx)
-                            .child(label("中断", SUB, 12.)),
+                            .child(label("中断", SUB, Role::Body)),
                     )
                     .child(
                         self.button("send-chat", Act::Chat(Action::Send), cx)
@@ -331,7 +349,7 @@ impl Workspace {
                             .child(label(
                                 if f.sending { "发送中" } else { "发送 ↵" },
                                 if empty { MUTED } else { CODE },
-                                12.,
+                                Role::Emphasis,
                             )),
                     ),
             );

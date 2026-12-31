@@ -62,6 +62,7 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         item.bezelStyle = .accessoryBarAction
         item.isBordered = !title.isEmpty
         item.controlSize = .regular
+        item.font = .systemFont(ofSize: 13, weight: .medium)
         item.contentTintColor = muted
         item.imagePosition = title.isEmpty ? .imageOnly : .imageLeading
         item.setContentHuggingPriority(.required, for:.horizontal)

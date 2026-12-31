@@ -1,5 +1,5 @@
 // Cache only known static resources. Never intercept API traffic or credentials.
-const cacheName = 'stars-companion-v3'
+const cacheName = 'stars-companion-v4'
 const shell = [
  './','./app.js','./style.css','./icon.svg','./icon-192.png','./icon-512.png','./manifest.webmanifest',
  './agents/agy.png','./agents/codex.png','./agents/claude.svg','./agents/kimi.png','./agents/grok.svg',

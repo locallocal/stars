@@ -52,40 +52,48 @@ fn quota_reading(l: &Limits, i: usize, now: i64, profile: Option<&Profile>) -> D
     let reset = quota.map_or_else(|| "—".into(), |q| countdown(q.resets_at, now));
     row()
         .gap(px(9.))
-        .child(mono(["5H", "7D"][i], SUB, 10.))
+        .child(label(["5H", "7D"][i], SUB, Role::Key))
         .child(bar)
         .child(
-            mono(amount, if quota.is_some() { color } else { MUTED }, 11.)
-                .w(px(102.))
+            label(
+                amount,
+                if quota.is_some() { color } else { MUTED },
+                Role::Number,
+            )
+            .min_w(Role::Number.width_for(15))
+            .flex_none()
+            .text_right(),
+        )
+        .child(
+            label(reset, SUB, Role::Number)
+                .min_w(Role::Number.width_for(9))
+                .flex_none()
                 .text_right(),
         )
-        .child(mono(reset, SUB, 11.).w(px(66.)).text_right())
 }
 
 impl Workspace {
     fn quota_card(&self, l: &Limits, now: i64) -> Div {
         let agent = preset(&l.agent);
-        let mut title = row()
-            .gap(px(7.))
-            .child(agent.icon(15.))
-            .child(
-                label(
-                    format!("{} · {}", self.profile_label(l.profile), agent.name),
-                    MAIN,
-                    12.,
-                )
-                .truncate(),
+        let mut title = row().gap(px(7.)).child(agent.icon(15.)).child(
+            label(
+                format!("{} · {}", self.profile_label(l.profile), agent.name),
+                MAIN,
+                Role::Emphasis,
             )
-            .child(grow());
+            .flex_1()
+            .min_w_0()
+            .truncate(),
+        );
         let profile = self.profiles.iter().find(|p| p.id == l.profile);
         if [l.five, l.week]
             .into_iter()
             .flatten()
             .any(|q| q.used_pct >= 85.)
         {
-            title = title.child(label("接近上限", GOLD, 11.));
+            title = title.child(label("接近上限", GOLD, Role::Badge));
         } else if l.local.contains(&true) {
-            title = title.child(label("含本地预算", MUTED, 10.));
+            title = title.child(label("含本地预算", MUTED, Role::Badge));
         }
         let mut item = col()
             .flex_shrink_0()
@@ -119,26 +127,33 @@ impl Workspace {
                     .justify_center()
                     .gap(px(9.))
                     .child(icon("clock", MUTED, 23.))
-                    .child(label("尚无账号用量", SUB, 13.))
-                    .child(label("启动 Agent 后显示其配额或本地预算", MUTED, 11.)),
+                    .child(label("尚无账号用量", SUB, Role::Body))
+                    .child(label(
+                        "启动 Agent 后显示其配额或本地预算",
+                        MUTED,
+                        Role::Hint,
+                    )),
             );
         }
         panel()
+            .debug_selector(|| "observatory-quotas".into())
             .min_w_0()
-            .flex_1()
             .child(
                 row()
                     .gap(px(8.))
                     .child(deck_title("账号配额与限额"))
                     .child(grow())
                     .child(dot(GREEN))
-                    .child(label("当前快照", SUB, 11.)),
+                    .child(label("当前快照", SUB, Role::Caption)),
             )
-            .child(label(
-                "已用比例或 Token 预算  ·  右列为重置倒计时",
-                MUTED,
-                11.,
-            ))
+            .child(
+                label(
+                    "已用比例或 Token 预算  ·  右列为重置倒计时",
+                    MUTED,
+                    Role::Caption,
+                )
+                .whitespace_normal(),
+            )
             .child(list)
     }
 }

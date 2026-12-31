@@ -1,5 +1,5 @@
 //! Theme-aware GPUI primitives used by the workspace and its tool pages.
-use super::{Act, Cx, Workspace};
+use super::{Act, Cx, Role, Typography, Workspace};
 use crate::agents::{Preset, icons::ICONS};
 use crate::extensions::themes;
 use crate::extensions::themes::{BORDER, CANVAS, GOLD, LINE, MAIN, RAISED, SUB, SURFACE};
@@ -8,13 +8,6 @@ use gpui::{prelude::*, *};
 pub(super) fn rgb(value: u32) -> Rgba {
     gpui::rgb(crate::extensions::themes::color(value))
 }
-pub(super) const MONO: &str = if cfg!(target_os = "macos") {
-    "Menlo"
-} else if cfg!(windows) {
-    "Consolas"
-} else {
-    "monospace"
-};
 pub(super) const MOD: &str = if cfg!(target_os = "macos") {
     "⌘"
 } else {
@@ -98,21 +91,14 @@ pub(super) trait UiText: Into<SharedString> {
     }
 }
 impl<T: Into<SharedString>> UiText for T {}
-pub(super) fn ui_px(base: f32) -> Pixels {
-    px(super::settings::ui_size(base))
-}
-
-pub(super) fn label(t: impl Into<SharedString>, color: u32, n: f32) -> Div {
+pub(super) fn label(t: impl Into<SharedString>, color: u32, role: Role) -> Div {
     div()
-        .text_size(ui_px(n))
+        .typography(role)
         .text_color(rgb(color))
         .whitespace_nowrap()
         .child(t.ui_text())
 }
-pub(super) fn mono(t: impl Into<SharedString>, color: u32, n: f32) -> Div {
-    let value: SharedString = t.into();
-    label(value, color, n).font_family(MONO)
-}
+
 pub(super) fn dot(color: u32) -> Div {
     div()
         .size(px(6.))
@@ -121,10 +107,15 @@ pub(super) fn dot(color: u32) -> Div {
         .bg(rgb(color))
 }
 pub(super) fn tag(t: impl Into<SharedString>) -> Div {
-    label(t, SUB, 10.)
-        .font_family(MONO)
+    chip(t, Role::Badge)
+}
+pub(super) fn keycap(t: impl Into<SharedString>) -> Div {
+    chip(t, Role::Key)
+}
+fn chip(t: impl Into<SharedString>, role: Role) -> Div {
+    label(t, SUB, role)
         .px(px(5.))
-        .line_height(px(17.))
+        .py(px(1.))
         .rounded(px(4.))
         .bg(rgb(RAISED))
         .border_1()
@@ -143,13 +134,12 @@ pub(super) fn deck_card() -> Div {
 }
 
 pub(super) fn deck_title(t: impl UiText) -> Div {
-    label(t, MAIN, 14.).font_weight(FontWeight::SEMIBOLD)
+    label(t, MAIN, Role::Heading)
 }
 
 pub(super) fn deck_text(t: impl UiText, color: u32) -> Div {
     div()
-        .text_size(ui_px(12.))
-        .line_height(ui_px(19.))
+        .typography(Role::Body)
         .text_color(rgb(color))
         .child(t.ui_text())
 }
@@ -217,6 +207,6 @@ impl Workspace {
             .h(px(33.))
             .bg(rgb(GOLD))
             .hover(|d| d.bg(rgb(0xffba4c)))
-            .child(label(title, CANVAS, 13.).font_weight(FontWeight::SEMIBOLD))
+            .child(label(title, CANVAS, Role::Emphasis))
     }
 }

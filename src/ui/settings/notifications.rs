@@ -481,17 +481,13 @@ impl Workspace {
                         .flex_1()
                         .min_w_0()
                         .gap(px(3.))
-                        .child(
-                            label(title, MAIN, 13.)
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .truncate(),
-                        )
-                        .child(label(notice.description(), SUB, 12.).truncate()),
+                        .child(label(title, MAIN, Role::Emphasis).truncate())
+                        .child(label(notice.description(), SUB, Role::Hint).truncate()),
                 );
             if notice.kind != Kind::Test && can_open {
                 banner = banner.child(
                     self.button(("notice-open", *id as usize), act(Action::Open(*id)), cx)
-                        .child(label("查看", BLUE, 12.)),
+                        .child(label("查看", BLUE, Role::Emphasis)),
                 );
             }
             banner = banner.child(

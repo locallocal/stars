@@ -103,7 +103,7 @@ fn card() -> Div {
 }
 
 fn heading(s: impl UiText) -> Div {
-    deck_title(s).truncate()
+    deck_title(s).min_w_0().whitespace_normal()
 }
 
 fn endpoint(cfg: &Config) -> String {
@@ -173,7 +173,7 @@ impl Workspace {
             .h(px(29.))
             .px(px(10.))
             .bg(rgb(RAISED))
-            .child(label(text, color, 12.))
+            .child(label(text, color, Role::Body))
     }
 
     fn host_main(
@@ -183,7 +183,10 @@ impl Workspace {
         title: &'static str,
         cx: &Cx,
     ) -> Stateful<Div> {
-        self.host_button(id, a, title, CODE, cx).bg(rgb(GOLD))
+        self.button(id, Act::Hosts(a), cx)
+            .px(px(10.))
+            .bg(rgb(GOLD))
+            .child(label(title, CODE, Role::Emphasis))
     }
 
     fn host_active(&self, id: Option<i64>) -> impl Iterator<Item = &Session> {
@@ -242,13 +245,13 @@ impl Workspace {
                 .min_w_0()
                 .flex_1()
                 .gap(px(5.))
-                .child(label(title, MAIN, 13.).truncate())
+                .child(label(title, MAIN, Role::Emphasis).truncate())
                 .child(
                     row().gap(px(5.)).child(dot(tone)).child(
                         label(
                             format!("{} · {}", kind.ui_text(), status.ui_text()),
                             SUB,
-                            11.,
+                            Role::Caption,
                         )
                         .truncate(),
                     ),

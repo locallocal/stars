@@ -89,20 +89,20 @@ impl Workspace {
             .child(title("新建自动化"))
             .child(self.schedule_targets(target, cx))
             .child(
-                mono(
+                label(
                     format!(
                         "{}  ·  {}",
                         preset(&target.agent).name,
                         target.root.display()
                     ),
                     SUB,
-                    11.,
+                    Role::Code,
                 )
                 .truncate(),
             )
-            .child(label("按时间  ·  系统时区", SUB, 12.))
+            .child(label("按时间  ·  系统时区", SUB, Role::Emphasis))
             .child(self.schedule_rules(cx))
-            .child(label("按事件  ·  由本地入口触发", SUB, 12.))
+            .child(label("按事件  ·  由本地入口触发", SUB, Role::Emphasis))
             .child(self.schedule_events(cx));
         if event {
             panel = panel.child(
@@ -118,7 +118,7 @@ impl Workspace {
                             }
                             .to_owned(),
                             SUB,
-                            12.,
+                            Role::Hint,
                         )
                         .truncate(),
                     ),
@@ -129,7 +129,7 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .child(icon("clock", BLUE, 15.))
-                    .child(mono(current.to_owned(), MAIN, 12.).truncate())
+                    .child(label(current.to_owned(), MAIN, Role::Code).truncate())
                     .child(grow())
                     .child(self.bot_main(
                         "schedule-goal",
@@ -171,7 +171,7 @@ impl Workspace {
                         schedule::label(&p.rule)
                     )))
                     .child(grow())
-                    .child(mono(format!("#{id}"), MUTED, 11.))
+                    .child(label(format!("#{id}"), MUTED, Role::Key))
                     .child(pill(status, if enabled { GREEN } else { MUTED })),
             )
             .child(deck_text(cut(&p.goal, 250), MAIN));

@@ -41,6 +41,8 @@ Use the sliders button in the top bar, **⌘,** on macOS or **Ctrl+,** on other 
 - **Accounts & quotas**, **Notifications** and **Keyboard shortcuts** manage profiles, budgets, in-app completion and approval alerts, optional system sound and 18 remappable commands. If two commands use the same key, you can swap them.
 - **Add-ons** opens the extension catalog and installed packages. **Privacy and security** lets you open the data directory, turn off automatic CLI log reading for new sessions, and review paired devices and extension access. **About Stars** includes the version, GitHub releases and a list of dependency licenses.
 
+Use **General → Fonts** to adjust text throughout the interface. Body text defaults to 13 px with an 18 px line height. Page titles, section headings, hints and captions start at 20, 15, 12 and 11 px. They scale with the body text. Stars uses Inter when installed and otherwise uses the system font. Code, shortcuts and live counters use a fixed-width font. The terminal has an independent font and size, defaulting to 13 px with a 20 px line height.
+
 Desktop preferences live in `preferences.json` in the Stars data directory. Themes, language and approved extensions share `extensions.json`. The local database stores program paths, account budgets and the last project you selected. If Stars cannot read a configuration file, it leaves the file intact. Repair the file and restart Stars to load it.
 
 ## Connect a CLI

@@ -102,11 +102,14 @@ impl Workspace {
             let mut lines = col().size_full().gap(px(2.)).overflow_hidden().child(
                 row()
                     .gap(px(8.))
+                    .flex_shrink_0()
                     .mb(px(8.))
                     .child(icon(if preview.diff { "diff" } else { "files" }, GOLD, 13.))
-                    .child(mono(preview.path.clone(), SUB, 12.).truncate()),
+                    .child(label(preview.path.clone(), SUB, Role::Code).truncate()),
             );
-            for line in preview.lines.iter().take((h / 19.) as usize) {
+            let pitch = Role::Code.line_height() + px(2.);
+            let visible = (h / f32::from(pitch)).ceil() as usize;
+            for line in preview.lines.iter().take(visible) {
                 let color = if preview.diff && line.starts_with('+') {
                     GREEN
                 } else if preview.diff && line.starts_with('-') {
@@ -115,8 +118,8 @@ impl Workspace {
                     SUB
                 };
                 lines = lines.child(
-                    mono(cut(line, 240), color, 12.)
-                        .line_height(px(17.))
+                    label(cut(line, 240), color, Role::Code)
+                        .flex_shrink_0()
                         .truncate(),
                 );
             }
@@ -146,12 +149,15 @@ impl Workspace {
                             .rounded(px(8.))
                             .bg(rgb(SURFACE))
                             .flex_shrink_0()
-                            .child(mono(name, tint, 10.))
+                            .child(label(name, tint, Role::Badge))
                             .child(
                                 div()
                                     .text_color(rgb(MAIN))
-                                    .text_size(ui_px(12.))
-                                    .line_height(px(19.))
+                                    .typography(if matches!(m.role.as_str(), "tool" | "diff") {
+                                        Role::Code
+                                    } else {
+                                        Role::Body
+                                    })
                                     .child(cut(&m.text, 166)),
                             ),
                     );
@@ -184,17 +190,19 @@ impl Workspace {
                         .flex_shrink_0()
                         .gap(px(6.))
                         .bg(rgb(SIDE))
-                        .child(self.tab_handle(id, p).child(p.icon(14.)).child(label(
-                            format!("{}  #{id}", p.name),
-                            MAIN,
-                            12.,
-                        )))
+                        .child(self.tab_handle(id, p).min_w_0().child(p.icon(14.)).child(
+                            label(format!("{}  #{id}", p.name), MAIN, Role::Emphasis).truncate(),
+                        ))
                         .child(grow())
-                        .child(mono(
-                            s.map_or_else(String::new, |s| cut(&name(&s.root), 17)),
-                            MUTED,
-                            11.,
-                        )),
+                        .child(
+                            label(
+                                s.map_or_else(String::new, |s| cut(&name(&s.root), 17)),
+                                MUTED,
+                                Role::Caption,
+                            )
+                            .min_w_0()
+                            .truncate(),
+                        ),
                 )
                 .child(
                     div()
@@ -212,7 +220,7 @@ impl Workspace {
                 .child(
                     self.button("blank-tile", Act::New, cx)
                         .child(icon("plus", GOLD, 16.))
-                        .child(label("选择会话", MAIN, 12.)),
+                        .child(label("选择会话", MAIN, Role::Body)),
                 )
                 .into_any_element()
         };

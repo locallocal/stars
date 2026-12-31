@@ -34,7 +34,7 @@ impl Workspace {
                     "选择 Worker 并打开本机页面"
                 },
                 SUB,
-                12.,
+                Role::Hint,
             ))
             .when(live, |el| {
                 el.child(
@@ -109,17 +109,37 @@ impl Workspace {
                     .when(compact, |el| el.size(px(31.)).px_0().justify_center())
                     .child(icon(symbol, color, 16.))
                     .when(!compact, |el| {
-                        el.child(label(label_cn, if selected { BLUE } else { MAIN }, 13.))
-                            .child(grow())
-                            .child(mono(
-                                if n == 0 {
-                                    caption
-                                } else {
-                                    format!("{n} Needs You")
-                                },
-                                color,
-                                10.,
-                            ))
+                        let title = label_cn.ui_text();
+                        let show_caption = n > 0
+                            || d == Deck::Runs
+                            || (title.as_ref() != caption && Role::Body.size() <= px(16.));
+                        el.child(
+                            label(
+                                title,
+                                if selected { BLUE } else { MAIN },
+                                if selected { Role::Emphasis } else { Role::Body },
+                            )
+                            .truncate(),
+                        )
+                        .child(grow())
+                        .when(show_caption, |el| {
+                            el.child(
+                                label(
+                                    if n == 0 {
+                                        caption
+                                    } else {
+                                        format!("{n} Needs You")
+                                    },
+                                    color,
+                                    if n == 0 && d == Deck::Runs {
+                                        Role::Key
+                                    } else {
+                                        Role::Caption
+                                    },
+                                )
+                                .truncate(),
+                            )
+                        })
                     })
                     .when(compact && n > 0, |el| {
                         el.child(dot(GOLD).absolute().right(px(1.)).top(px(1.)))
@@ -129,7 +149,7 @@ impl Workspace {
         let mut tools = if compact {
             col()
         } else {
-            row().justify_between().mt(px(3.))
+            row().flex_wrap().justify_between().mt(px(3.))
         };
         for (d, symbol, title) in [
             (Deck::Hosts, "hosts", "主机"),
@@ -146,7 +166,9 @@ impl Workspace {
                     .when(selected, |el| el.bg(rgb(RAISED)))
                     .when(compact, |el| el.size(px(31.)).px_0())
                     .child(icon(symbol, ink, 15.))
-                    .when(!compact, |el| el.child(label(title, ink, 12.).truncate())),
+                    .when(!compact, |el| {
+                        el.child(label(title, ink, Role::Hint).truncate())
+                    }),
             );
         }
         list.child(tools)
@@ -180,7 +202,7 @@ impl Workspace {
                     .child(self.glyph("back-workspace", "back", Act::Deck(None), cx))
                     .child(self.navigation(true, cx))
                     .child(grow())
-                    .child(tag("Esc").mb(px(16.))),
+                    .child(keycap("Esc").mb(px(16.))),
             )
             .child(
                 div()

@@ -2,6 +2,13 @@ use super::chat::Action as Chat;
 use super::*;
 use crate::session::Quota;
 
+const QUOTA_GAP: f32 = 10.;
+const QUOTA_CELLS: usize = 15;
+
+pub(super) fn quota_width() -> Pixels {
+    Role::Number.width_for(QUOTA_CELLS) * 2. + px(QUOTA_GAP)
+}
+
 pub(super) fn remaining(q: Quota) -> String {
     let t = q.resets_at - chrono::Local::now().timestamp();
     if q.resets_at == 0 {
@@ -55,7 +62,7 @@ impl Workspace {
                 .iter()
                 .find(|l| l.profile == s.link.profile && l.agent == s.agent)
         });
-        let mut bar = row().gap(px(10.)).flex_shrink_0();
+        let mut bar = row().gap(px(QUOTA_GAP)).w(quota_width()).flex_shrink_0();
         for (key, q, k) in [
             ("5h", l.and_then(|l| l.five), 0),
             ("7d", l.and_then(|l| l.week), 1),
@@ -75,15 +82,22 @@ impl Workspace {
                 Some(_) => BLUE,
                 None => MUTED,
             };
-            bar = bar.child(mono(text, c, 10.).w(px(87.)).truncate());
+            bar = bar.child(
+                label(text, c, Role::Number)
+                    .w(Role::Number.width_for(QUOTA_CELLS))
+                    .truncate(),
+            );
         }
         bar
     }
     pub(super) fn profile_panel(&self, cx: &Cx) -> Div {
         let hint = "选择后仅影响新会话。独立账号使用专属 HOME 和 CLI 配置目录，需要首次登录。已有会话保持原账号。";
-        let mut list = col()
-            .gap(px(9.))
-            .child(div().text_color(rgb(SUB)).text_size(ui_px(12.)).child(hint));
+        let mut list = col().gap(px(9.)).child(
+            div()
+                .text_color(rgb(SUB))
+                .typography(Role::Hint)
+                .child(hint),
+        );
         for p in &self.profiles {
             let chosen = self.profile == p.id;
             list = list.child(
@@ -93,7 +107,7 @@ impl Workspace {
                         self.button(("account", p.id as usize), Act::Account(p.id), cx)
                             .flex_1()
                             .min_w_0()
-                            .h(px(46.))
+                            .h(Role::Emphasis.line_height() + Role::Hint.line_height() + px(12.))
                             .bg(rgb(if chosen { 0x27221f } else { CODE }))
                             .child(icon(
                                 if chosen { "check" } else { "profile" },
@@ -103,7 +117,7 @@ impl Workspace {
                             .child(
                                 col()
                                     .min_w_0()
-                                    .child(label(p.label.clone(), MAIN, 13.).truncate())
+                                    .child(label(p.label.clone(), MAIN, Role::Emphasis).truncate())
                                     .child(label(
                                         if p.id == 0 {
                                             "沿用系统环境"
@@ -111,13 +125,13 @@ impl Workspace {
                                             "独立配置目录"
                                         },
                                         MUTED,
-                                        11.,
+                                        Role::Hint,
                                     )),
                             ),
                     )
                     .child(
                         self.button(("cap", p.id as usize), Act::Modal(Dialog::Budget(p.id)), cx)
-                            .child(label("本地预算", BLUE, 12.)),
+                            .child(label("本地预算", BLUE, Role::Body)),
                     ),
             );
         }
@@ -127,12 +141,12 @@ impl Workspace {
                 .h(px(36.))
                 .justify_center()
                 .child(icon("plus", GOLD, 15.))
-                .child(label("新建隔离账号", GOLD, 12.)),
+                .child(label("新建隔离账号", GOLD, Role::Emphasis)),
         )
         .child(
             self.button("open-usage", Act::Dashboard, cx)
                 .child(icon("activity", BLUE, 14.))
-                .child(label("到观星台查看配额与用量", SUB, 12.)),
+                .child(label("到观星台查看配额与用量", SUB, Role::Body)),
         )
     }
     pub(super) fn branch_panel(&self, kind: &'static str, cx: &Cx) -> Div {
@@ -157,20 +171,33 @@ impl Workspace {
                     .child(label(
                         format!("{}  #{}", preset(&s.agent).name, s.id),
                         MAIN,
-                        13.,
+                        Role::Emphasis,
                     ))
                     .child(grow())
                     .child(tag(self.profile_label(self.profile))),
             )
-            .child(div().text_color(rgb(SUB)).child(details))
-            .child(label("选择接收方 · 启动后检查草稿再发送", GOLD, 12.));
+            .child(
+                div()
+                    .typography(Role::Body)
+                    .text_color(rgb(SUB))
+                    .child(details),
+            )
+            .child(label("选择接收方 · 启动后检查草稿再发送", GOLD, Role::Hint));
         if kind == "review" && s.agent == "shell" {
-            return body.child(label("请先选择接收审查报告的 Agent 会话。", GOLD, 12.));
+            return body.child(label(
+                "请先选择接收审查报告的 Agent 会话。",
+                GOLD,
+                Role::Hint,
+            ));
         }
         if kind == "fork" && s.pid.is_some() && s.agent != "shell" {
             body = body.child(
                 self.button("fork-native", Act::Chat(Chat::Insert("/fork".into())), cx)
-                    .child(label("在当前会话填入 /fork（需 CLI 支持）", BLUE, 12.)),
+                    .child(label(
+                        "在当前会话填入 /fork（需 CLI 支持）",
+                        BLUE,
+                        Role::Body,
+                    )),
             );
         }
         let mut n = 0usize;
@@ -184,15 +211,17 @@ impl Workspace {
                     .bg(rgb(RAISED))
                     .h(px(37.))
                     .child(p.icon(16.))
-                    .child(label(p.name, MAIN, 13.))
+                    .child(label(p.name, MAIN, Role::Body))
                     .child(grow())
-                    .when(s.agent == p.id, |d| d.child(label("独立新会话", SUB, 11.)))
+                    .when(s.agent == p.id, |d| {
+                        d.child(label("独立新会话", SUB, Role::Caption))
+                    })
                     .child(icon("right", SUB, 13.)),
             );
         }
         body.child(
             self.button("setup-target", Act::Modal(Dialog::Programs), cx)
-                .child(label("配置其他 CLI", BLUE, 12.)),
+                .child(label("配置其他 CLI", BLUE, Role::Body)),
         )
     }
     pub(super) fn launch_ring(&self, cx: &Cx) -> Div {
@@ -221,7 +250,7 @@ impl Workspace {
                     .items_center()
                     .gap(px(7.))
                     .child(selected.icon(32.))
-                    .child(label(selected.name, MAIN, 16.).font_weight(FontWeight::SEMIBOLD))
+                    .child(label(selected.name, MAIN, Role::Heading))
                     .child(
                         self.button(
                             "quick-go",
@@ -232,7 +261,7 @@ impl Workspace {
                             },
                             cx,
                         )
-                        .h(px(25.))
+                        .h(Role::Emphasis.line_height() + px(10.))
                         .bg(rgb(RAISED))
                         .child(label(
                             if ready {
@@ -241,7 +270,7 @@ impl Workspace {
                                 "配置程序"
                             },
                             if ready { GOLD } else { SUB },
-                            12.,
+                            Role::Emphasis,
                         )),
                     ),
             );
@@ -274,14 +303,14 @@ impl Workspace {
                         p.icon(17.)
                             .when(!ready && self.dialog.index != i, |logo| logo.opacity(0.55)),
                     )
-                    .child(mono(
+                    .child(label(
                         if i < 10 {
                             ((i + 1) % 10).to_string()
                         } else {
                             String::new()
                         },
                         if self.dialog.index == i { GOLD } else { SUB },
-                        11.,
+                        Role::Key,
                     )),
             );
         }
@@ -289,25 +318,39 @@ impl Workspace {
             .items_center()
             .gap(px(9.))
             .child(orbit)
-            .child(label("数字键 1–0 选择，方向键切换，回车启动", SUB, 12.))
+            .child(label(
+                "数字键 1–0 选择，方向键切换，回车启动",
+                SUB,
+                Role::Hint,
+            ))
             .child(
                 row()
                     .gap(px(6.))
                     .child(
                         self.button("quick-account", Act::Modal(Dialog::Profiles), cx)
+                            .flex_shrink()
+                            .min_w_0()
                             .child(icon("profile", GOLD, 14.))
-                            .child(label(cut(&self.profile_label(self.profile), 18), GOLD, 12.)),
+                            .child(
+                                label(cut(&self.profile_label(self.profile), 18), GOLD, Role::Body)
+                                    .truncate(),
+                            ),
                     )
                     .child(
                         self.button("quick-tree", Act::Modal(Dialog::Trees), cx)
+                            .flex_shrink()
+                            .min_w_0()
                             .child(icon("branch", BLUE, 14.))
-                            .child(label(
-                                self.project
-                                    .as_ref()
-                                    .map_or("打开项目".into(), |p| cut(&p.branch, 20)),
-                                BLUE,
-                                12.,
-                            )),
+                            .child(
+                                label(
+                                    self.project
+                                        .as_ref()
+                                        .map_or("打开项目".into(), |p| cut(&p.branch, 20)),
+                                    BLUE,
+                                    Role::Code,
+                                )
+                                .truncate(),
+                            ),
                     ),
             )
     }
@@ -331,7 +374,7 @@ impl Workspace {
             .bg(rgb(CODE))
             .border_1()
             .border_color(rgb(LINE))
-            .child(mono(address, color, 11.).truncate())
+            .child(label(address, color, Role::Code).truncate())
             .child(grow())
             .child(icon("open", SUB, 13.));
         let controls = row()
@@ -341,12 +384,12 @@ impl Workspace {
                     .bg(rgb(RAISED))
                     .flex_1()
                     .justify_center()
-                    .child(label("打开浮窗", GOLD, 12.)),
+                    .child(label("打开浮窗", GOLD, Role::Emphasis)),
             )
             .child(self.button("close-host", Act::HideBrowser, cx).child(label(
                 "关闭浮窗",
                 SUB,
-                12.,
+                Role::Body,
             )));
         let hint = "在浮窗启用 Design，选择页面元素。确认后，选择器、结构、样式和截图路径将加入 Chat 草稿。";
         let mut panel = col()
@@ -360,28 +403,33 @@ impl Workspace {
                 row()
                     .gap(px(7.))
                     .child(icon("browser", BLUE, 15.))
-                    .child(label("预览与 Design Mode", MAIN, 13.)),
+                    .child(label("预览与 Design Mode", MAIN, Role::Heading)),
             )
             .child(field)
             .child(controls)
-            .child(div().text_color(rgb(SUB)).text_size(ui_px(12.)).child(hint));
+            .child(
+                div()
+                    .text_color(rgb(SUB))
+                    .typography(Role::Hint)
+                    .child(hint),
+            );
         if let Some(text) = &self.inspector.picked {
             panel = panel
                 .child(
                     div()
                         .bg(rgb(CODE))
                         .p(px(9.))
-                        .text_size(ui_px(11.))
+                        .typography(Role::Code)
                         .child(cut(text, 280)),
                 )
                 .child(
                     self.button("insert-selection", Act::Chat(Chat::UseSelection), cx)
                         .bg(rgb(RAISED))
-                        .child(label("加入当前 Agent 草稿", BLUE, 12.)),
+                        .child(label("加入当前 Agent 草稿", BLUE, Role::Emphasis)),
                 );
         }
         if let Some(p) = &self.project {
-            panel = panel.child(label("项目预览文件", MUTED, 12.).mt(px(9.)));
+            panel = panel.child(label("项目预览文件", MUTED, Role::Emphasis).mt(px(9.)));
             let files = p.files.iter().filter(|s| {
                 !s.starts_with('.')
                     && s.rsplit_once('.').is_some_and(|(_, ext)| {
@@ -416,7 +464,7 @@ impl Workspace {
                 panel = panel.child(
                     self.button(("media", i), Act::Browser(file.clone()), cx)
                         .child(icon("files", SUB, 14.))
-                        .child(label(file.clone(), SUB, 12.).truncate())
+                        .child(label(file.clone(), SUB, Role::Code).truncate())
                         .child(grow())
                         .child(icon("open", MUTED, 11.)),
                 );

@@ -26,19 +26,28 @@ impl Workspace {
         };
         let dt = (ended - r.created).max(0);
         row()
+            .flex_wrap()
             .gap(px(12.))
             .child(small(cut(&name(&r.root), 20)))
-            .child(mono(format!("{} Agents Active", active), BLUE, 11.))
-            .child(mono(
+            .child(label(
+                format!("{} Agents Active", active),
+                BLUE,
+                Role::Badge,
+            ))
+            .child(label(
                 format!("{:02}:{:02}:{:02}", dt / 3600, dt / 60 % 60, dt % 60),
                 SUB,
-                11.,
+                Role::Number,
             ))
-            .child(mono(format!("{} tok", compact(total)), SUB, 11.))
-            .child(mono(
+            .child(label(format!("{} tok", compact(total)), SUB, Role::Number))
+            .child(label(
                 usd.map_or_else(|| "费用未上报".into(), |v| format!("${v:.2}")),
                 SUB,
-                11.,
+                if usd.is_some() {
+                    Role::Number
+                } else {
+                    Role::Hint
+                },
             ))
             .child(grow())
             .child(small(format!(
@@ -53,7 +62,7 @@ impl Workspace {
         let mut top = row()
             .gap(px(8.))
             .child(dot(color))
-            .child(mono(status, color, 12.))
+            .child(label(status, color, Role::Badge))
             .child(
                 deck_title(format!("Run #{} · {}", r.id, cut(&r.goal, 62)))
                     .flex_1()
@@ -69,7 +78,7 @@ impl Workspace {
             top = top.child(
                 self.button("run-toggle", Act::Runs(Action::Signal(r.id, action)), cx)
                     .bg(rgb(LINE))
-                    .child(label(text, MAIN, 12.)),
+                    .child(label(text, MAIN, Role::Body)),
             );
             let stop = if self.runs.cancel {
                 Action::Signal(r.id, Control::Cancel)
@@ -83,7 +92,7 @@ impl Workspace {
                     "停止"
                 },
                 RED,
-                12.,
+                Role::Body,
             )));
         }
         card().flex_shrink_0().child(top).child(self.run_totals(r))

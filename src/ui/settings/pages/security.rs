@@ -100,7 +100,7 @@ impl Workspace {
                         "已停用"
                     },
                     SUB,
-                    11.,
+                    Role::Badge,
                 ))
             })
             .child(self.pref_switch(("prefs-extension", index), entry.enabled, toggle, cx));
@@ -132,13 +132,13 @@ impl Workspace {
             .gap(px(7.))
             .min_w_0()
             .flex_1()
-            .child(label("Stars 数据目录", MAIN, 13.))
+            .child(label("Stars 数据目录", MAIN, Role::Body))
             .child(
                 div()
                     .id("prefs-data-location")
                     .w_full()
                     .overflow_x_scroll()
-                    .child(mono(storage, SUB, 11.)),
+                    .child(label(storage, SUB, Role::Code)),
             );
         let mut card_body = item().child(location);
         if folder.is_some() {
@@ -224,7 +224,7 @@ impl Workspace {
                     .child(
                         self.button("prefs-confirm-revoke", more(Action::Revoke(*id)), cx)
                             .bg(rgb(RAISED))
-                            .child(label("确认撤销", RED, 12.)),
+                            .child(label("确认撤销", RED, Role::Body)),
                     )
             } else {
                 row().child(self.pref_button(

@@ -130,7 +130,7 @@ impl Workspace {
                         },
                         if batch.pending { BLUE } else { MAIN },
                     ))
-                    .child(mono(schedule::time(batch.started), MUTED, 11.))
+                    .child(label(schedule::time(batch.started), MUTED, Role::Key))
                     .child(grow())
                     .child(self.bot_btn(
                         ("crew-copy", id),

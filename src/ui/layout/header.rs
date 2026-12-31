@@ -29,6 +29,73 @@ fn spark(values: Vec<f32>, color: u32) -> impl IntoElement {
     .flex_shrink_0()
 }
 
+// Allocate the counter slots once from the type scale. A fresh sample must
+// never push the adjacent controls or the model label sideways.
+const TOKENS: usize = 11;
+const RATE: usize = 10;
+const COST: usize = 10;
+const CPU: usize = 8;
+const MEMORY: usize = 10;
+const LEADING: f32 = if cfg!(target_os = "macos") { 82. } else { 12. };
+
+struct HeaderFit {
+    model: Pixels,
+    left: Pixels,
+    branch: bool,
+    detailed: bool,
+    quota: bool,
+    health: bool,
+    right: Pixels,
+}
+
+impl HeaderFit {
+    fn new(width: Pixels, compact: bool) -> Self {
+        let cells = |n| Role::Number.width_for(n);
+        let left = px(LEADING + 68.) + Role::Body.width_for(6);
+        let mut right = px(105.); // Three glyphs, two gaps and an edge inset.
+        let detailed = width >= px(950.);
+        let model = if detailed {
+            (Role::Body.width_for(17) + px(20.)).clamp(px(158.), px(204.))
+        } else {
+            px(96.)
+        };
+        // Pill padding, divider and inter-item gaps.
+        let mut pill = px(45.) + model + cells(TOKENS) + cells(RATE);
+        if detailed {
+            pill += cells(COST) + px(8.);
+        }
+        let strip = panels::quota_width() + px(8.);
+        let quota = width >= px(1260.) && width >= left + pill + strip + right;
+        if quota {
+            pill += strip;
+        }
+        let meters = cells(CPU) + cells(MEMORY) + px(93.);
+        let health = !compact && width >= left + pill + right + meters;
+        if health {
+            right += meters;
+        }
+        let available = width - pill;
+        let branch =
+            detailed && (available * 0.5).min(available - right) >= left + Role::Code.width_for(10);
+        Self {
+            model,
+            left,
+            branch,
+            detailed,
+            quota,
+            health,
+            right,
+        }
+    }
+}
+
+fn counter(value: String, ink: u32, cells: usize) -> Div {
+    label(value, ink, Role::Number)
+        .min_w(Role::Number.width_for(cells))
+        .flex_none()
+        .text_right()
+}
+
 impl Workspace {
     pub(super) fn header(&self, width: f32, cx: &Cx) -> impl IntoElement {
         let p = self.project.as_ref();
@@ -48,13 +115,36 @@ impl Workspace {
         let rate = m
             .and_then(|m| m.tps)
             .map_or("—".into(), |v| format!("{v:.1}"));
-        let narrow = width < 950.;
+        let fit = HeaderFit::new(px(width), self.layout.compact);
+        let host = current.and_then(|s| self.hosts.name(s.id));
+        let caption = if fit.detailed {
+            let account = host.map(str::to_owned).unwrap_or_else(|| {
+                self.profile_label(current.map_or(self.profile, |s| s.link.profile))
+            });
+            format!(
+                "{account} · {}",
+                if model.is_empty() { agent } else { model }
+            )
+        } else {
+            // The compact pill keeps the remote target or a short agent name.
+            // The full account and model remain available on click.
+            let room = fit.model - px(20.);
+            let short = current.map_or(agent, |s| {
+                if Role::Body.width_for(agent.len()) <= room {
+                    agent
+                } else {
+                    s.agent.as_str()
+                }
+            });
+            let budget = (f32::from(room) / (f32::from(Role::Body.size()) * 0.64)) as usize;
+            cut(host.unwrap_or(short), budget)
+        };
         let left = row()
             .flex_1()
             .min_w_0()
             .overflow_hidden()
             .gap(px(5.))
-            .pl(px(if cfg!(target_os = "macos") { 82. } else { 12. }))
+            .pl(px(LEADING))
             .child(self.glyph("toggle-left", "sidebar", Act::ToggleSide, cx))
             .child(
                 self.button("root-menu", Act::Modal(Dialog::Trees), cx)
@@ -63,24 +153,30 @@ impl Workspace {
                     .gap(px(6.))
                     .child(
                         label(
-                            p.map_or("项目".into(), |p| {
-                                cut(&name(&p.root), if narrow { 10 } else { 19 })
-                            }),
+                            p.map_or("项目".into(), |p| name(&p.root)),
                             MAIN,
-                            12.,
+                            Role::Emphasis,
                         )
+                        .min_w_0()
                         .truncate(),
                     )
-                    .when(!narrow, |d| {
+                    .when(fit.branch, |d| {
                         d.child(icon("branch", SUB, 13.)).child(
-                            mono(p.map_or("—".into(), |p| cut(&p.branch, 20)), SUB, 11.).truncate(),
+                            label(
+                                p.map_or("—".into(), |p| cut(&p.branch, 20)),
+                                SUB,
+                                Role::Code,
+                            )
+                            .min_w_0()
+                            .truncate(),
                         )
                     })
                     .child(icon("down", MUTED, 12.)),
             );
         let center = self
             .button("usage", Act::Modal(Dialog::Metrics), cx)
-            .h(px(28.))
+            .debug_selector(|| "telemetry-pill".into())
+            .h((Role::Body.line_height() + px(8.)).max(px(28.)))
             .px(px(9.))
             .gap(px(8.))
             .rounded(px(7.))
@@ -91,61 +187,31 @@ impl Workspace {
                 row()
                     .gap(px(6.))
                     .overflow_hidden()
-                    .w(px(if narrow { 89. } else { 166. }))
+                    .w(fit.model)
                     .flex_shrink_0()
                     .child(symbol)
-                    .child(
-                        label(
-                            format!(
-                                "{} · {}",
-                                current
-                                    .and_then(|s| self.hosts.name(s.id))
-                                    .map(str::to_owned)
-                                    .unwrap_or_else(|| self.profile_label(
-                                        current.map_or(self.profile, |s| s.link.profile)
-                                    )),
-                                if model.is_empty() { agent } else { model }
-                            ),
-                            tint,
-                            12.,
-                        )
-                        .truncate(),
-                    ),
+                    .child(label(caption, tint, Role::Body).min_w_0().truncate()),
             )
-            .when(width >= 1260., |d| d.child(self.quota_strip()))
-            .child(div().w(px(1.)).h(px(12.)).bg(rgb(LINE)))
-            .child(
-                mono(format!("{tokens:>6} tok"), SUB, 11.)
-                    .w(px(72.))
-                    .truncate(),
-            )
-            .when(!narrow, |b| {
-                b.child(mono(cost, SUB, 11.).w(px(61.)).truncate())
-            })
-            .child(
-                mono(format!("{rate:>5} t/s"), BLUE, 11.)
-                    .w(px(65.))
-                    .truncate(),
-            );
+            .when(fit.quota, |d| d.child(self.quota_strip()))
+            .child(div().w(px(1.)).h(Role::Number.size()).bg(rgb(LINE)))
+            .child(counter(format!("{tokens} tok"), SUB, TOKENS))
+            .when(fit.detailed, |b| b.child(counter(cost, SUB, COST)))
+            .child(counter(format!("{rate} t/s"), BLUE, RATE));
         let (cpu, mem) = self.health.last().copied().unwrap_or_default();
         let right = row()
+            .debug_selector(|| "telemetry-tools".into())
             .flex_1()
             .min_w_0()
             .justify_end()
             .gap(px(6.))
             .pr(px(12.))
-            .when(!self.layout.compact, |r| {
-                r.child(mono(format!("CPU {cpu:>3.0}%"), SUB, 11.).w(px(57.)))
+            .when(fit.health, |r| {
+                r.child(counter(format!("CPU {cpu:>3.0}%"), SUB, CPU))
                     .child(spark(
                         self.health.iter().map(|(c, _)| *c / 100.).collect(),
                         GREEN,
                     ))
-                    .child(
-                        mono(format!("MEM {mem:>4.1}G"), SUB, 11.)
-                            .w(px(74.))
-                            .ml(px(7.))
-                            .truncate(),
-                    )
+                    .child(counter(format!("MEM {mem:>5.1}G"), SUB, MEMORY).ml(px(7.)))
                     .child(spark(
                         self.health
                             .iter()
@@ -165,8 +231,8 @@ impl Workspace {
             .border_b_1()
             .border_color(rgb(BORDER))
             .window_control_area(WindowControlArea::Drag)
-            .child(row().flex_1().min_w_0().child(left))
+            .child(row().flex_1().min_w(fit.left).child(left))
             .child(center)
-            .child(row().flex_1().min_w_0().child(right))
+            .child(row().flex_1().min_w(fit.right).child(right))
     }
 }

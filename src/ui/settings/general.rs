@@ -179,21 +179,33 @@ impl Workspace {
                         row()
                             .gap(px(8.))
                             .child(icon(symbol, if chosen { GOLD } else { SUB }, 17.))
-                            .child(label(title, tint, 14.).truncate()),
+                            .child(
+                                label(
+                                    title,
+                                    tint,
+                                    if chosen { Role::Emphasis } else { Role::Body },
+                                )
+                                .truncate(),
+                            ),
                     ),
             );
         }
-        let col_w = (w * 0.18).clamp(102., 178.);
+        let col_w = (w * 0.18).clamp(f32::from(Role::Body.width_for(14)), 178.);
         let field_w = (w - col_w - 10.).min(404.);
         let field = |title: &'static str, kind| {
             row()
                 .gap(px(10.))
-                .child(label(title, MAIN, 14.).w(px(col_w)).truncate())
+                .child(
+                    label(title, MAIN, Role::Body)
+                        .w(px(col_w))
+                        .whitespace_normal(),
+                )
                 .child(self.selector(kind, field_w, cx))
         };
         let mut form = col().w_full().gap(px(12.));
         if p.follow_system {
-            if w > 810. {
+            let title_width = Role::Body.width_for(14).max(px(128.));
+            if px(w) > (title_width + Role::Body.width_for(31)) * 2. + px(40.) {
                 form =
                     form.child(row().gap(px(24.)).children(
                         [(true, "浅色主题"), (false, "深色主题")].into_iter().map(
@@ -201,10 +213,14 @@ impl Workspace {
                                 row()
                                     .flex_1()
                                     .gap(px(8.))
-                                    .child(label(title, MAIN, 14.).w(px(128.)).truncate())
+                                    .child(
+                                        label(title, MAIN, Role::Body)
+                                            .w(title_width)
+                                            .whitespace_normal(),
+                                    )
                                     .child(self.selector(
                                         MenuKind::Theme(light),
-                                        (w - 24.) / 2. - 136.,
+                                        (w - 24.) / 2. - f32::from(title_width) - 8.,
                                         cx,
                                     ))
                             },
@@ -271,7 +287,7 @@ impl Workspace {
 
     fn font_rows(&self, w: f32, title_width: f32, cx: &Cx) -> Div {
         let prefs = &self.settings.prefs;
-        let stacked = w < 745.;
+        let stacked = px(w) < (Role::Body.width_for(65) + px(190.)).max(px(745.));
         let left = if stacked { w } else { (w * 0.64).min(610.) };
         let field = |terminal: bool, title: &'static str, font_size: u8| {
             let stepper = row()
@@ -296,7 +312,7 @@ impl Workspace {
                     cx,
                 ))
                 .child(
-                    mono(format!("{font_size} px"), MAIN, 12.)
+                    label(format!("{font_size} px"), MAIN, Role::Number)
                         .w(px(56.))
                         .text_center(),
                 )
@@ -310,19 +326,32 @@ impl Workspace {
                     act(Action::Size { terminal, delta: 1 }),
                     cx,
                 ));
-            row()
+            let above = px(left - title_width - 138.) < Role::Body.width_for(18);
+            let controls = row()
                 .gap(px(10.))
-                .child(label(title, MAIN, 14.).w(px(title_width)).truncate())
                 .child(self.selector(
                     if terminal {
                         MenuKind::TerminalFont
                     } else {
                         MenuKind::UiFont
                     },
-                    left - title_width - 138.,
+                    if above {
+                        left - 128.
+                    } else {
+                        left - title_width - 138.
+                    },
                     cx,
                 ))
-                .child(stepper)
+                .child(stepper);
+            let name = label(title, MAIN, Role::Body).whitespace_normal();
+            if above {
+                col().gap(px(6.)).child(name).child(controls)
+            } else {
+                row()
+                    .gap(px(10.))
+                    .child(name.w(px(title_width)))
+                    .child(controls)
+            }
         };
         let preview = col()
             .min_w_0()
@@ -335,20 +364,10 @@ impl Workspace {
             .border_1()
             .border_color(rgb(LINE))
             .rounded(px(7.))
+            .child(label("星辰大海   Aa   0123", MAIN, Role::Body).truncate())
             .child(
-                div()
-                    .whitespace_nowrap()
-                    .text_color(rgb(MAIN))
-                    .text_size(px(prefs.ui_size as f32))
-                    .truncate()
-                    .child("星辰大海   Aa   0123".ui_text()),
-            )
-            .child(
-                row()
+                self.terminal_preview(row())
                     .gap(px(6.))
-                    .text_size(px(prefs.terminal.font_size as f32))
-                    .line_height(px(prefs.terminal.font_size as f32 * 1.25))
-                    .font_family(self.terminal.font.clone())
                     .child(icon("right", GREEN, 15.))
                     .child(div().truncate().child("cargo run"))
                     .child(

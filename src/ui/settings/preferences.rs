@@ -31,7 +31,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             ui_font: String::new(),
-            ui_size: 14,
+            ui_size: typography::DEFAULT_SIZE,
             terminal: Default::default(),
             default_agent: "codex".into(),
             notifications: Default::default(),
@@ -46,7 +46,9 @@ impl Default for Preferences {
 const MAX_BYTES: u64 = 256 * 1024;
 impl Preferences {
     fn normalize(&mut self) {
-        self.ui_size = self.ui_size.clamp(11, 19);
+        self.ui_size = self
+            .ui_size
+            .clamp(typography::MIN_SIZE, typography::MAX_SIZE);
         if self.ui_font.len() > 256 || self.ui_font.chars().any(char::is_control) {
             self.ui_font.clear();
         }
@@ -121,7 +123,7 @@ impl Workspace {
             self.layout.drawer = p.layout.drawer;
             self.layout.drawer_width = p.layout.drawer_width;
         }
-        UI_SIZE.set(p.ui_size);
+        typography::activate(p.ui_size, &p.ui_font, &self.settings.fonts);
         self.sync_terminal_style(cx);
     }
 
@@ -163,7 +165,11 @@ impl Workspace {
         }
         self.settings.failure = None;
         let terminal_changed = next.terminal != self.settings.prefs.terminal;
-        UI_SIZE.set(next.ui_size);
+        if next.ui_size != self.settings.prefs.ui_size
+            || next.ui_font != self.settings.prefs.ui_font
+        {
+            typography::activate(next.ui_size, &next.ui_font, &self.settings.fonts);
+        }
         self.settings.prefs = next;
         if terminal_changed {
             self.apply_terminal_settings(cx);

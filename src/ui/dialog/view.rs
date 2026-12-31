@@ -5,11 +5,7 @@ use crate::ui::settings::shortcuts::Binding;
 
 fn paragraph(s: String) -> Div {
     let s = crate::extensions::locale::translate(&s).unwrap_or(s);
-    div()
-        .text_color(rgb(SUB))
-        .line_height(px(21.))
-        .text_size(ui_px(13.))
-        .child(s)
+    div().text_color(rgb(SUB)).typography(Role::Body).child(s)
 }
 
 impl Workspace {
@@ -24,10 +20,18 @@ impl Workspace {
             .border_1()
             .border_color(rgb(0x87602c))
             .px(px(10.))
-            .when(text.is_empty(), |d| d.child(label(placeholder, MUTED, 13.)))
+            .when(text.is_empty(), |d| {
+                d.child(label(placeholder, MUTED, Role::Body).truncate())
+            })
             .when(!text.is_empty(), |d| {
-                d.child(mono(cut(&text, 48), MAIN, 13.))
-                    .child(div().h(px(16.)).w(px(1.)).bg(rgb(GOLD)))
+                d.child(label(cut(&text, 48), MAIN, Role::Body).min_w_0().truncate())
+                    .child(
+                        div()
+                            .h(Role::Body.line_height())
+                            .w(px(1.))
+                            .flex_shrink_0()
+                            .bg(rgb(GOLD)),
+                    )
             })
     }
     pub(in crate::ui) fn modal(&self, dialog: &Dialog, cx: &Cx) -> AnyElement {
@@ -58,21 +62,22 @@ impl Workspace {
                             crate::extensions::locale::translate(title)
                                 .unwrap_or_else(|| title.to_owned()),
                             MAIN,
-                            15.,
+                            Role::Heading,
                         )
-                        .font_weight(FontWeight::SEMIBOLD),
+                        .min_w_0()
+                        .truncate(),
                     )
                     .child(grow())
                     .child(self.glyph("dismiss", "x", Act::Dismiss, cx)),
             );
         let cancel = || {
             self.button("cancel", Act::Dismiss, cx)
-                .child(label("取消", SUB, 13.))
+                .child(label("取消", SUB, Role::Body))
         };
         let danger = |id, title, act| {
             self.button(id, act, cx)
                 .bg(rgb(0x371e28))
-                .child(label(title, RED, 12.))
+                .child(label(title, RED, Role::Emphasis))
         };
         match dialog {
             Dialog::Note => return self.note_dialog(cx),
@@ -111,12 +116,16 @@ impl Workspace {
                         "从当前 HEAD 创建独立目录，未提交的修改保留在原工作区。".into(),
                     ))
                     .child(self.single_field("名称，例如 auth-refactor"))
-                    .child(mono(
+                    .child(label(
                         format!("wt/{}", cut(&self.dialog.query, 42)),
                         GOLD,
-                        12.,
+                        Role::Code,
                     ))
-                    .child(label("可用英文字母、数字、连字符和下划线", MUTED, 11.))
+                    .child(label(
+                        "可用英文字母、数字、连字符和下划线",
+                        MUTED,
+                        Role::Hint,
+                    ))
                     .child(
                         row()
                             .justify_end()
@@ -147,14 +156,14 @@ impl Workspace {
             } => {
                 if !ports.is_empty() {
                     body = body.child(
-                        mono(
+                        label(
                             ports
                                 .iter()
                                 .map(|p| format!(":{p}"))
                                 .collect::<Vec<_>>()
                                 .join("   "),
                             GOLD,
-                            15.,
+                            Role::Number,
                         )
                         .truncate(),
                     );
@@ -222,12 +231,12 @@ impl Workspace {
                     .min_h(px(76.))
                     .max_h(px(210.))
                     .overflow_y_scroll()
-                    .line_height(px(20.))
+                    .typography(Role::Body)
                     .child(text),
             )
             .child(
                 row()
-                    .child(label("⇧ ↵ 换行    ⌘ A 全选    Esc 取消", MUTED, 11.))
+                    .child(label("⇧ ↵ 换行    ⌘ A 全选    Esc 取消", MUTED, Role::Key).truncate())
                     .child(grow())
                     .child(self.primary("field-ok", "确认  ↵", Act::Submit, cx)),
             );
@@ -245,16 +254,16 @@ impl Workspace {
             body = body.child(
                 row()
                     .gap(px(9.))
-                    .h(px(39.))
+                    .h(Role::Emphasis.line_height() + Role::Code.line_height() + px(6.))
                     .flex_shrink_0()
                     .child(p.icon(17.))
                     .child(
                         col()
                             .min_w_0()
                             .flex_1()
-                            .child(label(p.name, MAIN, 13.))
+                            .child(label(p.name, MAIN, Role::Emphasis))
                             .child(
-                                mono(
+                                label(
                                     path.map_or_else(
                                         || {
                                             format!(
@@ -270,7 +279,11 @@ impl Workspace {
                                         |v| v.to_string_lossy().into_owned(),
                                     ),
                                     if ready { SUB } else { MUTED },
-                                    11.,
+                                    if path.is_some() {
+                                        Role::Code
+                                    } else {
+                                        Role::Hint
+                                    },
                                 )
                                 .truncate(),
                             ),
@@ -282,13 +295,13 @@ impl Workspace {
                                 Act::Reset(p.id),
                                 cx,
                             )
-                            .child(label("重置", SUB, 12.)),
+                            .child(label("重置", SUB, Role::Body)),
                         )
                     })
                     .child(
                         self.button(p.id, Act::Pick(p.id), cx)
                             .bg(rgb(RAISED))
-                            .child(label("选择程序", BLUE, 12.)),
+                            .child(label("选择程序", BLUE, Role::Body)),
                     ),
             );
         }
@@ -303,7 +316,7 @@ impl Workspace {
             for (i, t) in p.worktrees.iter().enumerate() {
                 body = body.child(
                     self.button(("wt", i), Act::Inspect(t.path.clone()), cx)
-                        .h(px(47.))
+                        .h(Role::Emphasis.line_height() + Role::Code.line_height() + px(10.))
                         .child(icon(
                             "branch",
                             if t.path == p.root { GOLD } else { SUB },
@@ -313,9 +326,9 @@ impl Workspace {
                             col()
                                 .flex_1()
                                 .min_w_0()
-                                .child(label(t.branch.clone(), MAIN, 13.).truncate())
+                                .child(label(t.branch.clone(), MAIN, Role::Emphasis).truncate())
                                 .child(
-                                    label(t.path.to_string_lossy().into_owned(), MUTED, 11.)
+                                    label(t.path.to_string_lossy().into_owned(), MUTED, Role::Code)
                                         .truncate(),
                                 ),
                         )
@@ -340,7 +353,7 @@ impl Workspace {
         body = body.child(self.single_field("搜索主机、项目、会话、星使、任务或命令…"));
         let results = self.results();
         if results.is_empty() {
-            body = body.child(label("没有匹配结果", SUB, 13.));
+            body = body.child(label("没有匹配结果", SUB, Role::Body));
         }
         let mut list = col().gap(px(3.));
         let count = results.len();
@@ -354,8 +367,16 @@ impl Workspace {
                 self.button(("result", n), act, cx)
                     .when(n == self.dialog.index, |d| d.bg(rgb(RAISED)))
                     .child(
-                        label(name, if n == self.dialog.index { GOLD } else { SUB }, 13.)
-                            .truncate(),
+                        label(
+                            name,
+                            if n == self.dialog.index { GOLD } else { SUB },
+                            if n == self.dialog.index {
+                                Role::Emphasis
+                            } else {
+                                Role::Body
+                            },
+                        )
+                        .truncate(),
                     ),
             );
         }
@@ -364,7 +385,7 @@ impl Workspace {
                 .gap(px(8.))
                 .child(
                     self.button("jump-filter", Act::JumpFilter, cx)
-                        .child(tag("Tab"))
+                        .child(keycap("Tab"))
                         .child(label(
                             if self.dialog.query.starts_with('@') {
                                 "Bots"
@@ -372,12 +393,14 @@ impl Workspace {
                                 FILTERS[self.dialog.jump_filter]
                             },
                             GOLD,
-                            12.,
+                            Role::Body,
                         )),
                 )
-                .child(mono(count.to_string(), SUB, 11.))
+                .child(label(count.to_string(), SUB, Role::Number))
                 .child(grow())
-                .child(mono("↵ Open    Esc Close    ↑↓ Move    @ Bots", SUB, 11.)),
+                .child(
+                    label("↵ Open    Esc Close    ↑↓ Move    @ Bots", SUB, Role::Key).truncate(),
+                ),
         );
 
         body
@@ -405,8 +428,8 @@ impl Workspace {
             body = body.child(
                 row()
                     .justify_between()
-                    .child(label(title, SUB, 13.))
-                    .child(tag(self.shortcut_label(key))),
+                    .child(label(title, SUB, Role::Body))
+                    .child(keycap(self.shortcut_label(key))),
             );
         }
 
@@ -418,22 +441,26 @@ impl Workspace {
             body = body
                 .child(
                     row()
-                        .child(label(self.profile_label(s.link.profile), GOLD, 13.))
+                        .child(
+                            label(self.profile_label(s.link.profile), GOLD, Role::Emphasis)
+                                .min_w_0()
+                                .truncate(),
+                        )
                         .child(grow())
                         .child(self.quota_strip()),
                 )
                 .child(
                     self.button("switch-account", Act::Modal(Dialog::Profiles), cx)
-                        .child(label("设置新会话账号与预算", BLUE, 12.)),
+                        .child(label("设置新会话账号与预算", BLUE, Role::Body)),
                 );
             if !m.effort.is_empty() {
-                body = body.child(label(format!("推理档位 · {}", m.effort), SUB, 12.));
+                body = body.child(label(format!("推理档位 · {}", m.effort), SUB, Role::Hint));
             }
             body = body.child(
                 label(
                     format!("{}   ·   {}", preset(&s.agent).name, m.model),
                     MAIN,
-                    14.,
+                    Role::Emphasis,
                 )
                 .truncate(),
             );
@@ -447,15 +474,15 @@ impl Workspace {
                 body = body.child(
                     row()
                         .justify_between()
-                        .child(label(k, SUB, 13.))
-                        .child(mono(
+                        .child(label(k, SUB, Role::Body))
+                        .child(label(
                             if m.tokens == 0 {
                                 "—".into()
                             } else {
                                 v.to_string()
                             },
                             MAIN,
-                            13.,
+                            Role::Number,
                         )),
                 );
             }
@@ -463,18 +490,18 @@ impl Workspace {
                 body = body.child(label(
                     format!("上下文占用  {ctx:.1}%"),
                     if ctx >= 80. { GOLD } else { SUB },
-                    13.,
+                    Role::Body,
                 ));
             }
             if let Some(code) = m.exit_code {
-                body = body.child(label(format!("上条命令退出码   {code}"), SUB, 12.));
+                body = body.child(label(format!("上条命令退出码   {code}"), SUB, Role::Hint));
             }
         }
         body = body
             .child(
                 self.button("go-dashboard", Act::Dashboard, cx)
                     .bg(rgb(RAISED))
-                    .child(label("打开观星台", BLUE, 13.)),
+                    .child(label("打开观星台", BLUE, Role::Emphasis)),
             )
             .child(paragraph(
                 "配额来自 CLI 或标 * 的本地预算。未提供的数据以横线表示。".into(),

@@ -27,15 +27,15 @@ fn inbox_item(item: &crate::runs::Signal) -> Div {
             row()
                 .gap(px(6.))
                 .child(dot(color))
-                .child(label(name.to_string(), color, 11.))
-                .child(mono(item.task.clone(), MAIN, 11.).truncate())
+                .child(label(name.to_string(), color, Role::Badge))
+                .child(label(item.task.clone(), MAIN, Role::Code).truncate())
                 .child(grow())
-                .child(mono(clock(item.time), MUTED, 10.)),
+                .child(label(clock(item.time), MUTED, Role::Key)),
         )
         .child(
             div()
                 .text_color(rgb(SUB))
-                .text_size(ui_px(12.))
+                .typography(Role::Body)
                 .child(item.body.clone()),
         )
 }
@@ -45,7 +45,7 @@ impl Workspace {
         let mut head = row()
             .gap(px(8.))
             .child(icon("diff", GREEN, 15.))
-            .child(deck_title("Diff Review"))
+            .child(deck_title("Diff Review").truncate())
             .child(grow())
             .child(self.glyph(
                 "run-patch-reload",
@@ -58,7 +58,7 @@ impl Workspace {
             head = head.child(
                 self.button("run-annotate", Act::Runs(Action::Open(id, "diff")), cx)
                     .bg(rgb(LINE))
-                    .child(label("展开", MAIN, 12.)),
+                    .child(label("展开", MAIN, Role::Body)),
             );
         }
         let mut patch = col()
@@ -72,6 +72,8 @@ impl Workspace {
         if p.lines.is_empty() {
             patch = patch.child(small("当前工作树没有待审阅改动"));
         }
+        let line_height = Role::Code.line_height();
+        let gutter = Role::Key.width_for(6) + px(8.);
         for (i, line) in p.lines.iter().enumerate() {
             let color = match line.chars().next() {
                 Some('+') => GREEN,
@@ -79,7 +81,7 @@ impl Workspace {
                 Some('@') => BLUE,
                 _ => SUB,
             };
-            let mut ln = row().flex_shrink_0().gap(px(6.)).h(px(19.));
+            let mut ln = row().flex_shrink_0().gap(px(6.)).h(line_height);
             if let Some(mark) = p.marks.get(i).and_then(Option::as_ref) {
                 ln = ln.child(
                     self.button(
@@ -87,17 +89,21 @@ impl Workspace {
                         Act::Runs(Action::Annotate(mark.clone())),
                         cx,
                     )
-                    .h(px(18.))
-                    .w(px(42.))
+                    .h(line_height)
+                    .w(gutter)
                     .px(px(4.))
                     .bg(rgb(0x342918))
                     .justify_end()
-                    .child(mono(mark.anchor.line.to_string(), GOLD, 10.)),
+                    .child(label(
+                        mark.anchor.line.to_string(),
+                        GOLD,
+                        Role::Key,
+                    )),
                 );
             } else {
-                ln = ln.child(div().w(px(42.)).flex_shrink_0());
+                ln = ln.child(div().w(gutter).flex_shrink_0());
             }
-            patch = patch.child(ln.child(mono(line.clone(), color, 11.).flex_shrink_0()));
+            patch = patch.child(ln.child(label(line.clone(), color, Role::Code).flex_shrink_0()));
         }
         card()
             .child(head)
@@ -126,7 +132,7 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .child(icon("chat", BLUE, 16.))
-                    .child(deck_title("Worker Inbox"))
+                    .child(deck_title("Worker Inbox").truncate())
                     .child(grow())
                     .child(tag(r.inbox.len().to_string())),
             )

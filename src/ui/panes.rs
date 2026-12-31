@@ -142,7 +142,11 @@ impl Render for Tab {
             .shadow_md()
             .rounded(px(9.))
             .child(self.1.icon(14.))
-            .child(mono(format!("#{}  ·  拖至边缘分屏", self.0), MAIN, 12.))
+            .child(label(
+                format!("#{}  ·  拖至边缘分屏", self.0),
+                MAIN,
+                Role::Hint,
+            ))
     }
 }
 type SizeCache = RefCell<HashMap<i64, Rc<Cell<(u16, u16)>>>>;

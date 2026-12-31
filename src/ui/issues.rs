@@ -184,16 +184,21 @@ impl Workspace {
         let state = &self.issues;
         let ready = state.root.is_some() && self.root() == state.root;
         let mut top = row()
+            .flex_wrap()
             .gap(px(7.))
             .flex_shrink_0()
-            .child(label("任务", MAIN, 19.).font_weight(FontWeight::BOLD))
+            .child(label("任务", MAIN, Role::Page))
             .child(div().w(px(12.)));
         for source in Source::ALL {
             let active = source == state.source;
             top = top.child(
                 self.button(source.name(), Act::Issues(Action::Load(source)), cx)
                     .when(active, |el| el.bg(rgb(RAISED)))
-                    .child(label(source.name(), if active { BLUE } else { SUB }, 12.)),
+                    .child(label(
+                        source.name(),
+                        if active { BLUE } else { SUB },
+                        Role::Body,
+                    )),
             );
         }
         top = top.child(grow()).child(self.glyph(
@@ -231,8 +236,8 @@ impl Workspace {
                             col()
                                 .min_w_0()
                                 .gap(px(5.))
-                                .child(mono(cut(&item.id, 28), BLUE, 11.))
-                                .child(label(item.title.clone(), MAIN, 13.).truncate()),
+                                .child(label(cut(&item.id, 28), BLUE, Role::Key).truncate())
+                                .child(label(item.title.clone(), MAIN, Role::Emphasis).truncate()),
                         ),
                 );
             }
@@ -249,18 +254,13 @@ impl Workspace {
                     self.button(id, Act::Issues(Action::Agent(id)), cx)
                         .when(self.issue_agent() == Some(id), |d| d.bg(rgb(RAISED)))
                         .child(p.icon(14.))
-                        .child(label(p.name, MAIN, 11.)),
+                        .child(label(p.name, MAIN, Role::Body)),
                 );
             }
             right = right
-                .child(label(issue.id.clone(), BLUE, 12.))
-                .child(
-                    div()
-                        .text_size(ui_px(17.))
-                        .line_height(px(24.))
-                        .child(issue.title.clone()),
-                )
-                .child(label(issue.url.clone(), SUB, 11.).truncate())
+                .child(label(issue.id.clone(), BLUE, Role::Key).truncate())
+                .child(div().typography(Role::Heading).child(issue.title.clone()))
+                .child(label(issue.url.clone(), SUB, Role::Code).truncate())
                 .child(agents)
                 .child(
                     row()
@@ -277,19 +277,19 @@ impl Workspace {
                                         "新建星轨并填入草稿"
                                     },
                                     BLUE,
-                                    12.,
+                                    Role::Emphasis,
                                 )),
                         )
                         .child(
                             self.button("draft-issue", Act::Issues(Action::Draft), cx)
-                                .child(label("填入当前 Agent", GOLD, 12.)),
+                                .child(label("填入当前 Agent", GOLD, Role::Body)),
                         ),
                 )
                 .child(div().h(px(1.)).bg(rgb(LINE)))
                 .child(
                     div()
                         .text_color(rgb(SUB))
-                        .line_height(px(22.))
+                        .typography(Role::Body)
                         .child(issue.body.clone()),
                 );
         } else {
@@ -303,22 +303,43 @@ impl Workspace {
                     .clone()
                     .unwrap_or_else(|| "没有匹配的记录".into())
             };
-            list = list
-                .child(label("只读同步", BLUE, 12.))
-                .child(div().text_color(rgb(SUB)).child(text));
-            right=right.child(label(format!("连接 {}",state.source.name()),MAIN,17.))
-                .child(div().text_color(rgb(SUB)).child("在启动 Stars 的环境中提供访问凭证。联接后点击刷新。PR 与 CI 使用当前项目的 GitHub origin。"))
-                .child(div().font_family(MONO).text_color(rgb(BLUE)).child(state.source.setup()))
-                .child(self.button("read-source",Act::Issues(Action::Load(state.source)),cx).bg(rgb(RAISED)).child(label("读取任务",MAIN,12.)));
+            list = list.child(label("只读同步", BLUE, Role::Badge)).child(
+                div()
+                    .typography(Role::Hint)
+                    .text_color(rgb(SUB))
+                    .child(text),
+            );
+            let instructions = "在启动 Stars 的环境中提供访问凭证。联接后点击刷新。PR 与 CI 使用当前项目的 GitHub origin。";
+            right = right
+                .child(label(
+                    format!("连接 {}", state.source.name()),
+                    MAIN,
+                    Role::Heading,
+                ))
+                .child(label(instructions, SUB, Role::Hint).whitespace_normal())
+                .child(
+                    div()
+                        .typography(Role::Code)
+                        .text_color(rgb(BLUE))
+                        .child(state.source.setup()),
+                )
+                .child(
+                    self.button("read-source", Act::Issues(Action::Load(state.source)), cx)
+                        .bg(rgb(RAISED))
+                        .child(label("读取任务", MAIN, Role::Emphasis)),
+                );
         }
         let mut footer = row()
             .flex_shrink_0()
-            .child(label(
-                self.root()
-                    .map_or_else(|| "请打开项目".into(), |r| cut(&name(&r), 28)),
-                SUB,
-                12.,
-            ))
+            .child(
+                label(
+                    self.root()
+                        .map_or_else(|| "请打开项目".into(), |r| cut(&name(&r), 28)),
+                    SUB,
+                    Role::Hint,
+                )
+                .truncate(),
+            )
             .child(grow());
         if self.project.as_ref().is_some_and(|p| !p.changes.is_empty()) {
             for (i, pr, title) in [(0, false, "复制提交摘要"), (1, true, "复制 PR 草稿")]
@@ -330,7 +351,7 @@ impl Workspace {
                         cx,
                     )
                     .child(icon("copy", SUB, 13.))
-                    .child(label(title, SUB, 12.)),
+                    .child(label(title, SUB, Role::Body)),
                 );
             }
         }

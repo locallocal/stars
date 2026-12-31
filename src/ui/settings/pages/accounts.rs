@@ -38,16 +38,23 @@ fn gauge(period: &'static str, value: Option<Quota>, local: bool, spent: u64) ->
         .w_full()
         .min_w_0()
         .gap(px(6.))
-        .child(mono(period, MUTED, 11.))
+        .child(label(period, MUTED, Role::Number))
         .child(bar)
-        .child(label(used, if amount.is_some() { MAIN } else { MUTED }, 11.).truncate());
+        .child(
+            label(
+                used,
+                if amount.is_some() { MAIN } else { MUTED },
+                Role::Number,
+            )
+            .truncate(),
+        );
     col()
         .flex_1()
         .min_w_0()
         .gap(px(4.))
         .child(reading)
         .when(spent > 0, |g| {
-            g.child(mono(format!("{} tokens", compact(spent)), SUB, 11.).text_right())
+            g.child(label(format!("{} tokens", compact(spent)), SUB, Role::Number).text_right())
         })
 }
 
@@ -61,7 +68,7 @@ impl Workspace {
             profiles = profiles.child(self.profile_preferences(account, i, width, cx));
         }
         if self.profiles.is_empty() {
-            profiles = profiles.child(item().child(label("暂无账号信息", SUB, 12.)));
+            profiles = profiles.child(item().child(label("暂无账号信息", SUB, Role::Hint)));
         }
         let select = heading("会话账号").child(self.pref_button(
             "prefs-add-profile",
@@ -70,7 +77,7 @@ impl Workspace {
             cx,
         ));
         let usage = heading("当前账号用量")
-            .child(label(self.profile_label(self.profile), SUB, 12.).truncate());
+            .child(label(self.profile_label(self.profile), SUB, Role::Hint).truncate());
         body()
             .child(select)
             .child(profiles)
@@ -111,7 +118,7 @@ impl Workspace {
             row()
                 .gap(px(5.))
                 .child(icon("check", GREEN, 14.))
-                .child(label("当前账号", GREEN, 12.))
+                .child(label("当前账号", GREEN, Role::Badge))
         } else {
             row().child(self.pref_button(
                 ("prefs-choose-profile", index),
@@ -124,11 +131,11 @@ impl Workspace {
             .gap(px(8.))
             .min_w_0()
             .flex_wrap()
-            .child(label("本地预算", SUB, 11.))
-            .child(mono("5h", MUTED, 11.))
-            .child(label(budget(profile.short), MAIN, 12.))
-            .child(mono("7d", MUTED, 11.))
-            .child(label(budget(profile.long), MAIN, 12.));
+            .child(label("本地预算", SUB, Role::Caption))
+            .child(label("5h", MUTED, Role::Key))
+            .child(label(budget(profile.short), MAIN, Role::Number))
+            .child(label("7d", MUTED, Role::Key))
+            .child(label(budget(profile.long), MAIN, Role::Number));
         let edit = self.pref_button(
             ("prefs-budget", index),
             "编辑预算",
@@ -160,7 +167,7 @@ impl Workspace {
             let id = row()
                 .gap(px(8.))
                 .child(agent.icon(17.))
-                .child(label(agent.name, MAIN, 12.).truncate());
+                .child(label(agent.name, MAIN, Role::Body).truncate());
             let gauges = row()
                 .w_full()
                 .min_w_0()

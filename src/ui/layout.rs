@@ -140,11 +140,7 @@ impl Render for Workspace {
             .size_full()
             .bg(rgb(CANVAS))
             .text_color(rgb(MAIN))
-            .text_size(ui_px(13.))
-            .line_height(ui_px(18.))
-            .when(!self.settings.prefs.ui_font.is_empty(), |root| {
-                root.font_family(self.settings.prefs.ui_font.clone())
-            })
+            .typography(Role::Body)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .on_drag_move(

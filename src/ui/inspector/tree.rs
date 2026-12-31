@@ -18,7 +18,7 @@ impl Workspace {
         let mut item = self
             .button(("entry", i), action, cx)
             .w_full()
-            .h(px(29.))
+            .h((Role::Code.line_height() + px(8.)).max(px(29.)))
             .rounded(px(4.))
             .overflow_hidden()
             .pl(px(9. + 14. * e.depth.min(10) as f32))
@@ -52,15 +52,22 @@ impl Workspace {
         if self.inspector.is_diff() {
             let parent = e.path.rsplit_once('/').map_or("", |(d, _)| d);
             item = item
-                .child(mono(change.map_or("", |c| c.status.as_str()).to_owned(), c, 11.).w(px(11.)))
+                .child(
+                    label(
+                        change.map_or("", |c| c.status.as_str()).to_owned(),
+                        c,
+                        Role::Badge,
+                    )
+                    .min_w(Role::Badge.size()),
+                )
                 .child(
                     row()
                         .min_w_0()
                         .flex_1()
                         .overflow_hidden()
                         .gap(px(6.))
-                        .child(label(filename.to_owned(), MAIN, 12.).truncate())
-                        .child(label(parent.to_owned(), MUTED, 11.).truncate()),
+                        .child(label(filename.to_owned(), MAIN, Role::Body).truncate())
+                        .child(label(parent.to_owned(), MUTED, Role::Code).truncate()),
                 );
             if self
                 .inspector
@@ -74,14 +81,18 @@ impl Workspace {
                 item = if ch.binary {
                     item.child(tag("BIN"))
                 } else {
-                    item.child(mono(format!("+{}", ch.added), GREEN, 10.))
-                        .child(mono(format!("−{}", ch.deleted), RED, 10.))
+                    item.child(label(format!("+{}", ch.added), GREEN, Role::Number))
+                        .child(label(format!("−{}", ch.deleted), RED, Role::Number))
                 };
             }
         } else {
-            item = item.child(label(filename.to_owned(), c, 12.5).truncate().flex_1());
+            item = item.child(
+                label(filename.to_owned(), c, Role::Body)
+                    .truncate()
+                    .flex_1(),
+            );
             if let Some(ch) = change {
-                item = item.child(mono(ch.status.clone(), c, 10.));
+                item = item.child(label(ch.status.clone(), c, Role::Badge));
             }
         }
         item
@@ -96,8 +107,9 @@ impl Workspace {
             .border_l_1()
             .border_color(rgb(BORDER));
         let count = self.project.as_ref().map_or(0, |p| p.changes.len());
+        let compact = px(width) < Role::Body.width_for(24) + px(54.);
         let mut tabs = row()
-            .h(px(44.))
+            .h((Role::Body.line_height() + px(16.)).max(px(44.)))
             .flex_shrink_0()
             .gap(px(2.))
             .px(px(6.))
@@ -110,21 +122,30 @@ impl Workspace {
             ("browser", "Browser", InspectorTab::Browser),
         ] {
             let active = self.inspector.tab == tab;
+            let tint = if active { MAIN } else { SUB };
+            let symbol = if key == "prompts" { "chat" } else { key };
             tabs = tabs.child(
                 self.button(key, Act::Tab(tab), cx)
-                    .px(px(if width < 305. { 3. } else { 6. }))
+                    .px(px(4.))
                     .gap(px(3.))
                     .justify_center()
-                    .h(px(26.))
-                    .flex_1()
+                    .h(Role::Body.line_height() + px(8.))
+                    .min_w(px(28.))
+                    .flex_auto()
                     .when(active, |b| b.bg(rgb(0x252d40)))
-                    .child(label(
-                        title,
-                        if active { MAIN } else { SUB },
-                        if width < 305. { 11. } else { 12. },
-                    ))
+                    .when(compact && !active, |b| b.child(icon(symbol, tint, 15.)))
+                    .when(!compact || active, |b| {
+                        b.child(
+                            label(
+                                title,
+                                tint,
+                                if active { Role::Emphasis } else { Role::Body },
+                            )
+                            .truncate(),
+                        )
+                    })
                     .when(key == "diff" && count > 0, |d| {
-                        d.child(mono(count.to_string(), GOLD, 10.))
+                        d.child(label(count.to_string(), GOLD, Role::Number))
                     }),
             );
         }
@@ -157,17 +178,17 @@ impl Workspace {
                                     name(&p.root)
                                 },
                                 SUB,
-                                12.,
+                                Role::Emphasis,
                             )
                             .truncate(),
                         )
                         .child(grow())
                         .when(self.inspector.is_diff(), |d| {
-                            d.child(mono(format!("+{}", p.added), GREEN, 11.))
-                                .child(mono(format!("−{}", p.deleted), RED, 11.))
+                            d.child(label(format!("+{}", p.added), GREEN, Role::Number))
+                                .child(label(format!("−{}", p.deleted), RED, Role::Number))
                         })
                         .when(!self.inspector.is_diff(), |d| {
-                            d.child(mono(p.files.len().to_string(), MUTED, 11.))
+                            d.child(label(p.files.len().to_string(), MUTED, Role::Number))
                         }),
                 );
             }
@@ -187,8 +208,8 @@ impl Workspace {
                         .justify_center()
                         .gap(px(8.))
                         .child(icon(sym, MUTED, 25.))
-                        .child(label(title, SUB, 13.))
-                        .child(label(sub, MUTED, 11.)),
+                        .child(label(title, SUB, Role::Emphasis))
+                        .child(label(sub, MUTED, Role::Hint)),
                 );
             } else {
                 drawer = drawer.child(
@@ -217,19 +238,27 @@ impl Workspace {
                     .px(px(14.))
                     .gap(px(6.))
                     .child(icon("shield", MUTED, 12.))
-                    .child(label(
-                        if self.project.as_ref().is_some_and(|p| p.truncated) {
-                            "列表已达上限"
-                        } else if self.inspector.is_diff() {
-                            "相对 HEAD · 含未跟踪文件"
-                        } else {
-                            "本地只读预览"
-                        },
-                        MUTED,
-                        11.,
-                    ))
+                    .child(
+                        label(
+                            if self.project.as_ref().is_some_and(|p| p.truncated) {
+                                "列表已达上限"
+                            } else if self.inspector.is_diff() {
+                                "相对 HEAD · 含未跟踪文件"
+                            } else {
+                                "本地只读预览"
+                            },
+                            MUTED,
+                            Role::Caption,
+                        )
+                        .min_w_0()
+                        .truncate(),
+                    )
                     .child(grow())
-                    .child(mono(self.shortcut_label(Binding::Drawer), MUTED, 11.)),
+                    .child(label(
+                        self.shortcut_label(Binding::Drawer),
+                        MUTED,
+                        Role::Key,
+                    )),
             );
         }
         drawer.child(

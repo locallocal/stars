@@ -71,20 +71,16 @@ fn resolve_family(requested: &str, fonts: &[String]) -> SharedString {
     if !requested.is_empty() && fonts.iter().any(|name| name == requested) {
         return requested.to_owned().into();
     }
-    [
-        "JetBrainsMono Nerd Font Mono",
-        "Hack Nerd Font Mono",
-        "MesloLGS NF",
-        "JetBrains Mono",
-        "Maple Mono NF CN",
-    ]
-    .into_iter()
-    .find(|name| fonts.iter().any(|available| available == *name))
-    .unwrap_or(MONO)
-    .into()
+    typography::mono_family(fonts).into()
 }
 
 impl Workspace {
+    pub(in crate::ui) fn terminal_preview(&self, view: Div) -> Div {
+        view.font(terminal_font(self.terminal.font.clone()))
+            .text_size(px(f32::from(self.settings.prefs.terminal.font_size)))
+            .line_height(self.terminal.cell.pixels().height)
+    }
+
     pub(in crate::ui) fn init_terminal_settings(&mut self, cx: &mut Cx) {
         if self.settings.prefs.terminal == TerminalSettings::default() {
             self.sync_terminal_style(cx);
@@ -377,9 +373,10 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Act, Cmd, Frame, MONO, panes, resolve_family};
+    use super::{Act, Cmd, Frame, panes, resolve_family};
     use crate::terminal_settings::{CellSize, CursorShape, TerminalSettings};
     use crate::ui::tests::{act, fixture};
+    use crate::ui::typography::{MONO, Role};
     use crate::vt::{Row, Span};
     use gpui::{Bounds, ClipboardItem, EntityInputHandler, TestAppContext, point, px, size};
     use std::{collections::HashSet, sync::Arc};
@@ -438,7 +435,7 @@ mod tests {
                     assert_eq!(w.terminal.cell.height, 27);
                     assert!(w.extensions.settings.follow_system);
                     assert_eq!(w.extensions.settings.day_theme, Some(8));
-                    assert_eq!(crate::ui::settings::ui_size(14.), 16.);
+                    assert_eq!(Role::Body.size(), px(16.));
                 })
                 .unwrap();
         });

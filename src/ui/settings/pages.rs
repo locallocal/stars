@@ -58,10 +58,7 @@ fn body() -> Div {
 }
 
 fn hint(text: impl UiText) -> Div {
-    label(text, SUB, 12.)
-        .line_height(px(settings::ui_size(19.)))
-        .whitespace_normal()
-        .min_w_0()
+    label(text, SUB, Role::Hint).whitespace_normal().min_w_0()
 }
 
 fn card() -> Div {
@@ -104,12 +101,8 @@ fn detail(title: impl Into<SharedString>, caption: impl Into<SharedString>) -> D
         .flex_1()
         .min_w_0()
         .gap(px(4.))
-        .child(
-            label(title, MAIN, 13.)
-                .font_weight(FontWeight::MEDIUM)
-                .truncate(),
-        )
-        .child(label(caption, SUB, 11.).truncate())
+        .child(label(title, MAIN, Role::Emphasis).truncate())
+        .child(label(caption, SUB, Role::Caption).truncate())
 }
 
 fn version() -> String {
@@ -288,8 +281,8 @@ impl Workspace {
                     .min_w_0()
                     .flex_1()
                     .gap(px(3.))
-                    .child(label("Stars", MAIN, 21.).font_weight(FontWeight::SEMIBOLD))
-                    .child(mono(version(), SUB, 11.).truncate()),
+                    .child(label("Stars", MAIN, Role::Page))
+                    .child(label(version(), SUB, Role::Code).truncate()),
             );
         let copy = self.pref_button(
             "prefs-version",

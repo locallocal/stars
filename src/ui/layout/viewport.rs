@@ -24,7 +24,7 @@ impl Workspace {
                             cx.new(|_| *t)
                         })
                     })
-                    .when(w > 510., |el| el.child(label("Terminal", MAIN, 12.))),
+                    .when(w > 510., |el| el.child(label("Terminal", MAIN, Role::Body))),
             );
         if let Some(s) = self.library.active() {
             let p = preset(&s.agent);
@@ -38,7 +38,7 @@ impl Workspace {
                         })
                         .child(icon("chat", if self.is_chat() { BLUE } else { SUB }, 14.))
                         .on_drag(panes::Tab(s.id, p), |t, _, _, cx| cx.new(|_| *t))
-                        .when(w > 510., |el| el.child(label("Chat", MAIN, 12.))),
+                        .when(w > 510., |el| el.child(label("Chat", MAIN, Role::Body))),
                 )
                 .when(w > 650., |d| {
                     d.child(self.glyph("pair", "pair", Act::Chat(Chat::Split), cx))
@@ -46,15 +46,17 @@ impl Workspace {
                 .child(
                     self.tab_handle(s.id, p)
                         .child(p.icon(14.))
-                        .when(w > 510., |d| d.child(mono(format!("#{}", s.id), SUB, 11.))),
+                        .when(w > 510., |d| {
+                            d.child(label(format!("#{}", s.id), SUB, Role::Key))
+                        }),
                 );
             if let Some(v) = s.metrics.context_pct
                 && w > 580.
             {
-                bar = bar.child(mono(
+                bar = bar.child(label(
                     format!("{v:.0}%"),
                     if v >= 80. { GOLD } else { SUB },
-                    11.,
+                    Role::Number,
                 ));
             }
             bar = bar
@@ -83,7 +85,7 @@ impl Workspace {
                 bar = bar.child(
                     self.button("return", Act::Chat(Chat::Return), cx)
                         .px(px(4.))
-                        .child(label("回传", BLUE, 12.)),
+                        .child(label("回传", BLUE, Role::Body)),
                 );
             }
             let warn = s.metrics.context_pct.is_some_and(|v| v >= 80.);
@@ -107,7 +109,7 @@ impl Workspace {
                             d.child(label(
                                 title,
                                 if key == "handoff" && warn { GOLD } else { SUB },
-                                12.,
+                                Role::Body,
                             ))
                         }),
                 );
@@ -125,7 +127,7 @@ impl Workspace {
                             "读取中…"
                         },
                         MUTED,
-                        11.,
+                        Role::Caption,
                     ))
                 },
             )
@@ -167,7 +169,7 @@ impl Workspace {
                         .right(px(12.))
                         .bg(rgb(RAISED))
                         .child(icon("reload", GOLD, 14.))
-                        .child(label("进程已退出，按回车重新启动", MAIN, 12.)),
+                        .child(label("进程已退出，按回车重新启动", MAIN, Role::Body)),
                 );
             } else if self.library.frame().scrolled && !self.library.frame().alternate {
                 term = term.child(
@@ -176,7 +178,7 @@ impl Workspace {
                         .bottom(px(12.))
                         .right(px(12.))
                         .bg(rgb(RAISED))
-                        .child("回到底部"),
+                        .child(label("回到底部", MAIN, Role::Body)),
                 );
             }
             if self.split && self.is_chat() {
@@ -207,14 +209,14 @@ impl Workspace {
             status = status
                 .child(icon(if p.is_git { "branch" } else { "folder" }, MUTED, 12.))
                 .child(
-                    mono(
+                    label(
                         if p.is_git {
                             p.branch.clone()
                         } else {
                             name(&p.root)
                         },
                         SUB,
-                        11.,
+                        Role::Key,
                     )
                     .truncate(),
                 );
@@ -224,11 +226,17 @@ impl Workspace {
             && let Some(pid) = s.pid
         {
             let (cols, rows) = self.terminal.last_size.get();
-            status = status.child(mono(format!("PID {pid}   {cols} × {rows}"), MUTED, 11.));
+            status = status.child(label(
+                format!("PID {pid}   {cols} × {rows}"),
+                MUTED,
+                Role::Key,
+            ));
         } else {
-            status = status
-                .child(icon("shield", GREEN, 12.))
-                .child(label("本地运行", SUB, 11.));
+            status = status.child(icon("shield", GREEN, 12.)).child(label(
+                "本地运行",
+                SUB,
+                Role::Caption,
+            ));
         }
         main.child(status)
     }

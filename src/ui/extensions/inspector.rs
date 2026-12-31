@@ -1,16 +1,21 @@
 use super::{Action, *};
 use library::Section;
 fn heading(text: &'static str) -> Div {
-    label(text, SUB, 12.)
-        .font_weight(FontWeight::SEMIBOLD)
-        .mt(px(8.))
+    label(text, SUB, Role::Emphasis).mt(px(8.))
 }
 fn metric(text: impl UiText, value: String) -> Div {
+    panel_row(text, Role::Body, value, Role::Number)
+}
+fn panel_row(text: impl UiText, title_role: Role, value: String, value_role: Role) -> Div {
     row()
         .gap(px(8.))
-        .child(label(text, MAIN, 12.).truncate())
+        .child(label(text, MAIN, title_role).truncate())
         .child(grow())
-        .child(mono(value, BLUE, 11.))
+        .child(
+            label(value, BLUE, value_role)
+                .max_w(relative(0.65))
+                .truncate(),
+        )
 }
 fn public_path(path: &str) -> bool {
     !path.split('/').any(crate::projects::sensitive)
@@ -54,10 +59,14 @@ impl Workspace {
                     cx,
                 )
                 .when(active, |b| b.bg(rgb(RAISED)))
-                .h(px(25.))
+                .h((Role::Body.line_height() + px(4.)).max(px(25.)))
                 .flex_shrink_0()
                 .child(icon("grid", BLUE, 12.))
-                .child(label(p.name.clone(), if active { MAIN } else { SUB }, 11.)),
+                .child(label(
+                    p.name.clone(),
+                    if active { MAIN } else { SUB },
+                    Role::Body,
+                )),
             );
         }
         any.then(|| buttons.into_any_element())
@@ -86,15 +95,11 @@ impl Workspace {
             row()
                 .gap(px(7.))
                 .child(icon("grid", GOLD, 15.))
-                .child(
-                    label(pkg.name.clone(), MAIN, 14.)
-                        .truncate()
-                        .font_weight(FontWeight::SEMIBOLD),
-                )
+                .child(label(pkg.name.clone(), MAIN, Role::Heading).truncate())
                 .child(grow())
                 .child(
                     self.button("manage-extension", Act::Deck(Some(Deck::Extensions)), cx)
-                        .child(label("管理", BLUE, 11.)),
+                        .child(label("管理", BLUE, Role::Body)),
                 ),
         );
         for section in sections {
@@ -116,7 +121,7 @@ impl Workspace {
                         ));
                     }
                     if !self.library.items.iter().any(|s| s.pid.is_some()) {
-                        panel = panel.child(label("暂无活动会话", MUTED, 12.));
+                        panel = panel.child(label("暂无活动会话", MUTED, Role::Hint));
                     }
                 }
                 Section::Usage => {
@@ -137,15 +142,25 @@ impl Workspace {
                 }
                 _ => {
                     let Some(project) = self.project.as_ref() else {
-                        panel = panel.child(label("尚未打开项目", SUB, 12.));
+                        panel = panel.child(label("尚未打开项目", SUB, Role::Hint));
                         break;
                     };
                     match section {
                         Section::Overview => {
                             panel = panel
                                 .child(heading("工作区"))
-                                .child(metric("项目", name(&project.root)))
-                                .child(metric("工作树", project.branch.clone()))
+                                .child(panel_row(
+                                    "项目",
+                                    Role::Body,
+                                    name(&project.root),
+                                    Role::Emphasis,
+                                ))
+                                .child(panel_row(
+                                    "工作树",
+                                    Role::Body,
+                                    project.branch.clone(),
+                                    Role::Code,
+                                ))
                                 .child(metric("Files", project.files.len().to_string()));
                         }
                         Section::Changes => {
@@ -159,9 +174,11 @@ impl Workspace {
                                 .filter(|c| public_path(&c.path))
                                 .take(45)
                             {
-                                panel = panel.child(metric(
+                                panel = panel.child(panel_row(
                                     c.path.clone(),
+                                    Role::Code,
                                     format!("{} +{} −{}", c.status, c.added, c.deleted),
+                                    Role::Number,
                                 ));
                             }
                         }
@@ -178,13 +195,15 @@ impl Workspace {
                                 .take(30)
                             {
                                 count += 1;
-                                panel = panel.child(metric(
+                                panel = panel.child(panel_row(
                                     note.path.clone(),
+                                    Role::Code,
                                     format!("L{}", note.anchor.line),
+                                    Role::Key,
                                 ));
                             }
                             if count == 0 {
-                                panel = panel.child(label("没有待处理请求", MUTED, 11.));
+                                panel = panel.child(label("没有待处理请求", MUTED, Role::Hint));
                             }
                         }
                         Section::FileTypes => {
@@ -201,7 +220,12 @@ impl Workspace {
                             sorted.sort_unstable_by_key(|(ext, n)| (std::cmp::Reverse(*n), *ext));
                             panel = panel.child(heading("文件类型"));
                             for (ext, n) in sorted.into_iter().take(20) {
-                                panel = panel.child(metric(ext.to_owned(), n.to_string()));
+                                panel = panel.child(panel_row(
+                                    ext.to_owned(),
+                                    Role::Code,
+                                    n.to_string(),
+                                    Role::Number,
+                                ));
                             }
                         }
                         _ => unreachable!(),

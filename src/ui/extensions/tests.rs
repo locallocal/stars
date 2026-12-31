@@ -82,10 +82,17 @@ fn consent_panel_disable_and_remove(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn localized_decks_and_launcher_on_narrow_windows(cx: &mut TestAppContext) {
-    use crate::ui::Dialog;
+    use crate::ui::{Dialog, Role};
     let (view, cx, rx) = fixture(cx);
-    for (width, height, lang) in [(1280., 820., 2), (770., 490., 5), (760., 490., 3)] {
+    for (width, height, lang, ui_size) in [
+        (1280., 820., 2, 13),
+        (770., 490., 5, 19),
+        (760., 490., 3, 11),
+        (720., 480., 0, 19),
+    ] {
         cx.simulate_resize(size(px(width), px(height)));
+        view.update(cx, |w, cx| w.change_prefs(cx, |p| p.ui_size = ui_size));
+        assert_eq!(Role::Body.size(), px(f32::from(ui_size)));
         act(&view, cx, Act::Extensions(Action::Language(lang)));
         act(&view, cx, Act::Extensions(Action::Theme(8)));
         for deck in [

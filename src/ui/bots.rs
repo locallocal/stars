@@ -117,14 +117,14 @@ fn card() -> Div {
 }
 
 fn title(s: impl UiText) -> Div {
-    deck_title(s).truncate()
+    deck_title(s).min_w_0().whitespace_normal()
 }
 
 fn pill(t: impl Into<SharedString>, ink: u32) -> Div {
-    label(t, ink, 11.)
+    label(t, ink, Role::Badge)
         .bg(rgb(CODE))
         .px(px(8.))
-        .line_height(px(21.))
+        .py(px(3.))
         .rounded(px(6.))
 }
 
@@ -135,7 +135,7 @@ fn info(symbol: &'static str, heading: &str, hint: &str) -> Div {
         .gap(px(9.))
         .child(icon(symbol, BLUE, 24.))
         .child(title(heading.to_owned()))
-        .child(deck_text(hint.to_owned(), MUTED))
+        .child(label(hint.to_owned(), MUTED, Role::Hint).whitespace_normal())
 }
 
 fn line(s: &str, n: usize) -> String {
@@ -165,7 +165,7 @@ impl Workspace {
             .px(px(9.))
             .h(px(28.))
             .bg(rgb(RAISED))
-            .child(label(title, ink, 12.))
+            .child(label(title, ink, Role::Body))
     }
 
     fn bot_main(
@@ -175,7 +175,10 @@ impl Workspace {
         title: impl Into<SharedString>,
         cx: &Cx,
     ) -> Stateful<Div> {
-        self.bot_btn(id, act, title, CODE, cx).bg(rgb(GOLD))
+        self.button(id, Act::Bots(act), cx)
+            .h(px(28.))
+            .bg(rgb(GOLD))
+            .child(label(title, CODE, Role::Emphasis))
     }
 
     fn bots_nav(&self, needs: usize, cx: &Cx) -> Stateful<Div> {
@@ -223,7 +226,7 @@ impl Workspace {
                         } else {
                             SUB
                         },
-                        12.,
+                        Role::Body,
                     )),
             );
         }
@@ -240,11 +243,11 @@ impl Workspace {
             .flex_shrink_0()
             .bg(rgb(SIDE))
             .child(icon("bots", GOLD, 20.))
-            .child(title("Star Bots"))
-            .child(label("常驻星使", SUB, 13.))
+            .child(label("Star Bots", MAIN, Role::Page))
+            .child(label("常驻星使", SUB, Role::Hint))
             .child(grow())
             .child(dot(if running > 0 { GREEN } else { MUTED }))
-            .child(mono(format!("{running} 活跃"), SUB, 11.))
+            .child(label(format!("{running} 活跃"), SUB, Role::Badge))
             .child(self.glyph("bots-refresh", "reload", Act::Bots(Action::Refresh), cx))
             .child(self.bot_main("bots-add", Action::New, "＋ 新建星使", cx))
     }
