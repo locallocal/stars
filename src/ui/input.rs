@@ -213,6 +213,15 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
+        if let Some(preview) = self.inspector.preview.as_mut()
+            && m == Modifiers::secondary_key()
+            && key == "a"
+        {
+            preview.select_all(preview.diff && self.inspector.note_ui.split);
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         let action = if let Some(binding) = binding {
             Some(match binding {
                 Binding::Chat => Act::Chat(Chat::Toggle),

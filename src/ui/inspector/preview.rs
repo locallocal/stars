@@ -4,7 +4,7 @@ use crate::ui::notes::Action as Review;
 
 // All members of a virtualized list must agree about row height. The
 // split container and both halves share the same hit target as unified mode.
-fn source_row_height() -> Pixels {
+pub(super) fn source_row_height() -> Pixels {
     (Role::Code.line_height() + px(3.)).max(px(21.))
 }
 
@@ -12,8 +12,93 @@ fn gutter_width() -> Pixels {
     Role::Key.width_for(5) + px(8.)
 }
 
+pub(super) fn display_width(line: &str) -> usize {
+    line.split('\t')
+        .map(unicode_width::UnicodeWidthStr::width)
+        .sum::<usize>()
+        + line.matches('\t').count() * 4
+}
+
+impl Preview {
+    // Inactive panes show a clipped excerpt. Only the active pane registers
+    // hit targets and paints its selection.
+    pub(in crate::ui) fn source_line(
+        &self,
+        index: usize,
+        old: Option<bool>,
+        fg: u32,
+        active: bool,
+    ) -> Div {
+        let raw = &self.lines[index];
+        let raw = if active {
+            raw.as_str()
+        } else {
+            &raw[..raw.floor_char_boundary(960)]
+        };
+        let tabs = raw.match_indices('\t').map(|(i, _)| i).collect::<Vec<_>>();
+        let offset = |byte: usize| byte + 3 * tabs.partition_point(|i| *i < byte);
+        let mut display = raw.replace('\t', "    ");
+        let palette = crate::extensions::themes::source();
+        let syntax = self.syntax.get().map_or(&[][..], |s| s.spans(index));
+        let colors = syntax
+            .iter()
+            .take_while(|(range, _)| range.start < raw.len())
+            .map(|(range, token)| {
+                let range = offset(range.start)..offset(range.end.min(raw.len()));
+                (
+                    range,
+                    HighlightStyle {
+                        color: Some(gpui::rgb(palette.ink(*token)).into()),
+                        ..Default::default()
+                    },
+                )
+            });
+        let selected = self
+            .selection_range(index, old)
+            .filter(|_| active)
+            .map(|range| {
+                let start = offset(range.start);
+                let mut end = offset(range.end);
+                // Give selected empty lines and line breaks a visible cell.
+                if range.is_empty() {
+                    display.push(' ');
+                    end += 1;
+                }
+                (
+                    start..end,
+                    HighlightStyle {
+                        background_color: Some(gpui::rgb(palette.selection).into()),
+                        ..Default::default()
+                    },
+                )
+            });
+        if display.is_empty() {
+            display.push(' ');
+        }
+        let text = StyledText::new(display);
+        let text = if let Some(bg) = selected {
+            text.with_highlights(combine_highlights(colors, [bg]))
+        } else {
+            text.with_highlights(colors)
+        };
+        let mut code = div()
+            .relative()
+            .typography(Role::Code)
+            .whitespace_nowrap()
+            .text_color(rgb(fg))
+            .flex_shrink_0();
+        if active {
+            code = code
+                .pr(px(18.))
+                .child(self.pointer.track(index, old, &text));
+        }
+        code.child(text)
+    }
+}
+
 impl Workspace {
     pub(in crate::ui) fn preview_panel(&self, p: &Preview, cx: &Cx) -> Div {
+        p.pointer.begin_frame();
         let mut header = row()
             .h((Role::Body.line_height() + px(16.)).max(px(40.)))
             .flex_shrink_0()
@@ -51,7 +136,19 @@ impl Workspace {
         }
         let mut panel = col().size_full().overflow_hidden().bg(rgb(CODE)).child(
             header
-                .child(self.glyph("copy-preview", "copy", Act::Copy, cx))
+                .child(
+                    self.glyph("copy-preview", "copy", Act::Copy, cx)
+                        .debug_selector(|| "copy-preview".into())
+                        .tooltip(layout::hint(
+                            (if p.has_selection() {
+                                "复制选区"
+                            } else {
+                                "复制全文"
+                            })
+                            .ui_text(),
+                            Some(format!("{MOD}C")),
+                        )),
+                )
                 .child(self.glyph("close-preview", "x", Act::Back, cx)),
         );
         let split = p.diff_rows.is_some() && self.inspector.note_ui.split;
@@ -85,7 +182,7 @@ impl Workspace {
                     }))
                     .child(grow())
                     .child(
-                        label("点击变更行添加批注", SUB, Role::Hint)
+                        label("点击行号或 + 添加批注", SUB, Role::Hint)
                             .min_w_0()
                             .truncate()
                             .pr(px(12.)),
@@ -137,11 +234,7 @@ impl Workspace {
                                     .px(px(12.))
                                     .flex_shrink_0(),
                             )
-                            .child(
-                                label(p.lines[i].clone(), 0xc9d5e9, Role::Code)
-                                    .pr(px(18.))
-                                    .flex_shrink_0(),
-                            )
+                            .child(p.source_line(i, None, MAIN, true))
                     })
                     .collect()
             }),
@@ -157,6 +250,8 @@ impl Workspace {
                 .flex_1()
                 .min_h_0()
                 .overflow_hidden()
+                .cursor_text()
+                .on_mouse_down(MouseButton::Left, cx.listener(Self::start_preview_drag))
                 .child(list.size_full()),
         )
     }
@@ -173,7 +268,7 @@ impl Workspace {
             Some(_) => (0x112724, 0x8bebc8),
             None if header && text.starts_with("@@") => (0x15253a, BLUE),
             None if header => (SURFACE, SUB),
-            None => (CODE, 0xc9d5e9),
+            None => (CODE, MAIN),
         };
         let mut gutter = row().flex_shrink_0().h_full();
         for (old, line) in [(true, meta.old), (false, meta.new)] {
@@ -208,21 +303,18 @@ impl Workspace {
             );
             item = item
                 .group("diff-row")
-                .cursor_pointer()
-                .hover(|d| d.bg(rgb(if anchor.old { 0x3b2029 } else { 0x17332e })))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |w, _, window, cx| {
-                        cx.stop_propagation();
-                        w.apply(Act::Note(Review::New(i)), window, cx);
-                    }),
-                );
+                .hover(|d| d.bg(rgb(if anchor.old { 0x3b2029 } else { 0x17332e })));
+            gutter = gutter.cursor_pointer().on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |w, _, window, cx| {
+                    cx.stop_propagation();
+                    w.apply(Act::Note(Review::New(i)), window, cx);
+                }),
+            );
         } else {
             gutter = gutter.child(div().w(px(17.)));
         }
-        let code = label(text.clone(), fg, Role::Code)
-            .pr(px(18.))
-            .flex_shrink_0();
+        let code = p.source_line(i, left, fg, true);
         item = item.child(gutter);
         if let Some(old) = left {
             item.w_full().child(

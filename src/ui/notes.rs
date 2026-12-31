@@ -76,6 +76,10 @@ impl Workspace {
             Action::Split(split) => {
                 if ui.split != split {
                     ui.split = split;
+                    if let Some(preview) = self.inspector.preview.as_mut() {
+                        preview.clear_selection();
+                        preview.end_drag();
+                    }
                     self.inspector.preview_scroll = UniformListScrollHandle::new();
                 }
             }

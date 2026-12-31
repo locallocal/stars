@@ -32,7 +32,7 @@ impl Render for Hint {
     }
 }
 
-pub(super) fn hint(
+pub(in crate::ui) fn hint(
     title: SharedString,
     key: Option<String>,
 ) -> impl Fn(&mut Window, &mut App) -> AnyView {

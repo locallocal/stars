@@ -13,6 +13,14 @@ This guide uses macOS shortcuts. If Stars opens in Chinese, press **⌘,** and c
 3. To let two agents edit the same repository independently, choose **Create isolated worktree** on the launch screen. Entering `feature_a` creates branch `wt/feature_a` at the current HEAD, checks it out in the sibling folder `<repo>-wt-feature_a`, and switches to that folder. Uncommitted changes stay in the original checkout. The repository needs at least one commit. Names accept 1–64 ASCII letters, digits, hyphens or underscores.
 4. Press **⌘D** to toggle the inspector. Select an entry in **Files** or **Diff** to preview it in the center. Diff includes staged, unstaged and untracked changes. Press **Esc** to return to the terminal or **⌘R** to refresh after an external edit.
 
+### Select and copy code
+
+**Files** and **Diff** previews automatically highlight syntax for supported languages. If Stars can't identify the language, it displays plain text.
+
+Drag to select text, double-click a word or triple-click a line. **Shift-click** to extend the selection. In **Split** view, selections stay on one side of the diff.
+
+Press **⌘A** to select all and **⌘C** to copy. With no selection, **⌘C** copies the entire preview.
+
 ### Resize the sidebar and inspector
 
 Drag the inner edge of either panel to resize it. Double-click a divider to reset just that panel. The workspace and Settings share the sidebar width (200–400 px, default 260 px). All inspector tabs share the right panel width (260–600 px, default 340 px).
@@ -108,7 +116,7 @@ Chat shows messages, expandable tool activity, diffs and approval requests. Chec
 
 ### Comment on a diff
 
-Open **Diff**, select a file and choose **Unified** or **Split**. Click an added or deleted line to attach a note. In the inspector you can jump to a note, edit it, select it, resolve it or reopen it.
+Open **Diff**, select a file and choose **Unified** or **Split**. Click the line number or **+** beside an added or deleted line to attach a note. In the inspector you can jump to a note, edit it, select it, resolve it or reopen it.
 
 Select a running agent in the same worktree, check the notes to send and use the feedback action. Review the Chat draft before sending. Tracking begins after a successful PTY write. On refresh, Stars can resolve a note when the original added or deleted line no longer appears in the diff. **Review the fix yourself** before accepting it.
 
@@ -196,6 +204,7 @@ These shortcuts apply in the main workspace. Dialogs, detached windows and the O
 | **⌘⇧W** | Detach the current running terminal |
 | **⌘ + Backslash** / **⌘D** | Toggle the sidebar or inspector |
 | **⌘R** | Refresh files, changes and the current preview |
+| **⌘A** | Select all text in the preview or on the active side of a split diff |
 | **⌘C** / **⌘V** | Copy a selection or preview, or paste into the terminal. Risky pastes require confirmation |
 | **Ctrl+C** | In Terminal, copy and clear a selection. Otherwise pass Ctrl+C to the program |
 | **Shift+Page Up** / **Shift+Page Down** | Scroll through terminal history |

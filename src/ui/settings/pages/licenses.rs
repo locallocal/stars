@@ -29,18 +29,31 @@ impl Workspace {
             if i > 0 {
                 list = list.child(divider());
             }
+            let mut links = col().items_end().gap(px(6.)).child(
+                self.pref_button(
+                    ("prefs-dependency", i),
+                    "项目仓库",
+                    more(Action::Dependency(repo)),
+                    cx,
+                )
+                .child(icon("open", SUB, 12.)),
+            );
+            if name == "two-face" {
+                // The embedded grammars have separate, version-specific notices.
+                links = links.child(
+                    self.pref_button(
+                        "prefs-two-face-licenses",
+                        "开源许可",
+                        more(Action::Dependency(two_face::acknowledgement::url())),
+                        cx,
+                    )
+                    .child(icon("open", SUB, 12.)),
+                );
+            }
             list = list.child(
                 item()
                     .child(detail(format!("{name}  ·  {version}"), license))
-                    .child(
-                        self.pref_button(
-                            ("prefs-dependency", i),
-                            "项目仓库",
-                            more(Action::Dependency(repo)),
-                            cx,
-                        )
-                        .child(icon("open", SUB, 12.)),
-                    ),
+                    .child(links),
             );
         }
         col()

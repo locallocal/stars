@@ -248,6 +248,31 @@ fn mix(a: u32, b: u32, percent: u32) -> u32 {
     channel(16) << 16 | channel(8) << 8 | channel(0)
 }
 
+fn readable_ink(color: u32, ink: u32, backgrounds: &[u32]) -> u32 {
+    (0..=100)
+        .step_by(5)
+        .map(|amount| mix(color, ink, amount))
+        .find(|&fg| backgrounds.iter().all(|&bg| contrast(fg, bg) >= 4.5))
+        .unwrap_or(ink)
+}
+
+const SYNTAX_TOKENS: [u32; 5] = [MUTED, GOLD, GREEN, BLUE, RED];
+
+#[derive(Clone, Copy)]
+pub struct SourceColors {
+    inks: [u32; SYNTAX_TOKENS.len()],
+    pub selection: u32,
+}
+
+impl SourceColors {
+    pub fn ink(self, token: u32) -> u32 {
+        SYNTAX_TOKENS
+            .iter()
+            .position(|&t| t == token)
+            .map_or_else(|| color(token), |i| self.inks[i])
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Navigation {
     icon: u32,
@@ -260,6 +285,22 @@ pub struct Navigation {
 }
 
 impl Palette {
+    // Accent colors designed for large controls can be hard to read as
+    // small source text. Resolve the five syntax inks once per theme.
+    fn source(self) -> SourceColors {
+        let code = self.resolve(CODE);
+        let ink = self.resolve(MAIN);
+        let amount = if self.light { 18 } else { 30 };
+        let selection = (0..=amount)
+            .rev()
+            .map(|t| mix(code, self.resolve(BLUE), t))
+            .find(|&bg| contrast(ink, bg) >= 4.5)
+            .unwrap_or(code);
+        let inks =
+            SYNTAX_TOKENS.map(|token| readable_ink(self.resolve(token), ink, &[code, selection]));
+        SourceColors { inks, selection }
+    }
+
     // Compute the actual fills once per theme change. The same ink is used for
     // labels and icons, including while a selected item is hovered or pressed.
     fn navigation(self) -> Navigation {
@@ -301,13 +342,7 @@ impl Palette {
             selected_hover,
             selected_pressed,
         ];
-        let readable = |color| {
-            (0..=100)
-                .step_by(5)
-                .map(|amount| mix(color, ink, amount))
-                .find(|&fg| backgrounds.iter().all(|&bg| contrast(fg, bg) >= 4.5))
-                .unwrap_or(ink)
-        };
+        let readable = |color| readable_ink(color, ink, &backgrounds);
         Navigation {
             icon: readable(mix(mix(side, ink, 70), accent, 16)),
             accent: readable(accent),
@@ -385,6 +420,7 @@ impl Palette {
 
 thread_local! {
     static CURRENT: Cell<Palette> = const { Cell::new(THEMES[0].1) };
+    static SOURCE: Cell<SourceColors> = Cell::new(THEMES[0].1.source());
     static NAVIGATION: Cell<Navigation> = Cell::new(THEMES[0].1.navigation());
     static SYSTEM_LIGHT: Cell<bool> = const { Cell::new(false) };
 }
@@ -396,8 +432,12 @@ pub fn system_light() -> bool {
 }
 pub fn activate(palette: Palette) {
     if CURRENT.replace(palette) != palette {
+        SOURCE.set(palette.source());
         NAVIGATION.set(palette.navigation());
     }
+}
+pub fn source() -> SourceColors {
+    SOURCE.get()
 }
 pub fn navigation() -> Navigation {
     NAVIGATION.get()
@@ -448,7 +488,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn navigation_stays_readable_across_themes_and_pointer_states() {
+    fn navigation_and_source_text_stay_readable_across_themes_and_pointer_states() {
         let custom = [
             ("light", "#ffffff", "#111111", "#949494"),
             ("dark", "#000000", "#f8f8f8", "#5a5a5a"),
@@ -460,6 +500,15 @@ mod tests {
         });
         for (name, palette) in THEMES.into_iter().chain(custom) {
             activate(palette);
+            let source = source();
+            for token in SYNTAX_TOKENS {
+                for bg in [color(CODE), source.selection] {
+                    assert!(
+                        contrast(source.ink(token), bg) >= 4.5,
+                        "{name}: {token:06x} on {bg:06x}"
+                    );
+                }
+            }
             let nav = navigation();
             let states = [
                 color(SIDE),

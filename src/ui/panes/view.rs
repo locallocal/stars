@@ -109,7 +109,7 @@ impl Workspace {
             );
             let pitch = Role::Code.line_height() + px(2.);
             let visible = (h / f32::from(pitch)).ceil() as usize;
-            for line in preview.lines.iter().take(visible) {
+            for (i, line) in preview.lines.iter().take(visible).enumerate() {
                 let color = if preview.diff && line.starts_with('+') {
                     GREEN
                 } else if preview.diff && line.starts_with('-') {
@@ -117,11 +117,7 @@ impl Workspace {
                 } else {
                     SUB
                 };
-                lines = lines.child(
-                    label(cut(line, 240), color, Role::Code)
-                        .flex_shrink_0()
-                        .truncate(),
-                );
+                lines = lines.child(preview.source_line(i, None, color, false));
             }
             return lines.into_any_element();
         }

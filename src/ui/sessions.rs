@@ -52,8 +52,9 @@ impl Workspace {
     pub(super) fn switch(&mut self, id: Option<i64>) {
         if self.panes.multi()
             && let Some(old) = self.library.current
-            && let Some(p) = self.inspector.preview.take()
+            && let Some(mut p) = self.inspector.preview.take()
         {
+            p.end_drag();
             self.inspector
                 .pinned
                 .insert(old, (p, self.inspector.preview_scroll.clone()));

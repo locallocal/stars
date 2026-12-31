@@ -1,7 +1,12 @@
 //! File navigation state and responses from the project worker.
+mod pointer;
 mod preview;
+mod selection;
+mod syntax;
 mod tree;
 use super::*;
+use std::cell::OnceCell;
+
 #[derive(Default)]
 pub(super) struct State {
     pub(super) pinned: HashMap<i64, (Preview, UniformListScrollHandle)>,
@@ -33,9 +38,33 @@ pub(super) enum InspectorTab {
 pub(super) struct Preview {
     pub(super) path: String,
     pub(super) diff: bool,
-    pub(super) lines: Vec<String>,
-    pub(super) diff_rows: Option<crate::notes::DiffRows>,
+    pub(super) lines: Arc<[String]>,
+    pub(super) diff_rows: Option<Arc<crate::notes::DiffRows>>,
     pub(super) widest: usize,
+    syntax: Rc<OnceCell<syntax::Syntax>>,
+    selection: selection::Selection,
+    pointer: pointer::Pointer,
+}
+
+impl Preview {
+    // The parser only sees the already redacted preview. A refresh creates a
+    // new cache even when the path stays the same. Pinned panes keep theirs.
+    pub(super) fn highlight(&self, cx: &mut Cx) {
+        let path = self.path.clone();
+        let lines = self.lines.clone();
+        let rows = self.diff_rows.clone();
+        let cache = Rc::downgrade(&self.syntax);
+        let parse = cx
+            .background_spawn(async move { syntax::Syntax::parse(&path, &lines, rows.as_deref()) });
+        cx.spawn(async move |this, cx| {
+            let syntax = parse.await;
+            if let Some(cache) = cache.upgrade() {
+                let _ = cache.set(syntax);
+                let _ = this.update(cx, |_, cx| cx.notify());
+            }
+        })
+        .detach();
+    }
 }
 
 impl State {
@@ -71,19 +100,19 @@ impl State {
             return false;
         }
         self.pending = None;
-        let lines: Vec<_> = contents
-            .lines()
-            .map(|line| line.replace('\t', "    "))
-            .collect();
+        let lines: Arc<[String]> = contents.lines().map(str::to_owned).collect();
         let widest = lines
             .iter()
             .enumerate()
-            .max_by_key(|(_, line)| unicode_width::UnicodeWidthStr::width(line.as_str()))
+            .max_by_key(|(_, line)| preview::display_width(line))
             .map_or(0, |(i, _)| i);
         self.preview = Some(Preview {
             path,
             diff,
-            diff_rows: diff.then(|| crate::notes::DiffRows::parse(&lines)),
+            diff_rows: diff.then(|| Arc::new(crate::notes::DiffRows::parse(&lines))),
+            syntax: Default::default(),
+            selection: selection::Selection::new(contents),
+            pointer: Default::default(),
             lines,
             widest,
         });
@@ -178,7 +207,8 @@ mod tests {
         let preview = state.preview.as_ref().unwrap();
         assert!(preview.diff_rows.is_some());
         assert_eq!(preview.widest, 1);
-        assert_eq!(preview.lines[1], "+    世界");
+        assert_eq!(preview.lines[1], "+\t世界");
+        assert_eq!(preview.copy_text(), "abcdef\n+\t世界\nlast");
 
         state.pending = Some(("other".into(), false));
         state.reset_project();

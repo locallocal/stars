@@ -281,7 +281,7 @@ impl Workspace {
             }
             Copy => {
                 let text = if let Some(p) = &self.inspector.preview {
-                    Some(p.lines.join("\n"))
+                    Some(p.copy_text())
                 } else {
                     self.terminal
                         .selection

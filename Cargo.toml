@@ -6,7 +6,7 @@ description = "Native local-first workspace for concurrent CLI agents"
 
 [features]
 default = ["desktop"]
-desktop = ["dep:gpui", "dep:sys-locale"]
+desktop = ["dep:gpui", "dep:sys-locale", "dep:two-face"]
 
 [dependencies]
 getrandom = "0.3"
@@ -27,6 +27,7 @@ serde = {version = "1", features = ["derive"]}
 serde_yaml_ng = "0.10"
 sha2 = "0.10"
 sys-locale = { version = "0.3.2", optional = true }
+two-face = { version = "0.5.3", optional = true, default-features = false, features = ["syntect-fancy"] }
 rrule = "0.14"
 croner = "3"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
