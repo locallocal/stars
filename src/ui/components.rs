@@ -99,6 +99,17 @@ pub(super) fn label(t: impl Into<SharedString>, color: u32, role: Role) -> Div {
         .child(t.ui_text())
 }
 
+// Lay the label out against the final available width. An unconstrained
+// intrinsic text measurement can otherwise clip the last glyph mid-character.
+pub(super) fn fitted_label(text: impl Into<SharedString>, color: u32, role: Role) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .relative()
+        .h(role.line_height())
+        .child(label(text, color, role).absolute().inset_0().truncate())
+}
+
 pub(super) fn dot(color: u32) -> Div {
     div()
         .size(px(6.))

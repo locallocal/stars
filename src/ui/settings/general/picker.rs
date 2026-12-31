@@ -134,7 +134,7 @@ impl Workspace {
                 };
                 d.child(languages::mark(flag, 16.))
             })
-            .child(label(value, MAIN, Role::Body).min_w_0().flex_1().truncate())
+            .child(fitted_label(value, MAIN, Role::Body))
             .when_some(
                 index
                     .filter(|_| kind == MenuKind::Language && width >= 300.)

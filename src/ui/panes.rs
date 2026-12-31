@@ -330,7 +330,6 @@ impl Workspace {
         cx.notify();
     }
     pub(super) fn drag_out(&mut self, win: &mut Window, cx: &mut Cx) {
-        self.layout.dragging = false;
         self.panes.resizing = None;
         if let Some(id) = self.panes.dragging.take() {
             if self.panes.parent.is_some() {

@@ -1,16 +1,23 @@
+use super::navigation::{GAP, ICON, INSET, ROW, SPACE};
 use super::*;
 use crate::ui::settings::shortcuts::Binding;
 
 impl Workspace {
-    pub(super) fn sidebar_panel(&self, wide: bool, width: f32, cx: &Cx) -> impl IntoElement {
-        let base = col()
-            .w(px(width))
-            .h_full()
-            .flex_shrink_0()
-            .bg(rgb(SIDE))
-            .border_r_1()
-            .border_color(rgb(BORDER));
+    pub(super) fn sidebar_panel(
+        &self,
+        wide: bool,
+        width: f32,
+        height: f32,
+        cx: &Cx,
+    ) -> impl IntoElement {
         if !wide {
+            let base = col()
+                .w(px(width))
+                .h_full()
+                .flex_shrink_0()
+                .bg(rgb(SIDE))
+                .border_r_1()
+                .border_color(rgb(BORDER));
             return base.child(
                 col()
                     .id("compact-nav")
@@ -20,7 +27,7 @@ impl Workspace {
                     .pt(px(17.))
                     .gap(px(7.))
                     .child(icon("logo", GOLD, 22.))
-                    .child(self.navigation(true, cx))
+                    .child(self.navigation(None, cx))
                     .child(self.glyph("open-folder", "folder", Act::Open, cx))
                     .child(self.glyph("agent", "plus", Act::New, cx))
                     .child(self.glyph("stars-obs", "activity", Act::Dashboard, cx))
@@ -52,34 +59,131 @@ impl Workspace {
                     ),
             );
         }
+        let sidebar = Sidebar::new(width);
+        let search = Sidebar::search(
+            self.button("quick-search", Act::Modal(Dialog::Jump), cx),
+            "快速跳转".ui_text(),
+            false,
+        );
+        let new_session = Sidebar::item(
+            self.button("new-session", Act::New, cx),
+            "plus",
+            "新建会话",
+            self.library.current.is_none() && self.inspector.preview.is_none(),
+        )
+        .debug_selector(|| "sidebar-first".into());
+        let observatory = Sidebar::item(
+            self.button("observatory", Act::Dashboard, cx),
+            "activity",
+            "观星台",
+            self.obs.visible,
+        );
+        let nav = Sidebar::section()
+            .flex_shrink_0()
+            .child(sidebar.with_shortcut(new_session, self.shortcut_label(Binding::New)))
+            .child(sidebar.with_shortcut(observatory, self.shortcut_label(Binding::Dashboard)))
+            .child(self.navigation(Some(sidebar), cx))
+            .child(Sidebar::divider())
+            .child(
+                row()
+                    .h(px(ROW))
+                    .flex_shrink_0()
+                    .px(px(7.))
+                    .gap(px(7.))
+                    .child(label("项目", SUB, Role::Emphasis))
+                    .child(tag(self.roots.len().to_string()))
+                    .child(grow())
+                    .child(self.glyph("open", "plus", Act::Open, cx)),
+            );
+        // Keep the project list independently scrollable if it has room for
+        // several rows. On shorter windows all navigation scrolls together.
+        let projects = self.project_list(sidebar, cx);
+        let content = if height >= 780. {
+            Sidebar::section()
+                .min_h_0()
+                .flex_1()
+                .child(nav)
+                .child(
+                    projects
+                        .id("project-list")
+                        .min_h_0()
+                        .flex_1()
+                        .overflow_y_scroll(),
+                )
+                .into_any_element()
+        } else {
+            Sidebar::section()
+                .id("workspace-nav")
+                .min_h_0()
+                .flex_1()
+                .overflow_y_scroll()
+                .child(nav)
+                .child(projects.flex_shrink_0())
+                .into_any_element()
+        };
+        let running = Sidebar::footer(self.button("cycle", Act::Cycle, cx))
+            .child(
+                row()
+                    .w(px(ICON))
+                    .flex_shrink_0()
+                    .justify_center()
+                    .child(dot(if self.library.running() > 0 {
+                        GREEN
+                    } else {
+                        MUTED
+                    })),
+            )
+            .child(fitted_label(
+                tr!("{0} 个运行中", self.library.running()),
+                SUB,
+                Role::Number,
+            ));
+        sidebar
+            .frame(false)
+            .child(
+                sidebar.brand("工作区").child(
+                    self.glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)
+                        .tooltip(navigation::hint("账号与配额".ui_text(), None)),
+                ),
+            )
+            .child(sidebar.with_shortcut(search, self.shortcut_label(Binding::Jump)))
+            .child(content)
+            .child(sidebar.with_shortcut(running, self.shortcut_label(Binding::Cycle)))
+    }
+
+    fn project_list(&self, sidebar: Sidebar, cx: &Cx) -> Div {
         let now = self.project.as_ref();
-        let mut list = col()
-            .id("project-list")
-            .min_h_0()
-            .flex_1()
-            .overflow_y_scroll()
-            .px(px(11.))
-            .gap(px(4.));
+        let mut list = Sidebar::section();
         for (index, root) in self.roots.iter().enumerate() {
             let active = now.is_some_and(|p| &p.root == root);
+            let root_name: SharedString = name(root).into();
             let mut title = self
                 .button(("project", index), Act::Inspect(root.clone()), cx)
+                .tooltip(navigation::hint(root_name.clone(), None))
                 .min_w_0()
                 .flex_1()
-                .h(px(33.))
+                .h(px(ROW))
                 .gap(px(7.))
                 .overflow_hidden()
                 .child(icon(if active { "down" } else { "right" }, MUTED, 12.))
-                .child(icon("folder", if active { GOLD } else { SUB }, 15.))
-                .child(
-                    label(name(root), if active { MAIN } else { SUB }, Role::Emphasis)
-                        .truncate()
-                        .flex_1(),
-                );
-            if let Some(p) = now.filter(|p| active && p.is_git) {
-                title = title
-                    .child(label(format!("+{}", p.added), GREEN, Role::Number))
-                    .child(label(format!("−{}", p.deleted), RED, Role::Number));
+                .child(icon("folder", if active { GOLD } else { SUB }, ICON))
+                .child(fitted_label(
+                    root_name,
+                    if active { MAIN } else { SUB },
+                    Role::Emphasis,
+                ));
+            if let Some(p) = now.filter(|p| {
+                active && p.is_git && !sidebar.compact && (p.added > 0 || p.deleted > 0)
+            }) {
+                let added = format!("+{}", p.added);
+                let removed = format!("−{}", p.deleted);
+                if Role::Number.width_for(added.len() + removed.chars().count())
+                    < px(sidebar.width * 0.32)
+                {
+                    title = title
+                        .child(label(added, GREEN, Role::Number).flex_shrink_0())
+                        .child(label(removed, RED, Role::Number).flex_shrink_0());
+                }
             }
             list = list.child(
                 row()
@@ -113,32 +217,34 @@ impl Workspace {
                         }),
                         cx,
                     )
-                    .ml(px(18.))
-                    .gap(px(8.))
-                    .child(icon("diff", SUB, 14.))
-                    .child(label("文件与变更", SUB, Role::Body).truncate())
-                    .child(grow())
+                    .ml(px(INSET))
+                    .h(px(ROW))
+                    .gap(px(GAP))
+                    .child(icon("diff", SUB, ICON))
+                    .tooltip(navigation::hint("文件与变更".ui_text(), None))
+                    .child(fitted_label("文件与变更", SUB, Role::Body))
                     .child(tag(p.changes.len().to_string())),
                 );
                 if p.is_git {
                     list = list.child(
                         self.button("wt-quick", Act::Modal(Dialog::Create), cx)
-                            .ml(px(18.))
-                            .child(icon("branch", MUTED, 14.))
-                            .child(label("新建工作树", SUB, Role::Body).truncate())
-                            .child(grow())
+                            .ml(px(INSET))
+                            .h(px(ROW))
+                            .gap(px(GAP))
+                            .child(icon("branch", MUTED, ICON))
+                            .tooltip(navigation::hint("新建工作树".ui_text(), None))
+                            .child(fitted_label("新建工作树", SUB, Role::Body))
                             .child(icon("plus", MUTED, 12.)),
                     );
                 }
             }
             let mut group = col()
-                .ml(px(14.))
+                .ml(px(INSET))
                 .pl(px(11.))
-                .mt(px(2.))
-                .mb(px(6.))
+                .mb(px(SPACE))
                 .border_l_1()
                 .border_color(rgb(LINE))
-                .gap(px(5.))
+                .gap(px(SPACE))
                 .flex_shrink_0();
             let sessions = panels::tree(&self.library.items, root);
             if !sessions.is_empty() {
@@ -149,107 +255,14 @@ impl Workspace {
             }
         }
         if self.roots.is_empty() {
-            list = list.child(
-                self.button("add-directory", Act::Open, cx)
-                    .child(icon("folder", SUB, 15.))
-                    .child(label("打开本地目录", SUB, Role::Body)),
-            );
+            list = list.child(Sidebar::item(
+                self.button("add-directory", Act::Open, cx),
+                "folder",
+                "打开本地目录",
+                false,
+            ));
         }
-        base.child(
-            row()
-                .px(px(19.))
-                .h(px(80.))
-                .flex_shrink_0()
-                .gap(px(11.))
-                .child(icon("logo", GOLD, 30.))
-                .child(
-                    col()
-                        .min_w_0()
-                        .child(label("Stars", MAIN, Role::Page))
-                        .child(label("每个 Agent，各在其位", MUTED, Role::Caption).truncate()),
-                ),
-        )
-        .child(
-            col()
-                .px(px(13.))
-                .gap(px(5.))
-                .pb(px(15.))
-                .border_b_1()
-                .border_color(rgb(BORDER))
-                .child(
-                    self.button("new-session", Act::New, cx)
-                        .bg(rgb(0x202738))
-                        .h(px(34.))
-                        .child(icon("plus", GOLD, 16.))
-                        .child(label("新建会话", MAIN, Role::Emphasis).truncate())
-                        .child(grow())
-                        .child(label(self.shortcut_label(Binding::New), SUB, Role::Key)),
-                )
-                .child(
-                    row()
-                        .gap(px(3.))
-                        .child(
-                            self.button("observatory", Act::Dashboard, cx)
-                                .flex_1()
-                                .child(icon("activity", BLUE, 16.))
-                                .child(label("观星台", MAIN, Role::Body).truncate())
-                                .child(grow())
-                                .when(Role::Body.size() <= px(16.), |d| {
-                                    d.child(label(
-                                        self.shortcut_label(Binding::Dashboard),
-                                        MUTED,
-                                        Role::Key,
-                                    ))
-                                }),
-                        )
-                        .child(self.glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)),
-                )
-                .child(self.navigation(false, cx))
-                .child(
-                    self.button("quick-search", Act::Modal(Dialog::Jump), cx)
-                        .h(px(32.))
-                        .child(icon("search", SUB, 15.))
-                        .child(label("快速跳转", SUB, Role::Body).truncate())
-                        .child(grow())
-                        .child(label(self.shortcut_label(Binding::Jump), MUTED, Role::Key)),
-                ),
-        )
-        .child(
-            row()
-                .h(px(46.))
-                .flex_shrink_0()
-                .px(px(16.))
-                .gap(px(7.))
-                .child(label("项目", SUB, Role::Emphasis))
-                .child(label(self.roots.len().to_string(), MUTED, Role::Number))
-                .child(grow())
-                .child(self.glyph("open", "plus", Act::Open, cx)),
-        )
-        .child(list)
-        .child(
-            row()
-                .flex_shrink_0()
-                .border_t_1()
-                .border_color(rgb(BORDER))
-                .px(px(12.))
-                .h(px(45.))
-                .child(
-                    self.button("cycle", Act::Cycle, cx)
-                        .flex_1()
-                        .child(dot(if self.library.running() > 0 {
-                            GREEN
-                        } else {
-                            MUTED
-                        }))
-                        .child(label(
-                            tr!("{0} 个运行中", self.library.running()),
-                            SUB,
-                            Role::Number,
-                        ))
-                        .child(grow())
-                        .child(keycap(self.shortcut_label(Binding::Cycle))),
-                ),
-        )
+        list
     }
 
     fn session_row(&self, s: &Session, depth: usize, cx: &Cx) -> Div {
@@ -274,12 +287,13 @@ impl Workspace {
 
         row()
             .ml(px(depth.min(3) as f32 * 9.))
-            .rounded(px(8.))
+            .rounded(px(6.))
             .border_1()
             .h((Role::Body.line_height() + Role::Caption.line_height() + px(14.)).max(px(54.)))
             .flex_shrink_0()
-            .border_color(rgb(if selected { 0x855e29 } else { BORDER }))
-            .bg(rgb(if selected { 0x211e1d } else { SURFACE }))
+            .border_color(rgb(if selected { GOLD } else { BORDER }))
+            .bg(rgb(SURFACE))
+            .when(selected, |d| d.bg(Sidebar::selection()))
             .child(
                 self.button(
                     ("session", s.id as usize),
@@ -295,7 +309,7 @@ impl Workspace {
                 .min_w_0()
                 .h_full()
                 .px(px(10.))
-                .child(p.icon(17.).when(!live, |logo| logo.opacity(0.55)))
+                .child(p.icon(ICON).when(!live, |logo| logo.opacity(0.55)))
                 .child(
                     col()
                         .gap(px(3.))

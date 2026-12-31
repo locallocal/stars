@@ -261,20 +261,6 @@ impl Workspace {
                     )),
             );
         }
-        drawer.child(
-            div()
-                .id("resize-drawer")
-                .absolute()
-                .left(px(-3.))
-                .top_0()
-                .h_full()
-                .w(px(6.))
-                .cursor(CursorStyle::ResizeLeftRight)
-                .hover(|d| d.bg(rgba(0x38bdf84d)))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|w, _, _, _| w.layout.dragging = true),
-                ),
-        )
+        drawer
     }
 }

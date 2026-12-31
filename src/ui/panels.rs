@@ -378,23 +378,35 @@ impl Workspace {
             .bg(rgb(CODE))
             .border_1()
             .border_color(rgb(LINE))
-            .child(label(address, color, Role::Code).truncate())
-            .child(grow())
+            .child(fitted_label(address, color, Role::Code))
             .child(icon("open", SUB, 13.));
+        let control = |id: &'static str, action, title: &'static str, tint, role| {
+            self.button(id, action, cx)
+                .h_auto()
+                .min_h(px(32.))
+                .py(px(5.))
+                .max_w_full()
+                .justify_center()
+                .child(
+                    label(title, tint, role)
+                        .min_w_0()
+                        .whitespace_normal()
+                        .text_center(),
+                )
+        };
+        // Wrap at the actual translated button widths, including the current font size.
         let controls = row()
+            .flex_shrink_0()
+            .flex_wrap()
             .gap(px(7.))
             .child(
-                self.button("show-host", action, cx)
+                control("show-host", action, "打开浮窗", GOLD, Role::Emphasis)
                     .bg(rgb(RAISED))
-                    .flex_1()
-                    .justify_center()
-                    .child(label("打开浮窗", GOLD, Role::Emphasis)),
+                    .flex_auto(),
             )
-            .child(self.button("close-host", Act::HideBrowser, cx).child(label(
-                "关闭浮窗",
-                SUB,
-                Role::Body,
-            )));
+            .child(
+                control("close-host", Act::HideBrowser, "关闭浮窗", SUB, Role::Body).flex_auto(),
+            );
         let hint = "在浮窗启用 Design，选择页面元素。确认后，选择器、结构、样式和截图路径将加入 Chat 草稿。";
         let mut panel = col()
             .id("browser-inspector")
@@ -405,14 +417,20 @@ impl Workspace {
             .gap(px(11.))
             .child(
                 row()
+                    .flex_shrink_0()
                     .gap(px(7.))
                     .child(icon("browser", BLUE, 15.))
-                    .child(label("预览与 Design Mode", MAIN, Role::Heading)),
+                    .child(
+                        label("预览与 Design Mode", MAIN, Role::Heading)
+                            .min_w_0()
+                            .whitespace_normal(),
+                    ),
             )
             .child(field)
             .child(controls)
             .child(
                 div()
+                    .flex_shrink_0()
                     .text_color(rgb(SUB))
                     .typography(Role::Hint)
                     .child(hint.ui_text()),
@@ -421,19 +439,30 @@ impl Workspace {
             panel = panel
                 .child(
                     div()
+                        .flex_shrink_0()
                         .bg(rgb(CODE))
                         .p(px(9.))
                         .typography(Role::Code)
                         .child(cut(text, 280)),
                 )
                 .child(
-                    self.button("insert-selection", Act::Chat(Chat::UseSelection), cx)
-                        .bg(rgb(RAISED))
-                        .child(label("加入当前 Agent 草稿", BLUE, Role::Emphasis)),
+                    control(
+                        "insert-selection",
+                        Act::Chat(Chat::UseSelection),
+                        "加入当前 Agent 草稿",
+                        BLUE,
+                        Role::Emphasis,
+                    )
+                    .bg(rgb(RAISED)),
                 );
         }
         if let Some(p) = &self.project {
-            panel = panel.child(label("项目预览文件", MUTED, Role::Emphasis).mt(px(9.)));
+            panel = panel.child(
+                label("项目预览文件", MUTED, Role::Emphasis)
+                    .flex_shrink_0()
+                    .whitespace_normal()
+                    .mt(px(9.)),
+            );
             let files = p.files.iter().filter(|s| {
                 !s.starts_with('.')
                     && s.rsplit_once('.').is_some_and(|(_, ext)| {
@@ -468,8 +497,12 @@ impl Workspace {
                 panel = panel.child(
                     self.button(("media", i), Act::Browser(file.clone()), cx)
                         .child(icon("files", SUB, 14.))
-                        .child(label(file.clone(), SUB, Role::Code).truncate())
-                        .child(grow())
+                        .child(
+                            label(file.clone(), SUB, Role::Code)
+                                .min_w_0()
+                                .flex_1()
+                                .truncate(),
+                        )
                         .child(icon("open", MUTED, 11.)),
                 );
             }

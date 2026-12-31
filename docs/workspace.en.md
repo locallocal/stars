@@ -13,6 +13,12 @@ This guide uses macOS shortcuts. If Stars opens in Chinese, press **⌘,** and c
 3. To let two agents edit the same repository independently, choose **Create isolated worktree** on the launch screen. Entering `feature_a` creates branch `wt/feature_a` at the current HEAD, checks it out in the sibling folder `<repo>-wt-feature_a`, and switches to that folder. Uncommitted changes stay in the original checkout. The repository needs at least one commit. Names accept 1–64 ASCII letters, digits, hyphens or underscores.
 4. Press **⌘D** to toggle the inspector. Select an entry in **Files** or **Diff** to preview it in the center. Diff includes staged, unstaged and untracked changes. Press **Esc** to return to the terminal or **⌘R** to refresh after an external edit.
 
+### Resize the sidebar and inspector
+
+Drag the inner edge of either panel to resize it. Double-click a divider to reset just that panel. The workspace and Settings share the sidebar width (200–400 px, default 260 px). All inspector tabs share the right panel width (260–600 px, default 340 px).
+
+In smaller windows, Stars narrows or collapses panels and can float the inspector over the workspace. Widen the window to recover your preferred widths. Keep **Restore the last workspace on startup** enabled to remember the layout across restarts.
+
 ### Split or detach a terminal
 
 Press **⌘⇧D** to split to the right or **⌘⌥⇧D** to split below. Stars first looks for a running session outside the visible panes. If none is available, the new pane shows the launcher. You can also drag a sidebar session or top tab to a highlighted pane edge. Click a pane to move input focus and the project inspector to that session.
@@ -30,7 +36,7 @@ After restarting Stars, previous sessions appear as sleeping entries. Open one t
 
 ## Desktop settings
 
-Use the sliders button in the top bar, **⌘,** on macOS or **Ctrl+,** on other desktops. Search by setting or agent name with **⌘F** or **Ctrl+F**. Arrow keys and Enter select a result. Esc closes the picker or search before returning to the workspace.
+Use the gear icon at the top right, **⌘,** on macOS or **Ctrl+,** on other desktops. Search by setting or agent name with **⌘F** or **Ctrl+F**. Arrow keys and Enter select a result. Esc closes the picker or search before returning to the workspace.
 
 ![General settings in Stars with theme previews and separate interface and terminal fonts](images/settings.png)
 

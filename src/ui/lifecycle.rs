@@ -67,8 +67,9 @@ impl Workspace {
         });
         settings::set_appearance(window);
         cx.observe_window_activation(window, |w, window, cx| {
-            if window.is_window_active()
-                && w.panes.parent.is_none()
+            if !window.is_window_active() {
+                w.finish_resize(cx);
+            } else if w.panes.parent.is_none()
                 && w.extensions.settings.follow_system_language
                 && w.extensions.settings.custom_language.is_none()
             {

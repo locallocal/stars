@@ -221,18 +221,20 @@ impl Workspace {
                                 .child(icon("down", MUTED, 11.)),
                         )
                         .child(grow())
-                        .child(label(
-                            tr!(
-                                "已检测到 {0} / 10",
-                                self.launcher
-                                    .available
-                                    .iter()
-                                    .filter(|&&a| a != "shell")
-                                    .count()
-                            ),
-                            MUTED,
-                            Role::Caption,
-                        ))
+                        .when(px(w) > Role::Body.width_for(21) + px(102.), |d| {
+                            d.child(label(
+                                tr!(
+                                    "已检测到 {0} / 10",
+                                    self.launcher
+                                        .available
+                                        .iter()
+                                        .filter(|&&a| a != "shell")
+                                        .count()
+                                ),
+                                MUTED,
+                                Role::Caption,
+                            ))
+                        })
                         .child(
                             self.button("launch-paths", Act::Modal(Dialog::Programs), cx)
                                 .child(label("配置", BLUE, Role::Body)),
@@ -270,23 +272,20 @@ impl Workspace {
                             d.border_color(rgb(GOLD))
                         })
                         .child(p.icon(if roomy { 20. } else { 17. }))
-                        .child(
-                            label(
-                                p.name,
-                                if ready { MAIN } else { SUB },
-                                if self.settings.prefs.default_agent == p.id && ready {
-                                    Role::Emphasis
-                                } else {
-                                    Role::Body
-                                },
-                            )
-                            .truncate(),
-                        )
-                        .child(grow())
+                        .child(fitted_label(
+                            p.name,
+                            if ready { MAIN } else { SUB },
+                            if self.settings.prefs.default_agent == p.id && ready {
+                                Role::Emphasis
+                            } else {
+                                Role::Body
+                            },
+                        ))
                         .when(ready, |d| d.child(dot(GREEN)))
-                        .when(!ready && wide, |d| {
-                            d.child(label("未检测到", MUTED, Role::Caption))
-                        }),
+                        .when(
+                            !ready && wide && px(w) >= Role::Body.width_for(31) + px(150.),
+                            |d| d.child(label("未检测到", MUTED, Role::Caption)),
+                        ),
                     );
                 }
                 panel = panel.child(line);
