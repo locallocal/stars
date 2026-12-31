@@ -8,7 +8,7 @@ mod tests;
 mod viewport;
 
 use super::*;
-pub(super) use navigation::Sidebar;
+pub(super) use navigation::{Sidebar, hint};
 pub(super) use resize::Panel;
 
 const RAIL: f32 = 56.;
@@ -94,6 +94,7 @@ impl Render for Workspace {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|w, _, win, cx| {
+                    w.end_preview_drag();
                     if w.layout.resize.is_some() {
                         w.finish_resize(cx);
                     } else {
@@ -101,11 +102,15 @@ impl Render for Workspace {
                     }
                 }),
             )
-            .on_mouse_move(cx.listener(|w, e: &MouseMoveEvent, _, cx| w.adjust_divider(e, cx)))
+            .on_mouse_move(cx.listener(|w, e: &MouseMoveEvent, window, cx| {
+                w.adjust_divider(e, cx);
+                w.drag_preview(e, window, cx);
+            }))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|w, _, _, cx| {
                     w.end_drag(cx);
+                    w.end_preview_drag();
                     w.finish_resize(cx);
                     w.terminal.selecting = false;
                 }),

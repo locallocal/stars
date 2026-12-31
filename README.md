@@ -39,7 +39,7 @@ The first build downloads Cargo dependencies and the Ghostty VT framework. You c
 
 1. **Open a project.** Press **⌘O** to choose a folder, then **⌘T** to start your shell. In a Git repository, try `git status`.
 2. **Start an agent.** Install and sign in to your preferred CLI separately. Press **⌘N** and choose a CLI with a green dot. If Stars cannot find it, use **Configure → Choose program**.
-3. **Inspect the result.** Press **⌘⇧J** to switch between Terminal and Chat in the same agent session. Open **Diff** on the right, select a file and click a changed line to leave a comment. **Esc** returns to the session.
+3. **Inspect the result.** Press **⌘⇧J** to switch between Terminal and Chat in the same agent session. Open **Diff** on the right and select a file. Drag across code to select it, or click the line number or **+** beside a change to leave a comment. **Esc** returns to the session.
 
 Stars has [presets for ten CLIs](docs/workspace.en.md#connect-a-cli). Each CLI handles its own authentication, model requests and billing.
 

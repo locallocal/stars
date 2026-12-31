@@ -20,5 +20,6 @@ subtle	2.6.1	BSD-3-Clause	https://github.com/dalek-cryptography/subtle
 sys-locale	0.3.2	MIT OR Apache-2.0	https://github.com/1Password/sys-locale
 sysinfo	0.37.2	MIT	https://github.com/GuillaumeGomez/sysinfo
 tempfile	3.27.0	MIT OR Apache-2.0	https://github.com/Stebalien/tempfile
+two-face	0.5.3+bat-0.27.0	MIT OR Apache-2.0	https://codeberg.org/CosmicHarper/two-face
 unicode-width	0.2.3	MIT OR Apache-2.0	https://github.com/unicode-rs/unicode-width
 windows-sys	0.61.2	MIT OR Apache-2.0	https://github.com/microsoft/windows-rs

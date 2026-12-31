@@ -65,7 +65,7 @@ impl Workspace {
             }
             Update::Project(project, select) => self.show_project(project, select),
             Update::Preview(root, path, diff, contents) => {
-                self.show_preview(root, path, diff, contents)
+                self.show_preview(root, path, diff, contents, cx)
             }
             Update::Started(s) => {
                 self.busy = false;
@@ -181,10 +181,19 @@ impl Workspace {
         self.rebuild_tree();
     }
 
-    fn show_preview(&mut self, root: PathBuf, path: String, diff: bool, contents: String) {
+    fn show_preview(
+        &mut self,
+        root: PathBuf,
+        path: String,
+        diff: bool,
+        contents: String,
+        cx: &mut Cx,
+    ) {
         if self.project.as_ref().is_some_and(|p| p.root == root)
             && self.inspector.accept_preview(path, diff, &contents)
+            && let Some(preview) = &self.inspector.preview
         {
+            preview.highlight(cx);
             self.locate_note();
             self.marked.clear();
         }
