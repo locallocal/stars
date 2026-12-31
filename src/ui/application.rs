@@ -18,7 +18,7 @@ fn initial_project() -> Option<PathBuf> {
 }
 
 fn minimum_size() -> Size<Pixels> {
-    size(px(720.), px(480.))
+    size(px(super::layout::MIN_WINDOW_WIDTH), px(480.))
 }
 
 fn window_size(available: Size<Pixels>, preference: Option<&str>) -> Size<Pixels> {

@@ -89,7 +89,7 @@ impl Workspace {
             if page == Page::About {
                 nav = nav.child(Sidebar::divider());
             }
-            let button = self.button(
+            let button = self.plain_button(
                 ("settings-page", page as usize),
                 act(Action::Open(page)),
                 cx,
@@ -125,14 +125,14 @@ impl Workspace {
                     .window_control_area(WindowControlArea::Drag),
             )
             .child(Sidebar::search(
-                self.button("settings-search", act(Action::Search), cx),
+                self.plain_button("settings-search", act(Action::Search), cx),
                 text,
                 state.searching,
             ))
             .child(nav)
             .child(
-                Sidebar::footer(self.button("settings-back", act(Action::Back), cx))
-                    .child(icon("back", SUB, 17.))
+                Sidebar::footer(self.plain_button("settings-back", act(Action::Back), cx))
+                    .child(Sidebar::symbol("back", false, 17.))
                     .child(fitted_label(
                         if sidebar.compact {
                             "返回"

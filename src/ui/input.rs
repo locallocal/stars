@@ -191,21 +191,26 @@ impl Workspace {
             self.apply(settings::open(), window, cx);
             return;
         }
-        if self.deck.is_some() {
-            match binding {
-                Some(Binding::Runs) => self.apply(Act::Deck(None), window, cx),
-                Some(Binding::Jump) => self.apply(Act::Modal(Dialog::Jump), window, cx),
-                Some(Binding::Cycle) => self.apply(Act::Cycle, window, cx),
-                _ if key == "escape" => self.apply(Act::Deck(None), window, cx),
-                _ => return,
+        // Only shortcuts for the shared sidebar follow the user into a tool.
+        let sidebar_shortcut = matches!(
+            binding,
+            Some(
+                Binding::Side
+                    | Binding::New
+                    | Binding::Dashboard
+                    | Binding::Runs
+                    | Binding::Jump
+                    | Binding::Cycle
+                    | Binding::Open
+            )
+        );
+        if !self.on_workspace() && !sidebar_shortcut {
+            if self.obs.visible {
+                self.obs_key(key, cx);
+            } else if key == "escape" {
+                self.apply(Act::Deck(None), window, cx);
             }
             cx.stop_propagation();
-            return;
-        }
-        if self.obs.visible {
-            self.obs_key(key, cx);
-            cx.stop_propagation();
-            cx.notify();
             return;
         }
         let action = if let Some(binding) = binding {
@@ -215,7 +220,7 @@ impl Workspace {
                 Binding::Review => Act::Modal(Dialog::Branch("review")),
                 Binding::Dashboard => Act::Dashboard,
                 Binding::Open => Act::Open,
-                Binding::Runs => Act::Deck(Some(Deck::Runs)),
+                Binding::Runs => Act::Deck((self.deck != Some(Deck::Runs)).then_some(Deck::Runs)),
                 Binding::Split | Binding::Stack => {
                     Act::Pane(panes::Action::Split(binding == Binding::Stack))
                 }

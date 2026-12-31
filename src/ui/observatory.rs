@@ -76,6 +76,14 @@ pub(super) struct State {
     copied: bool,
 }
 
+impl State {
+    pub(super) fn toggle(&mut self) {
+        self.visible = !self.visible;
+        self.menu = None;
+        self.copied = false;
+    }
+}
+
 #[derive(Clone)]
 pub(super) enum Action {
     Period(Period),

@@ -13,12 +13,15 @@ pub(super) use resize::Panel;
 
 const RAIL: f32 = 56.;
 const HEADER: f32 = 44.;
+pub(super) const MIN_WINDOW_WIDTH: f32 = 720.;
+const MIN_TOOL_WIDTH: f32 = MIN_WINDOW_WIDTH - RAIL;
 
 #[derive(Default)]
 pub(super) struct State {
     pub(super) sidebar: Option<bool>,
     pub(super) drawer: Option<bool>,
     pub(super) compact: bool,
+    pub(super) compact_runs: bool,
     pub(super) drawer_width: f32,
     pub(super) sidebar_width: f32,
     resize: Option<resize::Resize>,
@@ -50,7 +53,9 @@ impl Render for Workspace {
         let height = f32::from(viewport.height);
         let columns = self.layout.measure(width);
         if self.run_preview.is_some()
-            && (self.deck != Some(Deck::Runs) || self.layout.compact || !self.runs.show_surface())
+            && (self.deck != Some(Deck::Runs)
+                || self.layout.compact_runs
+                || !self.runs.show_surface())
         {
             self.close_run_preview();
         }
@@ -70,49 +75,8 @@ impl Render for Workspace {
                 .bg(rgb(CODE))
                 .p(px(11.))
                 .child(self.terminal(cx))
-        } else if let Some(deck) = self.deck {
-            self.deck_page(deck, width, height, cx)
-        } else if self.obs.visible {
-            div()
-                .flex_1()
-                .min_h_0()
-                .w_full()
-                .child(self.observatory(width, height - HEADER, cx))
         } else {
-            let mut body = row()
-                .relative()
-                .flex_1()
-                .min_h_0()
-                .w_full()
-                .child(self.sidebar_panel(columns.expanded, columns.sidebar, height, cx))
-                .child(div().flex_1().min_w_0().h_full().child(self.tiling(
-                    columns.center,
-                    height - HEADER,
-                    cx,
-                )));
-            if columns.drawer > 0. {
-                let right = self.inspector(columns.drawer, cx);
-                body = if columns.overlay {
-                    body.child(
-                        div()
-                            .id("overlay")
-                            .absolute()
-                            .right_0()
-                            .top_0()
-                            .h_full()
-                            .occlude()
-                            .child(right),
-                    )
-                } else {
-                    body.child(right)
-                };
-            }
-            body.when(columns.expanded, |row| {
-                row.child(self.resize_handle(Panel::Sidebar, columns.sidebar, cx))
-            })
-            .when(columns.drawer > 0., |row| {
-                row.child(self.resize_handle(Panel::Drawer, columns.drawer, cx))
-            })
+            self.main_body(columns, width, height, cx)
         };
         let focus = self.focus.clone();
         let entity = cx.entity();
@@ -184,5 +148,81 @@ impl Render for Workspace {
                 .absolute()
                 .size_full(),
             )
+    }
+}
+
+impl Workspace {
+    pub(super) fn on_workspace(&self) -> bool {
+        self.deck.is_none() && !self.obs.visible
+    }
+
+    fn main_body(&mut self, columns: Columns, width: f32, height: f32, cx: &mut Cx) -> Div {
+        // Keep the sidebar and its scroll handles mounted across page changes.
+        // On small windows, scroll the tool alone rather than hiding navigation.
+        let page_width = (width - columns.sidebar).max(MIN_TOOL_WIDTH);
+        let content = match self.deck {
+            Some(Deck::Settings) => return self.settings_view(width, height, cx),
+            Some(Deck::Hosts) => self.hosts_view(cx),
+            Some(Deck::Extensions) => self.extensions_view(cx),
+            Some(Deck::Remote) => self.remote_view(cx),
+            Some(Deck::Runs) => self.runs_view(cx),
+            Some(Deck::Race) => self.race_view(cx),
+            Some(Deck::Bots) => self.bots_view(cx),
+            Some(Deck::Issues) => self.issues_view(cx),
+            None if self.obs.visible => self.observatory(page_width, height - HEADER, cx),
+            None => self.tiling(columns.center, height - HEADER, cx),
+        };
+        let center = div().flex_1().min_w_0().h_full();
+        let center = if self.on_workspace() {
+            center.child(content).into_any_element()
+        } else {
+            let mut viewport = center
+                .id(("tool-viewport", self.deck.map_or(0, |d| d as usize + 1)))
+                .overflow_x_scroll();
+            // A vertical wheel gesture belongs to the inner page.
+            viewport.style().restrict_scroll_to_axis = Some(true);
+            viewport
+                .child(
+                    div()
+                        .debug_selector(|| "tool-content".into())
+                        .relative()
+                        .w(px(page_width))
+                        .h_full()
+                        .overflow_hidden()
+                        .child(content),
+                )
+                .into_any_element()
+        };
+        let show_drawer = self.on_workspace() && columns.drawer > 0.;
+        let mut body = row()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(self.sidebar_panel(columns.expanded, columns.sidebar, height, cx))
+            .child(center);
+        if show_drawer {
+            let right = self.inspector(columns.drawer, cx);
+            body = if columns.overlay {
+                body.child(
+                    div()
+                        .id("overlay")
+                        .absolute()
+                        .right_0()
+                        .top_0()
+                        .h_full()
+                        .occlude()
+                        .child(right),
+                )
+            } else {
+                body.child(right)
+            };
+        }
+        body.when(columns.expanded, |row| {
+            row.child(self.resize_handle(Panel::Sidebar, columns.sidebar, cx))
+        })
+        .when(show_drawer, |row| {
+            row.child(self.resize_handle(Panel::Drawer, columns.drawer, cx))
+        })
     }
 }
