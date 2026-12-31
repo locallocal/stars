@@ -173,7 +173,6 @@ impl Workspace {
             col()
                 .size_full()
                 .overflow_hidden()
-                .bg(rgb(CODE))
                 .cursor_pointer()
                 .on_mouse_down(
                     MouseButton::Left,
@@ -185,7 +184,7 @@ impl Workspace {
                         .px(px(12.))
                         .flex_shrink_0()
                         .gap(px(6.))
-                        .bg(rgb(SIDE))
+                        .bg(self.background_options().surface(SIDE))
                         .child(self.tab_handle(id, p).min_w_0().child(p.icon(14.)).child(
                             label(format!("{}  #{id}", p.name), MAIN, Role::Emphasis).truncate(),
                         ))
@@ -205,6 +204,7 @@ impl Workspace {
                         .min_h_0()
                         .flex_1()
                         .p(px(8.))
+                        .bg(rgb(CODE))
                         .child(self.background_view(id, h, cx)),
                 )
                 .into_any_element()

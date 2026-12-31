@@ -122,7 +122,7 @@ impl Workspace {
             .into()
         };
         sidebar
-            .frame(true)
+            .frame(true, self.background_options())
             .child(
                 sidebar
                     .brand("设置")
@@ -282,7 +282,6 @@ impl Workspace {
             .flex_1()
             .min_h_0()
             .relative()
-            .bg(rgb(CANVAS))
             .child(self.settings_sidebar(side, cx))
             .child(
                 col().flex_1().min_w_0().h_full().items_center().child(
@@ -308,8 +307,12 @@ impl Workspace {
                             .gap(px(18.))
                             .child(section("恢复通用设置？"))
                             .child(
-                                label("仅重置外观、语言、字体和启动与退出选项。", SUB, Role::Body)
-                                    .whitespace_normal(),
+                                label(
+                                    "仅重置外观、语言、背景效果、字体和启动与退出选项。",
+                                    SUB,
+                                    Role::Body,
+                                )
+                                .whitespace_normal(),
                             )
                             .child(
                                 row()

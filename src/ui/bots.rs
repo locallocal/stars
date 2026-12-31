@@ -402,7 +402,6 @@ impl Workspace {
             .relative()
             .size_full()
             .min_h_0()
-            .bg(rgb(CANVAS))
             .child(self.bots_header(width, cx))
             .child(self.bots_nav(needs, width, cx));
         if let Some((message, ink)) = &state.notice {

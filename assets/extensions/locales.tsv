@@ -550,12 +550,23 @@ Cron · 分 时 日 月 星期	Cron · minute heure jour mois jour de la semaine
 已自动保存	Enregistré automatiquement	Saved automatically	自動保存済み	자동 저장됨	Automatisch gespeichert
 恢复默认值	Rétablir les valeurs par défaut	Reset to defaults	初期設定に戻す	기본값으로 복원	Zurücksetzen
 恢复通用设置？	Réinitialiser les réglages généraux ?	Reset general settings?	一般設定を初期化しますか？	일반 설정을 초기화할까요?	Allgemeine Einstellungen zurücksetzen?
-仅重置外观、语言、字体和启动与退出选项。	Seuls l’apparence, la langue, les polices et les options de démarrage et de fermeture seront réinitialisés.	Only appearance, language, fonts, startup and quit options will be reset.	外観、言語、フォント、起動と終了の設定だけが初期化されます。	모양, 언어, 글꼴, 시작 및 종료 옵션만 초기화됩니다.	Nur Darstellung, Sprache, Schriften und die Optionen für Start und Beenden werden zurückgesetzt.
+仅重置外观、语言、背景效果、字体和启动与退出选项。	Seuls l’apparence, la langue, les effets d’arrière-plan, les polices et les options de démarrage et de fermeture seront réinitialisés.	Only appearance, language, background effects, fonts, startup and quit options will be reset.	外観、言語、背景効果、フォント、起動と終了の設定だけが初期化されます。	모양, 언어, 배경 효과, 글꼴, 시작 및 종료 옵션만 초기화됩니다.	Nur Darstellung, Sprache, Hintergrundeffekte, Schriften und die Optionen für Start und Beenden werden zurückgesetzt.
 外观与语言	Apparence et langue	Appearance and language	外観と言語	모양 및 언어	Darstellung und Sprache
 配色主题	Thème de couleurs	Color theme	カラーテーマ	색상 테마	Farbschema
 跟随系统	Système	System	システム	시스템 설정	System
 浅色主题	Thème clair	Light theme	ライトテーマ	라이트 테마	Helles Design
 深色主题	Thème sombre	Dark theme	ダークテーマ	다크 테마	Dunkles Design
+背景效果	Effets d’arrière-plan	Background effects	背景効果	배경 효과	Hintergrundeffekte
+点阵	Grille de points	Dot grid	ドットグリッド	점 격자	Punktraster
+流星	Météores	Meteors	流れ星	유성	Sternschnuppen
+满天闪星	Étoiles scintillantes	Twinkling stars	きらめく星空	반짝이는 별	Funkelnde Sterne
+雨夜	Nuit pluvieuse	Rainy night	雨の夜	비 내리는 밤	Regennacht
+星轨	Orbites	Orbits	星の軌道	별의 궤도	Umlaufbahnen
+萤火	Lucioles	Fireflies	蛍	반딧불이	Glühwürmchen
+光斑	Bokeh	Bokeh	玉ボケ	보케	Bokeh
+极光	Aurore boréale	Aurora	オーロラ	오로라	Polarlicht
+效果强度	Intensité	Intensity	効果の強さ	효과 강도	Intensität
+减少动态效果	Réduire les animations	Reduce motion	視差効果を減らす	동작 줄이기	Bewegung reduzieren
 字体	Polices	Fonts	フォント	글꼴	Schriften
 界面字体	Police de l’interface	Interface font	UI フォント	인터페이스 글꼴	UI-Schrift
 终端字体	Police du terminal	Terminal font	端末フォント	터미널 글꼴	Terminalschrift

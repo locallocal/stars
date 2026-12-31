@@ -10,6 +10,7 @@ macro_rules! tr {
 
 mod actions;
 mod application;
+mod background;
 mod bots;
 mod chat;
 mod components;

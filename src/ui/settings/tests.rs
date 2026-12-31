@@ -2,17 +2,31 @@ use super::{Action, Page, Role, open};
 use crate::{
     extensions::{Settings, locale, themes},
     ui::{
-        Act, Cmd, Deck, Dialog, Update, settings,
+        Act, Cmd, Deck, Dialog, Update,
+        background::{Kind, Options},
+        settings,
         tests::{act, fixture},
     },
 };
-use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
+use gpui::{
+    Modifiers, MouseButton, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext,
+    point, px, size,
+};
 
 fn click(cx: &mut VisualTestContext, name: &'static str) {
     let bounds = cx
         .debug_bounds(name)
         .unwrap_or_else(|| panic!("missing control {name}"));
     cx.simulate_click(bounds.center(), Modifiers::none());
+    cx.run_until_parked();
+}
+
+fn scroll_settings(cx: &mut VisualTestContext, distance: f32) {
+    cx.simulate_event(ScrollWheelEvent {
+        position: point(px(575.), px(180.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-distance))),
+        ..Default::default()
+    });
     cx.run_until_parked();
 }
 
@@ -99,6 +113,7 @@ fn fonts_save_reset_and_failures_are_scoped_to_preferences(cx: &mut TestAppConte
     });
     cx.simulate_resize(size(px(1360.), px(860.)));
     act(&view, cx, open());
+    scroll_settings(cx, 420.);
     click(cx, "ui-font");
     cx.simulate_input("Men");
     cx.simulate_keystrokes("enter");
@@ -174,8 +189,6 @@ fn unreadable_preferences_and_extension_grants_are_preserved(cx: &mut TestAppCon
 
 #[gpui::test]
 fn resize_commits_both_panel_preferences_on_release(cx: &mut TestAppContext) {
-    use gpui::{MouseButton, point};
-
     let (view, cx, _rx) = fixture(cx);
     let tmp = tempfile::tempdir().unwrap();
     let path = tmp.path().join("preferences.json");
@@ -423,4 +436,131 @@ fn terminal_settings_link_returns_from_the_shared_fleet_without_losing_a_draft(
         !rx.try_iter()
             .any(|c| matches!(c, Cmd::OpenHost(..) | Cmd::Input(..) | Cmd::Start(..)))
     );
+}
+
+#[gpui::test]
+fn all_background_presets_persist_and_switches_preserve_selection(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("preferences.json");
+    view.update(cx, |w, _| w.settings.path = Some(path.clone()));
+    cx.simulate_resize(size(px(1360.), px(1040.)));
+    act(&view, cx, open());
+    assert_eq!(
+        view.read_with(cx, |w, _| w.background_options()),
+        Options::default()
+    );
+    for (id, kind) in [
+        ("background-dots", Kind::Dots),
+        ("background-meteors", Kind::Meteors),
+        ("background-stars", Kind::Stars),
+        ("background-rain", Kind::Rain),
+        ("background-orbits", Kind::Orbits),
+        ("background-fireflies", Kind::Fireflies),
+        ("background-bokeh", Kind::Bokeh),
+        ("background-aurora", Kind::Aurora),
+    ] {
+        click(cx, id);
+        assert_eq!(view.read_with(cx, |w, _| w.background_options().kind), kind);
+        assert_eq!(
+            super::Preferences::load(&path).unwrap().background.kind,
+            kind
+        );
+    }
+    click(cx, "background-reduce");
+    click(cx, "background-enabled");
+    let hidden = super::Preferences::load(&path).unwrap().background;
+    assert!(!hidden.enabled && hidden.reduced_motion && hidden.kind == Kind::Aurora);
+    click(cx, "background-enabled");
+    assert_eq!(
+        view.read_with(cx, |w, _| w.background_options()),
+        Options {
+            enabled: true,
+            ..hidden
+        }
+    );
+    act(&view, cx, Act::Settings(Action::Reset));
+    cx.simulate_keystrokes("enter");
+    assert_eq!(
+        super::Preferences::load(&path).unwrap().background,
+        Options::default()
+    );
+    assert!(view.read_with(cx, |w, _| w.library.current == Some(7)));
+    assert!(!rx.try_iter().any(|cmd| matches!(
+        cmd,
+        Cmd::Input(..) | Cmd::Deliver(..) | Cmd::Close(..) | Cmd::Start(..)
+    )));
+}
+
+#[gpui::test]
+fn background_intensity_previews_then_commits_or_cancels(cx: &mut TestAppContext) {
+    let (view, cx, _) = fixture(cx);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("preferences.json");
+    view.update(cx, |w, _| w.settings.path = Some(path.clone()));
+    cx.simulate_resize(size(px(1360.), px(1040.)));
+    act(&view, cx, open());
+    let slider = cx.debug_bounds("background-intensity").unwrap();
+    let from = slider.center();
+    let end = point(slider.right() + px(24.), from.y);
+    let saved = || {
+        super::Preferences::load(&path)
+            .unwrap()
+            .background
+            .intensity
+    };
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    assert_eq!(
+        view.read_with(cx, |w, _| w.background_options().intensity),
+        50
+    );
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
+    assert_eq!(
+        view.read_with(cx, |w, _| w.background_options().intensity),
+        100
+    );
+    assert!(!path.exists());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+    assert_eq!(saved(), 100);
+    cx.simulate_keystrokes("left");
+    assert_eq!(saved(), 99);
+    cx.simulate_keystrokes("home left");
+    assert_eq!(saved(), 0);
+    cx.simulate_keystrokes("end right");
+    assert_eq!(saved(), 100);
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    cx.simulate_keystrokes("escape");
+    cx.simulate_mouse_up(from, MouseButton::Left, Modifiers::none());
+    assert!(view.read_with(cx, |w, _| w.deck == Some(Deck::Settings)
+        && w.background_options().intensity == 100));
+    assert_eq!(saved(), 100);
+    view.update(cx, |w, _| {
+        w.settings.path = Some(dir.path().join("missing/prefs"))
+    });
+    click(cx, "background-intensity");
+    assert!(view.read_with(cx, |w, _| w.settings.failure.is_some()
+        && w.background_options().intensity == 100));
+}
+
+#[gpui::test]
+fn background_grid_wraps_at_narrow_width_and_presets_are_searchable(cx: &mut TestAppContext) {
+    let (view, cx, _) = fixture(cx);
+    cx.simulate_resize(size(px(720.), px(480.)));
+    view.update(cx, |w, cx| w.change_prefs(cx, |p| p.ui_size = 19));
+    act(&view, cx, open());
+    scroll_settings(cx, 360.);
+    let dots = cx.debug_bounds("background-dots").unwrap();
+    let meteors = cx.debug_bounds("background-meteors").unwrap();
+    let stars = cx.debug_bounds("background-stars").unwrap();
+    assert!(dots.right() < meteors.left() && dots.top() == meteors.top());
+    assert!(dots.left() == stars.left() && stars.top() > dots.bottom());
+    assert!(dots.left() >= px(260.) && meteors.right() <= px(720.));
+    for lang in 0..locale::LANGUAGES.len() {
+        locale::activate(lang, Default::default());
+        for kind in Kind::ALL {
+            use crate::ui::UiText;
+            assert!(Page::General.matches(&kind.label().ui_text().to_lowercase()));
+        }
+    }
+    locale::activate(0, Default::default());
 }

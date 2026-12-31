@@ -270,7 +270,7 @@ impl Workspace {
         let mut nav = col()
             .w(px(width))
             .flex_shrink_0()
-            .bg(rgb(SIDE))
+            .bg(self.background_options().surface(SIDE))
             .h_full()
             .p(px(12.))
             .gap(px(10.))
@@ -357,7 +357,6 @@ impl Workspace {
         let mut root = row()
             .relative()
             .size_full()
-            .bg(rgb(CANVAS))
             .child(self.hosts_nav(nav_width, cx))
             .child(content);
         if let (Some(menu), Some(draft)) = (&state.picker, &state.draft) {

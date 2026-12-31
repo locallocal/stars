@@ -154,7 +154,6 @@ impl Workspace {
             .flex_1()
             .min_w_0()
             .h_full()
-            .bg(rgb(CANVAS))
             .overflow_hidden()
             .child(bar);
         let content = div().relative().min_h_0().flex_1().overflow_hidden();

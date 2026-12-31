@@ -4,7 +4,7 @@ use super::{
     notes,
 };
 use crate::session::Metrics;
-use gpui::{Entity, px, size};
+use gpui::{AppContext, Entity, px, size};
 use gpui::{TestAppContext, VisualTestContext};
 use std::{path::PathBuf, sync::Arc};
 pub(super) fn fixture(
@@ -16,7 +16,11 @@ pub(super) fn fixture(
 ) {
     let (send, recv) = std::sync::mpsc::sync_channel(512);
     let (events, updates) = async_channel::bounded(32);
-    let (view, cx) = cx.add_window_view(|w, cx| Workspace::new(send, updates, w, cx));
+    let (desktop, cx) = cx.add_window_view(|w, cx| {
+        let workspace = cx.new(|cx| Workspace::new(send, updates, w, cx));
+        super::background::Desktop::new(workspace, w, cx)
+    });
+    let view = desktop.read_with(cx, |d, _| d.workspace.clone());
     let root = PathBuf::from("/test");
     let project = Snapshot {
         root: root.clone(),

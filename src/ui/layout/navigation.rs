@@ -75,14 +75,14 @@ impl Sidebar {
         }
     }
 
-    pub(in crate::ui) fn frame(self, settings: bool) -> Div {
+    pub(in crate::ui) fn frame(self, settings: bool, background: background::Options) -> Div {
         // The workspace already has a title bar. Reserve its exact height on
         // the settings page so the logo and navigation never move on entry.
         col()
             .w(px(self.width))
             .h_full()
             .flex_shrink_0()
-            .bg(rgb(SIDE))
+            .bg(background.surface(SIDE))
             .border_r_1()
             .border_color(rgb(BORDER))
             .px(px(INSET))

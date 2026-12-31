@@ -254,6 +254,7 @@ impl Workspace {
                     .child(choices)
                     .child(form),
             )
+            .child(self.background_settings(group(), w, h, col_w, cx))
             .child(
                 group()
                     .child(section("字体"))

@@ -71,6 +71,7 @@ impl Workspace {
                 w.refresh_motion_preference(cx);
             }
             if !window.is_window_active() {
+                w.finish_background_intensity(cx);
                 w.finish_resize(cx);
             } else if w.panes.parent.is_none()
                 && w.extensions.settings.follow_system_language
@@ -83,6 +84,7 @@ impl Workspace {
                     cx.refresh_windows();
                 }
             }
+            cx.notify();
         })
         .detach();
         cx.observe_window_appearance(window, |w, window, cx| {

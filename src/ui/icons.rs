@@ -7,6 +7,15 @@ impl AssetSource for Assets {
         Ok(Vec::new())
     }
     fn load(&self, name: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
+        if let Some(mask) = name.strip_prefix("sky-") {
+            let bytes: &'static [u8] = match mask {
+                "glow" => include_bytes!("../../assets/background/glow.svg"),
+                "bokeh" => include_bytes!("../../assets/background/bokeh.svg"),
+                "ribbon" => include_bytes!("../../assets/background/ribbon.svg"),
+                _ => return Ok(None),
+            };
+            return Ok(Some(Cow::Borrowed(bytes)));
+        }
         if name.starts_with("flags/") {
             return Ok(crate::languages::flag(name).map(Cow::Borrowed));
         }
