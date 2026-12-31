@@ -346,7 +346,7 @@ fn scan_directory(snapshot: &mut Snapshot) -> Result<()> {
     Ok(())
 }
 
-fn sensitive(name: &str) -> bool {
+pub(crate) fn sensitive(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     name.starts_with(".env")
         || name.starts_with("id_rsa")
@@ -355,6 +355,10 @@ fn sensitive(name: &str) -> bool {
         || matches!(
             name.as_str(),
             ".git"
+                | ".codex"
+                | ".claude"
+                | ".config"
+                | ".docker"
                 | ".ssh"
                 | ".aws"
                 | ".gnupg"
@@ -401,6 +405,30 @@ fn checked(root: &Path, relative: &str) -> Result<Option<(PathBuf, fs::Metadata)
     );
     ensure!(path.canonicalize()?.starts_with(root), "文件路径越界");
     Ok(Some((path, meta)))
+}
+
+/// Cheap invalidation for posted review notes. Reuse all preview guards even
+/// for metadata probes, and never follow a redirected project directory.
+pub(crate) fn note_revision(root: &Path, relative: &str) -> Result<String> {
+    ensure!(root.canonicalize()? == root, "项目路径已变化");
+    let Some((_, meta)) = checked(root, relative)? else {
+        return Ok("missing".into());
+    };
+    let mtime = meta.modified()?.duration_since(std::time::UNIX_EPOCH)?;
+    Ok(format!("{}:{}", mtime.as_nanos(), meta.len()))
+}
+
+pub(crate) fn source_text(root: &Path, relative: &str, budget: &mut usize) -> Option<String> {
+    let (file, meta) = checked(root, relative).ok()??;
+    if meta.len() > (*budget).min(128 * 1024) as u64 {
+        return None;
+    }
+    let bytes = read_file(&file, &meta).ok()?;
+    *budget = budget.saturating_sub(bytes.len());
+    if bytes.contains(&0) {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
 }
 
 fn read_file(path: &Path, expected: &fs::Metadata) -> Result<Vec<u8>> {

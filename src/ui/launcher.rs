@@ -4,11 +4,26 @@ impl Workspace {
         let mut entries = vec![
             ("打开项目".into(), Act::Open),
             ("新建会话".into(), Act::New),
+            ("Observatory · 观星台".into(), Act::Dashboard),
+            ("账号与配额".into(), Act::Modal(Dialog::Profiles)),
+            ("Browser · 网页预览".into(), Act::Panel("browser")),
+            ("Prompts · 提示词".into(), Act::Panel("prompts")),
             ("Files · 浏览文件".into(), Act::Tab(false)),
             ("Diff · 查看变更".into(), Act::Tab(true)),
         ];
         if self.project.as_ref().is_some_and(|p| p.is_git) {
             entries.push(("新建 Worktree".into(), Act::Modal(Dialog::Create)));
+        }
+        if self.active().is_some() {
+            entries.extend([
+                ("Terminal ↔ Chat".into(), Act::Chat(chat::Action::Toggle)),
+                (
+                    "交棒 · Handoff".into(),
+                    Act::Modal(Dialog::Branch("handoff")),
+                ),
+                ("独立审查".into(), Act::Modal(Dialog::Branch("review"))),
+                ("分叉会话".into(), Act::Modal(Dialog::Branch("fork"))),
+            ]);
         }
         for s in &self.sessions {
             entries.push((
@@ -119,7 +134,13 @@ impl Workspace {
                         .w_full()
                         .mt(px(if roomy { 19. } else { 12. }))
                         .mb(px(7.))
-                        .child(label("CLI Agents", SUB, 12.).font_weight(FontWeight::MEDIUM))
+                        .child(
+                            self.button("profile-launch", Act::Modal(Dialog::Profiles), cx)
+                                .px(px(3.))
+                                .child(icon("profile", GOLD, 14.))
+                                .child(label(cut(&self.profile_label(self.profile), 13), MAIN, 12.))
+                                .child(icon("down", MUTED, 11.)),
+                        )
                         .child(grow())
                         .child(label(
                             format!(
@@ -216,13 +237,27 @@ impl Workspace {
                     .child(div().h(px(16.)).w(px(1.)).bg(rgb(GOLD)))
             })
     }
-    pub(super) fn modal(&self, dialog: &Dialog, cx: &Cx) -> impl IntoElement {
+    pub(super) fn modal(&self, dialog: &Dialog, cx: &Cx) -> AnyElement {
+        if matches!(dialog, Dialog::Note) {
+            return self.note_dialog(cx);
+        }
         let title = match dialog {
+            Dialog::Note => unreachable!(),
+            Dialog::Profiles => "账号与配额",
+            Dialog::AddProfile => "新建隔离账号",
+            Dialog::Budget(_) => "本地滚动预算",
+            Dialog::Address => "预览本地服务或项目文件",
+            Dialog::Quick => "Star Launcher",
+            Dialog::Branch(kind) => match *kind {
+                "review" => "发起独立审查",
+                "fork" => "分叉会话",
+                _ => "阶段交接 · Handoff",
+            },
             Dialog::Trees => "切换工作树",
             Dialog::Create => "新建 Git Worktree",
             Dialog::Jump => "快速跳转",
             Dialog::Programs => "配置 CLI 程序",
-            Dialog::Info => "Stars   ·   v0.1",
+            Dialog::Info => "Stars   ·   v0.3 Beta",
             Dialog::Metrics => "当前会话遥测",
             Dialog::Remove(_) => "移除项目记录",
             Dialog::Confirm { ports, .. } if !ports.is_empty() => "检测到正在监听的服务",
@@ -267,6 +302,13 @@ impl Workspace {
                 .child(label(title, RED, 12.))
         };
         match dialog {
+            Dialog::Note=>unreachable!(),
+            Dialog::Profiles=>body=body.child(self.profile_panel(cx)),
+            Dialog::Branch(kind)=>body=body.child(self.branch_panel(kind,cx)),
+            Dialog::Quick=>body=body.child(self.launch_ring(cx)),
+            Dialog::AddProfile=>body=body.child(self.field("账号别名，例如 Work")).child(paragraph("使用独立 HOME、配置和日志目录。请勿在此输入密钥。".into())).child(self.primary("add-p","创建并选用",Act::Submit,cx)),
+            Dialog::Address=>body=body.child(self.field("localhost:3000 或项目内路径")).child(paragraph("仅访问本机回环地址和项目内的预览文件。".into())).child(self.primary("browse","打开预览",Act::Submit,cx)),
+            Dialog::Budget(id)=>body=body.child(paragraph(format!("{} · 依次输入 5 小时及 7 天的 Token 上限，空格分隔，0 表示关闭。仅在 CLI 未上报配额时按每个 Agent 单独统计，顶栏以 * 标记。",self.profile_label(*id)))).child(self.field("50000 400000")).child(self.primary("save-cap","保存预算",Act::Submit,cx)),
             Dialog::Programs => {
                 body=body.child(paragraph("默认从系统路径查找。也可选择本机已安装、可信的 CLI 程序。更改只影响之后新开的会话。".into()));
                 for p in &PRESETS[..10] {
@@ -408,8 +450,9 @@ impl Workspace {
             }
             Dialog::Info => {
                 body=body.child(paragraph("Rust  ·  GPUI  ·  Ghostty VT".into()))
-                    .child(paragraph("会话直接启动本机 CLI。SQLite 仅保留项目、会话元数据和用量索引。休眠记录重新启动进程，历史对话由各 CLI 管理。".into()));
+                    .child(paragraph("会话直接启动本机 CLI。SQLite 保存本地项目、账号别名、批注与聚合用量。休眠记录重新启动进程，历史对话由各 CLI 管理。".into()));
                 for (title, key) in [
+                    ("Terminal ↔ Chat", "⇧J"),("阶段交接", "⇧H"),("跨 Agent 审查","⇧R"),
                     ("新建会话", "N"),
                     ("打开项目", "O"),
                     ("打开 Shell", "T"),
@@ -430,6 +473,9 @@ impl Workspace {
             Dialog::Metrics => {
                 if let Some(s) = self.active() {
                     let m = &s.metrics;
+                    body=body.child(row().child(label(self.profile_label(s.link.profile),GOLD,13.)).child(grow()).child(self.quota_strip()))
+                    .child(self.button("switch-account",Act::Modal(Dialog::Profiles),cx).child(label("设置新会话账号与预算",BLUE,12.)));
+                    if !m.effort.is_empty(){body=body.child(label(format!("推理档位 · {}",m.effort),SUB,12.));}
                     body = body.child(
                         label(
                             format!("{}   ·   {}", preset(&s.agent).name, m.model),
@@ -468,8 +514,8 @@ impl Workspace {
                         body = body.child(label(format!("上条命令退出码   {code}"), SUB, 12.));
                     }
                 }
-                body = body.child(paragraph(
-                    "仅显示 CLI 公开的终端信号和本地日志用量。未提供的数据以横线表示。".into(),
+                body = body.child(self.button("go-dashboard",Act::Dashboard,cx).bg(rgb(RAISED)).child(label("打开观星台",BLUE,13.))).child(paragraph(
+                    "配额来自 CLI 或标 * 的本地预算。未提供的数据以横线表示。".into(),
                 ));
             }
             Dialog::Remove(root) => {
@@ -548,5 +594,6 @@ impl Workspace {
             .justify_center()
             .bg(rgba(0x04060cc0))
             .child(body)
+            .into_any_element()
     }
 }

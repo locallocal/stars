@@ -125,7 +125,7 @@ impl Vt {
         terminal.set_default_fg_color(Some(rgb(FG)))?;
         terminal.set_default_bg_color(Some(rgb(BG)))?;
         terminal.set_size_reports(true);
-        terminal.set_xtversion(Some("Stars 0.1".into()));
+        terminal.set_xtversion(Some("Stars 0.3 Beta".into()));
         terminal.resize(cols, rows, 8, 20)?;
         Ok(Self {
             terminal,
@@ -152,6 +152,21 @@ impl Vt {
     pub fn feed(&mut self, data: &[u8]) -> Vec<u8> {
         self.terminal.vt_write(data);
         self.replies()
+    }
+    pub fn prompt(&mut self, text: &str) -> Result<Vec<u8>> {
+        let content = if self.terminal.mode(Mode::BRACKETED_PASTE)? {
+            text.to_owned()
+        } else {
+            text.replace('\n', " ")
+        };
+        let mut bytes = self.input(Input::Paste(content))?;
+        bytes.extend(self.input(Input::Key {
+            name: "enter".into(),
+            ctrl: false,
+            shift: false,
+            alt: false,
+        })?);
+        Ok(bytes)
     }
     pub fn input(&mut self, input: Input) -> Result<Vec<u8>> {
         let mut out = Vec::new();

@@ -10,6 +10,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+use crate::transcript::{Chat, Message, timestamp};
 use chrono::{DateTime, Local, Utc};
 use regex::Regex;
 use serde_json::Value;
@@ -75,6 +76,10 @@ pub struct Metrics {
     pub status: String,
     pub exit_code: Option<i32>,
     pub model: String,
+    pub effort: String,
+    pub five_hour: Option<Quota>,
+    pub seven_day: Option<Quota>,
+    pub response_ms: Option<u64>,
     /// Exclusive counts: cached and newly cached tokens have their own slots.
     pub input: u64,
     pub output: u64,
@@ -85,6 +90,81 @@ pub struct Metrics {
     pub cost_usd: Option<f64>,
     pub context_pct: Option<f64>,
     pub transcript: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Quota {
+    pub used_pct: f64,
+    pub resets_at: i64,
+}
+
+fn read_limits(payload: &Value, m: &mut Metrics) {
+    for limits in [
+        payload.get("rate_limits"),
+        payload.get("rateLimits"),
+        payload.pointer("/info/rate_limits"),
+        payload.get("quotas"),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let mut read = |key: &str, window: &Value| {
+            let used = [
+                "used_percent",
+                "usedPercent",
+                "used_pct",
+                "used_percentage",
+                "utilization",
+            ]
+            .iter()
+            .find_map(|name| window[*name].as_f64());
+            let Some(used_pct) = used.filter(|n| (0.0..=100.0).contains(n)) else {
+                return;
+            };
+            let Some(reset) = ["resets_at", "resetsAt", "reset_at", "resetAt"]
+                .iter()
+                .find_map(|name| window.get(*name))
+            else {
+                return;
+            };
+            let resets_at = match reset.as_i64() {
+                Some(ts) if ts >= 1_000_000_000_000 => ts / 1000,
+                Some(ts) => ts,
+                None => match reset
+                    .as_str()
+                    .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+                {
+                    Some(d) => d.timestamp(),
+                    None => return,
+                },
+            };
+            if resets_at <= 0 {
+                return;
+            }
+            let minutes = window["window_minutes"]
+                .as_i64()
+                .or_else(|| window["windowMinutes"].as_i64())
+                .or_else(|| window["window_duration_mins"].as_i64());
+            let quota = Some(Quota {
+                used_pct,
+                resets_at,
+            });
+            match (key, minutes) {
+                (_, Some(300)) | ("five_hour" | "fiveHour" | "5h", None) => m.five_hour = quota,
+                (_, Some(10080)) | ("seven_day" | "sevenDay" | "7d", None) => m.seven_day = quota,
+                _ => {}
+            }
+        };
+        if let Some(map) = limits.as_object() {
+            for (key, value) in map {
+                read(key, value);
+            }
+        } else if let Some(list) = limits.as_array() {
+            for item in list {
+                read("", item);
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -155,10 +235,21 @@ struct Ledger {
     seen: HashMap<String, ([u64; 4], f64)>,
     sample: Option<(i64, u64)>,
     last_rate: Option<Instant>,
+    chat: Chat,
+    fork_time: Option<i64>,
+    fork: bool,
+    baseline: Option<[u64; 3]>,
+    reported_ms: Option<u64>,
 }
 
 fn count(value: &Value, name: &str) -> u64 {
     value.get(name).and_then(Value::as_u64).unwrap_or(0)
+}
+
+fn codex_counts(usage: &Value) -> [u64; 3] {
+    let input = count(usage, "input_tokens");
+    let cache = count(usage, "cached_input_tokens").min(input);
+    [input - cache, cache, count(usage, "output_tokens")]
 }
 
 impl Ledger {
@@ -166,12 +257,61 @@ impl Ledger {
         let payload = row.get("payload").unwrap_or(row);
         let message = payload.get("message").unwrap_or(payload);
         let kind = payload["type"].as_str().unwrap_or_default();
-        let stamp = row["timestamp"]
-            .as_str()
-            .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
-            .map(|d| d.timestamp_millis())
-            .or_else(|| row["timestamp"].as_i64())
-            .or_else(|| row["time"].as_i64());
+        let stamp = timestamp(row);
+        self.chat.apply(row);
+        if [
+            "forked_from_id",
+            "forkedFrom",
+            "forked_from",
+            "parentSession",
+            "parent_session_id",
+        ]
+        .iter()
+        .any(|key| !payload[*key].is_null())
+        {
+            self.fork = true;
+            self.fork_time = timestamp(payload).or(stamp);
+        }
+        if let Some(base) = payload
+            .get("fork_baseline")
+            .or_else(|| payload.pointer("/info/fork_baseline"))
+            .filter(|v| v.is_object())
+        {
+            self.baseline = Some(codex_counts(base));
+        }
+        // A fork may prefix the new journal with rows bearing the original
+        // timestamps. Retain these for continuity, never for billing or quotas.
+        if matches!((self.fork_time, stamp), (Some(start),Some(now)) if now < start) {
+            if let Some(base) = payload
+                .pointer("/info/total_token_usage")
+                .filter(|v| v.is_object())
+            {
+                self.baseline = Some(codex_counts(base));
+            }
+            return;
+        }
+        read_limits(payload, m);
+        if row.get("payload").is_some() {
+            read_limits(row, m);
+        }
+        if matches!(
+            kind,
+            "task_started" | "turn_started" | "turn.prompt" | "user_message" | "user"
+        ) {
+            self.reported_ms = None;
+        }
+        if let Some(n) = [
+            "first_token_latency_ms",
+            "time_to_first_token_ms",
+            "ttft_ms",
+            "response_ms",
+        ]
+        .iter()
+        .find_map(|key| payload[*key].as_u64())
+        {
+            self.reported_ms = Some(n);
+        }
+        m.response_ms = self.reported_ms.or(self.chat.response_ms);
 
         match kind {
             "task_started" | "turn_started" | "turn.prompt" | "user_message" | "user" => {
@@ -192,6 +332,7 @@ impl Ledger {
 
         if let Some(model) = message["model"]
             .as_str()
+            .or_else(|| message.pointer("/model/id").and_then(Value::as_str))
             .or_else(|| payload["modelId"].as_str())
             .filter(|s| {
                 !s.is_empty()
@@ -200,7 +341,50 @@ impl Ledger {
                     && !s.contains(char::is_control)
             })
         {
-            m.model = redact(model);
+            let (base, effort) = model
+                .rsplit_once('-')
+                .filter(|(_, e)| {
+                    matches!(*e, "xhigh" | "high" | "medium" | "low" | "minimal" | "max")
+                })
+                .unwrap_or((model, ""));
+            if base != m.model || !effort.is_empty() {
+                m.effort = effort.into();
+            }
+            m.model = redact(base);
+        }
+        if let Some(effort) = [
+            payload.get("effort"),
+            payload.pointer("/effort/level"),
+            payload.get("reasoning_effort"),
+            payload.pointer("/reasoning/effort"),
+            payload.pointer("/collaboration_mode/settings/reasoning_effort"),
+            message.get("effort"),
+            payload.get("thinkingLevel"),
+        ]
+        .into_iter()
+        .flatten()
+        .find_map(Value::as_str)
+        .filter(|s| {
+            !s.is_empty()
+                && s.len() <= 32
+                && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        }) {
+            m.effort = redact(effort);
+        }
+
+        if let Some(pct) = payload
+            .pointer("/context_window/used_percentage")
+            .and_then(Value::as_f64)
+            .filter(|pct| (0.0..=100.0).contains(pct))
+        {
+            m.context_pct = Some(pct);
+        }
+        if let Some(usd) = payload
+            .pointer("/cost/total_cost_usd")
+            .and_then(Value::as_f64)
+            .filter(|usd| *usd >= 0.)
+        {
+            m.cost_usd = Some(usd);
         }
 
         if let Some(usage) = payload
@@ -209,11 +393,19 @@ impl Ledger {
         {
             // Codex emits a running total, often repeated on rate-limit updates.
             // Cached input is a subset of input; reasoning is part of output.
-            let input = count(usage, "input_tokens");
-            m.cache_read = count(usage, "cached_input_tokens").min(input);
-            m.input = input - m.cache_read;
-            m.output = count(usage, "output_tokens");
             let info = &payload["info"];
+            let total = codex_counts(usage);
+            if self.fork && self.baseline.is_none() {
+                let last = codex_counts(&info["last_token_usage"]);
+                self.baseline = Some(std::array::from_fn(|i| total[i].saturating_sub(last[i])));
+            }
+            // Some CLI versions reset rather than inherit cumulative counters.
+            let mut base = self.baseline.unwrap_or_default();
+            if total.iter().zip(base).any(|(&t, b)| t < b) {
+                base = [0; 3];
+                self.baseline = Some(base);
+            }
+            [m.input, m.cache_read, m.output] = std::array::from_fn(|i| total[i] - base[i]);
             if let (Some(limit), Some(used)) = (
                 info["model_context_window"].as_u64().filter(|n| *n > 0),
                 info["last_token_usage"]["total_tokens"].as_u64(),
@@ -514,8 +706,25 @@ fn kimi_session(
     None
 }
 
-fn source(agent: &str, cwd: &Path) -> Option<Source> {
+fn confined(root: &Path, path: &Path) -> bool {
+    let Ok(tail) = path.strip_prefix(root) else {
+        return false;
+    };
+    let mut current = root.to_path_buf();
+    root.is_absolute()
+        && !root.is_symlink()
+        && tail.components().all(|part| {
+            current.push(part);
+            matches!(part, std::path::Component::Normal(_)) && !current.is_symlink()
+        })
+}
+
+fn source(agent: &str, cwd: &Path, profile: Option<&Path>) -> Option<Source> {
     let base = |key: &str, fallback: &str| {
+        if let Some(root) = profile {
+            let dir = root.join(fallback);
+            return confined(root, &dir).then_some(dir);
+        }
         env::var_os(key)
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
@@ -527,9 +736,10 @@ fn source(agent: &str, cwd: &Path) -> Option<Source> {
         "STARS_{}_LOG_DIR",
         agent.to_ascii_uppercase().replace('-', "_")
     );
-    if let Some(dir) = env::var_os(override_var)
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
+    if profile.is_none()
+        && let Some(dir) = env::var_os(override_var)
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
     {
         return Some(Source::Folder(dir));
     }
@@ -570,6 +780,7 @@ pub struct Telemetry {
     osc: Osc,
     metrics: Metrics,
     source: Option<Source>,
+    profile: Option<PathBuf>,
     cwd: PathBuf,
     started: SystemTime,
     expected: Option<String>,
@@ -583,10 +794,15 @@ pub struct Telemetry {
 impl Telemetry {
     /// Construct before spawning the PTY so stale sessions aren't candidates.
     pub fn new(agent: &str, cwd: &Path) -> Self {
+        Self::for_profile(agent, cwd, None)
+    }
+
+    pub fn for_profile(agent: &str, cwd: &Path, home: Option<&Path>) -> Self {
         Self {
             osc: Osc::default(),
             metrics: Metrics::default(),
-            source: source(agent, cwd),
+            source: source(agent, cwd, home),
+            profile: home.map(Path::to_path_buf),
             cwd: cwd.to_owned(),
             started: SystemTime::now(),
             expected: None,
@@ -607,6 +823,10 @@ impl Telemetry {
 
     pub fn feed(&mut self, bytes: &[u8]) {
         self.osc.feed(bytes, &mut self.metrics);
+    }
+
+    pub fn messages(&self) -> Vec<Message> {
+        self.ledger.chat.messages()
     }
 
     pub fn snapshot(&self) -> Metrics {
@@ -646,6 +866,13 @@ impl Telemetry {
     fn discover(&mut self) -> Option<Transcript> {
         let mut folders = match self.source.as_mut()? {
             Source::Kimi { home, offset } => {
+                if self
+                    .profile
+                    .as_deref()
+                    .is_some_and(|root| !confined(root, home))
+                {
+                    return None;
+                }
                 return kimi_session(home, offset, &self.cwd, self.expected.as_deref());
             }
             Source::Folder(dir) => vec![dir.clone()],
@@ -663,7 +890,12 @@ impl Telemetry {
         folders.dedup();
         let mut candidates = Vec::new();
         for dir in folders {
-            if dir.is_symlink() {
+            if dir.is_symlink()
+                || self
+                    .profile
+                    .as_deref()
+                    .is_some_and(|root| !confined(root, &dir))
+            {
                 continue;
             }
             // Most polls before the first prompt only need to stat a known
@@ -1040,5 +1272,52 @@ mod tests {
         t.poll();
         assert_eq!(t.snapshot().tokens, 41);
         assert_eq!(t.snapshot().cost_usd, Some(0.33));
+    }
+}
+
+#[cfg(test)]
+mod beta {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn fork_history_quota_and_response() {
+        let mut t = Telemetry::new("shell", Path::new("/demo"));
+        for v in [
+            json!({"timestamp":100,"type":"session_meta","payload":{"forked_from_id":"p"}}),
+            json!({"timestamp":50,"payload":{"info":{"total_token_usage":{"input_tokens":100,"cached_input_tokens":50,"output_tokens":18}}}}),
+            json!({"timestamp":101,"payload":{"type":"user_message","message":"hello"}}),
+            json!({"timestamp":104,"payload":{"type":"agent_message","message":"hi"}}),
+            json!({"timestamp":110,"payload":{"model":"sonnet-xhigh","rate_limits":{"primary":{"window_minutes":300,"used_percent":14.5,"resets_at":1900000000},"secondary":{"window_minutes":10080,"used_percent":38,"resets_at":1900000123000i64}},"info":{"total_token_usage":{"input_tokens":132,"cached_input_tokens":60,"output_tokens":25}}}}),
+        ] {
+            t.ledger.apply(&v, &mut t.metrics);
+        }
+        let m = t.snapshot();
+        assert_eq!(m.model, "sonnet");
+        assert_eq!(m.effort, "xhigh");
+        assert_eq!(m.tokens, 39);
+        assert_eq!(m.cache_read, 10);
+        assert_eq!(m.response_ms, Some(3));
+        assert_eq!(t.messages().len(), 2);
+        assert_eq!(m.five_hour.unwrap().used_pct, 14.5);
+        assert_eq!(m.seven_day.unwrap().resets_at, 1900000123);
+    }
+    #[test]
+    fn isolated_profile_respects_config_root_and_rejects_symlinks() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let cwd = Path::new("/test");
+        let t = Telemetry::for_profile("claude", cwd, Some(&root));
+        assert!(
+            matches!(t.source,Some(Source::Folder(path)) if path==root.join(".claude/projects/-test"))
+        );
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&root, root.join(".codex")).unwrap();
+            assert!(
+                Telemetry::for_profile("codex", cwd, Some(&root))
+                    .source
+                    .is_none()
+            );
+        }
     }
 }

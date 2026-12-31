@@ -1,3 +1,4 @@
+use super::chat::Action as Chat;
 use super::*;
 
 fn spark(values: Vec<f32>, color: u32) -> impl IntoElement {
@@ -94,17 +95,20 @@ impl Workspace {
                     .child(icon(symbol, tint, 14.))
                     .child(
                         label(
-                            if model.is_empty() {
-                                agent.into()
-                            } else {
-                                model.to_owned()
-                            },
+                            format!(
+                                "{} · {}",
+                                self.profile_label(
+                                    current.map_or(self.profile, |s| s.link.profile)
+                                ),
+                                if model.is_empty() { agent } else { model }
+                            ),
                             tint,
                             12.,
                         )
                         .truncate(),
                     ),
             )
+            .when(width >= 1260., |d| d.child(self.quota_strip()))
             .child(div().w(px(1.)).h(px(12.)).bg(rgb(LINE)))
             .child(
                 mono(format!("{tokens:>6} tok"), SUB, 11.)
@@ -176,6 +180,13 @@ impl Workspace {
                 .child(icon("logo", GOLD, 22.))
                 .child(self.glyph("open-folder", "folder", Act::Open, cx))
                 .child(self.glyph("agent", "plus", Act::New, cx))
+                .child(self.glyph("stars-obs", "activity", Act::Dashboard, cx))
+                .child(self.glyph(
+                    "stars-accounts",
+                    "profile",
+                    Act::Modal(Dialog::Profiles),
+                    cx,
+                ))
                 .child(self.glyph("jump", "search", Act::Modal(Dialog::Jump), cx))
                 .child(self.glyph("diff-rail", "diff", Act::Tab(true), cx))
                 .child(
@@ -287,7 +298,8 @@ impl Workspace {
                 .gap(px(5.))
                 .flex_shrink_0();
             let mut count = 0;
-            for s in self.sessions.iter().filter(|s| s.root == *root) {
+            for (i, depth) in panels::tree(&self.sessions, root) {
+                let s = &self.sessions[i];
                 count += 1;
                 let p = preset(&s.agent);
                 let selected = self.current == Some(s.id);
@@ -301,7 +313,24 @@ impl Workspace {
                 } else {
                     s.metrics.status.clone()
                 };
-                let color = if s.exit.is_some_and(|c| c != 0) {
+                let relation = match (s.link.parent, s.link.kind.as_str()) {
+                    (Some(n), "handoff") => format!("接棒 #{n}"),
+                    (Some(n), "review") => format!("审查 #{n}"),
+                    (Some(n), "fork") => format!("分叉 #{n}"),
+                    _ if self
+                        .sessions
+                        .iter()
+                        .any(|c| c.link.parent == Some(s.id) && c.link.kind == "handoff") =>
+                    {
+                        "已交棒".into()
+                    }
+                    _ => String::new(),
+                };
+                let color = if state == "等待输入" {
+                    GOLD
+                } else if state == "输出中" {
+                    BLUE
+                } else if s.exit.is_some_and(|c| c != 0) {
                     RED
                 } else if live {
                     GREEN
@@ -310,6 +339,7 @@ impl Workspace {
                 };
                 group = group.child(
                     row()
+                        .ml(px(depth.min(3) as f32 * 9.))
                         .rounded(px(8.))
                         .border_1()
                         .h(px(54.))
@@ -317,37 +347,60 @@ impl Workspace {
                         .border_color(rgb(if selected { 0x855e29 } else { BORDER }))
                         .bg(rgb(if selected { 0x211e1d } else { SURFACE }))
                         .child(
-                            self.button(("session", s.id as usize), Act::Session(s.id), cx)
-                                .flex_1()
-                                .min_w_0()
-                                .h_full()
-                                .px(px(10.))
-                                .child(icon(p.id, if live { p.color } else { MUTED }, 17.))
-                                .child(
-                                    col()
-                                        .gap(px(3.))
-                                        .flex_1()
-                                        .min_w_0()
-                                        .child(
-                                            row()
-                                                .gap(px(7.))
-                                                .child(
-                                                    label(
-                                                        p.name,
-                                                        if live { MAIN } else { SUB },
-                                                        13.,
-                                                    )
+                            self.button(
+                                ("session", s.id as usize),
+                                if !live && s.metrics.transcript.is_some() {
+                                    Act::History(s.id)
+                                } else {
+                                    Act::Session(s.id)
+                                },
+                                cx,
+                            )
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .px(px(10.))
+                            .child(icon(p.id, if live { p.color } else { MUTED }, 17.))
+                            .child(
+                                col()
+                                    .gap(px(3.))
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(
+                                        row()
+                                            .gap(px(7.))
+                                            .child(
+                                                label(p.name, if live { MAIN } else { SUB }, 13.)
                                                     .truncate(),
+                                            )
+                                            .child(mono(format!("#{}", s.id), MUTED, 10.)),
+                                    )
+                                    .child(
+                                        row()
+                                            .gap(px(6.))
+                                            .child(dot(color))
+                                            .when(!relation.is_empty(), |d| {
+                                                d.child(label(relation, GOLD, 10.))
+                                            })
+                                            .child(
+                                                label(
+                                                    if !live && s.metrics.transcript.is_some() {
+                                                        "休眠 · 回看".into()
+                                                    } else if s.link.profile != 0 {
+                                                        format!(
+                                                            "{} · {state}",
+                                                            self.profile_label(s.link.profile)
+                                                        )
+                                                    } else {
+                                                        state
+                                                    },
+                                                    SUB,
+                                                    11.,
                                                 )
-                                                .child(mono(format!("#{}", s.id), MUTED, 10.)),
-                                        )
-                                        .child(
-                                            row()
-                                                .gap(px(6.))
-                                                .child(dot(color))
-                                                .child(label(state, SUB, 11.).truncate()),
-                                        ),
-                                ),
+                                                .truncate(),
+                                            ),
+                                    ),
+                            ),
                         )
                         .child(
                             self.button(("stop", s.id as usize), Act::Close(Some(s.id)), cx)
@@ -404,6 +457,19 @@ impl Workspace {
                         .child(mono(format!("{MOD}N"), SUB, 11.)),
                 )
                 .child(
+                    row()
+                        .gap(px(3.))
+                        .child(
+                            self.button("observatory", Act::Dashboard, cx)
+                                .flex_1()
+                                .child(icon("activity", BLUE, 16.))
+                                .child(label("观星台", MAIN, 13.))
+                                .child(grow())
+                                .child(mono("Observatory", MUTED, 10.)),
+                        )
+                        .child(self.glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)),
+                )
+                .child(
                     self.button("quick-search", Act::Modal(Dialog::Jump), cx)
                         .h(px(32.))
                         .child(icon("search", SUB, 15.))
@@ -443,6 +509,7 @@ impl Workspace {
     }
     fn viewport(&self, w: f32, h: f32, cx: &Cx) -> Div {
         let mut bar = row()
+            .overflow_hidden()
             .h(px(44.))
             .flex_shrink_0()
             .px(px(13.))
@@ -450,20 +517,81 @@ impl Workspace {
             .border_b_1()
             .border_color(rgb(BORDER))
             .child(
-                self.button("terminal-tab", Act::Back, cx)
+                self.button("terminal-tab", Act::Chat(Chat::Terminal), cx)
+                    .px(px(6.))
                     .h(px(26.))
-                    .when(self.preview.is_none(), |d| d.bg(rgb(RAISED)))
+                    .when(self.preview.is_none() && !self.is_chat(), |d| {
+                        d.bg(rgb(RAISED))
+                    })
                     .child(icon("terminal", SUB, 14.))
                     .child(label("Terminal", MAIN, 12.)),
             );
         if let Some(s) = self.active() {
             let p = preset(&s.agent);
             bar = bar
-                .child(icon(p.id, p.color, 15.))
-                .child(label(p.name, SUB, 12.).truncate());
+                .child(
+                    self.button("chat-tab", Act::Chat(Chat::Chat), cx)
+                        .px(px(6.))
+                        .h(px(26.))
+                        .when(self.is_chat() && self.preview.is_none(), |d| {
+                            d.bg(rgb(RAISED))
+                        })
+                        .child(icon("chat", if self.is_chat() { BLUE } else { SUB }, 14.))
+                        .child(label("Chat", MAIN, 12.)),
+                )
+                .when(w > 650., |d| {
+                    d.child(self.glyph("pair", "split", Act::Chat(Chat::Split), cx))
+                })
+                .when(w > 810., |d| {
+                    d.child(icon(p.id, p.color, 15.))
+                        .child(label(p.name, SUB, 12.).truncate())
+                });
+            if let Some(v) = s.metrics.context_pct
+                && w > 580.
+            {
+                bar = bar.child(mono(
+                    format!("{v:.0}%"),
+                    if v >= 80. { GOLD } else { SUB },
+                    11.,
+                ));
+            }
+            bar = bar.child(grow());
+            if s.link.kind == "review" && s.link.parent.is_some() {
+                bar = bar.child(
+                    self.button("return", Act::Chat(Chat::Return), cx)
+                        .px(px(4.))
+                        .child(label("回传", BLUE, 12.)),
+                );
+            }
+            let warn = s.metrics.context_pct.is_some_and(|v| v >= 80.);
+            for (key, title, symbol) in [
+                ("handoff", if warn { "建议交接" } else { "交接" }, "handoff"),
+                ("review", "审查", "review"),
+                ("fork", "分叉", "branch"),
+            ] {
+                if key == "fork" && w < 456. {
+                    continue;
+                }
+                bar = bar.child(
+                    self.button(key, Act::Modal(Dialog::Branch(key)), cx)
+                        .px(px(4.))
+                        .child(icon(
+                            symbol,
+                            if key == "handoff" && warn { GOLD } else { SUB },
+                            14.,
+                        ))
+                        .when(w > 505., |d| {
+                            d.child(label(
+                                title,
+                                if key == "handoff" && warn { GOLD } else { SUB },
+                                12.,
+                            ))
+                        }),
+                );
+            }
         }
         bar = bar
-            .child(grow())
+            .when(self.active().is_none(), |d| d.child(grow()))
             .when(self.checking || self.busy || self.pending.is_some(), |d| {
                 d.child(label(
                     if self.checking {
@@ -475,8 +603,10 @@ impl Workspace {
                     11.,
                 ))
             })
-            .child(self.glyph("search-center", "search", Act::Modal(Dialog::Jump), cx))
-            .child(self.glyph("new-agent", "plus", Act::New, cx));
+            .when(w > 580., |d| {
+                d.child(self.glyph("search-center", "search", Act::Modal(Dialog::Jump), cx))
+            })
+            .child(self.glyph("new-agent", "plus", Act::Modal(Dialog::Quick), cx));
         let mut main = col()
             .flex_1()
             .min_w_0()
@@ -487,8 +617,17 @@ impl Workspace {
         let content = div().relative().min_h_0().flex_1().overflow_hidden();
         main = if let Some(p) = &self.preview {
             main.child(content.child(self.preview_panel(p, cx)))
+        } else if self.is_chat() && (!self.split || w < 620.) {
+            main.child(content.child(self.chat_panel(w, cx)))
         } else if let Some(s) = self.active() {
-            let mut term = content.bg(rgb(CODE)).p(px(13.)).child(self.terminal(cx));
+            let mut term = content
+                .bg(rgb(CODE))
+                .p(px(13.))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|ws, _, win, cx| ws.apply(Act::Chat(Chat::Focus(false)), win, cx)),
+                )
+                .child(self.terminal(cx));
             if s.exit.is_some() {
                 term = term.child(
                     self.button("restart", Act::Session(s.id), cx)
@@ -509,7 +648,20 @@ impl Workspace {
                         .child("回到底部"),
                 );
             }
-            main.child(term)
+            if self.split && self.is_chat() {
+                main.child(
+                    row().flex_1().min_h_0().child(term.h_full()).child(
+                        div()
+                            .w(relative(0.50))
+                            .h_full()
+                            .border_l_1()
+                            .border_color(rgb(LINE))
+                            .child(self.chat_panel(w * 0.5, cx)),
+                    ),
+                )
+            } else {
+                main.child(term)
+            }
         } else {
             main.child(content.child(self.launchpad(w, h, cx)))
         };
@@ -553,6 +705,13 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
+        let b = window.bounds();
+        let bounds =
+            [b.origin.x, b.origin.y, b.size.width, b.size.height].map(|n| f32::from(n) as f64);
+        if self.host_bounds != Some(bounds) {
+            self.host_bounds = Some(bounds);
+            self.send(Cmd::Position(bounds));
+        }
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
         let height = f32::from(viewport.height);
@@ -577,30 +736,42 @@ impl Render for Workspace {
             300.
         };
         let overlay = drawer && width - sw - dw < 338.;
-        let mut body = row()
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .child(self.sidebar_panel(wide, sw, cx))
-            .child(self.viewport(width - sw - if overlay { 0. } else { dw }, height, cx));
-        if drawer {
-            let right = self.inspector(dw, cx);
-            body = if overlay {
-                body.child(
-                    div()
-                        .id("overlay")
-                        .absolute()
-                        .right_0()
-                        .top_0()
-                        .h_full()
-                        .occlude()
-                        .child(right),
-                )
-            } else {
-                body.child(right)
-            };
+        if width - sw - dw < 620. {
+            self.chat_focus = true;
         }
+        let body = if self.obs.visible {
+            div()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(self.observatory(width, height - 44., cx))
+        } else {
+            let mut body = row()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(self.sidebar_panel(wide, sw, cx))
+                .child(self.viewport(width - sw - if overlay { 0. } else { dw }, height, cx));
+            if drawer {
+                let right = self.inspector(dw, cx);
+                body = if overlay {
+                    body.child(
+                        div()
+                            .id("overlay")
+                            .absolute()
+                            .right_0()
+                            .top_0()
+                            .h_full()
+                            .occlude()
+                            .child(right),
+                    )
+                } else {
+                    body.child(right)
+                };
+            }
+            body
+        };
         let focus = self.focus.clone();
         let entity = cx.entity();
         col()

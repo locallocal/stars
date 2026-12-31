@@ -17,7 +17,7 @@ esac
 target=${CARGO_TARGET_DIR:-target}
 if [[ -n ${CARGO_BUILD_TARGET:-} ]]; then target="$target/$CARGO_BUILD_TARGET"; fi
 binary="$target/$profile/stars"
-if [[ "$profile" == release || ! -x "$binary" || Cargo.toml -nt "$binary" || Cargo.lock -nt "$binary" || -n $(find src -type f -newer "$binary" -print -quit 2>/dev/null) ]]; then
+if [[ "$profile" == release || ! -x "$binary" || Cargo.toml -nt "$binary" || Cargo.lock -nt "$binary" || build.rs -nt "$binary" || -n $(find src preview -type f -newer "$binary" -print -quit 2>/dev/null) ]]; then
     if ! command -v cargo >/dev/null && [[ -x .local/cargo/bin/cargo ]]; then
         export CARGO_HOME="$PWD/.local/cargo" RUSTUP_HOME="$PWD/.local/rustup"
         export PATH="$CARGO_HOME/bin:$PATH"
@@ -39,6 +39,7 @@ else
 fi
 
 version=$(awk -F '"' '/^version[[:space:]]*=/ {print $2; exit}' Cargo.toml)
+version=${version%%[-+]*}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Invalid bundle version." >&2; exit 1; }
 identifier=dev.stars.desktop
 output=dist/Stars.app
@@ -59,8 +60,17 @@ cleanup() {
 trap cleanup EXIT
 app="$stage/Stars.app"
 plist="$app/Contents/Info.plist"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
 install -m 755 "$binary" "$app/Contents/MacOS/Stars"
+# Build the independent host from the same sources, including when packaging
+# a prebuilt debug binary from another machine or Cargo target directory.
+arch=$(lipo -archs "$binary")
+[[ "$arch" == arm64 || "$arch" == x86_64 ]] || { echo "Unsupported build architecture: $arch" >&2; exit 1; }
+helper="$app/Contents/Helpers/StarsPreview"
+xcrun --sdk macosx swiftc -swift-version 5 -target "$arch-apple-macosx13.0" -O \
+    -module-cache-path "$stage/swift-modules" preview/*.swift -o "$helper"
+codesign --force --sign - --timestamp=none "$helper"
+codesign --verify --strict "$helper"
 cat > "$plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

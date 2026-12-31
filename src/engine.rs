@@ -1,10 +1,13 @@
 //! A single writer owns session lifetimes, Ghostty and the SQLite connection.
 //! Git operations run on a serial worker so a large diff cannot stall keystrokes.
 use crate::{
+    collaboration::Inbox,
+    ledger::{Bucket, Limits, Link, Profile},
     projects::{self, Snapshot},
     pty::{self, Pty},
     store::{Session, Store},
     telemetry::{Metrics, Telemetry, redact},
+    transcript::Message,
     vt::{Frame, Input, Vt},
 };
 use anyhow::{Result, ensure};
@@ -26,7 +29,22 @@ pub enum Command {
     Preview(PathBuf, String, bool),
     Detect,
     Configure(&'static str, Option<PathBuf>),
-    Start(PathBuf, String, Option<i64>),
+    Start(PathBuf, String, Option<i64>, Link),
+    Branch(PathBuf, String, Link, String),
+    View(i64, bool),
+    History(i64),
+    Deliver(i64, String, Option<crate::notes::Request>),
+    Hook(i64, u64, Message),
+    Profile(i64),
+    AddProfile(String),
+    Budget(i64, String),
+    Dashboard,
+    Notes(PathBuf, crate::notes::Request),
+    Browser(PathBuf, String),
+    Position([f64; 4]),
+    HideBrowser,
+    Symbols(Arc<Snapshot>, String, i64),
+    Files(PathBuf, i64, Vec<PathBuf>),
     Select(Option<i64>),
     Input(i64, Input),
     Size(u16, u16),
@@ -44,6 +62,17 @@ pub enum Update {
     Project(Arc<Snapshot>, bool),
     Preview(PathBuf, String, bool, String),
     Started(Session),
+    Profiles(Vec<Profile>, i64),
+    Limits(Vec<Limits>),
+    Buckets(Vec<Bucket>),
+    Notes(PathBuf, Vec<crate::notes::Note>),
+    Messages(i64, Vec<Message>),
+    Hook(i64, Message),
+    Seed(i64, String),
+    Sent(i64, String),
+    Address(PathBuf, Option<String>),
+    Picked(PathBuf, String),
+    Symbols(i64, String, Vec<String>),
     Frame(i64, Arc<Frame>),
     Metrics(i64, Metrics),
     Exited(i64, u32),
@@ -60,12 +89,21 @@ struct Live {
     vt: Vt,
     pty: Pty,
     stats: Telemetry,
+    _inbox: Option<Inbox>,
+    run: i64,
+    accounted: Metrics,
+    agent: String,
+    messages: Vec<Message>,
+    outbox: Option<Option<crate::notes::Request>>,
     last: Metrics,
     generation: u64,
     root: PathBuf,
 }
 
 enum Scan {
+    Symbols(Arc<Snapshot>, String, i64),
+    Files(PathBuf, i64, Vec<PathBuf>),
+    History(i64, PathBuf),
     Read(PathBuf, bool),
     Create(PathBuf, String),
     Preview(PathBuf, String, bool),
@@ -76,6 +114,25 @@ fn scanner(tx: Sender, ui: Ui) -> mpsc::Sender<Scan> {
         for job in queue {
             let res: Result<()> = (|| {
                 let (root, select) = match job {
+                    Scan::Symbols(project, q, id) => {
+                        let results = crate::context::symbols(&project, q.trim_start_matches('#'));
+                        let _ = ui.send_blocking(Update::Symbols(id, q, results));
+                        return Ok(());
+                    }
+                    Scan::Files(root, id, files) => {
+                        let refs = files
+                            .iter()
+                            .take(24)
+                            .map(|f| crate::context::reference(&root, f))
+                            .collect::<Result<Vec<_>>>()?;
+                        let _ = ui.send_blocking(Update::Seed(id, refs.join(" ")));
+                        return Ok(());
+                    }
+                    Scan::History(id, path) => {
+                        let msgs = crate::transcript::history(&path)?;
+                        let _ = ui.send_blocking(Update::Messages(id, msgs));
+                        return Ok(());
+                    }
                     Scan::Read(path, select) => (path, select),
                     Scan::Create(path, slug) => {
                         (projects::create_worktree(&path, &slug)?.path, true)
@@ -123,10 +180,14 @@ pub fn start(initial: Option<PathBuf>) -> (Sender, async_channel::Receiver<Updat
                 generation: 0,
                 refresh: None,
                 refresh_inflight: false,
+                host: Default::default(),
+                host_root: None,
+                quota_refresh: Instant::now(),
             };
             let roots = core.db.roots()?;
             core.library()?;
             core.detect()?;
+            core.profiles()?;
             if let Some(path) = initial.or_else(|| roots.first().cloned()) {
                 core.jobs.send(Scan::Read(path, true))?;
             }
@@ -189,6 +250,9 @@ struct Core {
     generation: u64,
     refresh: Option<PathBuf>,
     refresh_inflight: bool,
+    host: crate::preview::Host,
+    host_root: Option<PathBuf>,
+    quota_refresh: Instant,
 }
 
 impl Core {
@@ -225,15 +289,41 @@ impl Core {
         self.send(Update::Library(self.db.roots()?, sessions));
         Ok(())
     }
+    fn profiles(&self) -> Result<()> {
+        self.send(Update::Profiles(
+            self.db.profiles()?,
+            self.db.selected_profile(),
+        ));
+        self.send(Update::Limits(self.db.limits()?));
+        Ok(())
+    }
+    fn sample(db: &Store, ui: &Ui, id: i64, l: &mut Live, exit: Option<i64>) -> Result<bool> {
+        l.stats.poll();
+        let messages = l.stats.messages();
+        if messages != l.messages {
+            l.messages = messages.clone();
+            let _ = ui.send_blocking(Update::Messages(id, messages));
+        }
+        let m = l.stats.snapshot();
+        let changed = m.tokens != l.last.tokens
+            || m.five_hour != l.last.five_hour
+            || m.seven_day != l.last.seven_day;
+        if m != l.last || exit.is_some() {
+            db.metrics(id, &m)?;
+            db.record(l.run, &mut l.accounted, &m, exit)?;
+            l.last = m.clone();
+            let _ = ui.send_blocking(Update::Metrics(id, m));
+        }
+        Ok(changed)
+    }
     fn poll(&mut self) -> Result<()> {
+        let mut changed = false;
         for (&id, l) in &mut self.live {
-            l.stats.poll();
-            let m = l.stats.snapshot();
-            if l.last != m {
-                self.db.metrics(id, &m)?;
-                l.last = m.clone();
-                let _ = self.ui.send_blocking(Update::Metrics(id, m));
-            }
+            changed |= Self::sample(&self.db, &self.ui, id, l, None)?;
+        }
+        if changed || self.quota_refresh.elapsed() > Duration::from_secs(30) {
+            self.quota_refresh = Instant::now();
+            self.send(Update::Limits(self.db.limits()?));
         }
         if !self.refresh_inflight
             && let Some(root) = self.refresh.take()
@@ -264,23 +354,47 @@ impl Core {
         }
         Ok(())
     }
-    fn launch(&mut self, root: PathBuf, agent: String, existing: Option<i64>) -> Result<()> {
+    fn launch(
+        &mut self,
+        root: PathBuf,
+        agent: String,
+        existing: Option<i64>,
+        mut link: Link,
+    ) -> Result<i64> {
         if let Some(id) = existing {
+            link = self
+                .db
+                .sessions()?
+                .into_iter()
+                .find(|s| s.id == id && s.root == root && s.agent == agent)
+                .ok_or_else(|| anyhow::anyhow!("会话已移除"))?
+                .link;
+            if self.live.contains_key(&id) {
+                self.active = Some(id);
+                self.resize()?;
+                return Ok(id);
+            }
+        }
+        if let Some(parent) = link.parent {
             ensure!(
                 self.db
                     .sessions()?
                     .iter()
-                    .any(|s| s.id == id && s.root == root && s.agent == agent),
-                "会话已移除"
+                    .any(|s| s.id == parent && s.root == root),
+                "父会话不可用"
             );
-            if self.live.contains_key(&id) {
-                self.active = Some(id);
-                return self.resize();
-            }
         }
+        if agent == "shell" {
+            link = Link::default();
+        }
+        let home = self.db.profile_home(link.profile, &agent)?;
         let (cols, rows) = self.size;
         let vt = Vt::new(cols, rows)?;
-        let stats = Telemetry::new(&agent, &root);
+        let stats = if home.is_none() {
+            Telemetry::new(&agent, &root)
+        } else {
+            Telemetry::for_profile(&agent, &root, home.as_deref())
+        };
         self.db.visit(&root)?;
         let id = if let Some(id) = existing {
             id
@@ -291,12 +405,22 @@ impl Core {
         let generation = self.generation;
         let tx = self.tx.clone();
         let paths = self.db.launchers()?;
+        let hook = self.tx.clone();
+        let inbox = if agent != "shell" {
+            Inbox::open(move |msg| {
+                let _ = hook.send(Command::Hook(id, generation, msg));
+            })
+            .ok()
+        } else {
+            None
+        };
         let pty = match Pty::spawn(
             &agent,
             &root,
             paths.get(&agent).map(|p| p.as_path()),
-            cols,
-            rows,
+            home.as_deref(),
+            inbox.as_ref().map(Inbox::path).as_deref(),
+            (cols, rows),
             move |e| {
                 let _ = tx.send(Command::Stream(id, generation, e));
             },
@@ -310,6 +434,8 @@ impl Core {
                 return Err(e);
             }
         };
+        self.db.set_link(id, &link)?;
+        let run = self.db.begin_run(id)?;
         let pid = pty.pid();
         let metrics = Metrics::default();
         self.db.metrics(id, &metrics)?;
@@ -320,6 +446,12 @@ impl Core {
                 pty,
                 stats,
                 last: metrics.clone(),
+                run,
+                accounted: Metrics::default(),
+                _inbox: inbox,
+                messages: vec![],
+                agent: agent.clone(),
+                outbox: None,
                 generation,
                 root: root.clone(),
             },
@@ -328,13 +460,15 @@ impl Core {
         self.dirty = true;
         self.send(Update::Started(Session {
             id,
+            link,
             root,
             agent,
             metrics,
             pid: Some(pid),
             exit: None,
         }));
-        Ok(())
+        self.send(Update::Limits(self.db.limits()?));
+        Ok(id)
     }
     fn stream(&mut self, id: i64, generation: u64, event: pty::Event) -> Result<()> {
         let Some(l) = self
@@ -366,18 +500,30 @@ impl Core {
                     l.pty.write(&reply)?;
                 }
             }
-            pty::Event::Error(e) => self.error(e),
+            pty::Event::Delivered(text) => {
+                let request = l.outbox.take().flatten();
+                self.send(Update::Sent(id, text));
+                if let Some(request) = request {
+                    let root = request.root().to_owned();
+                    self.send(Update::Notes(
+                        root,
+                        crate::notes::handle(&self.db.0, request)?,
+                    ));
+                }
+            }
+            pty::Event::Error(e) => {
+                l.outbox = None;
+                self.error(e)
+            }
             pty::Event::Exit(code) => {
                 let mut l = self.live.remove(&id).unwrap();
                 if self.active == Some(id) {
                     self.refresh = Some(l.root.clone());
                     self.send(Update::Frame(id, Arc::new(l.vt.frame()?)));
                 }
-                l.stats.poll();
-                let m = l.stats.snapshot();
-                self.send(Update::Metrics(id, m.clone()));
+                Self::sample(&self.db, &self.ui, id, &mut l, Some(code as i64))?;
                 self.send(Update::Exited(id, code));
-                self.db.metrics(id, &m)?;
+                self.send(Update::Limits(self.db.limits()?));
             }
         }
         Ok(())
@@ -393,13 +539,29 @@ impl Core {
                 } else {
                     self.refresh_inflight = false;
                 }
-                self.send(Update::Project(s, select));
+                if select && self.host_root.as_ref().is_some_and(|r| r != &s.root) {
+                    self.host.close();
+                    self.host_root = None;
+                }
+                self.send(Update::Project(s.clone(), select));
+                if select {
+                    self.send(Update::Address(
+                        s.root.clone(),
+                        self.db.preview_for(&s.root),
+                    ));
+                }
+                let notes = crate::notes::refresh(&self.db.0, &s)?;
+                self.send(Update::Notes(s.root.clone(), notes));
             }
             Forget(root) => {
                 ensure!(
                     !self.live.values().any(|l| l.root == root),
                     "请先关闭该项目所有运行中的会话"
                 );
+                if self.host_root.as_ref() == Some(&root) {
+                    self.host.close();
+                    self.host_root = None;
+                }
                 self.db.remove_project(&root)?;
                 self.library()?;
             }
@@ -421,7 +583,107 @@ impl Core {
                 self.db.set_launcher(id, path.as_deref())?;
                 self.detect()?;
             }
-            Start(root, agent, existing) => self.launch(root, agent, existing)?,
+            Start(root, agent, existing, link) => {
+                self.launch(root, agent, existing, link)?;
+            }
+            Branch(root, agent, link, text) => {
+                ensure!(link.parent.is_some() && agent != "shell", "请选择 Agent");
+                let id = self.launch(root, agent, None, link)?;
+                self.send(Update::Seed(id, text));
+            }
+            Profile(id) => {
+                self.db.select_profile(id)?;
+                self.profiles()?;
+            }
+            AddProfile(name) => {
+                let id = self.db.add_profile(&name)?;
+                self.db.select_profile(id)?;
+                self.profiles()?;
+            }
+            Budget(id, values) => {
+                self.db.budget(id, &values)?;
+                self.profiles()?;
+            }
+            Dashboard => {
+                let mut data = self.db.buckets()?;
+                let active: BTreeSet<_> = self.live.values().map(|l| l.run).collect();
+                let now = chrono::Local::now().timestamp();
+                for row in &mut data {
+                    if active.contains(&row.run) {
+                        row.stop = now;
+                    }
+                }
+                self.send(Update::Buckets(data));
+                self.send(Update::Limits(self.db.limits()?));
+            }
+            View(id, chat) => self.db.set_view(id, chat)?,
+            History(id) => {
+                if let Some(path) = self
+                    .db
+                    .sessions()?
+                    .into_iter()
+                    .find(|s| s.id == id && !self.live.contains_key(&id))
+                    .and_then(|s| s.metrics.transcript)
+                {
+                    self.jobs.send(Scan::History(id, path))?;
+                }
+            }
+            Hook(id, g, m) => {
+                if self.live.get(&id).is_some_and(|l| l.generation == g) {
+                    self.send(Update::Hook(id, m));
+                }
+            }
+            Deliver(id, text, notes) => {
+                let l = self
+                    .live
+                    .get_mut(&id)
+                    .ok_or_else(|| anyhow::anyhow!("会话未运行，草稿已保留"))?;
+                ensure!(l.agent != "shell", "不能将反馈发送到 Shell");
+                ensure!(
+                    !text.trim().is_empty()
+                        && text.len() <= 128 * 1024
+                        && !text.chars().any(|c| c.is_control() && c != '\n'),
+                    "草稿含控制字符或超过 128 KiB"
+                );
+                let bytes = l.vt.prompt(&text)?;
+                ensure!(l.outbox.is_none(), "上一条还在发送");
+                ensure!(
+                    notes.as_ref().is_none_or(|r| r.root() == l.root),
+                    "批注工作区不一致"
+                );
+                l.pty.deliver(bytes, text)?;
+                l.outbox = Some(notes);
+            }
+            Notes(root, request) => {
+                ensure!(request.root() == root, "批注不属于当前项目");
+                self.send(Update::Notes(
+                    root,
+                    crate::notes::handle(&self.db.0, request)?,
+                ));
+            }
+            Browser(root, target) => {
+                ensure!(self.db.roots()?.contains(&root), "请先打开项目");
+                let ui = self.ui.clone();
+                let path = root.clone();
+                self.host.open(&root, &target, move |s| {
+                    let _ = ui.send_blocking(Update::Picked(path.clone(), s));
+                })?;
+                self.host_root = Some(root.clone());
+                if !crate::telemetry::sensitive(&target) && !target.contains(['?', '#']) {
+                    self.db.0.execute(
+                        "INSERT OR REPLACE INTO preview_target VALUES(?1,?2)",
+                        rusqlite::params![root.to_string_lossy(), target],
+                    )?;
+                }
+                self.send(Update::Address(root, Some(target)));
+            }
+            HideBrowser => {
+                self.host.close();
+                self.host_root = None;
+            }
+            Position([x, y, w, h]) => self.host.position(x, y, w, h),
+            Symbols(project, q, id) => self.jobs.send(Scan::Symbols(project, q, id))?,
+            Files(root, id, files) => self.jobs.send(Scan::Files(root, id, files))?,
             Select(id) => {
                 self.active = id;
                 self.resize()?;
@@ -458,6 +720,7 @@ impl Core {
             }
             Close(Some(id)) => {
                 if let Some(l) = self.live.get_mut(&id) {
+                    Self::sample(&self.db, &self.ui, id, l, Some(-1))?;
                     l.pty.kill()?;
                 }
                 self.live.remove(&id);
@@ -469,10 +732,11 @@ impl Core {
             }
             Close(None) => {
                 for (&id, l) in &mut self.live {
-                    self.db.metrics(id, &l.stats.snapshot())?;
+                    Self::sample(&self.db, &self.ui, id, l, Some(-1))?;
                     l.pty.kill()?;
                 }
                 self.live.clear();
+                self.host = Default::default();
                 self.send(Update::Quit);
                 return Ok(true);
             }
@@ -557,7 +821,12 @@ read -r finish
         )?;
         let mut ids = vec![];
         for p in &pty::PRESETS[..10] {
-            tx.send(Command::Start(root.clone(), p.id.into(), None))?;
+            tx.send(Command::Start(
+                root.clone(),
+                p.id.into(),
+                None,
+                Link::default(),
+            ))?;
             if let Update::Started(s) = until(&|e| matches!(e, Update::Started(_)))? {
                 ids.push(s.id);
             }
@@ -573,6 +842,55 @@ read -r finish
                 &|e| matches!(e,Update::Frame(n,f) if *n==id && f.copy((0,0),(11,83)).contains(&format!("received [世界-{id}]"))),
             )?;
         }
+        // Changing view must never replace the PTY or the isolated child profile.
+        tx.send(Command::AddProfile("work".into()))?;
+        let Update::Profiles(_, profile) = until(&|e| matches!(e,Update::Profiles(_,n) if *n>0))?
+        else {
+            unreachable!()
+        };
+        let link = Link {
+            profile,
+            parent: Some(ids[0]),
+            chat: true,
+            kind: "review".into(),
+        };
+        tx.send(Command::Branch(
+            root.clone(),
+            "claude".into(),
+            link.clone(),
+            "审查草稿".into(),
+        ))?;
+        let Update::Started(child) = until(&|e| matches!(e,Update::Started(s) if s.link==link))?
+        else {
+            unreachable!()
+        };
+        let id = child.id;
+        until(&|e| matches!(e,Update::Seed(n,t) if *n==id&&t=="审查草稿"))?;
+        tx.send(Command::View(id, false))?;
+        tx.send(Command::Select(Some(id)))?;
+        until(
+            &|e| matches!(e,Update::Frame(n,f) if *n==id&&f.copy((0,0),(11,83)).contains("READY")),
+        )?;
+        tx.send(Command::View(id, true))?;
+        tx.send(Command::Deliver(id, "测试\n审查".into(), None))?;
+        let mut ack = false;
+        let mut echo = false;
+        while !ack || !echo {
+            match until(&|e| matches!(e,Update::Sent(n,_) |Update::Frame(n,_) if *n==id))? {
+                Update::Sent(_, t) => {
+                    assert_eq!(t, "测试\n审查");
+                    ack = true;
+                }
+                Update::Frame(_, f) => {
+                    echo |= f.copy((0, 0), (11, 83)).contains("received [测试 审查]")
+                }
+                _ => unreachable!(),
+            }
+        }
+        tx.send(Command::Dashboard)?;
+        until(
+            &|e| matches!(e,Update::Buckets(rows) if rows.iter().any(|r|r.profile==profile&&r.agent=="claude")),
+        )?;
         tx.send(Command::Configure("agy", None))?;
         until(
             &|e| matches!(e, Update::Detected(found, paths) if !found.contains(&"agy") && !paths.contains_key("agy")),
@@ -584,7 +902,8 @@ read -r finish
         let db = Store::open()?;
         assert_eq!(db.roots()?, vec![root]);
         let restored = db.sessions()?;
-        assert_eq!(restored.len(), 10);
+        assert_eq!(restored.len(), 11);
+        assert_eq!(restored.last().unwrap().link, link);
         assert!(restored.iter().all(|s| s.pid.is_none()));
         Ok(())
     }
