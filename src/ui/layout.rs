@@ -95,7 +95,7 @@ impl Render for Workspace {
                 .p(px(11.))
                 .child(self.terminal(cx))
         } else if let Some(deck) = self.deck {
-            self.deck_page(deck, cx)
+            self.deck_page(deck, width, height, cx)
         } else if self.obs.visible {
             div()
                 .flex_1()
@@ -140,8 +140,11 @@ impl Render for Workspace {
             .size_full()
             .bg(rgb(CANVAS))
             .text_color(rgb(MAIN))
-            .text_size(px(13.))
-            .line_height(px(18.))
+            .text_size(ui_px(13.))
+            .line_height(ui_px(18.))
+            .when(!self.settings.prefs.ui_font.is_empty(), |root| {
+                root.font_family(self.settings.prefs.ui_font.clone())
+            })
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .on_drag_move(
@@ -166,12 +169,15 @@ impl Render for Workspace {
                     w.terminal.selecting = false;
                 }),
             )
-            .child(if satellite {
-                self.child_bar(cx).into_any_element()
-            } else {
-                self.header(width, cx).into_any_element()
+            .when(self.deck != Some(Deck::Settings), |root| {
+                root.child(if satellite {
+                    self.child_bar(cx).into_any_element()
+                } else {
+                    self.header(width, cx).into_any_element()
+                })
             })
             .child(body)
+            .children(self.notification_overlay(cx))
             .children(self.dialog.active.as_ref().map(|d| self.modal(d, cx)))
             .children(self.error.as_ref().map(|err| {
                 self.button("error", Act::Acknowledge, cx)

@@ -5,6 +5,7 @@ use crate::{
     pty,
     session::{Link, Message},
     store::Store,
+    terminal_settings::{CellSize, TerminalSettings},
     vt::Input,
 };
 use anyhow::Result;
@@ -28,7 +29,7 @@ fn workspace_roundtrip() -> Result<()> {
         fs::write(
             &script,
             r#"#!/bin/sh
-printf '\033]133;C\007READY\r\n'
+printf '\033]133;C\007READY:%s[%s][%s]\r\n' "$#" "$1" "$2"
 read -r line
 printf '\033]133;D;0\007\033[32mreceived [%s]\033[0m\r\n' "$line"
 read -r finish
@@ -85,6 +86,41 @@ read -r finish
     until(
         &|e| matches!(e, Update::Detected(found, paths) if found.contains(&"agy") && paths.get("agy")==Some(&script)),
     )?;
+    tx.send(Command::Configure("shell", Some(script.clone())))?;
+    until(
+        &|e| matches!(e, Update::Detected(found, paths) if found.contains(&"shell") && paths.get("shell")==Some(&script)),
+    )?;
+    assert_eq!(Store::open()?.launchers()?["shell"], script);
+    let literal = "$(touch unexpected); *";
+    let settings = TerminalSettings {
+        agent_args: [
+            ("claude".into(), vec!["--model".into(), literal.into()]),
+            ("shell".into(), vec!["-c".into(), "touch unexpected".into()]),
+        ]
+        .into(),
+        ..Default::default()
+    };
+    tx.send(Command::TerminalSettings(
+        settings.clone(),
+        CellSize::default(),
+    ))?;
+    tx.send(Command::Start(
+        root.clone(),
+        "shell".into(),
+        None,
+        Link::default(),
+    ))?;
+    let Update::Started(shell) = until(&|e| matches!(e, Update::Started(s) if s.agent == "shell"))?
+    else {
+        unreachable!()
+    };
+    until(
+        &|e| matches!(e, Update::Frame(id,f) if *id == shell.id && f.copy((0,0),(11,83)).contains("READY:0[][]")),
+    )?;
+    tx.send(Command::Close(Some(shell.id)))?;
+    tx.send(Command::Configure("shell", None))?;
+    until(&|e| matches!(e, Update::Detected(_, paths) if !paths.contains_key("shell")))?;
+    assert!(!Store::open()?.launchers()?.contains_key("shell"));
     let mut ids = vec![];
     for p in AGENTS {
         tx.send(Command::Start(
@@ -133,6 +169,13 @@ read -r finish
     tx.send(Command::Visible(vec![ids[0], ids[1]]))?;
     tx.send(Command::Size(ids[0], 84, 12))?;
     tx.send(Command::Size(ids[1], 96, 14))?;
+    tx.send(Command::TerminalSettings(
+        settings,
+        CellSize {
+            width: 12,
+            height: 30,
+        },
+    ))?;
     let mut dimensions = std::collections::BTreeSet::new();
     while dimensions.len() < 2 {
         if let Update::Frame(id, f) = until(
@@ -142,16 +185,39 @@ read -r finish
         }
     }
     tx.send(Command::Visible(vec![]))?;
-    for &id in &ids {
+    let mut resumed = None;
+    for (&id, preset) in ids.iter().zip(AGENTS) {
         tx.send(Command::Select(Some(id)))?;
+        let expected = if preset.id == "claude" {
+            resumed = Some(id);
+            format!("READY:2[--model][{literal}]")
+        } else {
+            "READY:0[][]".into()
+        };
         until(
-            &|e| matches!(e,Update::Frame(n,f) if *n==id && f.copy((0,0),(11,83)).contains("READY")),
+            &|e| matches!(e,Update::Frame(n,f) if *n==id && f.copy((0,0),(11,83)).contains(&expected)),
         )?;
         tx.send(Command::Input(id, Input::Text(format!("世界-{id}\r"))))?;
         until(
             &|e| matches!(e,Update::Frame(n,f) if *n==id && f.copy((0,0),(11,83)).contains(&format!("received [世界-{id}]"))),
         )?;
     }
+    // Restarting a historical session must not inject the current desktop
+    // arguments, even when the executable is the same.
+    let resumed = resumed.unwrap();
+    tx.send(Command::Input(resumed, Input::Text("exit\r".into())))?;
+    until(&|e| matches!(e,Update::Exited(id,0) if *id == resumed))?;
+    tx.send(Command::Start(
+        root.clone(),
+        "claude".into(),
+        Some(resumed),
+        Link::default(),
+    ))?;
+    until(&|e| matches!(e, Update::Started(s) if s.id == resumed))?;
+    until(
+        &|e| matches!(e,Update::Frame(id,f) if *id == resumed && f.copy((0,0),(11,83)).contains("READY:0[][]")),
+    )?;
+    assert!(!root.join("unexpected").exists());
     // Changing view must never replace the PTY or the isolated child profile.
     tx.send(Command::AddProfile("work".into()))?;
     let Update::Profiles(_, profile) = until(&|e| matches!(e,Update::Profiles(_,n) if *n>0))?
@@ -177,7 +243,9 @@ read -r finish
     until(&|e| matches!(e,Update::Seed(n,t) if *n==id&&t=="审查草稿"))?;
     tx.send(Command::View(id, false))?;
     tx.send(Command::Select(Some(id)))?;
-    until(&|e| matches!(e,Update::Frame(n,f) if *n==id&&f.copy((0,0),(11,83)).contains("READY")))?;
+    until(
+        &|e| matches!(e,Update::Frame(n,f) if *n==id&&f.copy((0,0),(11,83)).contains("READY:0[][]")),
+    )?;
     tx.send(Command::View(id, true))?;
     tx.send(Command::Deliver(id, "测试\n审查".into(), None))?;
     let mut ack = false;

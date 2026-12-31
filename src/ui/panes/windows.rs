@@ -71,6 +71,8 @@ impl Workspace {
         let frame = self.library.frames.get(&id).cloned().unwrap_or_default();
         let tx = self.tx.clone();
         let parent = cx.weak_entity();
+        let preferences = self.settings.prefs.clone();
+        let appearance = self.extensions.settings.clone();
         let bounds = Bounds::centered(None, size(px(780.), px(510.)), cx);
         match cx.open_window(
             WindowOptions {
@@ -87,6 +89,12 @@ impl Workspace {
                 cx.new(move |cx| {
                     let mut ws = Workspace::for_window(tx, win, cx);
                     ws.panes.parent = Some(parent);
+                    // The live workspace is authoritative, including unsaved
+                    // edits. Only the main window configures the shared PTYs.
+                    ws.settings.prefs = preferences;
+                    ws.extensions.settings = appearance;
+                    ws.extensions.settings.apply();
+                    ws.init_settings(cx);
                     ws.library.items.push(session);
                     ws.library.current = Some(id);
                     ws.library.frames.insert(id, frame);

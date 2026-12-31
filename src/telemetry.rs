@@ -29,6 +29,15 @@ impl Telemetry {
     }
 
     pub fn for_profile(agent: &str, cwd: &Path, home: Option<&Path>) -> Self {
+        Self::with_source(Some(agent), cwd, home)
+    }
+
+    /// Skip discovery entirely, including environment overrides and profile indexes.
+    pub fn terminal_only(cwd: &Path) -> Self {
+        Self::with_source(None, cwd, None)
+    }
+
+    fn with_source(agent: Option<&str>, cwd: &Path, home: Option<&Path>) -> Self {
         Self {
             osc: Osc::default(),
             metrics: Metrics::default(),

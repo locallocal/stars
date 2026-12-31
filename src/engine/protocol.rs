@@ -6,6 +6,7 @@ use crate::{
     projects::Snapshot,
     pty, race, remote, runs,
     session::{Link, Message, Metrics, Session},
+    terminal_settings::{CellSize, TerminalSettings},
     vt::{Frame, Input},
 };
 use std::{
@@ -40,6 +41,7 @@ pub(crate) enum Command {
     Preview(PathBuf, String, bool),
     Detect,
     Configure(&'static str, Option<PathBuf>),
+    TerminalSettings(TerminalSettings, CellSize),
     Start(PathBuf, String, Option<i64>, Link),
     Branch(PathBuf, String, Link, String),
     View(i64, bool),

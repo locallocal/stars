@@ -35,7 +35,7 @@ fn inbox_item(item: &crate::runs::Signal) -> Div {
         .child(
             div()
                 .text_color(rgb(SUB))
-                .text_size(px(12.))
+                .text_size(ui_px(12.))
                 .child(item.body.clone()),
         )
 }

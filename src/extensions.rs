@@ -175,16 +175,67 @@ pub struct Installed {
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     pub theme: usize,
+    #[serde(default)]
+    pub follow_system: bool,
+    #[serde(default)]
+    pub day_theme: Option<usize>,
+    #[serde(default)]
+    pub night_theme: Option<usize>,
     pub language: usize,
     pub custom_theme: Option<String>,
     pub custom_language: Option<String>,
     pub installed: BTreeMap<String, Installed>,
 }
 impl Settings {
+    pub fn palette_index(&self, light: bool) -> usize {
+        let remembered = if light {
+            self.day_theme
+        } else {
+            self.night_theme
+        };
+        remembered.unwrap_or_else(|| {
+            if themes::THEMES[self.theme].1.light == light {
+                self.theme
+            } else if light {
+                8
+            } else {
+                0
+            }
+        })
+    }
+    pub fn effective_theme(&self) -> usize {
+        if self.follow_system {
+            self.palette_index(themes::system_light())
+        } else {
+            self.theme
+        }
+    }
+    pub fn remember_theme(&mut self, index: usize) {
+        if themes::THEMES[index].1.light {
+            self.day_theme = Some(index)
+        } else {
+            self.night_theme = Some(index)
+        }
+    }
+    pub fn choose_theme(&mut self, index: usize) {
+        if !self.follow_system {
+            self.remember_theme(self.theme);
+        }
+        self.remember_theme(index);
+        self.custom_theme = None;
+        self.theme = index;
+        self.follow_system = false;
+    }
     fn validate(&self) -> Result<()> {
         ensure!(
             self.theme < themes::THEMES.len()
                 && self.language < locale::LANGUAGES.len()
+                && self
+                    .day_theme
+                    .is_none_or(|i| themes::THEMES.get(i).is_some_and(|t| t.1.light))
+                && self
+                    .night_theme
+                    .is_none_or(|i| themes::THEMES.get(i).is_some_and(|t| !t.1.light))
                 && self.installed.len() <= MAX_PACKAGES,
             "扩展设置超出限制"
         );
@@ -244,7 +295,10 @@ impl Settings {
     pub fn select(&mut self, id: &str) -> Result<()> {
         let pkg = self.enabled(id).context("插件未启用")?;
         match &pkg.content {
-            Content::Theme { .. } => self.custom_theme = Some(id.into()),
+            Content::Theme { .. } => {
+                self.follow_system = false;
+                self.custom_theme = Some(id.into());
+            }
             Content::Language { .. } => self.custom_language = Some(id.into()),
             _ => {}
         }
@@ -274,7 +328,7 @@ impl Settings {
                 Content::Theme { colors } => themes::Palette::imported(colors).ok(),
                 _ => None,
             });
-        themes::activate(palette.unwrap_or(themes::THEMES[self.theme].1));
+        themes::activate(palette.unwrap_or(themes::THEMES[self.effective_theme()].1));
         if let Some(Content::Language { base, messages }) = self
             .custom_language
             .as_deref()

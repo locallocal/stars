@@ -533,3 +533,169 @@ Cron · 分 时 日 月 星期	Cron · 分 時 日 月 星期	Cron · min hour d
 将每 15 秒建立只读 SSH 连接，读取 Linux 的 CPU 与内存计数。仅使用已受信任的主机和非交互式登录。采样设置不会跨重启保留。	每 15 秒以唯讀 SSH 取得 Linux CPU 和記憶體計數。僅用可信主機與非互動登入。重啟後停止取樣。	Reads Linux CPU and memory over SSH every 15 seconds. Only trusted hosts and noninteractive login are used. Sampling resets on restart.	15 秒ごとに信頼済みの SSH 接続で CPU とメモリを取得します。非対話ログインのみです。再起動で解除されます。	15초마다 신뢰한 호스트에서 비대화형 SSH로 CPU와 메모리를 읽습니다. 재시작하면 초기화됩니다.	Liest Linux-CPU und RAM alle 15 Sekunden per SSH. Nur vertraute Hosts und nichtinteraktive Anmeldung. Nach Neustart deaktiviert.
 每 15 秒向本机 Docker 查询该目标在本次运行中创建的容器资源。停止采样或退出 Stars 即结束。	每 15 秒向本機 Docker 查詢此次建立的容器資源。停止取樣或退出 Stars 即結束。	Checks local Docker metrics for containers created in this run every 15 seconds until sampling stops or Stars exits.	今回作成した Docker コンテナを 15 秒ごとに確認します。監視停止かアプリ終了で止まります。	이번에 생성한 로컬 Docker 컨테이너를 15초마다 확인하며 측정 중지 또는 종료 시 멈춥니다.	Fragt lokale Docker-Container dieses Laufs alle 15 Sekunden bis zum Stopp oder App-Ende ab.
 不更改项目和远端资源。原先绑定的终端记录会保留，无法再从旧记录重连。	專案和遠端資源維持不變。保留原有終端記錄，但無法再從舊記錄連線。	Projects and remote resources stay unchanged. Terminal history is kept but cannot reconnect.	プロジェクトとリモートリソースは変更されません。履歴は残りますが再接続はできません。	프로젝트와 원격 리소스는 그대로 유지됩니다. 터미널 기록은 남지만 다시 연결할 수 없습니다.	Projekt und Remote-Ressourcen bleiben erhalten. Aus dem Verlauf ist keine neue Verbindung möglich.
+设置	設定	Settings	設定	설정	Einstellungen
+通用	一般	General	一般	일반	Allgemein
+搜索	搜尋	Search	検索	검색	Suchen
+无法读取 preferences.json。请修复文件并重启 Stars。	無法讀取 preferences.json。請修復檔案並重新啟動 Stars。	Cannot read preferences.json. Repair the file and restart Stars.	preferences.json を読み込めません。ファイルを修復して Stars を再起動してください。	preferences.json을 읽을 수 없습니다. 파일을 복구하고 Stars를 다시 시작하세요.	preferences.json kann nicht gelesen werden. Datei reparieren und Stars neu starten.
+无法读取 extensions.json。请修复文件并重启 Stars。	無法讀取 extensions.json。請修復檔案並重新啟動 Stars。	Cannot read extensions.json. Repair the file and restart Stars.	extensions.json を読み込めません。ファイルを修復して Stars を再起動してください。	extensions.json을 읽을 수 없습니다. 파일을 복구하고 Stars를 다시 시작하세요.	extensions.json kann nicht gelesen werden. Datei reparieren und Stars neu starten.
+搜索设置	搜尋設定	Search settings	設定を検索	설정 검색	Einstellungen suchen
+返回工作区	返回工作區	Back to workspace	作業画面に戻る	작업 공간으로	Zum Arbeitsbereich
+已自动保存	已自動儲存	Saved automatically	自動保存済み	자동 저장됨	Automatisch gespeichert
+恢复默认值	還原預設值	Reset to defaults	初期設定に戻す	기본값으로 복원	Zurücksetzen
+恢复通用设置？	還原一般設定？	Reset general settings?	一般設定を初期化しますか？	일반 설정을 초기화할까요?	Allgemeine Einstellungen zurücksetzen?
+仅重置外观、语言、字体和启动与退出选项。	只會重設外觀、語言、字型和啟動與結束選項。	Only appearance, language, fonts, startup and quit options will be reset.	外観、言語、フォント、起動と終了の設定だけが初期化されます。	모양, 언어, 글꼴, 시작 및 종료 옵션만 초기화됩니다.	Nur Darstellung, Sprache, Schriften und die Optionen für Start und Beenden werden zurückgesetzt.
+外观与语言	外觀與語言	Appearance and language	外観と言語	모양 및 언어	Darstellung und Sprache
+配色主题	配色主題	Color theme	カラーテーマ	색상 테마	Farbschema
+跟随系统	跟隨系統	System	システムに従う	시스템 설정	System
+浅色主题	淺色主題	Light theme	ライトテーマ	라이트 테마	Helles Design
+深色主题	深色主題	Dark theme	ダークテーマ	다크 테마	Dunkles Design
+字体	字型	Fonts	フォント	글꼴	Schriften
+界面字体	介面字型	Interface font	UI フォント	인터페이스 글꼴	UI-Schrift
+终端字体	終端字型	Terminal font	端末フォント	터미널 글꼴	Terminalschrift
+字号	字級	Font size	フォントサイズ	글꼴 크기	Schriftgröße
+系统默认	系統預設	System default	システムの既定	시스템 기본값	Systemstandard
+自动	自動	Auto	自動	자동	Automatisch
+搜索字体	搜尋字型	Search fonts	フォントを検索	글꼴 검색	Schrift suchen
+启动与退出	啟動與結束	Startup and quit	起動と終了	시작 및 종료	Start und Beenden
+启动时恢复上次工作区	啟動時還原上次的工作區	Restore the last workspace on startup	起動時に前回の作業環境を復元	시작 시 마지막 작업 공간 복원	Letzten Arbeitsbereich beim Start wiederherstellen
+有会话运行时，退出前确认	有工作階段執行時，結束前先確認	Confirm before quitting with active sessions	実行中のセッションがある場合は終了前に確認	실행 중인 세션이 있으면 종료 전 확인	Vor dem Beenden bei laufenden Sitzungen nachfragen
+终端与会话	終端與工作階段	Terminal and sessions	端末とセッション	터미널 및 세션	Terminal und Sitzungen
+Agent 与 CLI	Agent 與 CLI	Agents and CLI	エージェントと CLI	Agent 및 CLI	Agents und CLI
+默认 Agent	預設 Agent	Default agent	既定のエージェント	기본 Agent	Standard-Agent
+默认 Shell	預設 Shell	Default shell	既定のシェル	기본 셸	Standard-Shell
+光标样式	游標樣式	Cursor shape	カーソルの形	커서 모양	Cursorform
+选中即复制	選取即複製	Copy on selection	選択時にコピー	선택 시 복사	Auswahl kopieren
+滚动缓冲区	捲動緩衝區	Scrollback	スクロールバック	스크롤 버퍼	Scrollpuffer
+通知	通知	Notifications	通知	알림	Benachrichtigungen
+审批提醒	審批提醒	Approval alerts	承認通知	승인 알림	Freigabehinweise
+通知声音	通知音效	Notification sound	通知音	알림 소리	Benachrichtigungston
+快捷键	快速鍵	Keyboard shortcuts	キーボードショートカット	단축키	Tastenkürzel
+键盘	鍵盤	Keyboard	キーボード	키보드	Tastatur
+隐私与安全	隱私權與安全性	Privacy and security	プライバシーとセキュリティ	개인정보 보호 및 보안	Datenschutz und Sicherheit
+本地数据	本機資料	Local data	ローカルデータ	로컬 데이터	Lokale Daten
+设备授权	裝置授權	Device access	デバイスの許可	기기 권한	Gerätezugriff
+日志	記錄	Logs	ログ	로그	Protokolle
+关于 Stars	關於 Stars	About Stars	Stars について	Stars 정보	Über Stars
+版本信息	版本資訊	Version	バージョン	버전 정보	Version
+检查更新	檢查更新	Check for updates	アップデートを確認	업데이트 확인	Nach Updates suchen
+开源许可	開放原始碼授權	Open source licenses	オープンソースライセンス	오픈 소스 라이선스	Open-Source-Lizenzen
+可执行程序	執行檔	Executable	実行ファイル	실행 파일	Programm
+路径	路徑	Path	パス	경로	Pfad
+星辰大海   Aa   0123	星辰大海   Aa   0123	Hello Stars   Aa   0123	星の海   Aa   0123	별의 바다   Aa   0123	Sternenhimmel   Aa   0123
+快速启动 Agent	快速啟動 Agent	Quick launch Agent	エージェントをすばやく起動	에이전트 빠른 실행	Agent schnell starten
+刷新项目	重新整理專案	Refresh project	プロジェクトを更新	프로젝트 새로 고침	Projekt aktualisieren
+布局与窗口	版面配置與視窗	Layout and windows	レイアウトとウィンドウ	레이아웃 및 창	Layout und Fenster
+关闭当前分屏、预览或会话	關閉目前的分割窗格、預覽或工作階段	Close current pane, preview or session	現在のペイン、プレビュー、セッションを閉じる	현재 분할 창, 미리 보기 또는 세션 닫기	Aktiven Bereich, Vorschau oder Sitzung schließen
+请按住 ⌘，再按一个键	請按住 ⌘，再按一個按鍵	Hold ⌘ and press another key	⌘ を押しながら別のキーを押してください	⌘을 누른 채 다른 키를 누르세요	⌘ gedrückt halten und eine weitere Taste drücken
+请按住 Ctrl，再按一个键	請按住 Ctrl，再按一個按鍵	Hold Ctrl and press another key	Ctrl を押しながら別のキーを押してください	Ctrl을 누른 채 다른 키를 누르세요	Strg gedrückt halten und eine weitere Taste drücken
+请选择字母、数字、符号或功能键	請選擇字母、數字、符號或功能鍵	Choose a letter, number, symbol or function key	英数字、記号、ファンクションキーを選んでください	문자, 숫자, 기호 또는 기능 키를 선택하세요	Buchstaben, Zahl, Symbol oder Funktionstaste wählen
+该组合已由系统、编辑器或终端保留	此組合已由系統、編輯器或終端機保留	The system, editor or terminal reserves this shortcut	この組み合わせはシステム、エディター、端末のいずれかで予約されています	시스템, 편집기 또는 터미널에서 예약한 단축키입니다	Diese Kombination ist für das System, den Editor oder das Terminal reserviert
+按下组合键…	按下組合鍵…	Press shortcut…	キーを押してください…	단축키를 누르세요…	Tasten drücken…
+还原	還原	Reset	元に戻す	재설정	Zurücksetzen
+快捷键冲突	快速鍵衝突	Shortcut conflict	ショートカットの重複	단축키 충돌	Tastenkonflikt
+交换快捷键	交換快速鍵	Swap shortcuts	割り当てを交換	단축키 교환	Tasten tauschen
+所有自定义键位将被还原。	將還原所有自訂快速鍵。	All custom shortcuts will be reset.	すべてのカスタムキー設定をリセットします。	모든 사용자 지정 단축키가 재설정됩니다.	Alle eigenen Tastenkürzel werden zurückgesetzt.
+点击键位后按下新组合键，按 Esc 取消录制。	按一下快速鍵後按下新組合鍵，按 Esc 取消錄製。	Click a shortcut and press the new keys. Press Esc to cancel.	ショートカットをクリックし、新しいキーの組み合わせを押します。Esc でキャンセルできます。	단축키를 클릭하고 새 키 조합을 누르세요. Esc로 취소할 수 있습니다.	Auf ein Kürzel klicken und die neuen Tasten drücken. Esc bricht die Eingabe ab.
+确认还原	確認還原	Confirm reset	リセットを確認	재설정 확인	Zurücksetzen
+恢复默认	還原預設值	Restore defaults	初期設定に戻す	기본값 복원	Standardwerte
+保留按键	保留按鍵	Reserved keys	予約済みのキー	예약된 키	Reservierte Tasten
+打开设置	開啟設定	Open settings	設定を開く	설정 열기	Einstellungen öffnen
+在主窗口中使用	在主視窗中使用	Available in the main window	メインウィンドウで使用できます	기본 창에서 사용 가능	Im Hauptfenster verfügbar
+复制或中断	複製或中斷	Copy or interrupt	コピーまたは中断	복사 또는 중단	Kopieren oder unterbrechen
+有选区时复制，无选区时发送中断信号	有選取內容時複製，否則傳送中斷訊號	Copy the selection, or send an interrupt if nothing is selected	選択範囲をコピーします。選択範囲がなければ割り込みを送ります	선택한 내용이 있으면 복사하고, 없으면 인터럽트 신호를 보냅니다	Auswahl kopieren oder ohne Auswahl ein Unterbrechungssignal senden
+返回	返回	Back	戻る	뒤로	Zurück
+关闭弹窗、退出预览或取消录制	關閉對話框、離開預覽或取消錄製	Close a dialog, leave a preview or cancel recording	ダイアログを閉じる、プレビューを終了する、またはキーの記録を取り消す	대화 상자 닫기, 미리 보기 종료 또는 단축키 기록 취소	Dialog schließen, Vorschau beenden oder Aufzeichnung abbrechen
+此通知仅在当前窗口显示	此通知僅在目前的視窗顯示	This alert only appears in this window	この通知は現在のウィンドウにのみ表示されます	이 알림은 현재 창에만 표시됩니다	Nur in diesem Fenster sichtbar
+通知测试	通知測試	Test notification	テスト通知	테스트 알림	Testmeldung
+任务已完成	任務已完成	Task complete	タスク完了	작업 완료	Aufgabe abgeschlossen
+需要确认或回复	需要確認或回覆	Approval or reply needed	確認または返信が必要です	승인 또는 답변 필요	Bestätigung oder Antwort nötig
+查看	檢視	View	表示	보기	Ansehen
+应用内通知	應用程式內通知	In-app notifications	アプリ内通知	앱 내 알림	In-App-Benachrichtigungen
+任务完成	任務完成	Task completion	タスクの完了	작업 완료	Aufgabenabschluss
+Agent 本轮结束、星使任务或星阵编排完成时提醒。	Agent 本輪結束、星使任務或星陣編排完成時提醒。	Notify me when an agent finishes a turn, a bot finishes a task or a run completes.	エージェントの応答、ボットのタスク、または一連の処理が完了すると通知します。	에이전트 응답, 봇 작업 또는 전체 실행이 끝나면 알립니다.	Benachrichtigen, wenn ein Agent seinen Zug, ein Bot seine Aufgabe oder ein Ablauf die Ausführung beendet.
+审批与回复	審批與回覆	Approvals and replies	承認と返信	승인 및 답변	Freigaben und Antworten
+Agent 请求确认、星使等待答复或编排进入决策门时提醒。	Agent 要求確認、星使等待回覆或編排進入決策關卡時提醒。	Notify me when an agent needs approval, a bot needs a reply or a run reaches a decision gate.	エージェントが確認を求めたとき、ボットが返信を待つとき、または処理が判断待ちになったときに通知します。	에이전트의 승인 요청, 봇의 답변 대기 또는 실행 중 의사 결정 단계에 알립니다.	Benachrichtigen, wenn ein Agent eine Freigabe, ein Bot eine Antwort oder ein Ablauf eine Entscheidung benötigt.
+提示音	提示音	Sound	通知音	알림음	Ton
+播放提示音	播放提示音	Play a sound	通知音を鳴らす	알림음 재생	Hinweiston abspielen
+有新通知时播放系统提示音。两秒内只响一次。	有新通知時播放系統提示音。兩秒內只響一次。	Play the system alert sound for new notifications, at most once every two seconds.	新しい通知が届くとシステム音を鳴らします。2 秒間に 1 回までです。	새 알림을 받으면 시스템 알림음을 재생합니다. 2초에 한 번만 울립니다.	Bei neuen Meldungen den Systemton abspielen, höchstens einmal alle zwei Sekunden.
+发送测试通知	傳送測試通知	Send a test notification	テスト通知を送信	테스트 알림 보내기	Testmeldung senden
+在当前窗口预览提醒，使用上方的提示音设置。	在目前的視窗預覽提醒，套用上方的提示音設定。	Preview an alert here using the sound setting above.	上の通知音設定でこのウィンドウに通知を表示します。	위의 알림음 설정으로 현재 창에 알림을 미리 표시합니다.	Eine Meldung mit der gewählten Toneinstellung in diesem Fenster anzeigen.
+发送测试	傳送測試	Send test	テスト送信	테스트 보내기	Test senden
+仅在 Stars 内显示。通知不包含对话、命令或代码，不会发送至其他设备。	僅在 Stars 內顯示。通知不含對話、指令或程式碼，不會傳送到其他裝置。	These alerts stay in Stars on this device. They contain no conversations, commands or code.	通知はこの端末の Stars にのみ表示されます。会話、コマンド、コードは含まれません。	알림은 이 기기의 Stars에만 표시됩니다. 대화, 명령어 또는 코드는 포함되지 않습니다.	Diese Hinweise bleiben in Stars auf diesem Gerät. Sie enthalten keine Gespräche, Befehle oder Code.
+滚动缓冲区（0–256 MB）	捲動緩衝區（0–256 MB）	Scrollback (0–256 MB)	スクロールバック（0～256 MB）	스크롤백 (0~256 MB)	Scrollpuffer (0–256 MB)
+启动参数（JSON 数组）	啟動參數（JSON 陣列）	Launch arguments (JSON array)	起動引数（JSON 配列）	실행 인수 (JSON 배열)	Startargumente (JSON-Array)
+请输入 0–256 之间的整数（MB）	請輸入 0–256 之間的整數（MB）	Enter a whole number from 0 to 256 (MB)	0～256 の整数を入力（MB）	0~256 사이의 정수를 입력하세요 (MB)	Ganze Zahl von 0 bis 256 eingeben (MB)
+检查启动参数 · JSON 字符串数组	檢查啟動參數 · JSON 字串陣列	Check arguments · JSON array of strings	引数を確認 · JSON 文字列配列	실행 인수 확인 · JSON 문자열 배열	Argumente prüfen · JSON-Array aus Strings
+复制版本信息	複製版本資訊	Copy version info	バージョン情報をコピー	버전 정보 복사	Versionsinfo kopieren
+版本更新	版本更新	Updates	アップデート	업데이트	Updates
+在 GitHub Releases 查看发布说明	在 GitHub Releases 查看版本說明	Read release notes on GitHub	GitHub でリリースノートを確認	GitHub에서 릴리스 노트 보기	Versionshinweise auf GitHub lesen
+工作台指南	工作台指南	Workspace guide	ワークスペースガイド	작업 공간 가이드	Handbuch
+会话、快捷键和命令行用法	工作階段、快速鍵與命令列用法	Sessions, shortcuts and CLI usage	セッション、ショートカット、CLI の使い方	세션, 단축키 및 CLI 사용법	Sitzungen, Tastenkürzel und CLI
+项目仓库	專案儲存庫	Repository	リポジトリ	저장소	Repository
+反馈问题	回報問題	Report a problem	問題を報告	문제 신고	Problem melden
+在 GitHub Issues 提交或查看反馈	在 GitHub Issues 提交或查看意見	Open or review issues on GitHub	GitHub Issues で報告・確認	GitHub Issues에서 문제 등록 및 확인	Meldungen auf GitHub ansehen oder erstellen
+帮助与资源	說明與資源	Help and resources	ヘルプと資料	도움말 및 자료	Hilfe und Ressourcen
+界面基于 GPUI，终端由 Ghostty VT 驱动。	介面採用 GPUI，終端機由 Ghostty VT 驅動。	Stars uses GPUI for the interface and Ghostty VT for the terminal.	画面には GPUI、端末には Ghostty VT を使用しています。	인터페이스는 GPUI, 터미널은 Ghostty VT로 구현했습니다.	Stars verwendet GPUI für die Oberfläche und Ghostty VT für das Terminal.
+未设置	未設定	Not set	未設定	미설정	Nicht festgelegt
+暂无账号信息	尚無帳號資訊	No account information available	アカウント情報がありません	계정 정보가 없습니다	Keine Kontoinformationen verfügbar
+会话账号	工作階段帳號	Session account	セッション用アカウント	세션 계정	Sitzungskonto
+选择账号只影响之后新建的会话。隔离账号使用独立的配置和日志目录，需在对应 CLI 中登录。	切換帳號僅影響新建的工作階段。隔離帳號有獨立的設定與日誌目錄，需在對應的 CLI 中登入。	Switching accounts affects new sessions only. Each isolated account has separate settings and logs. Sign in through its CLI.	アカウントの切り替えは新規セッションにのみ反映されます。独立アカウントでは設定とログの保存先が分かれるため、各 CLI でログインしてください。	계정 변경은 새 세션에만 적용됩니다. 격리 계정은 별도의 설정 및 로그 폴더를 사용합니다. 해당 CLI에서 로그인하세요.	Ein Kontowechsel gilt nur für neue Sitzungen. Isolierte Konten haben eigene Einstellungen und Protokolle. Melde dich in der jeweiligen CLI an.
+当前账号用量	目前帳號用量	Current account usage	現在のアカウントの使用量	현재 계정 사용량	Verbrauch des aktuellen Kontos
+优先显示 CLI 上报的已用额度。带 * 的百分比按本地 Token 预算计算，每个 Agent 单独统计。	優先顯示 CLI 回報的用量。標有 * 的百分比依本機 Token 預算計算，各 Agent 分開統計。	Usage comes from the CLI when available. An asterisk (*) marks estimates based on each agent’s local token budget.	CLI の報告値を優先します。* 付きの割合は、各エージェントのローカルトークン予算から算出した値です。	CLI가 보고한 사용량을 우선 표시합니다. * 표시는 에이전트별 로컬 토큰 예산으로 계산한 비율입니다.	Falls verfügbar, zeigt Stars die CLI-Werte an. Ein Stern (*) kennzeichnet den Anteil am lokalen Token-Budget des jeweiligen Agenten.
+系统环境	系統環境	System environment	システム環境	시스템 환경	Systemumgebung
+独立环境	獨立環境	Isolated environment	独立環境	격리 환경	Isolierte Umgebung
+当前账号	目前帳號	Current	使用中	사용 중	Aktuell
+选用	選用	Use	選択	선택	Auswählen
+编辑预算	編輯預算	Edit budget	予算を編集	예산 편집	Budget ändern
+使用此账号启动 Agent 后，可在这里查看用量。	使用此帳號啟動 Agent 後，即可在這裡查看用量。	Start an agent with this account to see usage here.	このアカウントでエージェントを起動すると、使用量がここに表示されます。	이 계정으로 에이전트를 시작하면 여기에 사용량이 표시됩니다.	Starte einen Agenten mit diesem Konto, um den Verbrauch hier anzuzeigen.
+查看直接依赖的版本、许可和项目链接。	查看直接相依套件的版本、授權與專案連結。	View versions, licenses and project links for direct dependencies.	直接依存するパッケージのバージョン、ライセンス、リンクを表示します。	직접 의존하는 패키지의 버전, 라이선스 및 프로젝트 링크를 확인합니다.	Versionen, Lizenzen und Projektlinks der direkten Abhängigkeiten anzeigen.
+本机 CLI	本機 CLI	Local CLI tools	ローカル CLI	로컬 CLI	Lokale CLI-Tools
+重新检测	重新偵測	Scan again	再検出	다시 검색	Neu suchen
+展开 Agent 可指定可执行程序或设置启动参数。快启器会优先选中已检测到的默认 Agent。	展開 Agent 即可指定執行檔或設定啟動參數。快速啟動器會優先選取已偵測到的預設 Agent。	Expand an agent to choose its executable or set launch arguments. The launcher preselects your default agent when available.	エージェントを展開すると実行ファイルと起動引数を設定できます。既定のエージェントが検出されると、ランチャーで優先的に選択されます。	에이전트를 펼쳐 실행 파일과 인수를 설정하세요. 런처는 기본 에이전트를 감지하면 먼저 선택합니다.	Klappe einen Agenten auf, um Programm und Startargumente festzulegen. Der Starter wählt den Standardagenten aus, wenn er verfügbar ist.
+重置路径	重設路徑	Reset path	パスをリセット	경로 초기화	Pfad zurücksetzen
+设为默认	設為預設	Set as default	既定にする	기본값으로 설정	Als Standard
+指定路径不可用，请重新选择程序或重置路径。	指定的路徑無法使用，請重新選擇程式或重設路徑。	Path unavailable. Choose another program or reset the path.	指定したパスは使用できません。別のプログラムを選択するか、パスをリセットしてください。	지정한 경로를 사용할 수 없습니다. 프로그램을 다시 선택하거나 경로를 초기화하세요.	Der Pfad ist nicht verfügbar. Wähle ein anderes Programm oder setze den Pfad zurück.
+使用指定的可执行程序。重置后恢复自动查找。	使用指定的執行檔。重設後恢復自動搜尋。	Using the selected executable. Reset the path to resume automatic detection.	指定の実行ファイルを使用しています。パスをリセットすると自動検出に戻ります。	지정한 실행 파일을 사용합니다. 경로를 초기화하면 다시 자동으로 검색합니다.	Stars verwendet das gewählte Programm. Setze den Pfad zurück, um die automatische Suche zu aktivieren.
+未找到 CLI。安装后重新检测，或选择本机已安装的程序。	找不到 CLI。請安裝後重新偵測，或選擇本機已安裝的程式。	CLI not found. Scan again after installation or choose an installed program.	CLI が見つかりません。インストール後に再検出するか、インストール済みのプログラムを選択してください。	CLI를 찾지 못했습니다. 설치 후 다시 검색하거나 이미 설치된 프로그램을 선택하세요.	CLI nicht gefunden. Suche nach der Installation erneut oder wähle ein installiertes Programm.
+自动查找本机程序。手动指定的路径优先生效。	自動搜尋本機程式。手動指定的路徑優先。	Stars finds local programs automatically. A custom path takes priority.	ローカルのプログラムを自動検出します。手動で指定したパスが優先されます。	로컬 프로그램을 자동으로 찾습니다. 직접 지정한 경로를 우선 사용합니다.	Stars sucht automatisch nach lokalen Programmen. Ein manuell gewählter Pfad hat Vorrang.
+未配置	未設定	Not configured	未設定	미설정	Nicht konfiguriert
+个参数	個參數	args	個の引数	개 인수	Argumente
+仅用于手动新建的本地 Agent 会话。输入 JSON 字符串数组，留空清除。请勿填写密钥。	僅套用到手動新增的本機 Agent 工作階段。請輸入 JSON 字串陣列，留空可清除。請勿輸入金鑰。	Applies only to local agent sessions you start manually. Enter a JSON array of strings or leave blank to clear. Do not include secrets.	手動で開始したローカルセッションにのみ適用します。文字列の JSON 配列を入力し、削除するには空欄にしてください。秘密情報は入力しないでください。	직접 시작한 로컬 에이전트 세션에만 적용됩니다. JSON 문자열 배열을 입력하거나 비워서 지우세요. 비밀 키를 입력하지 마세요.	Gilt nur für manuell gestartete lokale Sitzungen. Gib ein JSON-Array aus Strings ein oder lasse das Feld zum Löschen leer. Keine Zugangsdaten eingeben.
+尚未安装扩展。可在市场中添加检视面板、主题、语言包和工具适配器。	尚未安裝擴充。可在市集中新增檢視面板、佈景主題、語言套件和工具介面卡。	No add-ons installed. Find inspector panels, themes, language packs and tool adapters in the marketplace.	拡張は未インストールです。マーケットでインスペクターパネル、テーマ、言語パック、ツールアダプターを追加できます。	설치한 확장이 없습니다. 마켓에서 검사 패널, 테마, 언어 팩 및 도구 어댑터를 추가하세요.	Keine Extras installiert. Im Katalog findest du Inspektor-Panels, Designs, Sprachpakete und Werkzeugadapter.
+项可用	項可用	available	件利用可能	개 사용 가능	verfügbar
+浏览扩展	瀏覽擴充	Browse add-ons	拡張を探す	확장 둘러보기	Extras durchsuchen
+安装前可查看来源、版本与所需权限。	安裝前可查看來源、版本與所需權限。	Review the source, version and required permissions before installing.	インストール前に配布元、バージョン、必要な権限を確認できます。	설치 전에 출처, 버전 및 필요한 권한을 확인하세요.	Prüfe vor der Installation Quelle, Version und benötigte Berechtigungen.
+打开市场	開啟市集	Open marketplace	マーケットを開く	마켓 열기	Katalog öffnen
+导入本地扩展	匯入本機擴充	Import local add-ons	ローカル拡張を読み込む	로컬 확장 가져오기	Lokale Extras importieren
+选择 JSON 文件或社区目录，载入后再确认安装。	選取 JSON 檔案或社群目錄，載入後再確認安裝。	Choose a JSON file or community catalog. Review it before confirming installation.	JSON ファイルかコミュニティカタログを選び、内容を確認してからインストールしてください。	JSON 파일이나 커뮤니티 카탈로그를 선택하고 내용을 검토한 뒤 설치하세요.	Wähle eine JSON-Datei oder einen Community-Katalog. Prüfe den Inhalt und bestätige dann die Installation.
+选择文件	選擇檔案	Choose file	ファイルを選択	파일 선택	Datei wählen
+已启用	已啟用	Enabled	有効	활성	Aktiv
+完整路径已隐藏	完整路徑已隱藏	Full path hidden	フルパスは非表示です	전체 경로 숨김	Vollständiger Pfad ausgeblendet
+应用数据目录不可用	應用程式資料目錄無法使用	App data folder unavailable	アプリのデータフォルダーは使用できません	앱 데이터 폴더를 사용할 수 없습니다	Datenordner nicht verfügbar
+显示数据目录路径	顯示資料目錄路徑	Show data folder path	データフォルダーのパスを表示	데이터 폴더 경로 표시	Pfad zum Datenordner anzeigen
+仅在此页面显示完整路径。	僅在此頁面顯示完整路徑。	Show the full path on this page only.	このページでのみフルパスを表示します。	이 페이지에서만 전체 경로를 표시합니다.	Den vollständigen Pfad nur auf dieser Seite anzeigen.
+Stars 数据目录	Stars 資料目錄	Stars data folder	Stars データフォルダー	Stars 데이터 폴더	Stars-Datenordner
+打开目录	開啟目錄	Open folder	フォルダーを開く	폴더 열기	Ordner öffnen
+项目索引、账号预算和会话用量保存在本机。Stars 不保存终端原始输出。原生对话日志由各 CLI 管理。	專案索引、帳號預算與工作階段用量儲存在本機。Stars 不儲存終端機原始輸出。原生對話日誌由各 CLI 管理。	Stars stores the project index, account budgets and session usage locally. It does not save raw terminal output. Each CLI manages its own conversation logs.	プロジェクト索引、アカウント予算、セッション使用量は端末内に保存されます。Stars は端末の生出力を保存しません。会話ログは各 CLI が管理します。	프로젝트 색인, 계정 예산 및 세션 사용량은 로컬에 저장됩니다. Stars는 터미널 원본 출력을 저장하지 않습니다. 대화 로그는 각 CLI에서 관리합니다.	Stars speichert Projektindex, Kontobudgets und Sitzungsverbrauch lokal. Die rohe Terminalausgabe wird nicht gespeichert. Jede CLI verwaltet ihre eigenen Gesprächsprotokolle.
+管理设备	管理裝置	Manage devices	デバイス管理	기기 관리	Geräte verwalten
+尚无已配对设备。开启服务后，可在「管理设备」中生成配对码。	尚無已配對裝置。開啟服務後，可在「管理裝置」中產生配對碼。	No paired devices. Start the service, then generate a pairing code in Manage devices.	ペアリング済みのデバイスはありません。サービスを開始すると、「デバイス管理」でペアリングコードを生成できます。	페어링된 기기가 없습니다. 서비스를 켠 후 ‘기기 관리’에서 페어링 코드를 생성하세요.	Keine gekoppelten Geräte. Starte den Dienst und erstelle unter „Geräte verwalten“ einen Kopplungscode.
+扩展权限	擴充權限	Add-on permissions	拡張の権限	확장 권한	Berechtigungen für Extras
+已授权扩展	已授權擴充	Authorized add-ons	許可済みの拡張	승인된 확장	Autorisierte Extras
+查看已安装扩展的权限，停用或移除不再使用的扩展。	查看已安裝擴充的權限，停用或移除不再使用的擴充。	Review permissions and disable or remove unused add-ons.	インストール済みの拡張の権限を確認し、使わない拡張を無効化または削除できます。	설치한 확장의 권한을 확인하고 사용하지 않는 확장을 끄거나 제거하세요.	Prüfe die Berechtigungen und deaktiviere oder entferne ungenutzte Extras.
+查看权限	查看權限	View permissions	権限を確認	권한 보기	Rechte anzeigen
+确认撤销	確認撤銷	Confirm revocation	取り消しを確定	액세스 취소 확인	Entzug bestätigen
+调整字体	調整字型	Adjust font	フォントを調整	글꼴 조정	Schrift ändern
+竖线	直線	Bar	縦線	막대	Strich
+方块	方塊	Block	ブロック	블록	Block
+下划线	底線	Underline	下線	밑줄	Unterstrich
+已关闭	已關閉	Off	オフ	꺼짐	Aus
+使用系统默认 Shell	使用系統預設 Shell	Use the system shell	システム既定のシェルを使用	시스템 기본 셸 사용	System-Shell verwenden
+终端默认光标	終端機預設游標	Default terminal cursor	端末の既定カーソル	터미널 기본 커서	Standardcursor im Terminal
+终端预览	終端機預覽	Terminal preview	端末のプレビュー	터미널 미리 보기	Terminalvorschau
+输入与滚动	輸入與捲動	Input and scrolling	入力とスクロール	입력 및 스크롤	Eingabe und Scrollen
+选取终端文本时自动复制到剪贴板。	選取終端機文字時自動複製到剪貼簿。	Copy selected terminal text to the clipboard automatically.	端末で選択したテキストを自動でクリップボードにコピーします。	터미널에서 선택한 텍스트를 클립보드에 자동으로 복사합니다.	Ausgewählten Terminaltext automatisch in die Zwischenablage kopieren.
+输入时滚动到底部	輸入時捲動到底部	Scroll to bottom on input	入力時に末尾へスクロール	입력 시 맨 아래로 이동	Bei Eingabe ans Ende scrollen
+查看历史输出时，键入内容会返回最新一行。	檢視先前的輸出時，輸入文字會返回最新一行。	When viewing earlier output, type to return to the latest line.	過去の出力を表示中に入力すると、最新の行に戻ります。	이전 출력을 보는 동안 입력하면 최신 줄로 돌아갑니다.	Beim Tippen springt das Terminal von älteren Ausgaben zur letzten Zeile.
+每个新会话的上限，设为 0 可关闭。	每個新工作階段的上限，設為 0 可關閉。	Limit per new session. Set to 0 to disable.	新規セッションごとの上限です。0 で無効にします。	새 세션별 한도입니다. 0으로 설정하면 꺼집니다.	Limit pro neuer Sitzung. Zum Deaktivieren auf 0 setzen.
+新会话读取 CLI 日志	新工作階段讀取 CLI 記錄	Read CLI logs for new sessions	新規セッションで CLI ログを読み込む	새 세션의 CLI 로그 읽기	CLI-Protokolle neuer Sitzungen lesen
+关闭后，新会话不再自动读取对话和用量日志。运行中的会话不受影响。	關閉後，新工作階段不再自動讀取對話與用量記錄，不影響執行中的工作階段。	Turn this off to skip automatic chat and usage log reads for new sessions. Running sessions are unchanged.	オフにすると新規セッションで会話と使用量のログを自動で読み込みません。実行中のセッションには影響しません。	끄면 새 세션에서 대화 및 사용량 로그를 자동으로 읽지 않습니다. 실행 중인 세션은 영향을 받지 않습니다.	Deaktivieren, um bei neuen Sitzungen keine Chat- und Nutzungsprotokolle automatisch zu lesen. Laufende Sitzungen bleiben unverändert.

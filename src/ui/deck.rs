@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::settings::shortcuts::Binding;
 impl Workspace {
     pub(super) fn open_run_preview(&mut self, session: i64, target: String) {
         self.run_bounds.set(None);
@@ -74,7 +75,7 @@ impl Workspace {
     }
     pub(super) fn navigation(&self, compact: bool, cx: &Cx) -> Div {
         let items = [
-            (Deck::Runs, "runs", "星阵编排", "⌘ M", self.runs.needs()),
+            (Deck::Runs, "runs", "星阵编排", "", self.runs.needs()),
             (Deck::Race, "race", "竞速", "Race", 0),
             (Deck::Bots, "bots", "星使", "Bots", self.bots.needs()),
             (Deck::Issues, "issues", "任务", "Issues", 0),
@@ -89,7 +90,9 @@ impl Workspace {
             } else {
                 SUB
             };
-            let caption = if d == Deck::Bots && self.bots.count() > 0 {
+            let caption = if d == Deck::Runs {
+                self.shortcut_label(Binding::Runs)
+            } else if d == Deck::Bots && self.bots.count() > 0 {
                 format!("Bots · {}", self.bots.count())
             } else {
                 label_en.into()
@@ -148,8 +151,9 @@ impl Workspace {
         }
         list.child(tools)
     }
-    pub(super) fn deck_page(&mut self, deck: Deck, cx: &mut Cx) -> Div {
+    pub(super) fn deck_page(&mut self, deck: Deck, width: f32, height: f32, cx: &mut Cx) -> Div {
         let content = match deck {
+            Deck::Settings => return self.settings_view(width, height, cx),
             Deck::Hosts => self.hosts_view(cx),
             Deck::Extensions => self.extensions_view(cx),
             Deck::Remote => self.remote_view(cx),

@@ -309,7 +309,16 @@ impl Palette {
     }
 }
 
-thread_local! {static CURRENT: Cell<Palette>=const { Cell::new(THEMES[0].1) };}
+thread_local! {
+    static CURRENT: Cell<Palette> = const { Cell::new(THEMES[0].1) };
+    static SYSTEM_LIGHT: Cell<bool> = const { Cell::new(false) };
+}
+pub fn set_system_light(light: bool) {
+    SYSTEM_LIGHT.set(light);
+}
+pub fn system_light() -> bool {
+    SYSTEM_LIGHT.get()
+}
 pub fn activate(palette: Palette) {
     CURRENT.set(palette);
 }

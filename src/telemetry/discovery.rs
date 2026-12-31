@@ -182,9 +182,9 @@ pub(super) struct Discovery {
 }
 
 impl Discovery {
-    pub(super) fn new(agent: &str, cwd: &Path, home: Option<&Path>) -> Self {
+    pub(super) fn new(agent: Option<&str>, cwd: &Path, home: Option<&Path>) -> Self {
         Self {
-            source: source(agent, cwd, home),
+            source: agent.and_then(|id| source(id, cwd, home)),
             profile: home.map(Path::to_path_buf),
             cwd: cwd.to_owned(),
             started: SystemTime::now(),

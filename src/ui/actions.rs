@@ -3,6 +3,7 @@ use super::*;
 
 #[derive(Clone)]
 pub(super) enum Act {
+    Settings(settings::Action),
     Remote(crate::remote::Request),
     JumpFilter,
     Deck(Option<Deck>),
@@ -130,12 +131,16 @@ impl Workspace {
                 | Pane(_)
                 | Chat(_)
         ) {
+            if self.deck == Some(super::Deck::Settings) {
+                self.leave_settings();
+            }
             self.deck = None;
         }
         match action {
+            Settings(a) => self.settings_action(a, window, cx),
             Deck(d) => {
                 self.dialog.active = None;
-                self.deck = d;
+                self.route_deck(d);
                 self.obs.visible = false;
             }
             Hosts(a) => {

@@ -181,7 +181,7 @@ impl Workspace {
                     .rounded(px(6.))
                     .bg(rgb(CODE))
                     .font_family(MONO)
-                    .text_size(px(12.))
+                    .text_size(ui_px(12.))
                     .text_color(rgb(SUB))
                     .child(self.runs.plan.clone()),
             );

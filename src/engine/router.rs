@@ -36,11 +36,11 @@ impl Core {
             Reply(reply) => self.reply_to_job(reply)?,
             OpenHost(id, agent) => self.open_host(id, agent)?,
             Start(root, agent, existing, link) => {
-                self.launch(root, agent, existing, link)?;
+                self.start_desktop(root, agent, existing, link)?;
             }
             Branch(root, agent, link, text) => {
                 ensure!(link.parent.is_some() && is_agent(&agent), "请选择 Agent");
-                let id = self.launch(root, agent, None, link)?;
+                let id = self.launch_plain(root, agent, link)?;
                 self.send(Update::Seed(id, text));
             }
             Prepared(path, agent, prompt, reply) => self.prepared(path, agent, prompt, reply)?,
@@ -61,6 +61,7 @@ impl Core {
                 self.notes(request)?;
             }
             Detect => self.detect()?,
+            TerminalSettings(settings, cell) => self.set_terminal_settings(settings, cell)?,
             Configure(id, path) => self.configure(id, path)?,
             Profile(id) => {
                 self.db.select_profile(id)?;

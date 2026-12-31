@@ -1,13 +1,14 @@
 //! Shared modal frame and content for workspace dialogs.
 use super::*;
 use crate::ui::launcher::FILTERS;
+use crate::ui::settings::shortcuts::Binding;
 
 fn paragraph(s: String) -> Div {
     let s = crate::extensions::locale::translate(&s).unwrap_or(s);
     div()
         .text_color(rgb(SUB))
         .line_height(px(21.))
-        .text_size(px(13.))
+        .text_size(ui_px(13.))
         .child(s)
 }
 
@@ -385,27 +386,27 @@ impl Workspace {
         body=body.child(paragraph("Rust  ·  GPUI  ·  Ghostty VT".into()))
                     .child(paragraph("会话直接启动本机 CLI。SQLite 保存本地项目、批注、用量、编排任务、Bot 计划与工作摘要。休眠记录重新启动进程，历史对话由各 CLI 管理。".into()));
         for (title, key) in [
-            ("Terminal ↔ Chat", "⇧J"),
-            ("阶段交接", "⇧H"),
-            ("跨 Agent 审查", "⇧R"),
-            ("星阵编排", "M"),
-            ("左右分屏", "⇧D"),
-            ("上下分屏", "⌥⇧D"),
-            ("移至独立窗口", "⇧W"),
-            ("新建会话", "N"),
-            ("打开项目", "O"),
-            ("打开 Shell", "T"),
-            ("切换活跃会话", "."),
-            ("快速跳转", "K"),
-            ("项目侧栏", "\\"),
-            ("文件与变更", "D"),
-            ("关闭当前会话", "W"),
+            ("Terminal ↔ Chat", Binding::Chat),
+            ("阶段交接", Binding::Handoff),
+            ("跨 Agent 审查", Binding::Review),
+            ("星阵编排", Binding::Runs),
+            ("左右分屏", Binding::Split),
+            ("上下分屏", Binding::Stack),
+            ("移至独立窗口", Binding::Detach),
+            ("新建会话", Binding::New),
+            ("打开项目", Binding::Open),
+            ("打开 Shell", Binding::Shell),
+            ("切换活跃会话", Binding::Cycle),
+            ("快速跳转", Binding::Jump),
+            ("项目侧栏", Binding::Side),
+            ("文件与变更", Binding::Drawer),
+            ("关闭当前会话", Binding::Close),
         ] {
             body = body.child(
                 row()
                     .justify_between()
                     .child(label(title, SUB, 13.))
-                    .child(tag(format!("{MOD}{key}"))),
+                    .child(tag(self.shortcut_label(key))),
             );
         }
 

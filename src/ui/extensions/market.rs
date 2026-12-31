@@ -107,7 +107,7 @@ fn heading(title: &'static str, summary: &'static str) -> Div {
         .child(label(title, MAIN, 18.).font_weight(FontWeight::SEMIBOLD))
         .child(
             div()
-                .text_size(px(12.))
+                .text_size(ui_px(12.))
                 .text_color(rgb(SUB))
                 .child(summary.ui_text()),
         )
@@ -118,7 +118,7 @@ fn body() -> Div {
 fn description(t: impl UiText) -> Div {
     div()
         .text_color(rgb(SUB))
-        .text_size(px(12.))
+        .text_size(ui_px(12.))
         .line_height(px(19.))
         .child(t.ui_text())
 }
@@ -141,7 +141,7 @@ impl Workspace {
         for (k, group) in ["深色", "浅色"].into_iter().enumerate() {
             let mut tiles = row().w_full().flex_wrap().gap(px(10.));
             for (i, (name, palette)) in THEMES.iter().enumerate().skip(k * 8).take(8) {
-                let selected = settings.theme == i && settings.custom_theme.is_none();
+                let selected = settings.effective_theme() == i && settings.custom_theme.is_none();
                 let colors = &palette.colors;
                 let mut code = col()
                     .flex_1()
@@ -476,7 +476,7 @@ impl Workspace {
                             .p(px(10.))
                             .bg(rgb(CODE))
                             .text_color(rgb(MAIN))
-                            .text_size(px(12.))
+                            .text_size(ui_px(12.))
                             .font_family(MONO)
                             .child(invocation.display()),
                     );

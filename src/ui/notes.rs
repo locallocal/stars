@@ -389,8 +389,8 @@ impl Workspace {
                     .border_1()
                     .border_color(rgb(0x996829))
                     .bg(rgb(CODE))
-                    .text_size(px(13.))
-                    .line_height(px(20.))
+                    .text_size(ui_px(13.))
+                    .line_height(ui_px(20.))
                     .text_color(rgb(if text.is_empty() { MUTED } else { MAIN }))
                     .child(if text.is_empty() {
                         "描述问题及期望的修改…".to_string()

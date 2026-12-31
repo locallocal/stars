@@ -1,5 +1,6 @@
 //! The file tree, diff list and inspector tabs.
 use super::*;
+use crate::ui::settings::shortcuts::Binding;
 
 impl Workspace {
     fn file_row(&self, i: usize, cx: &Cx) -> Stateful<Div> {
@@ -228,7 +229,7 @@ impl Workspace {
                         11.,
                     ))
                     .child(grow())
-                    .child(mono(format!("{MOD}D"), MUTED, 11.)),
+                    .child(mono(self.shortcut_label(Binding::Drawer), MUTED, 11.)),
             );
         }
         drawer.child(

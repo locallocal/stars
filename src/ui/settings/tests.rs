@@ -1,0 +1,275 @@
+use super::{Action, Page, open, ui_size};
+use crate::{
+    extensions::{Settings, locale, themes},
+    ui::{
+        Act, Cmd, Deck, Dialog, Update, settings,
+        tests::{act, fixture},
+    },
+};
+use gpui::{Modifiers, TestAppContext, VisualTestContext, px, size};
+
+fn click(cx: &mut VisualTestContext, name: &'static str) {
+    let bounds = cx
+        .debug_bounds(name)
+        .unwrap_or_else(|| panic!("missing control {name}"));
+    cx.simulate_click(bounds.center(), Modifiers::none());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn keyboard_search_and_escape_preserve_the_active_session(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-,"
+    } else {
+        "ctrl-,"
+    });
+    assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Settings));
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-f"
+    } else {
+        "ctrl-f"
+    });
+    cx.simulate_input("快捷键");
+    assert_eq!(
+        view.read_with(cx, |w, _| w.settings.results()),
+        vec![Page::Shortcuts]
+    );
+    cx.simulate_keystrokes("enter");
+    assert_eq!(view.read_with(cx, |w, _| w.settings.page), Page::Shortcuts);
+    cx.simulate_input("echo do-not-run");
+    cx.simulate_keystrokes("escape");
+    assert!(view.read_with(cx, |w, _| w.deck.is_none()
+        && w.library.current == Some(7)
+        && w.feed().unwrap().editor.text.is_empty()));
+    assert!(!commands.try_iter().any(|c| matches!(
+        c,
+        Cmd::Input(..) | Cmd::Deliver(..) | Cmd::Start(..) | Cmd::Close(..)
+    )));
+}
+
+#[gpui::test]
+fn picker_clicks_and_keyboard_update_the_same_theme_and_locale_as_extensions(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, _rx) = fixture(cx);
+    cx.simulate_resize(size(px(1360.), px(860.)));
+    act(&view, cx, open());
+    click(cx, "select-language");
+    click(cx, "option-2");
+    assert_eq!(locale::translate("设置").as_deref(), Some("Settings"));
+    click(cx, "theme-dark");
+    cx.simulate_keystrokes("down enter");
+    assert_eq!(view.read_with(cx, |w, _| w.extensions.settings.theme), 1);
+    act(&view, cx, Act::Settings(Action::Mode(None)));
+    click(cx, "theme-light");
+    click(cx, "option-9");
+    click(cx, "theme-dark");
+    click(cx, "option-2");
+    view.read_with(cx, |w, _| {
+        let s = &w.extensions.settings;
+        assert!(s.follow_system);
+        for (is_light, index) in [(true, 9), (false, 2)] {
+            themes::set_system_light(is_light);
+            s.apply();
+            assert_eq!(themes::is_light(), is_light);
+            assert_eq!(s.effective_theme(), index);
+        }
+    });
+    act(&view, cx, Act::Settings(Action::Mode(Some(true))));
+    act(&view, cx, Act::Settings(Action::Mode(Some(false))));
+    assert_eq!(view.read_with(cx, |w, _| w.extensions.settings.theme), 2);
+    act(
+        &view,
+        cx,
+        Act::Extensions(crate::ui::extensions::Action::Theme(11)),
+    );
+    assert!(themes::is_light());
+    assert_eq!(
+        view.read_with(cx, |w, _| w.extensions.settings.palette_index(true)),
+        11
+    );
+}
+
+#[gpui::test]
+fn fonts_save_reset_and_failures_are_scoped_to_preferences(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("preferences.json");
+    view.update(cx, |w, cx| {
+        w.settings.path = Some(path.clone());
+        w.change_prefs(cx, |p| p.default_agent = "claude".into());
+        w.settings.fonts = vec!["Menlo".into(), "Monaco".into()];
+    });
+    cx.simulate_resize(size(px(1360.), px(860.)));
+    act(&view, cx, open());
+    click(cx, "ui-font");
+    cx.simulate_input("Men");
+    cx.simulate_keystrokes("enter");
+    let grow = Act::Settings(Action::Size {
+        terminal: false,
+        delta: 1,
+    });
+    act(&view, cx, grow.clone());
+    act(
+        &view,
+        cx,
+        Act::Settings(Action::Size {
+            terminal: true,
+            delta: 2,
+        }),
+    );
+    let prefs = super::Preferences::load(&path).unwrap();
+    assert_eq!(prefs.ui_font, "Menlo");
+    assert_eq!((prefs.ui_size, prefs.terminal.font_size), (15, 15));
+    assert_eq!(ui_size(14.), 15.);
+    act(&view, cx, Act::Settings(Action::Reset));
+    cx.simulate_keystrokes("escape");
+    assert_eq!(ui_size(14.), 15.);
+    act(&view, cx, Act::Settings(Action::Reset));
+    cx.simulate_keystrokes("enter");
+    let restored = super::Preferences::load(&path).unwrap();
+    assert_eq!(restored.ui_size, 14);
+    assert_eq!(restored.terminal.font_size, 13);
+    assert_eq!(restored.default_agent, "claude");
+    assert!(restored.ui_font.is_empty());
+    view.update(cx, |w, _| {
+        w.settings.path = Some(tmp.path().join("missing/prefs"))
+    });
+    act(&view, cx, grow);
+    assert!(view.read_with(cx, |w, _| w.settings.failure.is_some()
+        && w.settings.prefs.ui_size == 14));
+    act(&view, cx, Act::Settings(Action::Back));
+    act(&view, cx, Act::Modal(Dialog::Quick));
+    assert!(
+        view.read_with(cx, |w, _| crate::agents::AGENTS[w.dialog.index].id
+            == "claude")
+    );
+}
+
+#[gpui::test]
+fn unreadable_preferences_and_extension_grants_are_preserved(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    let tmp = tempfile::tempdir().unwrap();
+    let prefs = tmp.path().join("preferences.json");
+    let extensions = tmp.path().join("extensions.json");
+    let original = b"{\"version\":";
+    for path in [&prefs, &extensions] {
+        std::fs::write(path, original).unwrap();
+    }
+    view.update(cx, |w, cx| {
+        w.settings = settings::State::from_path(cx, Some(prefs.clone()));
+        w.extensions = crate::ui::extensions::State::from_path(Some(extensions.clone()));
+        assert!(!w.settings.prefs.terminal.native_logs);
+        w.change_prefs(cx, |p| p.ui_size = 17);
+        assert_eq!(w.settings.prefs.ui_size, 14);
+        w.layout.drawer = Some(true);
+        w.remember_layout();
+    });
+    act(&view, cx, open());
+    act(&view, cx, Act::Settings(Action::Mode(Some(true))));
+    assert!(view.read_with(cx, |w, _| w.error.is_some()));
+    act(&view, cx, Act::Settings(Action::Reset));
+    cx.simulate_keystrokes("enter");
+    for path in [&prefs, &extensions] {
+        assert_eq!(std::fs::read(path).unwrap(), original);
+    }
+}
+
+#[gpui::test]
+fn layout_is_restored_only_when_enabled(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("preferences.json");
+    view.update(cx, |w, cx| {
+        w.settings.path = Some(path.clone());
+        w.layout.sidebar = Some(false);
+        w.layout.drawer = Some(true);
+        w.layout.drawer_width = 315.;
+        w.remember_layout();
+        w.layout = Default::default();
+        w.settings.prefs = super::Preferences::load(&path).unwrap();
+        w.init_settings(cx);
+        assert_eq!(w.layout.sidebar, Some(false));
+        assert_eq!(w.layout.drawer, Some(true));
+        assert_eq!(w.layout.drawer_width, 315.);
+
+        w.change_prefs(cx, |p| p.restore = false);
+        w.remember_layout();
+        w.layout = Default::default();
+        w.settings.prefs = super::Preferences::load(&path).unwrap();
+        w.init_settings(cx);
+        assert_eq!(w.layout.sidebar, None);
+        assert_eq!(w.layout.drawer, None);
+        assert_eq!(w.layout.drawer_width, 0.);
+    });
+}
+
+#[gpui::test]
+fn all_pages_render_at_minimum_size_without_sending_terminal_input(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(720.), px(480.)));
+    for lang in 0..crate::extensions::locale::LANGUAGES.len() {
+        act(
+            &view,
+            cx,
+            Act::Extensions(crate::ui::extensions::Action::Language(lang)),
+        );
+        for page in Page::ALL {
+            act(&view, cx, Act::Settings(settings::Action::Open(page)));
+            cx.simulate_input("text");
+            assert_eq!(view.read_with(cx, |w, _| w.settings.page), page);
+        }
+    }
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Input(..) | Cmd::Start(..) | Cmd::Deliver(..)))
+    );
+}
+
+#[gpui::test]
+fn quit_preference_respects_explicit_session_and_port_checks(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    act(&view, cx, open());
+    act(&view, cx, Act::Settings(Action::ConfirmQuit));
+    for (target, ports, unknown) in [
+        (Some(7), vec![], false),
+        (None, vec![8080], false),
+        (None, vec![], true),
+    ] {
+        cx.update(|window, app| {
+            view.update(app, |w, cx| {
+                w.update(Update::Guard(target, ports, unknown), window, cx)
+            })
+        });
+        assert!(view.read_with(cx, |w, _| matches!(
+            w.dialog.active,
+            Some(Dialog::Confirm { .. })
+        )));
+        act(&view, cx, Act::Dismiss);
+    }
+    assert!(!rx.try_iter().any(|c| matches!(c, Cmd::Close(..))));
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            w.update(Update::Guard(None, vec![], false), window, cx)
+        })
+    });
+    assert!(rx.try_iter().any(|c| matches!(c, Cmd::Close(None))));
+}
+
+#[test]
+fn system_theme_selection_survives_a_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("extensions.json");
+    let mut settings = Settings::default();
+    settings.choose_theme(3);
+    settings.choose_theme(10);
+    settings.follow_system = true;
+    settings.save(&path).unwrap();
+    let restored = Settings::load(&path).unwrap();
+    assert!(restored.follow_system);
+    assert_eq!(restored.palette_index(true), 10);
+    assert_eq!(restored.palette_index(false), 3);
+    settings.night_theme = Some(13);
+    assert!(settings.save(&path).is_err());
+}

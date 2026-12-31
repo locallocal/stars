@@ -14,6 +14,7 @@ pub(super) struct State {
 
 #[derive(Clone)]
 pub(super) enum Field {
+    Settings(settings::pages::Action),
     Hosts(hosts::Action),
     Extensions(extensions::Action),
     Runs(runs::Action),
@@ -96,7 +97,15 @@ impl Workspace {
         if matches!(d, Dialog::Quick) {
             self.dialog.index = AGENTS
                 .iter()
-                .position(|p| self.launcher.available.contains(&p.id))
+                .position(|p| {
+                    p.id == self.settings.prefs.default_agent
+                        && self.launcher.available.contains(&p.id)
+                })
+                .or_else(|| {
+                    AGENTS
+                        .iter()
+                        .position(|p| self.launcher.available.contains(&p.id))
+                })
                 .unwrap_or(0);
         }
         self.dialog.active = Some(d);
@@ -109,6 +118,7 @@ impl Workspace {
                 let value = self.dialog.form.text.clone();
                 self.dialog.active = None;
                 match f {
+                    Field::Settings(a) => self.settings_field(a, value, cx),
                     Field::Hosts(a) => self.hosts_field(a, value, cx),
                     Field::Extensions(a) => self.extensions_field(a, value, cx),
                     Field::Runs(a) => self.runs_field(a, value, cx),

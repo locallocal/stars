@@ -23,6 +23,7 @@ mod runs;
 mod session;
 mod store;
 mod telemetry;
+mod terminal_settings;
 mod transcript;
 #[cfg(feature = "desktop")]
 mod ui;

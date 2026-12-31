@@ -5,7 +5,7 @@ mod sessions;
 mod usage;
 
 use anyhow::{Context, Result};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use std::path::{Path, PathBuf};
 
 pub struct Store(pub(crate) Connection);
@@ -60,6 +60,28 @@ impl Store {
         )?;
         Ok(())
     }
+    // Background launches also update project.seen. Remember the desktop
+    // selection separately so those launches do not redirect the next window.
+    pub fn select_project(&self, root: &Path) -> Result<()> {
+        let tx = self.0.unchecked_transaction()?;
+        self.visit(root)?;
+        tx.execute(
+            "INSERT OR REPLACE INTO preferences VALUES('desktop_project',?1)",
+            [root.to_string_lossy()],
+        )?;
+        Ok(tx.commit()?)
+    }
+    pub fn selected_project(&self) -> Result<Option<PathBuf>> {
+        let root = self
+            .0
+            .query_row(
+                "SELECT value FROM preferences WHERE key='desktop_project'",
+                [],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()?;
+        Ok(root.map(PathBuf::from))
+    }
     pub fn roots(&self) -> Result<Vec<PathBuf>> {
         let mut stmt = self
             .0
@@ -71,6 +93,10 @@ impl Store {
     pub fn remove_project(&self, root: &Path) -> Result<()> {
         let tx = self.0.unchecked_transaction()?;
         let root = root.to_string_lossy();
+        tx.execute(
+            "DELETE FROM preferences WHERE key='desktop_project' AND value=?1",
+            [root.as_ref()],
+        )?;
         tx.execute("DELETE FROM launches WHERE root=?1", [root.as_ref()])?;
         tx.execute("DELETE FROM project WHERE root=?1", [root.as_ref()])?;
         Ok(tx.commit()?)

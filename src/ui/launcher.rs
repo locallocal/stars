@@ -1,5 +1,6 @@
 //! Agent availability, quick-jump matching and the launch screen.
 use super::*;
+use crate::ui::settings::shortcuts::Binding;
 #[derive(Default)]
 pub(super) struct State {
     pub(super) available: Vec<&'static str>,
@@ -29,6 +30,7 @@ impl Workspace {
     pub(super) fn results(&self) -> Vec<(String, Act)> {
         let mut entries: Vec<(String, Act)> = vec![
             ("打开项目".into(), Act::Open),
+            ("设置".into(), settings::open()),
             ("Needs You · 待处理".into(), Act::Bots(bots::Action::Inbox)),
             ("新建会话".into(), Act::New),
             ("Observatory · 观星台".into(), Act::Dashboard),
@@ -201,7 +203,7 @@ impl Workspace {
                         .child(icon("terminal", GOLD, 18.))
                         .child(label("打开 Shell", 0xffd694, 14.).font_weight(FontWeight::MEDIUM))
                         .child(grow())
-                        .child(mono(format!("{MOD}T"), 0xc79c5e, 11.))
+                        .child(mono(self.shortcut_label(Binding::Shell), 0xc79c5e, 11.))
                         .child(icon("right", GOLD, 13.)),
                 )
                 .child(
@@ -257,6 +259,9 @@ impl Workspace {
                         .bg(rgb(SURFACE))
                         .border_1()
                         .border_color(rgb(if ready { LINE } else { BORDER }))
+                        .when(self.settings.prefs.default_agent == p.id && ready, |d| {
+                            d.border_color(rgb(GOLD))
+                        })
                         .child(p.icon(if roomy { 20. } else { 17. }))
                         .child(
                             label(

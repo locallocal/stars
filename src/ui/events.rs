@@ -2,6 +2,7 @@
 use super::*;
 impl Workspace {
     pub(super) fn update(&mut self, event: Update, window: &mut Window, cx: &mut Cx) {
+        self.observe_notification(&event, cx);
         match event {
             Update::RunPreviewError(id, e) => {
                 if self.run_preview.as_ref().is_some_and(|p| p.0 == id) {
@@ -73,7 +74,9 @@ impl Workspace {
                 self.library.items.push(s);
                 self.library.feeds.entry(id).or_default().restart();
                 self.obs.visible = false;
-                self.deck = None;
+                if self.deck != Some(Deck::Settings) {
+                    self.deck = None;
+                }
                 self.switch(Some(id));
             }
             Update::Frame(id, f) => self.receive_frame(id, f, cx),
@@ -100,6 +103,7 @@ impl Workspace {
             }
             Update::Error(e) => self.operation_failed(e),
             Update::Quit => {
+                self.remember_layout();
                 for (_, handle) in self.panes.windows.drain() {
                     let _ = handle.update(cx, |_, w, _| w.remove_window());
                 }
@@ -194,7 +198,10 @@ impl Workspace {
                 .iter()
                 .any(|s| s.id == id && s.pid.is_some())
         });
-        if !alive && ports.is_empty() && !unknown {
+        if (!alive || (target.is_none() && !self.settings.prefs.confirm_quit))
+            && ports.is_empty()
+            && !unknown
+        {
             self.send(Cmd::Close(target));
         } else {
             self.dialog.active = Some(Dialog::Confirm {

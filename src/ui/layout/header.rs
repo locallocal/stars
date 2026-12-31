@@ -154,6 +154,7 @@ impl Workspace {
                         0x818cf8,
                     ))
             })
+            .child(self.glyph("open-settings", "settings", settings::open(), cx))
             .child(self.glyph("help", "info", Act::Modal(Dialog::Info), cx))
             .child(self.glyph("toggle-right", "drawer", Act::ToggleDrawer, cx));
         row()

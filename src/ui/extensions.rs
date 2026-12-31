@@ -41,8 +41,9 @@ enum Approval {
     Run(String, Invocation),
 }
 pub(super) struct State {
-    settings: Settings,
+    pub(super) settings: Settings,
     path: Option<PathBuf>,
+    pub(super) read_only: bool,
     catalog: Vec<Package>,
     page: Page,
     approval: Option<Approval>,
@@ -59,14 +60,23 @@ impl Default for State {
         let path = crate::store::Store::directory()
             .map(|dir| dir.join("extensions.json"))
             .ok();
+        Self::from_path(path)
+    }
+}
+impl State {
+    pub(super) fn from_path(path: Option<PathBuf>) -> Self {
         let (settings, message) = match path.as_deref().map(Settings::load).transpose() {
             Ok(loaded) => (loaded.unwrap_or_default(), None),
-            Err(err) => (Settings::default(), Some(format!("{err:#}"))),
+            Err(err) => (
+                Settings::default(),
+                Some(crate::redaction::redact(&format!("{err:#}"))),
+            ),
         };
         settings.apply();
         Self {
             settings,
             path,
+            read_only: message.is_some(),
             catalog: library::catalog(),
             page: Page::default(),
             approval: None,
@@ -76,9 +86,16 @@ impl Default for State {
             message,
         }
     }
-}
-impl State {
-    fn save(&mut self, next: Settings) -> anyhow::Result<()> {
+
+    pub(super) fn catalog_size(&self) -> usize {
+        self.catalog.len()
+    }
+
+    pub(super) fn save(&mut self, next: Settings) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !self.read_only,
+            "无法读取 extensions.json。请修复文件并重启 Stars。".ui_text()
+        );
         if let Some(path) = &self.path {
             next.save(path)?;
         } else if !cfg!(test) {
@@ -147,7 +164,7 @@ impl Workspace {
             self.extensions.message = None;
         }
         match action {
-            Back => self.deck = None,
+            Back => self.route_deck(None),
             Page(p) => {
                 self.extensions.page = p;
                 self.extensions.output = None;
@@ -185,8 +202,7 @@ impl Workspace {
             Theme(i) => {
                 ensure!(i < THEMES.len(), "主题不可用");
                 let mut next = self.extensions.settings.clone();
-                next.custom_theme = None;
-                next.theme = i;
+                next.choose_theme(i);
                 self.extensions.save(next)?;
                 cx.refresh_windows();
             }

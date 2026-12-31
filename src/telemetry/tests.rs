@@ -253,3 +253,14 @@ fn isolated_profile_respects_config_root_and_rejects_symlinks() {
         );
     }
 }
+
+#[test]
+fn terminal_only_never_discovers_cli_logs() {
+    let mut t = Telemetry::terminal_only(Path::new("/example"));
+    assert!(t.discovery.source.is_none());
+    t.feed(b"\x1b]133;C\x07");
+    t.poll();
+    assert!(t.snapshot().transcript.is_none());
+    assert!(t.messages().is_empty());
+    assert!(t.log.is_none());
+}

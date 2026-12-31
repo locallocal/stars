@@ -14,7 +14,7 @@ fn section() -> Div {
 fn hint(text: &'static str) -> Div {
     div()
         .text_color(rgb(SUB))
-        .text_size(px(12.))
+        .text_size(ui_px(12.))
         .line_height(px(20.))
         .child(text.ui_text())
 }

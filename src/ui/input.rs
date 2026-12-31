@@ -1,22 +1,18 @@
 //! Keyboard routing and IME composition for the focused workspace.
 mod terminal;
 use super::chat::Action as Chat;
+use super::settings::shortcuts::Binding;
 use super::*;
 use std::ops::Range;
 #[derive(Default)]
 pub(super) struct State {
     pub(super) font: SharedString,
+    cell: crate::terminal_settings::CellSize,
     pub(super) bounds: Rc<Cell<Bounds<Pixels>>>,
     pub(super) last_size: Rc<Cell<(u16, u16)>>,
     pub(super) selection: Option<(Position, Position)>,
     pub(super) selecting: bool,
     pub(super) wheel: f32,
-}
-
-const CW: f32 = 8.;
-const LH: f32 = 20.;
-fn cell(x: usize, y: usize) -> Point<Pixels> {
-    point(px(x as f32 * CW), px(y as f32 * LH))
 }
 
 impl Workspace {
@@ -54,6 +50,8 @@ impl Workspace {
                 .query
                 .extend(text.chars().filter(|c| !c.is_control()).take(remaining));
             self.dialog.index = 0;
+        } else if self.deck == Some(Deck::Settings) {
+            self.settings_text(text);
         } else if self.obs.visible || self.deck.is_some() {
             // Dashboard shortcuts are handled in key(), never forward text to a hidden PTY.
         } else if self.composing() {
@@ -173,19 +171,32 @@ impl Workspace {
             cx.notify();
             return;
         }
-        if self.panes.parent.is_some() && cmd && key == "w" {
-            self.pane_action(panes::Action::Dock, window, cx);
-            cx.stop_propagation();
+        if self.deck == Some(Deck::Settings) {
+            self.settings_key(k, cmd, window, cx);
             return;
         }
-        if self.panes.parent.is_some() && cmd && !matches!(key, "v" | "c") {
+        let binding = self.settings.prefs.shortcuts.resolve(k);
+        if self.panes.parent.is_some() {
+            if binding == Some(Binding::Close) {
+                self.pane_action(panes::Action::Dock, window, cx);
+                cx.stop_propagation();
+                return;
+            }
+            if binding.is_some() || (cmd && !matches!(key, "v" | "c")) {
+                return;
+            }
+        }
+        if key == "," && m == Modifiers::secondary_key() {
+            cx.stop_propagation();
+            self.apply(settings::open(), window, cx);
             return;
         }
         if self.deck.is_some() {
-            match key {
-                "escape" | "m" if key == "escape" || cmd => self.apply(Act::Deck(None), window, cx),
-                "k" if cmd => self.apply(Act::Modal(Dialog::Jump), window, cx),
-                "." if cmd => self.apply(Act::Cycle, window, cx),
+            match binding {
+                Some(Binding::Runs) => self.apply(Act::Deck(None), window, cx),
+                Some(Binding::Jump) => self.apply(Act::Modal(Dialog::Jump), window, cx),
+                Some(Binding::Cycle) => self.apply(Act::Cycle, window, cx),
+                _ if key == "escape" => self.apply(Act::Deck(None), window, cx),
                 _ => return,
             }
             cx.stop_propagation();
@@ -197,33 +208,35 @@ impl Workspace {
             cx.notify();
             return;
         }
-        let action = if cmd {
-            match key {
-                "j" | "J" if m.shift => Some(Act::Chat(Chat::Toggle)),
-                "h" | "H" if m.shift => Some(Act::Modal(Dialog::Branch("handoff"))),
-                "r" | "R" if m.shift => Some(Act::Modal(Dialog::Branch("review"))),
-                "o" | "O" if m.shift => Some(Act::Dashboard),
-                "o" => Some(Act::Open),
-                "m" => Some(Act::Deck(Some(Deck::Runs))),
-                "d" | "D" if m.shift => Some(Act::Pane(panes::Action::Split(m.alt))),
-                "w" | "W" if m.shift => Some(Act::Pane(panes::Action::Detach)),
-                "w" if self.panes.multi() => Some(Act::Pane(panes::Action::Close)),
-                "d" => Some(Act::ToggleDrawer),
-                "\\" => Some(Act::ToggleSide),
-                "n" => Some(Act::New),
-                "t" => Some(Act::Start("shell")),
-                "." => Some(Act::Cycle),
-                "w" if self.inspector.preview.is_some() => Some(Act::Back),
-                "w" => Some(Act::Close(self.library.current)),
-                "k" => Some(Act::Modal(Dialog::Jump)),
-                "c" if self.terminal.selection.is_some() || self.inspector.preview.is_some() => {
-                    Some(Act::Copy)
+        let action = if let Some(binding) = binding {
+            Some(match binding {
+                Binding::Chat => Act::Chat(Chat::Toggle),
+                Binding::Handoff => Act::Modal(Dialog::Branch("handoff")),
+                Binding::Review => Act::Modal(Dialog::Branch("review")),
+                Binding::Dashboard => Act::Dashboard,
+                Binding::Open => Act::Open,
+                Binding::Runs => Act::Deck(Some(Deck::Runs)),
+                Binding::Split | Binding::Stack => {
+                    Act::Pane(panes::Action::Split(binding == Binding::Stack))
                 }
-                "r" if m.platform => Some(Act::Refresh),
-                _ => None,
-            }
-        } else if key == "space" && m.alt {
-            Some(Act::Modal(Dialog::Quick))
+                Binding::Detach => Act::Pane(panes::Action::Detach),
+                Binding::Close if self.panes.multi() => Act::Pane(panes::Action::Close),
+                Binding::Close if self.inspector.preview.is_some() => Act::Back,
+                Binding::Close => Act::Close(self.library.current),
+                Binding::Drawer => Act::ToggleDrawer,
+                Binding::Side => Act::ToggleSide,
+                Binding::New => Act::New,
+                Binding::Shell => Act::Start("shell"),
+                Binding::Cycle => Act::Cycle,
+                Binding::Jump => Act::Modal(Dialog::Jump),
+                Binding::Quick => Act::Modal(Dialog::Quick),
+                Binding::Refresh => Act::Refresh,
+            })
+        } else if cmd
+            && key == "c"
+            && (self.terminal.selection.is_some() || self.inspector.preview.is_some())
+        {
+            Some(Act::Copy)
         } else if key == "escape" && self.inspector.preview.is_some() {
             Some(Act::Back)
         } else if key == "escape" && self.error.is_some() {
@@ -410,14 +423,14 @@ impl EntityInputHandler for Workspace {
         _: &mut Cx,
     ) -> Option<Bounds<Pixels>> {
         let (x, y) = self.library.frame().cursor.unwrap_or_default();
-        let pos = if self.dialog.active.is_some() {
+        let pos = if self.dialog.active.is_some() || self.deck == Some(Deck::Settings) {
             bounds.center()
         } else if self.composing() {
             point(bounds.center().x, bounds.bottom() - px(120.))
         } else {
-            self.terminal.bounds.get().origin + cell(x, y)
+            self.terminal.bounds.get().origin + self.terminal.cell.offset(x, y)
         };
-        Some(Bounds::new(pos, size(px(CW), px(LH))))
+        Some(Bounds::new(pos, self.terminal.cell.pixels()))
     }
     fn character_index_for_point(
         &mut self,

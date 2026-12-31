@@ -83,7 +83,7 @@ impl Workspace {
         let hint = "选择后仅影响新会话。独立账号使用专属 HOME 和 CLI 配置目录，需要首次登录。已有会话保持原账号。";
         let mut list = col()
             .gap(px(9.))
-            .child(div().text_color(rgb(SUB)).text_size(px(12.)).child(hint));
+            .child(div().text_color(rgb(SUB)).text_size(ui_px(12.)).child(hint));
         for p in &self.profiles {
             let chosen = self.profile == p.id;
             list = list.child(
@@ -364,14 +364,14 @@ impl Workspace {
             )
             .child(field)
             .child(controls)
-            .child(div().text_color(rgb(SUB)).text_size(px(12.)).child(hint));
+            .child(div().text_color(rgb(SUB)).text_size(ui_px(12.)).child(hint));
         if let Some(text) = &self.inspector.picked {
             panel = panel
                 .child(
                     div()
                         .bg(rgb(CODE))
                         .p(px(9.))
-                        .text_size(px(11.))
+                        .text_size(ui_px(11.))
                         .child(cut(text, 280)),
                 )
                 .child(

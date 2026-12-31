@@ -133,7 +133,7 @@ impl Workspace {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(px(12.))
+                            .text_size(ui_px(12.))
                             .text_color(rgb(MAIN))
                             .child(text.clone()),
                     )

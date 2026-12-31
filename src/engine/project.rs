@@ -5,7 +5,9 @@ use crate::{
     notes,
     projects::{self, Snapshot},
     redaction::{redact, sensitive},
+    remote::Mode,
     session::Link,
+    store::Store,
 };
 use anyhow::{Context, Result, ensure};
 use std::{
@@ -21,6 +23,24 @@ pub(super) enum Scan {
     Read(PathBuf, bool),
     Create(PathBuf, String),
     Preview(PathBuf, String, bool),
+}
+
+pub(super) fn startup_project(
+    db: &Store,
+    mode: Mode,
+    initial: Option<PathBuf>,
+    restore_recent: bool,
+) -> Result<Option<PathBuf>> {
+    if initial.is_some() || !restore_recent {
+        return Ok(initial);
+    }
+    if !mode.headless()
+        && let Some(root) = db.selected_project()?
+        && root.is_dir()
+    {
+        return Ok(Some(root));
+    }
+    Ok(db.roots()?.into_iter().find(|root| root.is_dir()))
 }
 
 pub(super) fn scanner(tx: Sender, ui: Ui) -> mpsc::Sender<Scan> {
@@ -104,7 +124,7 @@ impl Core {
             profile: self.db.selected_profile(),
             ..Default::default()
         };
-        let id = self.launch(path.clone(), agent, None, link)?;
+        let id = self.launch_plain(path.clone(), agent, link)?;
         if !prompt.is_empty() {
             if from_cli {
                 self.queue_prompt(id, prompt);
@@ -117,7 +137,11 @@ impl Core {
 
     pub(super) fn inspected(&mut self, s: Arc<Snapshot>, select: bool) -> Result<()> {
         if select {
-            self.db.visit(&s.root)?;
+            if self.mobile.mode.headless() {
+                self.db.visit(&s.root)?;
+            } else {
+                self.db.select_project(&s.root)?;
+            }
             self.library()?;
             if self.host_root.as_ref().is_some_and(|r| r != &s.root) {
                 self.hide_browser();
@@ -220,6 +244,33 @@ impl Core {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn background_visits_do_not_redirect_desktop_restore() -> Result<()> {
+        let db = Store::memory()?;
+        let dir = tempfile::tempdir()?;
+        let foreground = dir.path().join("workspace");
+        let job = dir.path().join("worktree");
+        std::fs::create_dir(&foreground)?;
+        std::fs::create_dir(&job)?;
+        let startup = |initial, restore| startup_project(&db, Mode::Desktop, initial, restore);
+        assert_eq!(startup(None, true)?, None);
+        db.select_project(&foreground)?;
+        db.visit(&job)?;
+        assert_eq!(db.roots()?, [job.clone(), foreground.clone()]);
+        assert_eq!(startup(None, true)?, Some(foreground.clone()));
+        assert_eq!(startup(None, false)?, None);
+        for restore in [false, true] {
+            assert_eq!(startup(Some(job.clone()), restore)?, Some(job.clone()));
+        }
+        assert_eq!(
+            startup_project(&db, Mode::Daemon(None), None, true)?,
+            Some(job.clone())
+        );
+        std::fs::remove_dir(&foreground)?;
+        assert_eq!(startup(None, true)?, Some(job));
+        Ok(())
+    }
 
     #[test]
     fn failed_preview_returns_to_engine_and_scanner_keeps_serving_the_ui() -> Result<()> {

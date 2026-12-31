@@ -1,12 +1,18 @@
 //! Terminal I/O, viewport tracking and frame coalescing.
 use super::{Core, Live, Ui, Update};
-use crate::{jobs, pty, vt::Input};
+use crate::{
+    jobs, pty,
+    terminal_settings::{CellSize, TerminalSettings},
+    vt::Input,
+};
 use anyhow::Result;
 use std::{collections::BTreeSet, sync::Arc};
 
 pub(super) struct Views {
     pub(super) active: Option<i64>,
     pub(super) size: (u16, u16),
+    pub(super) settings: TerminalSettings,
+    pub(super) cell: CellSize,
     visible: BTreeSet<i64>,
     changed: BTreeSet<i64>,
 }
@@ -16,6 +22,8 @@ impl Default for Views {
         Self {
             active: None,
             size: (90, 32),
+            settings: TerminalSettings::default(),
+            cell: CellSize::default(),
             visible: BTreeSet::new(),
             changed: BTreeSet::new(),
         }
@@ -50,6 +58,16 @@ impl Views {
 }
 
 impl Live {
+    fn resize_grid(&mut self, dimensions: (u16, u16), cell: CellSize) -> Result<()> {
+        let reply = self.vt.resize(dimensions.0, dimensions.1, cell)?;
+        self.pty.resize(pty::size(dimensions, cell))?;
+        self.size = dimensions;
+        if !reply.is_empty() {
+            self.pty.write(&reply)?;
+        }
+        Ok(())
+    }
+
     fn output(&mut self, ui: &Ui, id: i64, bytes: &[u8]) -> Vec<u8> {
         #[cfg(unix)]
         if !self.clients.is_empty() {
@@ -69,6 +87,30 @@ impl Live {
 }
 
 impl Core {
+    pub(super) fn set_terminal_settings(
+        &mut self,
+        mut settings: TerminalSettings,
+        cell: CellSize,
+    ) -> Result<()> {
+        settings.normalize();
+        let resized = self.views.cell != cell;
+        self.views.cell = cell;
+        self.views.settings = settings;
+        // A lower history limit could discard output. Only new VTs adopt it.
+        // Apply geometry to every running session, including hidden panes.
+        let mut result = Ok(());
+        for (&id, live) in &mut self.live {
+            live.vt
+                .set_scroll_on_input(self.views.settings.scroll_on_input);
+            if resized {
+                self.views.changed.insert(id);
+                // A process racing with exit mustn't block the other sessions.
+                result = result.and(live.resize_grid(live.size, cell));
+            }
+        }
+        result
+    }
+
     pub(super) fn publish_frames(&mut self) -> Result<()> {
         for id in self.views.take_changed() {
             if let Some(live) = self.live.get_mut(&id) {
@@ -91,12 +133,7 @@ impl Core {
     pub(super) fn resize(&mut self, id: i64, cols: u16, rows: u16) -> Result<()> {
         if let Some(l) = self.live.get_mut(&id) {
             if l.size != (cols, rows) {
-                let reply = l.vt.resize(cols, rows)?;
-                l.pty.resize(cols, rows)?;
-                l.size = (cols, rows);
-                if !reply.is_empty() {
-                    l.pty.write(&reply)?;
-                }
+                l.resize_grid((cols, rows), self.views.cell)?;
             }
             self.views.changed.insert(id);
         }
