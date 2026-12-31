@@ -1,12 +1,16 @@
 //! Native fleet. Saving and searching never connect to a host. Only the
 //! explicit confirmation action can open a transport or start sampling.
 use super::*;
+use crate::extensions::themes::{self, NAV_ACCENT};
 use crate::hosts::{Config, Draft, Event, Fleet, Kind, Request, Sample};
 
+mod art;
 mod commands;
 mod detail;
 mod editor;
+mod input;
 mod metrics;
+mod picker;
 
 #[cfg(test)]
 mod tests;
@@ -15,6 +19,10 @@ pub(super) struct State {
     fleet: Fleet,
     selected: Option<i64>,
     draft: Option<Draft>,
+    input: input::HostInput,
+    invalid: Option<(Edit, &'static str)>,
+    picker: Option<picker::ProjectPicker>,
+    form_scroll: ScrollHandle,
     pending: Option<Pending>,
     watching: HashSet<i64>,
     samples: HashMap<i64, Vec<Sample>>,
@@ -61,7 +69,7 @@ impl Pending {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Edit {
     Name,
     Target,
@@ -117,6 +125,7 @@ fn endpoint(cfg: &Config) -> String {
 }
 
 fn reconnect(kind: Kind, session: &str) -> bool {
+    let session = session.trim();
     kind == Kind::Starsd && !session.is_empty() && session.bytes().all(|b| b.is_ascii_digit())
 }
 
@@ -183,9 +192,11 @@ impl Workspace {
         title: &'static str,
         cx: &Cx,
     ) -> Stateful<Div> {
-        self.button(id, Act::Hosts(a), cx)
+        self.plain_button(id, Act::Hosts(a), cx)
             .px(px(10.))
-            .bg(rgb(GOLD))
+            .bg(rgb(NAV_ACCENT))
+            .hover(|s| s.opacity(0.88))
+            .active(|s| s.opacity(0.76))
             .child(label(title, CODE, Role::Emphasis))
     }
 
@@ -221,50 +232,44 @@ impl Workspace {
         let current = self.hosts.draft.is_none() && self.hosts.selected == id;
         let (status, tone) = self.host_status(id);
         let title = config.map_or_else(|| "本机".ui_text(), |c| c.name.clone().into());
-        let kind = config.map_or("本机", |c| c.kind.title());
-        self.button(
+        let status = config.map_or_else(
+            || status.ui_text(),
+            |c| format!("{} · {}", c.kind.title().ui_text(), status.ui_text()).into(),
+        );
+        let button = self.plain_button(
             ("host-pick", id.unwrap_or(0) as usize),
             Act::Hosts(Action::Select(id)),
             cx,
-        )
-        .h(px(64.))
-        .w_full()
-        .px(px(12.))
-        .gap(px(9.))
-        .rounded(px(9.))
-        .border_1()
-        .border_color(rgb(if current { 0x445373 } else { SIDE }))
-        .bg(rgb(if current { RAISED } else { SIDE }))
-        .child(icon(
-            if id.is_some() { "hosts" } else { "cpu" },
-            config.map_or(GOLD, |c| ink(c.kind)),
-            17.,
-        ))
-        .child(
-            col()
-                .min_w_0()
-                .flex_1()
-                .gap(px(5.))
-                .child(label(title, MAIN, Role::Emphasis).truncate())
-                .child(
-                    row().gap(px(5.)).child(dot(tone)).child(
-                        label(
-                            format!("{} · {}", kind.ui_text(), status.ui_text()),
-                            SUB,
-                            Role::Caption,
-                        )
-                        .truncate(),
-                    ),
-                ),
-        )
+        );
+        layout::Sidebar::interactive(button, current)
+            .h((Role::Body.line_height() + Role::Caption.line_height() + px(21.)).max(px(60.)))
+            .w_full()
+            .px(px(12.))
+            .gap(px(9.))
+            .rounded(px(9.))
+            .child(match config {
+                Some(cfg) => art::kind_icon(cfg.kind, current, 20.).into_any_element(),
+                None => icon("cpu", NAV_ACCENT, 20.).into_any_element(),
+            })
+            .child(
+                col()
+                    .min_w_0()
+                    .flex_1()
+                    .gap(px(5.))
+                    .child(label(title, MAIN, Role::Emphasis).truncate())
+                    .child(row().gap(px(5.)).child(dot(tone)).child(fitted_label(
+                        status,
+                        SUB,
+                        Role::Caption,
+                    ))),
+            )
     }
 
-    fn hosts_nav(&self, cx: &Cx) -> Div {
+    fn hosts_nav(&self, width: f32, cx: &Cx) -> Div {
         let state = &self.hosts;
         let mut nav = col()
-            .w(relative(0.29))
-            .min_w(px(176.))
-            .max_w(px(272.))
+            .w(px(width))
+            .flex_shrink_0()
             .bg(rgb(SIDE))
             .h_full()
             .p(px(12.))
@@ -275,13 +280,16 @@ impl Workspace {
             row()
                 .h(px(35.))
                 .gap(px(8.))
-                .child(icon("hosts", GOLD, 17.))
-                .child(heading(if Role::Body.size() > px(15.) {
-                    "主机"
-                } else {
-                    "主机舰队"
-                }))
-                .child(grow())
+                .child(icon("hosts", NAV_ACCENT, 17.))
+                .child(fitted_label(
+                    if Role::Body.size() > px(15.) {
+                        "主机"
+                    } else {
+                        "主机舰队"
+                    },
+                    MAIN,
+                    Role::Heading,
+                ))
                 .child(tag(format!("{}", 1 + state.count()))),
         );
         let mut list = col()
@@ -294,12 +302,24 @@ impl Workspace {
         for cfg in &state.fleet.configs {
             list = list.child(self.host_row(Some(cfg), cx));
         }
+        let active = state.draft.is_some();
+        let add = self
+            .plain_button("host-new", Act::Hosts(Action::New), cx)
+            .debug_selector(|| "host-new".into())
+            .h(px(38.))
+            .border_1()
+            .border_color(rgb(if active { NAV_ACCENT } else { LINE }))
+            .child(icon("plus", NAV_ACCENT, 16.))
+            .child(fitted_label("添加目标", NAV_ACCENT, Role::Emphasis));
         nav.child(list)
-            .child(self.host_main("host-new", Action::New, "＋ 添加目标", cx))
+            .child(layout::Sidebar::interactive(add, active))
     }
 
-    pub(super) fn hosts_view(&mut self, cx: &mut Cx) -> AnyElement {
+    pub(super) fn hosts_view(&self, width: f32, cx: &Cx) -> AnyElement {
         let state = &self.hosts;
+        let nav_width = (width * 0.29).clamp(176., 272.).round();
+        let available = width - nav_width;
+        let padding = if available < 620. { 16. } else { 26. };
         let page_key = if state.draft.is_some() {
             0
         } else {
@@ -312,31 +332,37 @@ impl Workspace {
             .min_w_0()
             .h_full()
             .gap(px(14.))
-            .p(px(20.));
-        if let Some((message, tone)) = &state.notice {
-            content = content.child(
-                row()
-                    .p(px(10.))
-                    .rounded(px(8.))
-                    .bg(rgb(SURFACE))
-                    .gap(px(8.))
-                    .child(icon("info", *tone, 15.))
-                    .child(deck_text(message.clone(), *tone).flex_1())
-                    .child(self.glyph("host-dismiss", "x", Act::Hosts(Action::Dismiss), cx)),
-            );
-        }
-        content = if let Some(draft) = &state.draft {
-            content.child(self.host_editor(draft, cx))
+            .p(px(if state.draft.is_some() { padding } else { 20. }));
+        if let Some(draft) = &state.draft {
+            content = content
+                .track_scroll(&state.form_scroll)
+                .items_center()
+                .child(self.host_editor(draft, (available - padding * 2.).min(1000.), cx));
         } else {
+            if let Some((message, tone)) = &state.notice {
+                content = content.child(
+                    row()
+                        .p(px(10.))
+                        .rounded(px(8.))
+                        .bg(rgb(SURFACE))
+                        .gap(px(8.))
+                        .child(icon("info", *tone, 15.))
+                        .child(deck_text(message.clone(), *tone).flex_1())
+                        .child(self.glyph("host-dismiss", "x", Act::Hosts(Action::Dismiss), cx)),
+                );
+            }
             let cfg = state.selected.and_then(|id| state.get(id));
-            content.child(self.host_detail(cfg, cx))
-        };
+            content = content.child(self.host_detail(cfg, cx));
+        }
         let mut root = row()
             .relative()
             .size_full()
             .bg(rgb(CANVAS))
-            .child(self.hosts_nav(cx))
+            .child(self.hosts_nav(nav_width, cx))
             .child(content);
+        if let (Some(menu), Some(draft)) = (&state.picker, &state.draft) {
+            root = root.child(self.host_project_menu(menu, draft, cx));
+        }
         if let Some(change) = state.pending
             && let Some(cfg) = state.get(change.id())
         {

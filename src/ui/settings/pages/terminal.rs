@@ -172,5 +172,17 @@ impl Workspace {
             )
             .child(section("新建会话"))
             .child(shell)
+            .child(
+                setting_row("主机", "为项目或工作树指定运行环境").child(
+                    self.pref_button(
+                        "prefs-hosts",
+                        "管理运行目标",
+                        Act::Deck(Some(Deck::Hosts)),
+                        cx,
+                    )
+                    .debug_selector(|| "prefs-hosts".into())
+                    .child(icon("right", SUB, 14.)),
+                ),
+            )
     }
 }

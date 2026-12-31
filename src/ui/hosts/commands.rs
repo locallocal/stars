@@ -1,6 +1,114 @@
 use super::*;
 
+impl State {
+    fn set_draft(&mut self, draft: Option<Draft>) {
+        self.input.blur();
+        self.picker = None;
+        self.invalid = None;
+        self.form_scroll = ScrollHandle::new();
+        self.draft = draft;
+    }
+
+    fn invalid_field(&self, draft: &Draft) -> Option<(Edit, &'static str)> {
+        if !(1..=40).contains(&draft.name.chars().count()) {
+            return Some((Edit::Name, "请输入 1–40 个字的名称"));
+        }
+        if self
+            .fleet
+            .configs
+            .iter()
+            .any(|cfg| cfg.root == draft.root && cfg.name.eq_ignore_ascii_case(&draft.name))
+        {
+            return Some((Edit::Name, "此项目已使用该目标名称"));
+        }
+        for &field in input::fields(draft) {
+            if field.text(draft).is_empty() {
+                return Some((field, "请填写此项"));
+            }
+        }
+        if draft.kind.remote()
+            && !reconnect(draft.kind, &draft.session)
+            && !draft.directory.starts_with('/')
+        {
+            return Some((Edit::Directory, "请输入以 / 开头的远端绝对路径"));
+        }
+        None
+    }
+}
+
 impl Workspace {
+    fn host_add_draft(&mut self) {
+        if self.hosts.draft.is_none() {
+            let Some(root) = self.root().or_else(|| self.roots.first().cloned()) else {
+                self.hosts.notice = Some(("请先打开一个项目或工作树".ui_text().to_string(), GOLD));
+                return;
+            };
+            self.hosts.set_draft(Some(Draft {
+                root,
+                ..Default::default()
+            }));
+        }
+        self.host_edit(Edit::Name);
+    }
+
+    fn host_copy_draft(&mut self, id: i64) {
+        if let Some(cfg) = self.hosts.get(id) {
+            let mut draft = cfg.draft();
+            draft.name = tr!("{0} 副本", draft.name);
+            self.hosts.set_draft(Some(draft));
+            self.host_edit(Edit::Name);
+        }
+    }
+
+    fn host_change_kind(&mut self, kind: Kind) {
+        let Some(d) = &mut self.hosts.draft else {
+            return;
+        };
+        self.hosts.invalid = None;
+        self.hosts.input.blur();
+        self.marked.clear();
+        if d.kind != kind && !(d.kind.remote() && kind.remote()) {
+            d.target.clear();
+            d.directory.clear();
+        }
+        if kind != Kind::Starsd {
+            d.session.clear();
+        }
+        if kind != Kind::Docker {
+            d.network = false;
+        }
+        d.kind = kind;
+    }
+
+    fn host_save_draft(&mut self) {
+        let Some(mut draft) = self.hosts.draft.clone() else {
+            return;
+        };
+        for value in [
+            &mut draft.name,
+            &mut draft.target,
+            &mut draft.directory,
+            &mut draft.session,
+        ] {
+            *value = value.trim().to_owned();
+        }
+        if reconnect(draft.kind, &draft.session) {
+            draft.directory.clear();
+        }
+        if let Some((field, message)) = self.hosts.invalid_field(&draft) {
+            self.hosts.invalid = Some((field, message));
+            self.host_edit(field);
+            return;
+        }
+        if !self.roots.contains(&draft.root) {
+            self.hosts.notice = Some(("请重新选择已打开的项目或工作树".ui_text().to_string(), RED));
+            return;
+        }
+        // Filesystem checks, launcher fingerprinting and storage stay on the fleet worker.
+        self.hosts.input.blur();
+        self.send(Cmd::Hosts(Request::Add(draft)));
+    }
+
     pub(in crate::ui) fn hosts_event(&mut self, event: Event, cx: &mut Cx) {
         let h = &mut self.hosts;
         match event {
@@ -17,7 +125,7 @@ impl Workspace {
             }
             Event::Added(id) => {
                 h.selected = Some(id);
-                h.draft = None;
+                h.set_draft(None);
                 h.notice = Some(("目标已保存，选择程序后可连接".ui_text().to_string(), GREEN));
             }
             Event::Watching(id, enabled) => {
@@ -43,7 +151,10 @@ impl Workspace {
                 }
             },
             Event::Sample(..) => (),
-            Event::Error(msg) => h.notice = Some((msg, RED)),
+            Event::Error(msg) => {
+                let text = crate::extensions::locale::translate(&msg).unwrap_or(msg);
+                h.notice = Some((text, RED));
+            }
         }
         cx.notify();
     }
@@ -74,13 +185,14 @@ impl Workspace {
 
     pub(in crate::ui) fn hosts_action(&mut self, a: Action, cx: &mut Cx) {
         self.hosts.notice = None;
+        self.hosts.picker = None;
         let pending = self.hosts.pending.take();
         match a {
             Action::Select(id) => {
                 self.deck = Some(Deck::Hosts);
                 self.obs.visible = false;
                 self.hosts.selected = id;
-                self.hosts.draft = None;
+                self.hosts.set_draft(None);
                 self.send(Cmd::Hosts(Request::Refresh));
             }
             Action::Refresh => self.send(Cmd::Hosts(Request::Refresh)),
@@ -88,7 +200,10 @@ impl Workspace {
             Action::Duplicate(id) => self.host_copy_draft(id),
             Action::Kind(kind) => self.host_change_kind(kind),
             Action::Bind(path) => {
-                if let Some(d) = &mut self.hosts.draft {
+                if self.roots.contains(&path)
+                    && let Some(d) = &mut self.hosts.draft
+                {
+                    self.hosts.invalid = None;
                     d.root = path
                 }
             }
@@ -99,7 +214,7 @@ impl Workspace {
                 }
             }
             Action::Save => self.host_save_draft(),
-            Action::Close => self.hosts.draft = None,
+            Action::Close => self.hosts.set_draft(None),
             Action::Launch(id, agent) => self.hosts.pending = Some(Pending::Launch(id, agent)),
             Action::Watch(id) => {
                 if self.hosts.watching.contains(&id) {

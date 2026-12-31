@@ -18,6 +18,16 @@ impl AssetSource for Assets {
                 "../../assets/orbit.png"
             ))));
         }
+        if name == "host-devices" {
+            return Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../assets/hosts/devices.svg"
+            ))));
+        }
+        if name == "host-link" {
+            return Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../assets/hosts/link.svg"
+            ))));
+        }
         let d = match name {
             "globe" => {
                 "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M3 12H21M12 3C6 8 6 16 12 21C18 16 18 8 12 3"
@@ -48,6 +58,14 @@ impl AssetSource for Assets {
                 "M6 5A2 2 0 1 1 2 5A2 2 0 1 1 6 5 M14 12A2 2 0 1 1 10 12A2 2 0 1 1 14 12 M22 5A2 2 0 1 1 18 5A2 2 0 1 1 22 5 M14 20A2 2 0 1 1 10 20A2 2 0 1 1 14 20 M6 6L10 11M18 6L14 11M12 14V18"
             }
             "hosts" => "M3 3H21V10H3Z M3 14H21V21H3Z M6 6.5H8M6 17.5H8",
+            "host-rack" => {
+                "M19.5 8V5.5Q19.5 4 18 4H3.5Q2 4 2 5.5V10Q2 11.5 3.5 11.5H15M3.5 11.5Q2 11.5 2 13V17.5Q2 19 3.5 19H13M5.5 7.8H5.7M8.5 7.8H8.7M5.5 15.3H5.7M8.5 15.3H8.7"
+            }
+            "sparkle" => "M12 0Q13.5 10.5 24 12Q13.5 13.5 12 24Q10.5 13.5 0 12Q10.5 10.5 12 0Z",
+            "cloud" => "M6 19A5 5 0 0 1 5.6 9A6.5 6.5 0 0 1 18.4 9A5 5 0 0 1 18 19Z",
+            "docker" => {
+                "M.5 12H16Q17.5 12 18.7 11.2Q17.7 9 18.8 6.7Q20.9 7.5 21.2 9.6Q22.8 9.1 24 10.1Q23.2 12.5 20.2 12.6Q17.2 21 8.7 21Q.5 21 .5 12ZM2 9H4.5V11.4H2ZM5.1 9H7.6V11.4H5.1ZM8.2 9H10.7V11.4H8.2ZM11.3 9H13.8V11.4H11.3ZM14.4 9H16.9V11.4H14.4ZM5.1 6H7.6V8.4H5.1ZM8.2 6H10.7V8.4H8.2ZM11.3 6H13.8V8.4H11.3ZM11.3 3H13.8V5.4H11.3Z"
+            }
             "phone" => "M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2Z M10 18H14",
             "extensions" => "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 17H21M17.5 14V21",
             "race" => "M5 22V3 M5 4C10 0 14 8 20 4V15C15 19 10 11 5 15Z",
@@ -95,7 +113,7 @@ impl AssetSource for Assets {
             "shell" => "M4 6L10 12L4 18M12 18H20",
             _ => return Ok(None),
         };
-        let style = if name == "logo" {
+        let style = if matches!(name, "logo" | "sparkle" | "docker") {
             "fill='white'"
         } else {
             "fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'"
@@ -109,6 +127,27 @@ mod tests {
     use super::Assets;
     use crate::agents::icons::ICONS;
     use gpui::{AssetSource, Image, ImageFormat, TestAppContext};
+
+    #[gpui::test]
+    fn host_artwork_renders_nonempty_tint_masks(cx: &mut TestAppContext) {
+        let renderer = cx.update(|app| app.svg_renderer());
+        for name in [
+            "host-devices",
+            "host-link",
+            "host-rack",
+            "sparkle",
+            "cloud",
+            "docker",
+        ] {
+            let bytes = Assets.load(name).unwrap().unwrap();
+            let mask = Image::from_bytes(ImageFormat::Svg, bytes.into_owned())
+                .to_image_data(renderer.clone())
+                .unwrap();
+            let pixels = mask.as_bytes(0).unwrap().as_chunks::<4>().0;
+            assert!(pixels.iter().any(|p| p[3] > 128), "{name} rendered blank");
+            assert!(pixels.iter().any(|p| p[3] == 0), "{name} lost transparency");
+        }
+    }
 
     #[gpui::test]
     fn language_flags_are_unique_embedded_colour_images(cx: &mut TestAppContext) {

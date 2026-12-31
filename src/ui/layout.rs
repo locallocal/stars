@@ -172,7 +172,7 @@ impl Workspace {
         let page_width = (width - columns.sidebar).max(MIN_TOOL_WIDTH);
         let content = match self.deck {
             Some(Deck::Settings) => return self.settings_view(width, height, cx),
-            Some(Deck::Hosts) => self.hosts_view(cx),
+            Some(Deck::Hosts) => self.hosts_view(page_width, cx),
             Some(Deck::Extensions) => self.extensions_view(cx),
             Some(Deck::Remote) => self.remote_view(cx),
             Some(Deck::Runs) => self.runs_view(cx),

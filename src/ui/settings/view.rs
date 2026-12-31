@@ -49,7 +49,7 @@ impl Workspace {
             .h(px(32.))
             .justify_center()
     }
-    pub(super) fn pref_switch(
+    pub(in crate::ui) fn pref_switch(
         &self,
         id: impl Into<ElementId>,
         value: bool,

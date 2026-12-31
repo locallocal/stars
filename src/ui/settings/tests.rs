@@ -387,3 +387,36 @@ fn installed_language_packs_can_be_reselected_and_disabled(cx: &mut TestAppConte
     assert_eq!(locale::active_index(), 3);
     locale::activate(0, Default::default());
 }
+
+#[gpui::test]
+fn terminal_settings_link_returns_from_the_shared_fleet_without_losing_a_draft(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1440.), px(980.)));
+    act(&view, cx, open());
+    act(&view, cx, Act::Settings(Action::Search));
+    cx.simulate_input("SSH");
+    assert_eq!(
+        view.read_with(cx, |w, _| w.settings.results()),
+        vec![Page::Terminal]
+    );
+    cx.simulate_keystrokes("enter");
+    click(cx, "prefs-hosts");
+    assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Hosts));
+    click(cx, "host-new");
+    cx.simulate_input("preview");
+    click(cx, "back-workspace");
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.deck, Some(Deck::Settings));
+        assert_eq!(w.settings.page, Page::Terminal);
+    });
+    click(cx, "prefs-hosts");
+    assert!(view.read_with(cx, |w, _| w.host_editor_active()));
+    cx.simulate_keystrokes("escape");
+    assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Settings));
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::OpenHost(..) | Cmd::Input(..) | Cmd::Start(..)))
+    );
+}

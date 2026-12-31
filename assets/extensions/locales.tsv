@@ -276,8 +276,10 @@ Remote · 移动接管	Accès à distance · Contrôle mobile	Remote · Mobile a
 目标	Cible	Target	接続先	대상	Ziel
 目标名称	Nom de la cible	Target name	接続先名	대상 이름	Zielname
 运行环境	Environnement	Environment	実行環境	실행 환경	Umgebung
-添加运行目标	Ajouter une cible	Add target	接続先を追加	실행 대상 추가	Ziel hinzufügen
-＋ 添加目标	＋ Ajouter une cible	＋ Add target	＋ 接続先を追加	＋ 대상 추가	＋ Neues Ziel
+添加主机目标	Ajouter un hôte	Add host target	ホストの接続先を追加	호스트 대상 추가	Hostziel hinzufügen
+添加目标	Ajouter une cible	Add target	接続先を追加	대상 추가	Neues Ziel
+为项目或工作树指定运行环境	Choisissez un environnement pour ce projet ou ce worktree	Choose a runtime for a project or worktree	プロジェクトまたはワークツリーの実行環境を選択	프로젝트 또는 워크트리의 실행 환경을 선택하세요	Laufzeitumgebung für ein Projekt oder einen Worktree auswählen
+连接配置	Paramètres de connexion	Connection settings	接続設定	연결 설정	Verbindungseinstellungen
 管理运行目标	Gérer les cibles	Manage targets	接続先の管理	대상 관리	Ziele verwalten
 在其他环境工作	Travailler dans un autre environnement	Work in another environment	別の環境で作業	다른 환경에서 작업	Andere Umgebung verwenden
 在此环境启动	Démarrer dans cet environnement	Start in this environment	この環境で起動	이 환경에서 시작	Hier starten
@@ -287,7 +289,7 @@ Remote · 移动接管	Accès à distance · Contrôle mobile	Remote · Mobile a
 已移除目标	Cible retirée	Target removed	削除済み	대상 제거됨	Ziel entfernt
 确认连接	Confirmer la connexion	Confirm connection	接続確認	연결 확인	Verbindung bestätigen
 绑定工作目录	Répertoire de travail associé	Working directory	作業ディレクトリ	작업 디렉터리	Arbeitsverzeichnis
-绑定项目或 Worktree	Projet ou worktree associé	Project or worktree	プロジェクトまたはワークツリー	프로젝트 또는 워크트리	Projekt oder Worktree
+绑定项目或工作树	Projet ou worktree associé	Project or worktree	プロジェクトまたはワークツリー	프로젝트 또는 워크트리	Projekt oder Worktree
 远端目录	Répertoire distant	Remote directory	リモートフォルダ	원격 디렉터리	Remote-Ordner
 远端会话	Session distante	Remote session	リモートセッション	원격 세션	Remote-Sitzung
 恢复远端会话	Reprendre la session distante	Resume remote session	リモートを再開	원격 세션 재개	Sitzung fortsetzen
@@ -295,7 +297,12 @@ Remote · 移动接管	Accès à distance · Contrôle mobile	Remote · Mobile a
 连接指定会话	Rejoindre par ID	Connect by ID	ID で接続	ID로 연결	Mit ID verbinden
 会话名或 ID	Nom ou identifiant de session	Session name or ID	セッション名か ID	세션 이름 또는 ID	Sitzungsname oder ID
 SSH 目标	Destination SSH	SSH destination	SSH 接続先	SSH 대상	SSH-Ziel
-user@host  或  ~/.ssh/config 别名	user@host ou alias de ~/.ssh/config	user@host or SSH alias	user@host または SSH 別名	user@host 또는 SSH 별칭	user@host oder SSH-Alias
+支持 user@host 或 ~/.ssh/config 中的别名	Utilisez user@host ou un alias de ~/.ssh/config	Use user@host or an alias from ~/.ssh/config	user@host または ~/.ssh/config の別名を使用できます	user@host 또는 ~/.ssh/config의 별칭을 입력하세요	user@host oder einen Alias aus ~/.ssh/config verwenden
+请输入 1–40 个字的名称	Saisissez un nom de 1 à 40 caractères.	Enter a name between 1 and 40 characters.	名前を 1～40 文字で入力してください。	이름을 1~40자로 입력하세요.	Gib einen Namen mit 1–40 Zeichen ein.
+此项目已使用该目标名称	Ce nom de cible existe déjà dans ce projet.	This project already has a target with that name.	このプロジェクトではその名前がすでに使われています。	이 프로젝트에 같은 이름의 대상이 있습니다.	Dieser Zielname wird im Projekt bereits verwendet.
+请填写此项	Ce champ est obligatoire.	This field is required.	この項目を入力してください。	필수 입력 항목입니다.	Dieses Feld ist erforderlich.
+请输入以 / 开头的远端绝对路径	Saisissez un chemin distant absolu commençant par /.	Enter an absolute remote path starting with /.	/ で始まるリモートの絶対パスを入力してください。	/로 시작하는 원격 절대 경로를 입력하세요.	Gib einen absoluten Remotepfad ein, der mit / beginnt.
+请重新选择已打开的项目或工作树	Sélectionnez un projet ou un worktree ouvert.	Select an open project or worktree.	開いているプロジェクトかワークツリーを選び直してください。	열려 있는 프로젝트 또는 워크트리를 다시 선택하세요.	Wähle ein geöffnetes Projekt oder einen Worktree aus.
 例如  /srv/project	Par ex. /srv/project	e.g. /srv/project	例 /srv/project	예시 /srv/project	z. B. /srv/project
 例如  build-main  或  42	Par ex. build-main ou 42	e.g. build-main or 42	例 build-main または 42	예시 build-main 또는 42	z. B. build-main oder 42
 例如  开发机	Par ex. Serveur dev	e.g. Dev server	例 開発サーバー	예시 개발 서버	z. B. Testserver

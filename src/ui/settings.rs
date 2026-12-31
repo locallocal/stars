@@ -77,7 +77,12 @@ impl Page {
                     "光标样式",
                     "选中即复制",
                     "滚动缓冲区",
-                    "terminal cursor scrollback",
+                    "主机",
+                    "添加主机目标",
+                    "管理运行目标",
+                    "运行环境",
+                    "云沙箱",
+                    "terminal cursor scrollback ssh starsd docker hosts",
                 ],
             ),
             Self::Agents => (
@@ -267,7 +272,8 @@ impl Workspace {
     pub(super) fn route_deck(&mut self, next: Option<Deck>) {
         if self.deck == Some(Deck::Settings) {
             self.leave_settings();
-            self.settings.child = next.filter(|d| matches!(d, Deck::Extensions | Deck::Remote));
+            self.settings.child =
+                next.filter(|d| matches!(d, Deck::Extensions | Deck::Remote | Deck::Hosts));
         } else if next.is_none()
             && self
                 .settings
