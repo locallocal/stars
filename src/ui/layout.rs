@@ -1,5 +1,8 @@
 //! Responsive layout. GPUI applies user overrides before choosing a drawer overlay.
+mod activity;
+mod connections;
 mod header;
+mod motion_preference;
 mod navigation;
 mod resize;
 mod sidebar;
@@ -25,6 +28,7 @@ pub(super) struct State {
     pub(super) drawer_width: f32,
     pub(super) sidebar_width: f32,
     resize: Option<resize::Resize>,
+    motion: activity::Motion,
     pub(super) host_bounds: Option<[f64; 4]>,
 }
 
@@ -39,6 +43,7 @@ struct Columns {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
+        self.layout.motion.begin_frame();
         let b = window.bounds();
         let bounds =
             [b.origin.x, b.origin.y, b.size.width, b.size.height].map(|n| f32::from(n) as f64);

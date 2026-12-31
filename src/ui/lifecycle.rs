@@ -67,6 +67,9 @@ impl Workspace {
         });
         settings::set_appearance(window);
         cx.observe_window_activation(window, |w, window, cx| {
+            if window.is_window_active() {
+                w.refresh_motion_preference(cx);
+            }
             if !window.is_window_active() {
                 w.finish_resize(cx);
             } else if w.panes.parent.is_none()
@@ -130,6 +133,7 @@ impl Workspace {
             health: vec![],
         };
         this.init_settings(cx);
+        this.refresh_motion_preference(cx);
         this
     }
     pub(super) fn send(&mut self, cmd: Cmd) {

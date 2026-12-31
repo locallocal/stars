@@ -1,3 +1,4 @@
+use super::activity::Signal;
 use super::navigation::{GAP, ICON, INSET, ROW, SPACE};
 use super::*;
 use crate::extensions::themes::NAV_ACCENT;
@@ -62,6 +63,7 @@ impl Workspace {
                     .child(col().flex_shrink_0().gap(px(8.)).children(
                         self.library.items.iter().map(|s| {
                             let p = preset(&s.agent);
+                            let signal = self.session_status(s).0.signal(p, s.id);
                             let selected =
                                 self.on_workspace() && self.library.current == Some(s.id);
                             Sidebar::interactive(
@@ -70,9 +72,21 @@ impl Workspace {
                             )
                             .on_drag(panes::Tab(s.id, p), |t, _, _, cx| cx.new(|_| *t))
                             .size(px(34.))
+                            .relative()
                             .justify_center()
                             .when(selected, |d| d.border_1().border_color(rgb(NAV_ACCENT)))
                             .child(p.icon(16.).when(s.pid.is_none(), |logo| logo.opacity(0.55)))
+                            .child(
+                                div()
+                                    .debug_selector(|| format!("rail-status-{}", s.id))
+                                    .absolute()
+                                    .bottom_0()
+                                    .right_0()
+                                    .rounded_full()
+                                    .bg(rgb(SIDE))
+                                    .p(px(1.))
+                                    .child(signal.indicator(9., &self.layout.motion)),
+                            )
                         }),
                     ))
                     .child(grow())
@@ -109,7 +123,7 @@ impl Workspace {
             );
         // Keep the project list independently scrollable if it has room for
         // several rows. On shorter windows all navigation scrolls together.
-        let projects = self.project_list(sidebar, cx);
+        let (projects, active) = self.project_list(sidebar, cx);
         let content = if height >= 780. {
             Sidebar::section()
                 .min_h_0()
@@ -139,17 +153,9 @@ impl Workspace {
                     .w(px(ICON))
                     .flex_shrink_0()
                     .justify_center()
-                    .child(dot(if self.library.running() > 0 {
-                        GREEN
-                    } else {
-                        MUTED
-                    })),
+                    .child(dot(if active > 0 { GREEN } else { MUTED })),
             )
-            .child(fitted_label(
-                tr!("{0} 个运行中", self.library.running()),
-                SUB,
-                Role::Number,
-            ));
+            .child(fitted_label(tr!("{0} 个运行中", active), SUB, Role::Number));
         sidebar
             .frame(false)
             .child(
@@ -163,8 +169,9 @@ impl Workspace {
             .child(sidebar.with_shortcut(running, self.shortcut_label(Binding::Cycle)))
     }
 
-    fn project_list(&self, sidebar: Sidebar, cx: &Cx) -> Div {
+    fn project_list(&self, sidebar: Sidebar, cx: &Cx) -> (Div, usize) {
         let now = self.project.as_ref();
+        let mut running = 0;
         let mut list = Sidebar::section();
         for (index, root) in self.roots.iter().enumerate() {
             let active = now.is_some_and(|p| &p.root == root);
@@ -228,8 +235,13 @@ impl Workspace {
                         .child(Sidebar::symbol("x", false, 12.)),
                     ),
             );
+            let sessions = panels::tree(&self.library.items, root);
+            if !active && sessions.is_empty() {
+                continue;
+            }
+            let mut group = Sidebar::section().relative().flex_shrink_0();
             if active && let Some(p) = now {
-                list = list.child(
+                group = group.child(
                     Sidebar::interactive(
                         self.plain_button(
                             "show-changes",
@@ -251,7 +263,7 @@ impl Workspace {
                     .child(tag(p.changes.len().to_string())),
                 );
                 if p.is_git {
-                    list = list.child(
+                    group = group.child(
                         Sidebar::interactive(
                             self.plain_button("wt-quick", Act::Modal(Dialog::Create), cx),
                             false,
@@ -266,21 +278,22 @@ impl Workspace {
                     );
                 }
             }
-            let mut group = col()
-                .ml(px(INSET))
-                .pl(px(11.))
-                .mb(px(SPACE))
-                .border_l_1()
-                .border_color(rgb(LINE))
-                .gap(px(SPACE))
-                .flex_shrink_0();
-            let sessions = panels::tree(&self.library.items, root);
             if !sessions.is_empty() {
+                let mut branches = Vec::with_capacity(sessions.len());
                 for (i, depth) in sessions {
-                    group = group.child(self.session_row(&self.library.items[i], depth, cx));
+                    let session = &self.library.items[i];
+                    let (state, text) = self.session_status(session);
+                    running += usize::from(state.active());
+                    let signal = state.signal(preset(&session.agent), session.id);
+                    branches.push((depth, signal));
+                    group = group.child(self.session_row(session, depth, signal, text, cx));
                 }
-                list = list.child(group);
+                group = group
+                    .mb(px(SPACE))
+                    .debug_selector(|| format!("project-tree-{index}"))
+                    .child(connections::tree(branches, &self.layout.motion));
             }
+            list = list.child(group);
         }
         if self.roots.is_empty() {
             list = list.child(Sidebar::item(
@@ -290,14 +303,20 @@ impl Workspace {
                 false,
             ));
         }
-        list
+        (list, running)
     }
 
-    fn session_row(&self, s: &Session, depth: usize, cx: &Cx) -> Div {
+    fn session_row(
+        &self,
+        s: &Session,
+        depth: usize,
+        signal: Signal,
+        state: SharedString,
+        cx: &Cx,
+    ) -> Div {
         let p = preset(&s.agent);
         let selected = self.on_workspace() && self.library.current == Some(s.id);
         let live = s.pid.is_some();
-        let (state, color) = session_status(s);
         let relation = match (s.link.parent, s.link.kind.as_str()) {
             (Some(n), "handoff") => tr!("接棒 #{0}", n),
             (Some(n), "review") => tr!("审查 #{0}", n),
@@ -314,10 +333,11 @@ impl Workspace {
         };
 
         row()
-            .ml(px(depth.min(3) as f32 * 9.))
+            .debug_selector(|| format!("session-row-{}", s.id))
+            .ml(connections::indent(depth))
             .rounded(px(6.))
             .border_1()
-            .h((Role::Body.line_height() + Role::Caption.line_height() + px(14.)).max(px(54.)))
+            .h(connections::row_height())
             .flex_shrink_0()
             .border_color(rgb(if selected { NAV_ACCENT } else { BORDER }))
             .bg(rgb(SURFACE))
@@ -368,25 +388,25 @@ impl Workspace {
                         .child(
                             row()
                                 .gap(px(6.))
-                                .child(dot(color))
+                                .child(signal.indicator(11., &self.layout.motion))
                                 .when(!relation.is_empty(), |d| {
                                     d.child(label(relation, GOLD, Role::Caption).truncate())
                                 })
                                 .child(
                                     label(
-                                        if !live && s.metrics.transcript.is_some() {
-                                            "休眠 · 回看".ui_text().to_string()
-                                        } else if s.link.profile != 0 {
+                                        if s.link.profile != 0 {
                                             format!(
                                                 "{} · {state}",
                                                 self.profile_label(s.link.profile)
                                             )
+                                            .into()
                                         } else {
                                             state
                                         },
                                         SUB,
                                         Role::Caption,
                                     )
+                                    .text_color(signal.ink)
                                     .truncate(),
                                 ),
                         ),
@@ -404,28 +424,4 @@ impl Workspace {
                 .child(Sidebar::symbol("x", false, 12.)),
             )
     }
-}
-
-// Match only statuses produced by the telemetry adapters. A host may supply
-// other text that should be displayed verbatim.
-fn session_status(s: &Session) -> (String, u32) {
-    if let Some(code) = s.exit {
-        return (
-            tr!("已退出 · {0}", code),
-            if code != 0 { RED } else { MUTED },
-        );
-    }
-    let (status, color) = match s.metrics.status.as_str() {
-        _ if s.pid.is_none() => ("休眠 · 点击重启", MUTED),
-        "" | "运行中" => ("运行中", GREEN),
-        "等待输入" => ("等待输入", GOLD),
-        "输出中" => ("输出中", BLUE),
-        "执行中" => ("执行中", GREEN),
-        "空闲" => ("空闲", GREEN),
-        "思考中" => ("思考中", GREEN),
-        "出错" => ("出错", GREEN),
-        "命令失败" => ("命令失败", GREEN),
-        _ => return (s.metrics.status.clone(), GREEN),
-    };
-    (status.ui_text().to_string(), color)
 }
