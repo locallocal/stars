@@ -1,5 +1,7 @@
 //! Agent availability, quick-jump matching and the launch screen.
 use super::*;
+use crate::extensions::Content;
+use crate::ui::extensions::{Action as Extension, Page as ExtensionPage};
 use crate::ui::settings::shortcuts::Binding;
 #[derive(Default)]
 pub(super) struct State {
@@ -45,8 +47,12 @@ impl Workspace {
             ("Hosts · 宿主机与云沙箱", Act::Deck(Some(Deck::Hosts))),
             ("Remote · 移动接管", Act::Deck(Some(Deck::Remote))),
             (
-                "Marketplace · 扩展与主题",
-                Act::Deck(Some(Deck::Extensions)),
+                "管理扩展",
+                Act::Extensions(Extension::Open(ExtensionPage::Installed)),
+            ),
+            (
+                "插件市场",
+                Act::Extensions(Extension::Open(ExtensionPage::Market)),
             ),
             ("左右分屏", Act::Pane(panes::Action::Split(false))),
             ("上下分屏", Act::Pane(panes::Action::Split(true))),
@@ -94,6 +100,15 @@ impl Workspace {
         entries.extend(self.host_results());
         entries.extend(self.bots.jump_bots());
         entries.extend(self.jump_issues());
+        for item in self.extensions.settings.installed.values() {
+            let package = &item.package;
+            if item.enabled && matches!(package.content, Content::Adapter { .. }) {
+                entries.push((
+                    tr!("运行扩展工具 · {0}  ·  {1}", package.name, package.id),
+                    Act::Extensions(Extension::Run(package.id.clone())),
+                ));
+            }
+        }
         let query = self.dialog.query.trim().to_lowercase();
         let filter = if query.starts_with('@') {
             4

@@ -109,12 +109,8 @@ fn review_localizes_warning_without_rewriting_test_command(cx: &mut TestAppConte
         w.race_event(comparison("original", false), cx);
         w.race.check = command.into();
     });
-    for language in 0..6 {
-        act(
-            &view,
-            cx,
-            Act::Extensions(crate::ui::extensions::Action::Language(language)),
-        );
+    for language in 0..crate::extensions::locale::LANGUAGES.len() {
+        crate::extensions::locale::activate(language, Default::default());
         act(&view, cx, Act::Race(Action::Check));
         view.read_with(cx, |w, _| {
             let pending = w.race.pending.as_ref().unwrap();
@@ -126,6 +122,7 @@ fn review_localizes_warning_without_rewriting_test_command(cx: &mut TestAppConte
         });
         act(&view, cx, Act::Race(Action::Cancel));
     }
+    crate::extensions::locale::activate(0, Default::default());
     assert!(!rx.try_iter().any(|cmd| matches!(cmd, Cmd::Race(_))));
 }
 

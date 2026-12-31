@@ -35,11 +35,7 @@ fn locale_switch_translates_removed_targets_but_preserves_host_names(cx: &mut Te
         (5, "Ziel entfernt"),
         (0, "已移除目标"),
     ] {
-        act(
-            &view,
-            cx,
-            Act::Extensions(crate::ui::extensions::Action::Language(language)),
-        );
+        crate::extensions::locale::activate(language, Default::default());
         view.read_with(cx, |w, _| {
             assert_eq!(w.hosts.name(7).unwrap().as_str(), "已移除目标");
             assert_eq!(w.hosts.name(8).unwrap().as_str(), removed);

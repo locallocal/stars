@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     terminal_settings::{CursorShape, parse_args},
-    ui::{extensions as market, settings},
+    ui::settings,
 };
 
 mod accounts;
@@ -32,9 +32,6 @@ pub(in crate::ui) enum Action {
     Expand(&'static str),
     DefaultAgent(&'static str),
     Arguments(&'static str),
-    Extensions(market::Page),
-    Import,
-    Enable(String),
     ShowPath,
     NativeLogs,
     OpenFolder,
@@ -136,7 +133,7 @@ impl Workspace {
         }
     }
 
-    pub(super) fn more_action(&mut self, action: Action, window: &mut Window, cx: &mut Cx) {
+    pub(super) fn more_action(&mut self, action: Action, cx: &mut Cx) {
         use self::Action::*;
         match action {
             Cursor(shape) => self.change_prefs(cx, |p| p.terminal.cursor = shape),
@@ -182,15 +179,6 @@ impl Workspace {
                     Field::Settings(Arguments(id)),
                 );
             }
-            Extensions(page) => self.open_extension_settings(page, window, cx),
-            Import => {
-                self.open_extension_settings(market::Page::Market, window, cx);
-                self.extensions_action(market::Action::Browse, cx);
-            }
-            Enable(id) => {
-                self.open_extension_settings(market::Page::Installed, window, cx);
-                self.extensions_action(market::Action::Install(id), cx);
-            }
             NativeLogs => {
                 self.change_prefs(cx, |p| p.terminal.native_logs = !p.terminal.native_logs)
             }
@@ -220,11 +208,6 @@ impl Workspace {
             Dependency(url) => cx.open_url(url),
         }
         cx.notify();
-    }
-
-    fn open_extension_settings(&mut self, page: market::Page, win: &mut Window, cx: &mut Cx) {
-        self.extensions_action(market::Action::Page(page), cx);
-        self.apply(Act::Deck(Some(Deck::Extensions)), win, cx);
     }
 
     pub(in crate::ui) fn settings_field(&mut self, action: Action, value: String, cx: &mut Cx) {

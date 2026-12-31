@@ -114,7 +114,14 @@ impl Page {
             Self::Extensions => (
                 "扩展",
                 "extensions",
-                &["插件市场", "已安装", "主题", "语言包", "extensions plugins"],
+                &[
+                    "插件市场",
+                    "已安装",
+                    "导入本地扩展",
+                    "扩展权限",
+                    "语言包",
+                    "extensions plugins marketplace",
+                ],
             ),
             Self::Privacy => (
                 "隐私与安全",
@@ -171,7 +178,7 @@ pub(super) struct State {
     failure: Option<String>,
     page: Page,
     query: String,
-    searching: bool,
+    pub(super) searching: bool,
     search_index: usize,
     menu: Option<Picker>,
     resetting: bool,
@@ -272,8 +279,7 @@ impl Workspace {
     pub(super) fn route_deck(&mut self, next: Option<Deck>) {
         if self.deck == Some(Deck::Settings) {
             self.leave_settings();
-            self.settings.child =
-                next.filter(|d| matches!(d, Deck::Extensions | Deck::Remote | Deck::Hosts));
+            self.settings.child = next.filter(|d| matches!(d, Deck::Remote | Deck::Hosts));
         } else if next.is_none()
             && self
                 .settings
@@ -292,6 +298,7 @@ impl Workspace {
         self.marked.clear();
         self.settings.clear_transient();
         self.settings.child = None;
+        self.extensions.reset_view();
     }
     fn update_appearance(
         &mut self,
@@ -304,26 +311,34 @@ impl Workspace {
             self.error = Some(crate::redaction::redact(&format!("{e:#}")));
         }
     }
-    pub(super) fn settings_action(&mut self, action: Action, window: &mut Window, cx: &mut Cx) {
+    pub(super) fn open_settings_page(&mut self, page: Page) {
+        self.dialog.active = None;
+        self.obs.visible = false;
+        self.leave_settings();
+        self.settings.page = page;
+        self.deck = Some(Deck::Settings);
+    }
+
+    pub(super) fn showing_extensions(&self) -> bool {
+        self.deck == Some(Deck::Settings)
+            && self.settings.page == Page::Extensions
+            && self.settings.query.is_empty()
+    }
+
+    pub(super) fn settings_action(&mut self, action: Action, cx: &mut Cx) {
         use self::Action::*;
         if !matches!(action, Select(_)) {
             self.settings.menu = None;
         }
         self.marked.clear();
         match action {
-            Open(page) => {
-                self.dialog.active = None;
-                self.obs.visible = false;
-                self.settings.clear_transient();
-                self.settings.child = None;
-                self.settings.page = page;
-                self.deck = Some(Deck::Settings);
-            }
+            Open(page) => self.open_settings_page(page),
             Back => {
                 self.leave_settings();
                 self.deck = None;
             }
             Search => {
+                self.extensions.blur_search();
                 self.settings.searching = true;
                 self.settings.shortcuts = Default::default();
             }
@@ -377,7 +392,7 @@ impl Workspace {
             }),
             Restore => self.change_prefs(cx, |p| p.restore = !p.restore),
             ConfirmQuit => self.change_prefs(cx, |p| p.confirm_quit = !p.confirm_quit),
-            More(a) => self.more_action(a, window, cx),
+            More(a) => self.more_action(a, cx),
             Shortcut(a) => self.shortcut_action(a, cx),
             Notification(a) => self.notification_action(a, cx),
         }
@@ -385,6 +400,10 @@ impl Workspace {
     }
     pub(super) fn settings_text(&mut self, text: &str) {
         if self.settings.resetting {
+            return;
+        }
+        if self.showing_extensions() && !self.settings.searching {
+            self.extensions.search_text(text);
             return;
         }
         let target = if let Some(menu) = &mut self.settings.menu {
@@ -409,6 +428,12 @@ impl Workspace {
             return;
         }
         let key = k.key.as_str();
+        if self.showing_extensions() && !self.settings.searching && self.extension_key(key, cmd, cx)
+        {
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         let action = if self.settings.resetting {
             match key {
                 "escape" => Some(Action::Cancel),

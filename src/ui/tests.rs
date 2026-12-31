@@ -319,7 +319,6 @@ fn rc_decks_fields_and_shortcuts_do_not_type_into_hidden_terminals(cx: &mut Test
             Deck::Issues,
             Deck::Hosts,
             Deck::Remote,
-            Deck::Extensions,
         ] {
             act(&view, cx, Act::Deck(Some(d)));
             cx.simulate_input("只在界面按键");
@@ -583,6 +582,74 @@ fn ga_jump_filters_hosts_sessions_bots_and_fuzzy_issues(cx: &mut TestAppContext)
         rx.try_iter()
             .any(|r| matches!(r, Cmd::Remote(crate::remote::Request::Pair)))
     );
+}
+
+#[gpui::test]
+fn quick_jump_opens_extension_settings_and_lists_only_enabled_tools(cx: &mut TestAppContext) {
+    use super::{
+        Deck, UiText,
+        extensions::{Action, Page},
+    };
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1120.), px(720.)));
+    for (title, page) in [("管理扩展", Page::Installed), ("插件市场", Page::Market)] {
+        act(&view, cx, Act::Modal(Dialog::Jump));
+        cx.simulate_input(title.ui_text().as_str());
+        assert!(view.read_with(cx, |w, _| matches!(
+            w.results().first(),
+            Some((_, Act::Extensions(Action::Open(target)))) if *target == page
+        )));
+        cx.simulate_keystrokes("enter");
+        assert!(view.read_with(cx, |w, _| w.deck == Some(Deck::Settings)
+            && w.dialog.active.is_none()
+            && w.library.current == Some(7)));
+        act(&view, cx, Act::Deck(None));
+    }
+    view.update(cx, |w, _| {
+        let settings = &mut w.extensions.settings;
+        for package in crate::extensions::catalog() {
+            if matches!(
+                package.id.as_str(),
+                "stars.change-dock" | "stars.history" | "stars.ripgrep"
+            ) {
+                let digest = package.digest();
+                settings.install(package, &digest).unwrap();
+            }
+        }
+        settings.disable("stars.ripgrep");
+    });
+    act(&view, cx, Act::Modal(Dialog::Jump));
+    view.read_with(cx, |w, _| {
+        let results = w.results();
+        assert!(matches!(results.first(), Some((_, Act::Open))));
+        let tools = results
+            .iter()
+            .filter_map(|(_, a)| match a {
+                Act::Extensions(Action::Run(id)) => Some(id.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(tools, ["stars.history"]);
+    });
+    cx.simulate_keystrokes("tab tab tab tab tab tab");
+    cx.simulate_input("Git Timeline");
+    assert!(view.read_with(cx, |w, _| matches!(
+        w.results().as_slice(),
+        [(title, Act::Extensions(Action::Run(id)))] if id == "stars.history" && title.contains(id)
+    )));
+    act(&view, cx, Act::Dismiss);
+    act(
+        &view,
+        cx,
+        Act::Extensions(Action::Disable("stars.history".into())),
+    );
+    act(&view, cx, Act::Modal(Dialog::Jump));
+    cx.simulate_input("stars.history");
+    assert!(view.read_with(cx, |w, _| w.results().is_empty()));
+    assert!(!rx.try_iter().any(|c| matches!(
+        c,
+        Cmd::Input(..) | Cmd::Deliver(..) | Cmd::Start(..) | Cmd::Close(..)
+    )));
 }
 
 #[gpui::test]

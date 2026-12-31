@@ -92,7 +92,7 @@ These feature guides are in Simplified Chinese.
 | [Issues](docs/integrations.md) · [Bots](docs/bots.md) | Start from GitHub, Linear or Jira issues, review comments or failed CI jobs. Schedule recurring work for a bot. |
 | [Hosts](docs/hosts.md) · [Remote access](docs/remote.md) | Connect an SSH host or container. Run `stars daemon` on an always-on machine for work that needs to continue while your laptop sleeps. |
 | [Companion](docs/companion.md) · [Messaging](docs/bridge.md) | Pair devices or route tasks and approvals through Slack, Feishu or WeCom. |
-| [Add-ons](docs/extensions.md) | Choose from 16 themes and six interface languages, or inspect permissions before installing an extension. |
+| [Add-ons](docs/extensions.md) | Search the marketplace and review permissions in **Settings → Add-ons**. Choose from 16 built-in themes and six interface languages in **Settings → General**. |
 
 ## Build and test
 
