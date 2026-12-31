@@ -40,8 +40,8 @@ mod typography;
 use actions::Act;
 pub(crate) use application::run;
 use components::{
-    MOD, UiText, col, deck_card, deck_overlay, deck_text, deck_title, dot, grow, icon, keycap,
-    label, rgb, row, tag,
+    MOD, UiText, col, deck_card, deck_overlay, deck_text, deck_title, dot, fitted_label, grow,
+    icon, keycap, label, rgb, row, tag,
 };
 use dialog::{Dialog, Field};
 use inspector::InspectorTab;

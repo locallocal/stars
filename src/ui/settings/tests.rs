@@ -177,6 +177,39 @@ fn unreadable_preferences_and_extension_grants_are_preserved(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn resize_commits_both_panel_preferences_on_release(cx: &mut TestAppContext) {
+    use gpui::{MouseButton, point};
+
+    let (view, cx, _rx) = fixture(cx);
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("preferences.json");
+    view.update(cx, |w, _| w.settings.path = Some(path.clone()));
+    cx.simulate_resize(size(px(1440.), px(900.)));
+    for (handle, delta) in [("resize-drawer", -220.), ("resize-sidebar", 48.)] {
+        if handle == "resize-sidebar" {
+            act(&view, cx, open());
+        }
+        let previous = super::Preferences::load(&path).unwrap();
+        let from = cx.debug_bounds(handle).unwrap().center();
+        let to = from + point(px(delta), px(0.));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
+        assert_eq!(super::Preferences::load(&path).unwrap(), previous);
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+        assert_ne!(super::Preferences::load(&path).unwrap(), previous);
+    }
+    view.update(cx, |w, cx| {
+        w.layout = Default::default();
+        w.settings.prefs = super::Preferences::load(&path).unwrap();
+        w.init_settings(cx);
+        assert_eq!(
+            (w.layout.sidebar_width, w.layout.drawer_width),
+            (308., 560.)
+        );
+    });
+}
+
+#[gpui::test]
 fn layout_is_restored_only_when_enabled(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
     let tmp = tempfile::tempdir().unwrap();
@@ -185,14 +218,16 @@ fn layout_is_restored_only_when_enabled(cx: &mut TestAppContext) {
         w.settings.path = Some(path.clone());
         w.layout.sidebar = Some(false);
         w.layout.drawer = Some(true);
-        w.layout.drawer_width = 315.;
+        w.layout.sidebar_width = 332.;
+        w.layout.drawer_width = 585.;
         w.remember_layout();
         w.layout = Default::default();
         w.settings.prefs = super::Preferences::load(&path).unwrap();
         w.init_settings(cx);
         assert_eq!(w.layout.sidebar, Some(false));
         assert_eq!(w.layout.drawer, Some(true));
-        assert_eq!(w.layout.drawer_width, 315.);
+        assert_eq!(w.layout.sidebar_width, 332.);
+        assert_eq!(w.layout.drawer_width, 585.);
 
         w.change_prefs(cx, |p| p.restore = false);
         w.remember_layout();
@@ -201,6 +236,7 @@ fn layout_is_restored_only_when_enabled(cx: &mut TestAppContext) {
         w.init_settings(cx);
         assert_eq!(w.layout.sidebar, None);
         assert_eq!(w.layout.drawer, None);
+        assert_eq!(w.layout.sidebar_width, 0.);
         assert_eq!(w.layout.drawer_width, 0.);
     });
 }

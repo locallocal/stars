@@ -246,10 +246,12 @@ impl Workspace {
                 }
             }
             ToggleSide => {
-                self.layout.sidebar = Some(!self.layout.sidebar.unwrap_or(!self.layout.compact))
+                self.layout.sidebar = Some(!self.layout.sidebar.unwrap_or(!self.layout.compact));
+                self.remember_layout();
             }
             ToggleDrawer => {
-                self.layout.drawer = Some(!self.layout.drawer.unwrap_or(!self.layout.compact))
+                self.layout.drawer = Some(!self.layout.drawer.unwrap_or(!self.layout.compact));
+                self.remember_layout();
             }
             Modal(d) => self.open_dialog(d, cx),
             Dismiss => {

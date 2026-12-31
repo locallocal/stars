@@ -230,11 +230,15 @@ impl Workspace {
                         0x818cf8,
                     ))
             })
-            .child(self.glyph("open-settings", "settings", settings::open(), cx))
+            .child(
+                self.glyph("open-settings", "gear", settings::open(), cx)
+                    .debug_selector(|| "open-settings".into())
+                    .tooltip(navigation::hint("设置".ui_text(), Some(format!("{MOD},")))),
+            )
             .child(self.glyph("help", "info", Act::Modal(Dialog::Info), cx))
             .child(self.glyph("toggle-right", "drawer", Act::ToggleDrawer, cx));
         row()
-            .h(px(44.))
+            .h(px(HEADER))
             .w_full()
             .flex_shrink_0()
             .bg(rgb(SIDE))
@@ -244,5 +248,28 @@ impl Workspace {
             .child(row().flex_1().min_w(fit.left).child(left))
             .child(center)
             .child(row().flex_1().min_w(fit.right).child(right))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::ui::{Deck, tests::fixture};
+    use gpui::{Modifiers, TestAppContext};
+    use std::time::Duration;
+
+    #[gpui::test]
+    fn settings_gear_shows_hint_and_opens_settings(cx: &mut TestAppContext) {
+        let (view, cx, _rx) = fixture(cx);
+        let gear = cx.debug_bounds("open-settings").unwrap();
+        cx.simulate_mouse_move(gear.center(), None, Modifiers::none());
+        cx.run_until_parked();
+        cx.cx
+            .background_executor
+            .advance_clock(Duration::from_millis(600));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("navigation-hint").is_some());
+        cx.simulate_click(gear.center(), Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Settings));
     }
 }

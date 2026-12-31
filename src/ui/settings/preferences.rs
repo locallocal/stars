@@ -10,6 +10,7 @@ use std::io::{Read, Write};
 struct Layout {
     sidebar: Option<bool>,
     drawer: Option<bool>,
+    sidebar_width: f32,
     drawer_width: f32,
 }
 
@@ -56,7 +57,8 @@ impl Preferences {
             self.default_agent = Self::default().default_agent;
         }
         self.terminal.normalize();
-        self.layout.drawer_width = self.layout.drawer_width.clamp(0., 480.);
+        self.layout.sidebar_width = layout::Panel::Sidebar.normalize(self.layout.sidebar_width);
+        self.layout.drawer_width = layout::Panel::Drawer.normalize(self.layout.drawer_width);
         if !self.restore {
             self.layout = Layout::default();
         }
@@ -122,6 +124,7 @@ impl Workspace {
         if p.restore {
             self.layout.sidebar = p.layout.sidebar;
             self.layout.drawer = p.layout.drawer;
+            self.layout.sidebar_width = p.layout.sidebar_width;
             self.layout.drawer_width = p.layout.drawer_width;
         }
         typography::activate(p.ui_size, &p.ui_font, &self.settings.fonts);
@@ -131,6 +134,7 @@ impl Workspace {
     pub(in crate::ui) fn remember_layout(&mut self) {
         if !self.settings.prefs.restore
             || self.settings.failure.is_some()
+            || self.settings.read_only
             || self.panes.parent.is_some()
         {
             return;
@@ -138,14 +142,15 @@ impl Workspace {
         let layout = Layout {
             sidebar: self.layout.sidebar,
             drawer: self.layout.drawer,
+            sidebar_width: self.layout.sidebar_width,
             drawer_width: self.layout.drawer_width,
         };
         if layout != self.settings.prefs.layout {
-            self.settings.prefs.layout = layout;
-            if let Some(path) = &self.settings.path
-                && let Err(err) = self.settings.prefs.save(path)
-            {
-                eprintln!("Stars: {}", crate::redaction::redact(&format!("{err:#}")));
+            let mut next = self.settings.prefs.clone();
+            next.layout = layout;
+            match self.settings.persist(&next) {
+                Ok(()) => self.settings.prefs = next,
+                Err(err) => self.error = Some(crate::redaction::redact(&format!("{err:#}"))),
             }
         }
     }

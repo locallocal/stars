@@ -3,6 +3,10 @@ use crate::ui::chat::Action as Chat;
 
 impl Workspace {
     pub(in crate::ui) fn viewport(&self, w: f32, h: f32, cx: &Cx) -> Div {
+        // A split can temporarily fit just one pane. Keep input routed to the
+        // same side as the visible view without changing the user's focus.
+        let split = self.split && self.is_chat() && w >= 620.;
+        let show_chat = self.is_chat() && (!self.split || self.chat_focus);
         let mut bar = row()
             .overflow_hidden()
             .h(px(44.))
@@ -15,7 +19,7 @@ impl Workspace {
                 self.button("terminal-tab", Act::Chat(Chat::Terminal), cx)
                     .px(px(6.))
                     .h(px(26.))
-                    .when(self.inspector.preview.is_none() && !self.is_chat(), |d| {
+                    .when(self.inspector.preview.is_none() && !show_chat, |d| {
                         d.bg(rgb(RAISED))
                     })
                     .child(icon("terminal", SUB, 14.))
@@ -33,10 +37,10 @@ impl Workspace {
                     self.button("chat-tab", Act::Chat(Chat::Chat), cx)
                         .px(px(6.))
                         .h(px(26.))
-                        .when(self.is_chat() && self.inspector.preview.is_none(), |d| {
+                        .when(show_chat && self.inspector.preview.is_none(), |d| {
                             d.bg(rgb(RAISED))
                         })
-                        .child(icon("chat", if self.is_chat() { BLUE } else { SUB }, 14.))
+                        .child(icon("chat", if show_chat { BLUE } else { SUB }, 14.))
                         .on_drag(panes::Tab(s.id, p), |t, _, _, cx| cx.new(|_| *t))
                         .when(w > 510., |el| el.child(label("聊天", MAIN, Role::Body))),
                 )
@@ -150,7 +154,7 @@ impl Workspace {
         let content = div().relative().min_h_0().flex_1().overflow_hidden();
         main = if let Some(p) = &self.inspector.preview {
             main.child(content.child(self.preview_panel(p, cx)))
-        } else if self.is_chat() && (!self.split || w < 620.) {
+        } else if show_chat && !split {
             main.child(content.child(self.chat_panel(w, cx)))
         } else if let Some(s) = self.library.active() {
             let mut term = content
@@ -181,7 +185,7 @@ impl Workspace {
                         .child(label("回到底部", MAIN, Role::Body)),
                 );
             }
-            if self.split && self.is_chat() {
+            if split {
                 main.child(
                     row().flex_1().min_h_0().child(term.h_full()).child(
                         div()

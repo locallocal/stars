@@ -73,121 +73,76 @@ impl Workspace {
             .when(value, |d| d.justify_end())
             .child(div().size(px(16.)).rounded_full().bg(gpui::white()))
     }
-    fn settings_sidebar(&self, width: f32, height: f32, cx: &Cx) -> Div {
-        let compact = px(width) < (Role::Body.width_for(18) + px(60.)).max(px(200.));
-        let top = if cfg!(target_os = "macos") { 38. } else { 10. };
+    fn settings_sidebar(&self, width: f32, cx: &Cx) -> Div {
+        use layout::Sidebar;
+
+        let sidebar = Sidebar::new(width);
         let state = &self.settings;
-        let searching = state.searching;
-        let mut nav = col()
+        let mut nav = Sidebar::section()
             .id("settings-nav")
             .flex_1()
             .min_h_0()
-            .overflow_y_scroll()
-            .gap(px(3.));
+            .overflow_y_scroll();
         for page in Page::ALL {
             let (text, symbol, _) = page.info();
             let on = state.page == page && state.query.is_empty();
             if page == Page::About {
-                nav = nav.child(div().h(px(1.)).my(px(10.)).bg(rgb(BORDER)).flex_shrink_0());
+                nav = nav.child(Sidebar::divider());
             }
+            let button = self.button(
+                ("settings-page", page as usize),
+                act(Action::Open(page)),
+                cx,
+            );
             nav = nav.child(
-                self.button(
-                    ("settings-page", page as usize),
-                    act(Action::Open(page)),
-                    cx,
-                )
-                .h_auto()
-                .min_h(px(if height < 620. { 31. } else { 38. }))
-                .py(px(4.))
-                .px(px(if compact { 8. } else { 14. }))
-                .gap(px(if compact { 6. } else { 12. }))
-                .when(on, |d| {
-                    d.bg(gpui::rgba(if themes::is_light() {
-                        0xf5a62332
-                    } else {
-                        0xf5a62324
-                    }))
-                })
-                .child(icon(symbol, if on { GOLD } else { SUB }, 17.))
-                .child(
-                    label(
-                        text,
-                        if on { GOLD } else { MAIN },
-                        if on { Role::Emphasis } else { Role::Body },
-                    )
-                    .min_w_0()
-                    .flex_1()
-                    .whitespace_normal(),
-                ),
+                Sidebar::item(button, symbol, text, on).when(page == Page::General, |d| {
+                    d.debug_selector(|| "sidebar-first".into())
+                }),
             );
         }
-        col()
-            .w(px(width))
-            .h_full()
-            .flex_shrink_0()
-            .bg(rgb(SIDE))
-            .border_r_1()
-            .border_color(rgb(BORDER))
-            .px(px(if compact { 10. } else { 14. }))
-            .gap(px(16.))
-            .child(
-                row()
-                    .window_control_area(WindowControlArea::Drag)
-                    .pt(px(top))
-                    .h(px(top + 40.))
-                    .flex_shrink_0()
-                    .gap(px(10.))
-                    .pl(px(7.))
-                    .child(icon("logo", GOLD, 27.))
-                    .child(label("Stars", MAIN, Role::Page))
-                    .when(!compact, |d| {
-                        d.child(div().w(px(1.)).h(px(16.)).mx(px(3.)).bg(rgb(LINE)))
-                            .child(label("设置", SUB, Role::Body).truncate())
-                    }),
+        let empty = !state.searching && state.query.is_empty();
+        let text = if empty {
+            (if sidebar.compact {
+                "搜索"
+            } else {
+                "搜索设置"
+            })
+            .ui_text()
+        } else {
+            format!(
+                "{}{}{}",
+                state.query,
+                if state.searching { &self.marked } else { "" },
+                if state.searching { "│" } else { "" }
             )
+            .into()
+        };
+        sidebar
+            .frame(true)
             .child(
-                self.button("settings-search", act(Action::Search), cx)
-                    .w_full()
-                    .h(px(34.))
-                    .overflow_hidden()
-                    .border_1()
-                    .border_color(rgb(if searching { GOLD } else { LINE }))
-                    .bg(rgb(SURFACE))
-                    .child(icon("search", SUB, 15.))
-                    .child(if !searching && state.query.is_empty() {
-                        label(if compact { "搜索" } else { "搜索设置" }, MUTED, Role::Body)
-                            .truncate()
-                    } else {
-                        label(
-                            format!(
-                                "{}{}{}",
-                                state.query,
-                                if searching { &self.marked } else { "" },
-                                if searching { "│" } else { "" }
-                            ),
-                            MAIN,
-                            Role::Body,
-                        )
-                        .truncate()
-                    }),
+                sidebar
+                    .brand("设置")
+                    .window_control_area(WindowControlArea::Drag),
             )
+            .child(Sidebar::search(
+                self.button("settings-search", act(Action::Search), cx),
+                text,
+                state.searching,
+            ))
             .child(nav)
             .child(
-                self.button("settings-back", act(Action::Back), cx)
-                    .w_full()
-                    .h(px(36.))
-                    .mb(px(13.))
-                    .child(icon("back", SUB, 16.))
-                    .child(
-                        label(
-                            if compact { "返回" } else { "返回工作区" },
-                            MAIN,
-                            Role::Body,
-                        )
-                        .truncate(),
-                    )
-                    .child(grow())
-                    .when(!compact, |d| d.child(keycap("Esc"))),
+                Sidebar::footer(self.button("settings-back", act(Action::Back), cx))
+                    .child(icon("back", SUB, 17.))
+                    .child(fitted_label(
+                        if sidebar.compact {
+                            "返回"
+                        } else {
+                            "返回工作区"
+                        },
+                        MAIN,
+                        Role::Body,
+                    ))
+                    .child(keycap("Esc").flex_shrink_0()),
             )
     }
 
@@ -222,10 +177,7 @@ impl Workspace {
             }))
     }
     pub(in crate::ui) fn settings_view(&self, width: f32, height: f32, cx: &Cx) -> Div {
-        let side = (width * 0.2).clamp(
-            f32::from(Role::Body.width_for(14) + px(70.)).max(178.),
-            272.,
-        );
+        let side = self.layout.expanded_width(width);
         let pad = if width < 900. {
             20.
         } else {
@@ -316,7 +268,7 @@ impl Workspace {
             .min_h_0()
             .relative()
             .bg(rgb(CANVAS))
-            .child(self.settings_sidebar(side, height, cx))
+            .child(self.settings_sidebar(side, cx))
             .child(
                 col()
                     .flex_1()
@@ -325,6 +277,7 @@ impl Workspace {
                     .items_center()
                     .child(col().w(px(w)).h_full().child(header).child(body)),
             )
+            .child(self.resize_handle(layout::Panel::Sidebar, side, cx))
             .when_some(self.settings.menu.as_ref(), |d, menu| {
                 d.child(self.preference_menu(menu, cx))
             })

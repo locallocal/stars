@@ -1,15 +1,27 @@
 //! Responsive layout. GPUI applies user overrides before choosing a drawer overlay.
 mod header;
+mod navigation;
+mod resize;
 mod sidebar;
+#[cfg(test)]
+mod tests;
 mod viewport;
+
 use super::*;
+pub(super) use navigation::Sidebar;
+pub(super) use resize::Panel;
+
+const RAIL: f32 = 56.;
+const HEADER: f32 = 44.;
+
 #[derive(Default)]
 pub(super) struct State {
     pub(super) sidebar: Option<bool>,
     pub(super) drawer: Option<bool>,
     pub(super) compact: bool,
     pub(super) drawer_width: f32,
-    pub(super) dragging: bool,
+    pub(super) sidebar_width: f32,
+    resize: Option<resize::Resize>,
     pub(super) host_bounds: Option<[f64; 4]>,
 }
 
@@ -20,39 +32,6 @@ struct Columns {
     drawer: f32,
     overlay: bool,
     center: f32,
-}
-
-impl State {
-    fn measure(&mut self, width: f32) -> Columns {
-        self.compact = width < 1100.;
-        let expanded = self.sidebar.unwrap_or(!self.compact);
-        let sidebar = if !expanded {
-            56.
-        } else if width >= 1440. {
-            260.
-        } else {
-            240.
-        };
-        let drawer = if !self.drawer.unwrap_or(!self.compact) {
-            0.
-        } else if self.drawer_width > 0. {
-            self.drawer_width
-                .clamp(260., (width - sidebar - 360.).clamp(260., 480.))
-        } else if width >= 1440. {
-            340.
-        } else {
-            300.
-        };
-        let overlay = drawer > 0. && width - sidebar - drawer < 338.;
-        let center = width - sidebar - if overlay { 0. } else { drawer };
-        Columns {
-            expanded,
-            sidebar,
-            drawer,
-            overlay,
-            center,
-        }
-    }
 }
 
 impl Render for Workspace {
@@ -83,9 +62,6 @@ impl Render for Workspace {
                 let _ = handle.update(cx, |_, win, _| win.remove_window());
             });
         }
-        if width - columns.sidebar - columns.drawer < 620. {
-            self.chat_focus = true;
-        }
         let body = if satellite {
             div()
                 .min_h_0()
@@ -101,17 +77,17 @@ impl Render for Workspace {
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .child(self.observatory(width, height - 44., cx))
+                .child(self.observatory(width, height - HEADER, cx))
         } else {
             let mut body = row()
                 .relative()
                 .flex_1()
                 .min_h_0()
                 .w_full()
-                .child(self.sidebar_panel(columns.expanded, columns.sidebar, cx))
+                .child(self.sidebar_panel(columns.expanded, columns.sidebar, height, cx))
                 .child(div().flex_1().min_w_0().h_full().child(self.tiling(
                     columns.center,
-                    height - 44.,
+                    height - HEADER,
                     cx,
                 )));
             if columns.drawer > 0. {
@@ -131,7 +107,12 @@ impl Render for Workspace {
                     body.child(right)
                 };
             }
-            body
+            body.when(columns.expanded, |row| {
+                row.child(self.resize_handle(Panel::Sidebar, columns.sidebar, cx))
+            })
+            .when(columns.drawer > 0., |row| {
+                row.child(self.resize_handle(Panel::Drawer, columns.drawer, cx))
+            })
         };
         let focus = self.focus.clone();
         let entity = cx.entity();
@@ -148,20 +129,20 @@ impl Render for Workspace {
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|w, _, win, cx| w.drag_out(win, cx)),
+                cx.listener(|w, _, win, cx| {
+                    if w.layout.resize.is_some() {
+                        w.finish_resize(cx);
+                    } else {
+                        w.drag_out(win, cx);
+                    }
+                }),
             )
-            .on_mouse_move(cx.listener(move |w, e: &MouseMoveEvent, _, cx| {
-                w.adjust_divider(e, cx);
-                if w.layout.dragging && e.dragging() {
-                    w.layout.drawer_width = (width - f32::from(e.position.x)).clamp(260., 480.);
-                    cx.notify();
-                }
-            }))
+            .on_mouse_move(cx.listener(|w, e: &MouseMoveEvent, _, cx| w.adjust_divider(e, cx)))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|w, _, _, cx| {
                     w.end_drag(cx);
-                    w.layout.dragging = false;
+                    w.finish_resize(cx);
                     w.terminal.selecting = false;
                 }),
             )
@@ -173,6 +154,9 @@ impl Render for Workspace {
                 })
             })
             .child(body)
+            .when(self.layout.resize.is_some(), |d| {
+                d.child(self.resize_capture(width, cx))
+            })
             .children(self.notification_overlay(cx))
             .children(self.dialog.active.as_ref().map(|d| self.modal(d, cx)))
             .children(self.error.as_ref().map(|err| {
@@ -200,36 +184,5 @@ impl Render for Workspace {
                 .absolute()
                 .size_full(),
             )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::State;
-
-    #[test]
-    fn columns_respect_breakpoints_and_user_overrides() {
-        let mut state = State::default();
-        let narrow = state.measure(720.);
-        assert!(state.compact && !narrow.expanded);
-        assert_eq!((narrow.drawer, narrow.center), (0., 664.));
-        let normal = state.measure(1100.);
-        assert!(!state.compact && normal.expanded);
-        assert_eq!(
-            (normal.sidebar, normal.drawer, normal.center),
-            (240., 300., 560.)
-        );
-        let large = state.measure(1440.);
-        assert_eq!((large.sidebar, large.drawer), (260., 340.));
-
-        state.sidebar = Some(true);
-        state.drawer = Some(true);
-        state.drawer_width = 550.;
-        let small = state.measure(720.);
-        assert!(small.overlay && small.expanded);
-        assert_eq!((small.drawer, small.center), (260., 480.));
-        let large = state.measure(1440.);
-        assert!(!large.overlay);
-        assert_eq!((large.drawer, large.center), (480., 700.));
     }
 }

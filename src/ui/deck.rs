@@ -73,105 +73,60 @@ impl Workspace {
         self.marked.clear();
         self.dialog.active = Some(Dialog::Field(title.into(), field));
     }
-    pub(super) fn navigation(&self, compact: bool, cx: &Cx) -> Div {
-        let items = [
-            (Deck::Runs, "runs", "星阵编排", "", self.runs.needs()),
-            (Deck::Race, "race", "竞速", "Race", 0),
-            (Deck::Bots, "bots", "星使", "Bots", self.bots.needs()),
-            (Deck::Issues, "issues", "任务", "Issues", 0),
-        ];
-        let mut list = col().gap(px(3.)).flex_shrink_0();
-        for (d, symbol, label_cn, label_en, n) in items {
-            let selected = self.deck == Some(d);
-            let color = if n > 0 {
-                GOLD
-            } else if selected {
-                BLUE
-            } else {
-                SUB
-            };
-            let caption = if d == Deck::Runs {
-                self.shortcut_label(Binding::Runs)
-            } else if d == Deck::Bots && self.bots.count() > 0 {
-                format!("Bots · {}", self.bots.count())
-            } else {
-                label_en.into()
-            };
-            let action = if d == Deck::Bots && n > 0 && !selected {
+    pub(super) fn navigation(&self, sidebar: Option<layout::Sidebar>, cx: &Cx) -> Div {
+        let mut list = layout::Sidebar::section().flex_shrink_0();
+        for (deck, symbol, title, needs) in [
+            (Deck::Runs, "runs", "星阵编排", self.runs.needs()),
+            (Deck::Race, "race", "竞速", 0),
+            (Deck::Bots, "bots", "星使", self.bots.needs()),
+            (Deck::Issues, "issues", "任务", 0),
+            (Deck::Hosts, "hosts", "主机", 0),
+            (Deck::Remote, "phone", "接管", 0),
+            (Deck::Extensions, "extensions", "扩展", 0),
+        ] {
+            let selected = self.deck == Some(deck);
+            let action = if deck == Deck::Bots && needs > 0 && !selected {
                 Act::Bots(bots::Action::Inbox)
             } else {
-                Act::Deck((!selected).then_some(d))
+                Act::Deck((!selected).then_some(deck))
             };
-            list = list.child(
-                self.button(symbol, action, cx)
+            let button = self.button(symbol, action, cx);
+            let item = if let Some(sidebar) = sidebar {
+                let entry = layout::Sidebar::item(button, symbol, title, selected);
+                if needs > 0 {
+                    entry.child(label(needs.to_string(), GOLD, Role::Number))
+                } else if deck == Deck::Runs {
+                    sidebar.with_shortcut(entry, self.shortcut_label(Binding::Runs))
+                } else if deck == Deck::Bots && self.bots.count() > 0 {
+                    entry.child(tag(self.bots.count().to_string()))
+                } else {
+                    entry
+                }
+            } else {
+                button
                     .relative()
-                    .when(selected, |el| el.bg(rgb(0x172a3a)))
-                    .when(compact, |el| el.size(px(31.)).px_0().justify_center())
-                    .child(icon(symbol, color, 16.))
-                    .when(!compact, |el| {
-                        let title = label_cn.ui_text();
-                        let show_caption = n > 0
-                            || d == Deck::Runs
-                            || (title.as_ref() != caption && Role::Body.size() <= px(16.));
-                        el.child(
-                            label(
-                                title,
-                                if selected { BLUE } else { MAIN },
-                                if selected { Role::Emphasis } else { Role::Body },
-                            )
-                            .truncate(),
-                        )
-                        .child(grow())
-                        .when(show_caption, |el| {
-                            el.child(
-                                label(
-                                    if n == 0 {
-                                        caption
-                                    } else {
-                                        format!("{n} Needs You")
-                                    },
-                                    color,
-                                    if n == 0 && d == Deck::Runs {
-                                        Role::Key
-                                    } else {
-                                        Role::Caption
-                                    },
-                                )
-                                .truncate(),
-                            )
-                        })
-                    })
-                    .when(compact && n > 0, |el| {
-                        el.child(dot(GOLD).absolute().right(px(1.)).top(px(1.)))
-                    }),
-            );
-        }
-        let mut tools = if compact {
-            col()
-        } else {
-            row().flex_wrap().justify_between().mt(px(3.))
-        };
-        for (d, symbol, title) in [
-            (Deck::Hosts, "hosts", "主机"),
-            (Deck::Remote, "phone", "接管"),
-            (Deck::Extensions, "extensions", "扩展"),
-        ] {
-            let selected = self.deck == Some(d);
-            let ink = if selected { BLUE } else { SUB };
-            tools = tools.child(
-                self.button(symbol, Act::Deck((!selected).then_some(d)), cx)
-                    .gap(px(4.))
-                    .px(px(5.))
+                    .size(px(31.))
+                    .px_0()
                     .justify_center()
                     .when(selected, |el| el.bg(rgb(RAISED)))
-                    .when(compact, |el| el.size(px(31.)).px_0())
-                    .child(icon(symbol, ink, 15.))
-                    .when(!compact, |el| {
-                        el.child(label(title, ink, Role::Hint).truncate())
-                    }),
-            );
+                    .child(icon(
+                        symbol,
+                        if needs > 0 {
+                            GOLD
+                        } else if selected {
+                            BLUE
+                        } else {
+                            SUB
+                        },
+                        16.,
+                    ))
+                    .when(needs > 0, |el| {
+                        el.child(dot(GOLD).absolute().right(px(1.)).top(px(1.)))
+                    })
+            };
+            list = list.child(item);
         }
-        list.child(tools)
+        list
     }
     pub(super) fn deck_page(&mut self, deck: Deck, width: f32, height: f32, cx: &mut Cx) -> Div {
         let content = match deck {
@@ -200,7 +155,7 @@ impl Workspace {
                     .border_r_1()
                     .border_color(rgb(BORDER))
                     .child(self.glyph("back-workspace", "back", Act::Deck(None), cx))
-                    .child(self.navigation(true, cx))
+                    .child(self.navigation(None, cx))
                     .child(grow())
                     .child(keycap("Esc").mb(px(16.))),
             )
