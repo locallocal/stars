@@ -43,8 +43,9 @@ pub struct Change {
 
 // Never let a CLI's inherited Git environment redirect operations to a different
 // repository. In particular, arguments after "--" are literal *file names*.
-fn git(root: &Path) -> Command {
+pub(crate) fn git(root: &Path) -> Command {
     let mut cmd = Command::new("git");
+    crate::integrations::scrub(&mut cmd);
     for key in [
         "GIT_DIR",
         "GIT_WORK_TREE",
@@ -79,7 +80,7 @@ fn git(root: &Path) -> Command {
     cmd
 }
 
-fn run(cmd: &mut Command) -> Result<String> {
+pub(crate) fn run(cmd: &mut Command) -> Result<String> {
     let output = cmd.output().context("无法启动 git，请检查 Git 安装")?;
     ensure!(
         output.status.success(),
@@ -122,6 +123,16 @@ fn worktrees(root: &Path) -> Result<Vec<Worktree>> {
 }
 
 pub fn create_worktree(root: &Path, slug: &str) -> Result<Worktree> {
+    create_worktree_at(root, slug, "HEAD")
+}
+
+/// A race pins one immutable commit before creating any of its candidates.
+pub(crate) fn create_worktree_at(root: &Path, slug: &str, start: &str) -> Result<Worktree> {
+    ensure!(
+        start == "HEAD"
+            || (matches!(start.len(), 40 | 64) && start.bytes().all(|b| b.is_ascii_hexdigit())),
+        "无效的起点提交"
+    );
     let slug = slug.strip_prefix("wt/").unwrap_or(slug);
     ensure!(
         (1..=64).contains(&slug.len())
@@ -144,11 +155,12 @@ pub fn create_worktree(root: &Path, slug: &str) -> Result<Worktree> {
     );
     let branch = format!("wt/{slug}");
     // No force, checkout, or reset of the original worktree. Git creates a
-    // fresh branch from the selected worktree's committed HEAD.
+    // fresh branch from the selected commit.
     run(git(&root)
         .args(["worktree", "add", "-q", "-b", &branch, "--"])
         .arg(&path)
-        .arg("HEAD"))?;
+        .arg(start))?;
+    crate::recipe::initialize(&root, &path)?;
     Ok(Worktree { path, branch })
 }
 

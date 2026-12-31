@@ -1,0 +1,231 @@
+//! The desktop and shell share an executable. Local requests are bounded,
+//! have one response and never open a network listener by default.
+use crate::{
+    engine::{Command, Sender},
+    jobs::Cli,
+};
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
+use std::{path::PathBuf, sync::mpsc, time::Duration};
+
+const HELP: &str = r#"Stars · 原生工作台与本地自动化
+  stars [项目路径]
+  stars worktree create --name <slug> [--agent codex --prompt "..."]
+  stars recipe show | trust <SHA-256> | revoke
+  stars run dispatch --prompt "..." [--agent codex] [--json JSON]
+  stars run status [--run ID] | pause | resume | retry | cancel
+  stars run plan --run ID --json JSON
+  stars run gate --run ID --task KEY --decision approve|reject|revise [--message "..."]
+  stars worker done|heartbeat|question [text]
+  stars bot list | create | run | crew
+  stars schedule add --bot ID --cron "0 9 * * 1-5" --prompt "..."
+  stars trigger webhook|github.pr|github.ci|linear.assigned|jira.assigned "..."
+  stars preview open <localhost-url 或项目文件> [--screenshot]
+  stars issues github|linear|jira|ci|"PR Review"
+  stars status
+命令连接当前用户下运行中的 Stars。stars worker 使用会话专属 IPC。"#;
+
+pub fn entry() -> Option<Result<String>> {
+    let args: Vec<_> = std::env::args_os()
+        .skip(1)
+        .map(|a| a.to_string_lossy().to_string())
+        .collect();
+    match args.first()?.as_str() {
+        "--help" | "-h" | "help" => Some(Ok(HELP.to_string())),
+        "--version" | "-V" => Some(Ok(format!("stars {}", env!("CARGO_PKG_VERSION")))),
+        "worker" => Some(worker(&args)),
+        "recipe" => Some((|| {
+            ensure!(
+                std::env::var_os("STARS_SESSION_ID").is_none()
+                    || args.get(1).is_none_or(|s| s == "show"),
+                "请从独立终端授权项目配方"
+            );
+            crate::recipe::configure(&std::env::current_dir()?, &args[1..])
+        })()),
+        "run" | "bot" | "schedule" | "trigger" | "issues" | "worktree" | "preview" | "status" => {
+            Some(request(args))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(unix)]
+fn worker(args: &[String]) -> Result<String> {
+    let kind = match args.get(1).map(String::as_str) {
+        Some("done" | "worker_done") => "worker_done",
+        Some("question") => "question",
+        Some("heartbeat") => "heartbeat",
+        _ => bail!("stars worker done | heartbeat | question [text]"),
+    };
+    let text = args[2..].join(" ");
+    ensure!(kind != "question" || !text.is_empty(), "请输入问题");
+    let raw = serde_json::to_vec(&serde_json::json!({"type":kind,"text":text}))?;
+    ensure!(raw.len() <= 32768, "事件太长");
+    let sock = std::os::unix::net::UnixDatagram::unbound()?;
+    sock.set_write_timeout(Some(Duration::from_secs(2)))?;
+    sock.send_to(
+        &raw,
+        std::env::var_os("STARS_EVENT_SOCKET").context("请在 Stars 会话内执行")?,
+    )?;
+    Ok(format!("已发送 {kind}"))
+}
+#[derive(Serialize, Deserialize)]
+struct Wire {
+    args: Vec<String>,
+    cwd: PathBuf,
+    session: Option<i64>,
+}
+
+#[cfg(unix)]
+use std::{
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    os::unix::net::{UnixListener, UnixStream},
+};
+#[cfg(unix)]
+fn read_line(stream: &UnixStream, limit: u64) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    BufReader::new(stream.take(limit)).read_until(b'\n', &mut data)?;
+    ensure!(data.pop() == Some(b'\n'), "消息过长或连接中断");
+    Ok(data)
+}
+#[cfg(unix)]
+fn request(args: Vec<String>) -> Result<String> {
+    let path = if let Some(path) = std::env::var_os("STARS_CONTROL_SOCKET") {
+        PathBuf::from(path)
+    } else {
+        PathBuf::from(
+            fs::read_to_string(crate::store::Store::directory()?.join("control.path"))
+                .context("请先启动 Stars 桌面端")?,
+        )
+    };
+    let mut s = UnixStream::connect(path).context("无法连接，请先启动 Stars 桌面端")?;
+    s.set_write_timeout(Some(Duration::from_secs(5)))?;
+    s.set_read_timeout(Some(Duration::from_secs(155)))?;
+    let session = std::env::var("STARS_SESSION_ID")
+        .ok()
+        .map(|s| s.parse())
+        .transpose()?;
+    let body = serde_json::to_vec(&Wire {
+        args,
+        cwd: std::env::current_dir()?,
+        session,
+    })?;
+    ensure!(body.len() < 262144, "请求超过 256 KiB");
+    s.write_all(&body)?;
+    s.write_all(b"\n")?;
+    let result: Result<String, String> = serde_json::from_slice(&read_line(&s, 4 << 20)?)?;
+    result.map_err(anyhow::Error::msg)
+}
+#[cfg(unix)]
+fn process(s: &UnixStream, tx: Sender) -> Result<String> {
+    let Wire { args, cwd, session } = serde_json::from_slice(&read_line(s, 262144)?)?;
+    let (reply, rx) = mpsc::channel();
+    ensure!(cwd.is_absolute() && cwd.is_dir(), "项目路径不可用");
+    tx.try_send(Command::Cli(Cli {
+        args,
+        cwd: cwd.canonicalize()?,
+        session,
+        reply,
+    }))
+    .map_err(|_| anyhow::anyhow!("桌面端繁忙"))?;
+    rx.recv_timeout(Duration::from_secs(150))
+        .context("命令未完成，请在工作台检查状态")?
+        .map_err(anyhow::Error::msg)
+}
+#[cfg(unix)]
+pub struct Server {
+    _temp: tempfile::TempDir,
+    _lock: fs::File,
+    pub path: PathBuf,
+    stopped: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+#[cfg(unix)]
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.stopped
+            .store(true, std::sync::atomic::Ordering::Release);
+        let _ = UnixStream::connect(&self.path);
+    }
+}
+#[cfg(unix)]
+pub fn listen(tx: Sender) -> Result<Server> {
+    use std::os::unix::{fs::PermissionsExt, io::AsRawFd};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    };
+    let root = crate::store::Store::directory()?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(root.join("control.lock"))?;
+    // Only one scheduler may own a data directory, even if Finder opens twice.
+    ensure!(
+        unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0,
+        "该数据目录已有 Stars 实例在运行"
+    );
+    let dir = tempfile::Builder::new()
+        .prefix("stars-ipc-")
+        .tempdir_in("/tmp")?;
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700))?;
+    let path = dir.path().join("control");
+    let listener = UnixListener::bind(&path)?;
+    let mut f = tempfile::NamedTempFile::new_in(&root)?;
+    write!(f, "{}", path.display())?;
+    f.persist(root.join("control.path"))?;
+    let stopped = Arc::new(AtomicBool::new(false));
+    let stop = stopped.clone();
+    std::thread::spawn(move || {
+        let (push, pull) = async_channel::bounded::<UnixStream>(16);
+        for _ in 0..4 {
+            let rx = pull.clone();
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                while let Ok(mut stream) = rx.recv_blocking() {
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(4)));
+                    let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
+                    let result = process(&stream, tx.clone())
+                        .map_err(|e| crate::telemetry::redact(&format!("{e:#}")));
+                    let _ = serde_json::to_writer(&mut stream, &result);
+                    let _ = stream.write_all(b"\n");
+                }
+            });
+        }
+        for conn in listener.incoming().flatten() {
+            if stop.load(Ordering::Acquire) {
+                break;
+            }
+            let _ = push.try_send(conn);
+        }
+    });
+    Ok(Server {
+        _temp: dir,
+        _lock: lock,
+        path,
+        stopped,
+    })
+}
+
+#[cfg(not(unix))]
+pub struct Server {
+    pub path: PathBuf,
+}
+#[cfg(not(unix))]
+pub fn listen(_: Sender) -> Result<Server> {
+    Ok(Server {
+        path: PathBuf::new(),
+    })
+}
+#[cfg(not(unix))]
+fn request(_: Vec<String>) -> Result<String> {
+    bail!("本地 CLI 需要 Unix socket")
+}
+#[cfg(not(unix))]
+fn worker(_: &[String]) -> Result<String> {
+    bail!("Worker 需要 Unix socket")
+}
+
+#[cfg(all(test, unix))]
+mod tests;

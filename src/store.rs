@@ -1,5 +1,5 @@
-//! The only SQLite writer is the core thread. There is deliberately no column
-//! for terminal output, command lines, or transcript content.
+//! The core owns the session ledger. Orchestration services use independent
+//! WAL connections for their own tables. Terminal output is never persisted.
 use crate::telemetry::Metrics;
 use anyhow::{Context, Result};
 use rusqlite::{Connection, params};
@@ -37,6 +37,7 @@ impl Store {
         Self::init(Connection::open_in_memory()?)
     }
     fn init(db: Connection) -> Result<Self> {
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.execute_batch(
             "PRAGMA journal_mode=WAL;
         PRAGMA foreign_keys=ON;

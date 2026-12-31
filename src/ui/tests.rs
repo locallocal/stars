@@ -4,7 +4,7 @@ use crate::telemetry::Metrics;
 use gpui::{Entity, px, size};
 use gpui::{TestAppContext, VisualTestContext};
 use std::{path::PathBuf, sync::Arc};
-fn fixture(
+pub(super) fn fixture(
     cx: &mut TestAppContext,
 ) -> (
     Entity<Workspace>,
@@ -67,7 +67,7 @@ fn fixture(
     cx.run_until_parked();
     (view, cx, recv)
 }
-fn act(view: &Entity<Workspace>, cx: &mut VisualTestContext, a: Act) {
+pub(super) fn act(view: &Entity<Workspace>, cx: &mut VisualTestContext, a: Act) {
     cx.update(|win, app| view.update(app, |w, cx| w.apply(a, win, cx)));
     cx.run_until_parked();
 }
@@ -301,4 +301,207 @@ fn handoff_and_shortcuts_with_realistic_dashboard_rows(cx: &mut TestAppContext) 
     )));
     act(&view, cx, Act::Child("handoff", "codex"));
     assert!(recv.try_iter().any(|cmd|matches!(cmd,Cmd::Branch(_,_,link,text) if link.profile==2&&link.parent==Some(7)&&text.contains("已完成")&&text.contains("待验证"))));
+}
+
+#[gpui::test]
+fn rc_decks_fields_and_shortcuts_do_not_type_into_hidden_terminals(cx: &mut TestAppContext) {
+    use super::{Deck, race};
+    let (view, cx, rx) = fixture(cx);
+    for (width, height) in [(1440., 860.), (760., 490.)] {
+        cx.simulate_resize(size(px(width), px(height)));
+        for d in [Deck::Runs, Deck::Race, Deck::Bots, Deck::Issues] {
+            act(&view, cx, Act::Deck(Some(d)));
+            cx.simulate_input("只在界面按键");
+            assert!(
+                !rx.try_iter()
+                    .any(|c| matches!(c, Cmd::Input(..) | Cmd::Deliver(..)))
+            );
+        }
+    }
+    act(&view, cx, Act::Deck(Some(Deck::Race)));
+    act(&view, cx, Act::Race(race::Action::Prompt));
+    cx.simulate_input("检查多行");
+    cx.simulate_keystrokes("shift-enter");
+    cx.simulate_input("审批");
+    assert_eq!(
+        view.read_with(cx, |w, _| w.form.text.clone()),
+        "检查多行\n审批"
+    );
+    cx.simulate_keystrokes("enter");
+    assert!(view.read_with(cx, |w, _| w.dialog.is_none()));
+    cx.simulate_keystrokes("escape");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-m"
+    } else {
+        "ctrl-m"
+    });
+    assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Runs));
+}
+
+#[gpui::test]
+fn split_rebind_detach_type_and_return_preserve_session(cx: &mut TestAppContext) {
+    use super::panes::Action;
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1380.), px(850.)));
+    cx.update(|_, app| {
+        view.update(app, |w, cx| {
+            let mut b = w.sessions[0].clone();
+            b.id = 8;
+            b.pid = Some(911);
+            w.sessions.push(b);
+            cx.notify();
+        })
+    });
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-shift-d"
+    } else {
+        "ctrl-shift-d"
+    });
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |w, _| w.panes.multi() && w.current == Some(8)));
+    assert!(
+        rx.try_iter()
+            .any(|cmd| matches!(cmd,Cmd::Visible(ids) if ids==vec![7,8]))
+    );
+    act(&view, cx, Act::Pane(Action::Split(true)));
+    assert!(view.read_with(cx, |w, _| w.current.is_none()));
+    act(&view, cx, Act::Pane(Action::Close));
+    act(&view, cx, Act::Session(8));
+    act(&view, cx, Act::Pane(Action::Zoom));
+    act(&view, cx, Act::Pane(Action::Detach));
+    let handle = view.read_with(cx, |w, _| w.panes.windows[&8]);
+    assert_eq!(view.read_with(cx, |w, _| w.current), Some(7));
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            w.update(
+                Update::Frame(
+                    8,
+                    Arc::new(crate::vt::Frame {
+                        cursor: Some((5, 1)),
+                        ..Default::default()
+                    }),
+                ),
+                window,
+                cx,
+            );
+        })
+    });
+    cx.update(|_, app| {
+        handle
+            .update(app, |w, win, cx| {
+                assert_eq!(w.frame.cursor, Some((5, 1)));
+                assert_eq!(w.active().unwrap().pid, Some(911));
+                w.input(crate::vt::Input::Text("side".into()));
+                w.apply(Act::Pane(Action::Dock), win, cx);
+            })
+            .unwrap()
+    });
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |w, _| w.panes.windows.is_empty() && w.panes.multi()));
+    cx.simulate_input("main");
+    let mut ids = vec![];
+    for cmd in rx.try_iter() {
+        match cmd {
+            Cmd::Input(id, _) => ids.push(id),
+            Cmd::Shutdown | Cmd::Close(..) | Cmd::Start(..) => {
+                panic!("a pane change must not affect the process")
+            }
+            _ => (),
+        }
+    }
+    assert_eq!(ids, vec![8, 7, 7, 7, 7]);
+}
+
+#[gpui::test]
+fn imported_issue_stays_in_the_named_session_draft(cx: &mut TestAppContext) {
+    use super::{Deck, issues::Action};
+    use crate::integrations::{Event, Item, Request, Source};
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1220.), px(720.)));
+    act(&view, cx, Act::Deck(Some(Deck::Issues)));
+    act(&view, cx, Act::Issues(Action::Load(Source::Jira)));
+    assert!(
+        rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Issues(Request::Load(_, Source::Jira))))
+    );
+    cx.update(|win, app| {
+        view.update(app, |ws, cx| {
+            ws.update(
+                Update::Issues(Event(
+                    "/test".into(),
+                    Source::Jira,
+                    Ok(vec![Item {
+                        id: "ST-109".into(),
+                        title: "输入法切换".into(),
+                        body: "输入中文后再按回车".into(),
+                        url: "https://example.invalid/ST-109".into(),
+                    }]),
+                )),
+                win,
+                cx,
+            )
+        })
+    });
+    cx.simulate_resize(size(px(760.), px(490.)));
+    act(&view, cx, Act::Issues(Action::Draft));
+    view.read_with(cx, |w, _| {
+        let text = &w.feeds[&7].editor.text;
+        assert!(text.contains("ST-109") && text.contains("输入中文后再按回车"));
+        assert!(w.deck.is_none() && w.is_chat());
+    });
+    assert!(
+        !rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Input(..) | Cmd::Deliver(..) | Cmd::Launch(_)))
+    );
+}
+
+#[gpui::test]
+fn split_retains_file_and_chat_when_focus_moves(cx: &mut TestAppContext) {
+    use super::panes::Action;
+    let (view, cx, _rx) = fixture(cx);
+    cx.simulate_resize(size(px(1440.), px(860.)));
+    act(&view, cx, Act::File("src/hello.rs".into(), true));
+    cx.update(|win, app| {
+        view.update(app, |w, cx| {
+            let mut second = w.sessions[0].clone();
+            second.id = 8;
+            second.pid = Some(124);
+            second.link.chat = true;
+            w.sessions.push(second);
+            w.update(
+                Update::Messages(
+                    8,
+                    vec![Message {
+                        role: "assistant".into(),
+                        text: "结论".into(),
+                        ..Default::default()
+                    }],
+                ),
+                win,
+                cx,
+            );
+            w.update(
+                Update::Preview(
+                    "/test".into(),
+                    "src/hello.rs".into(),
+                    true,
+                    "@@ -1 +1 @@\n-before\n+after".into(),
+                ),
+                win,
+                cx,
+            );
+        })
+    });
+    act(&view, cx, Act::Pane(Action::Split(false)));
+    assert!(view.read_with(cx, |w, _| w.is_chat()
+        && w.preview.is_none()
+        && w.pinned.contains_key(&7)));
+    act(&view, cx, Act::Session(7));
+    assert!(view.read_with(cx, |w, _| {
+        w.preview
+            .as_ref()
+            .is_some_and(|v| v.diff && v.lines[2] == "+after")
+    }));
+    act(&view, cx, Act::Session(8));
+    assert!(view.read_with(cx, |w, _| w.is_chat() && w.preview.is_none()));
 }

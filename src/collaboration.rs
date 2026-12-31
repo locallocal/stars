@@ -128,7 +128,7 @@ fn hook(bytes: &[u8]) -> Option<Message> {
         "tool" | "tool_start" | "tool_result" => "tool",
         "approval" => "approval",
         "diff" => "diff",
-        "status" => "system",
+        "status" | "worker_done" | "heartbeat" | "question" | "waiting_user" => "system",
         _ => return None,
     };
     let clean = |s: &str| {
@@ -140,10 +140,21 @@ fn hook(bytes: &[u8]) -> Option<Message> {
     };
     Some(Message {
         role: role.into(),
-        title: clean(v["title"].as_str().unwrap_or("Hook"))
-            .chars()
-            .take(100)
-            .collect(),
+        title: clean(match v["type"].as_str()? {
+            k @ ("heartbeat" | "question" | "worker_done" | "waiting_user" | "approval") => k,
+            _ => v["title"]
+                .as_str()
+                .filter(|t| {
+                    !matches!(
+                        *t,
+                        "worker_done" | "heartbeat" | "question" | "waiting_user" | "approval"
+                    )
+                })
+                .unwrap_or("Hook"),
+        })
+        .chars()
+        .take(100)
+        .collect(),
         text: clean(v["text"].as_str()?),
         elapsed_ms: v["elapsed_ms"].as_u64(),
     })

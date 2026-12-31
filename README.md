@@ -1,6 +1,6 @@
-# Stars · v0.3 Beta
+# Stars · v0.6 RC
 
-Stars 把本地 Shell 和多个 CLI Agent 放进同一个原生桌面窗口。可以在左栏切换会话，在中间操作终端，在右侧查看文件和 Git 变更。工作范围依据《Stars 功能设计文档》5.2 的第一、第二阶段，布局参考《Stars UI 设计文档》第 3、4 节和 [One](https://one.stormzhang.com/)。
+Stars 把本地 Shell 和多个 CLI Agent 放进同一个原生桌面窗口。可以在左栏切换会话，在中间操作终端，在右侧查看文件和 Git 变更。工作范围依据《Stars 功能设计文档》5.2 的前三个阶段，布局参考《Stars UI 设计文档》第 3、4 节和 [One](https://one.stormzhang.com/)。
 
 ## 第一次打开
 
@@ -24,7 +24,70 @@ open dist/Stars.app
 
 退出后重新打开，历史会话以休眠记录列出。有可用日志时，点击休眠记录可先回看对话。重新启动会在原目录创建新进程并开始新的用量计数。对话续接由相应 CLI 管理。单独关闭会话会移除该条索引。移除项目保留磁盘目录、Git 分支和工作树。
 
-## Beta 操作指南
+## v0.6 RC 操作指南
+
+| 入口 | 可以做什么 |
+| --- | --- |
+| 主视口的分屏按钮 | 左右或上下分屏，拖动分隔条，放大单个窗格，将运行中的终端移至副窗 |
+| [星阵编排](docs/runs.md) | 让协调器拆解目标或编辑 DAG，查看 Worker 进度、待决事项、相对起始提交的 Diff 和本机预览 |
+| [竞速 Race](docs/race.md) | 给 2–5 个不同 CLI 派发同一目标，在独立工作树对比 Diff 与测试，确认后 Merge、Squash 或创建 PR |
+| [星使 Star Bots](docs/bots.md) | 编辑 SOUL.md 和 MEMORY.md，建立 Crew、收件箱、Cron、RRULE 和事件计划 |
+| [任务 Issues](docs/integrations.md) | 读取 GitHub Issues、PR 评论、失败的 CI 日志、Linear 和 Jira 工单，基于任务创建工作树或加入草稿 |
+
+### 分屏与独立窗口
+
+按 **⌘⇧D** 在右侧切分，按 **⌘⌥⇧D** 在下方切分。优先显示尚未入屏的运行中会话。没有可用会话时会出现启动页，此时可新建会话。也可将运行中会话的侧栏标签或顶部图标拖至窗格四边，在高亮位置松手。点击其他窗格会把输入焦点和项目检视器切到该会话。文件、Diff、聊天记录与终端输出可并排查看。
+
+按 **⌘⇧W** 或拖动标签到主窗之外，将当前终端拆到新窗口。在副窗里仍可使用终端、中文输入、滚动和复制粘贴。副窗点「移回主窗」、关闭副窗或在主窗重新选择该会话即可收回。底层进程由统一引擎保有，移动视图不会重启进程。**⌘W** 在多窗格时收起当前窗格。需要终止进程时请使用侧栏会话关闭按钮并核对端口提示。
+
+### 使用 stars 命令
+
+桌面应用和 CLI 共用一个可执行程序。先启动桌面应用，在另一个终端将其加入当前 PATH。以下命令从源码仓库根目录执行，若已将应用拖到「应用程序」，请将目录换为 `/Applications/Stars.app/Contents/MacOS`。默认 macOS 文件系统可直接以小写 `stars` 调用 `Stars`，区分大小写的文件系统请使用完整路径或在自己的 PATH 中配置小写软链。
+
+```sh
+export PATH="$PWD/dist/Stars.app/Contents/MacOS:$PATH"
+stars --version
+stars --help
+stars status
+stars run status
+stars bot list
+stars schedule list
+```
+
+从目标仓库执行下列命令会创建工作树、使用本机已登录的账号向 Agent 实际发送任务，或打开本机预览。预览截图返回临时 PNG 路径，随桌面实例退出清理。
+
+```sh
+stars worktree create --name docs-review --agent codex --prompt '只读检查文档和实际参数是否一致'
+stars preview open http://localhost:3000 --screenshot
+```
+
+RC 使用同一用户、同一数据目录下的 Unix socket，只有一个桌面实例可拥有调度器。Stars 内的 Agent 会收到 `STARS_CLI`、`STARS_SESSION_ID`、`STARS_EVENT_SOCKET` 和 `STARS_CONTROL_SOCKET`。使用 `stars worker heartbeat '45% 已完成接口检查'`、`stars worker question '需要确认的问题'`、`stars worker done '核验结果'` 回报。自动化任务要求 CLI 允许该调用。终端写入成功不能证明模型已接受任务，首次登录、仓库信任和 CLI 自身的权限确认仍需人工处理。人工在首条自动输入前接管终端会取消本次自动输入。
+
+### stars.yaml 项目配方
+
+可在原仓库根目录创建下面的 `stars.yaml`。所有字段均可省略。示例会共享文件与依赖目录，请按仓库实际情况删减，特别注意共享凭证和依赖带来的权限与并发风险。
+
+```yaml
+symlinks:
+  - .env
+  - node_modules
+port: true
+setup:
+  - [npm, run, prepare]
+```
+
+在独立终端执行 `stars recipe show`，核对原文件、脚本和输出指纹。使用 `stars recipe trust <完整指纹>` 授权，使用 `stars recipe revoke` 撤销。首次使用或配方内容改变时，Stars 只创建普通工作树，跳过未授权的初始化步骤。授权绑定原项目真实路径和文件内容，预热脚本引用的项目代码仍需自行审阅。
+
+- 共享项仅允许仓库顶层普通文件或目录，禁止嵌套路径、现有软链和 .git。目标已存在时保留原文件并报告错误。
+- `port` 为本次运行中的新工作树选择不同的本机端口，通过 `PORT` 传入预热命令和会话。端口不持续占用，启动开发服务器时仍需处理其他程序抢占。
+- `setup` 是按顺序执行的程序与参数数组，不隐式展开 Shell 语法。单条超时 120 秒。失败时保留已创建的工作树，并提示检查目录。Race、Run、任务和普通 Git 工作树共用同一套配方。
+
+### 运行与权限
+
+调度在桌面端运行时生效。退出后未完成的编排需检查状态再恢复。门禁在派发前生效，既有进程仍按本机账号权限执行。工作树、账号隔离和 CLI 来源标记无法约束同一系统用户下的恶意程序。请只为可信仓库和已核验的任务启用自动化。移动端审批与远程服务留在 v1.0 范围。
+
+
+## 日常开发与审阅
 
 ### Terminal、Chat 和 Prompts
 
@@ -79,6 +142,9 @@ Stars 通过独立 PTY 启动用户安装的可执行程序。登录、模型请
 | --- | --- |
 | ⌘O / ⌘N / ⌘T | 打开项目 / 新建会话 / 启动 Shell |
 | ⌘⇧J / ⌘⇧H / ⌘⇧R | 切换双视图 / 交接 / 独立审查 |
+| ⌘M / Esc | 打开星阵编排 / 返回工作区 |
+| ⌘⇧D / ⌘⌥⇧D | 左右 / 上下切分窗格 |
+| ⌘⇧W | 将运行中的终端拆至独立窗口 |
 | ⌘⇧O | 打开观星台 |
 | ⌥Space | 星轨快启器，方向键和回车或数字 1–0 启动 |
 | ⌘K | 搜索命令、会话、项目与文件，方向键选择，回车打开 |
@@ -96,8 +162,8 @@ TUI 接管鼠标时可按住 Shift 拖选终端文字。若 Shell 主题使用�
 
 - **L1 终端信号**解析 OSC 133、633 和 9;4。状态取决于程序实际发出的信号。顶栏采用固定宽度的等宽数字槽位，同时显示系统 CPU 和内存用量。
 - **L2 本地日志**默认识别 Codex、Claude Code、Kimi Code 和 Pi 的原生会话文件，按偏移量增量读取。可用 `STARS_<大写程序名>_LOG_DIR` 指定含兼容 JSONL 的绝对目录。需要匹配工作目录、会话标识和支持的用量字段。其余预设默认使用 L1。缺失数据保留为空，金额仅来自日志中报告的费用。同类 CLI 在同一目录同时启动时，日志归属可能有歧义，建议使用不同工作树。
-- **可选本地事件**支持 Unix 数据报。每个 Agent 会话可从环境变量 `STARS_EVENT_SOCKET` 读取独立套接字路径。自有适配器可发送不超过 32 KiB 的 UTF-8 JSON，例如 `{"type":"tool_result","title":"Test","text":"通过","elapsed_ms":820}`。支持 tool、tool_start、tool_result、approval、diff 和 status。接口只接收展示事件，不能执行命令。Stars 不修改第三方 CLI 的 Hook 配置。
-- **本地存储**使用 SQLite WAL。默认数据库为 `~/Library/Application Support/dev.Stars.Stars/stars.sqlite3`，支持通过 `STARS_DATA_DIR` 指定其他目录。保存项目、启动器路径、账号别名、会话关系、日志路径、预览地址、批注和聚合指标。移除项目会删除其本地会话、批注与用量索引，保留源文件、Worktree 和官方日志。终端滚动缓冲在内存中，Stars 不把提示词、对话正文或终端输出写进数据库。
+- **可选本地事件**支持 Unix 数据报。每个 Agent 会话可从环境变量 `STARS_EVENT_SOCKET` 读取独立套接字路径。自有适配器可发送不超过 32 KiB 的 UTF-8 JSON，例如 `{"type":"tool_result","title":"Test","text":"通过","elapsed_ms":820}`。支持 tool、tool_start、tool_result、approval、diff 和 status。worker_done、heartbeat、question、waiting_user 还会进入对应任务的状态处理，完成事件可能启动下游任务。Stars 不修改第三方 CLI 的 Hook 配置。
+- **本地存储**使用 SQLite WAL。默认数据库为 `~/Library/Application Support/dev.Stars.Stars/stars.sqlite3`，支持通过 `STARS_DATA_DIR` 指定其他目录。保存项目、启动器路径、账号别名、会话关系、日志路径、预览地址、批注和聚合指标。移除项目会删除其本地会话、批注与用量索引，保留源文件、Worktree 和官方日志。终端滚动缓冲在内存中，Stars 不将终端输出或普通会话正文写入数据库。为支持恢复，RC 另行保留 Run 目标、任务说明、人工指示、最近 96 条脱敏汇报、竞速元数据与验证成绩、Bot 计划与任务摘要。SOUL.md 和 MEMORY.md 在本机单独存储。移除项目索引前应暂停相关计划，自动化记录单独管理。
 - **预览保护**拒绝越界路径、软链接和已知敏感文件。单个文本文件和普通补丁的预览上限为 512 KiB，文件列表上限为 20,000 项。凭证脱敏覆盖常见 API 密钥、认证头、代理账密等模式，无法识别所有自定义秘密格式。请只运行可信程序。工作树隔离代码目录，进程仍使用当前用户权限。
 
 ## 从源码构建
@@ -121,6 +187,8 @@ codesign --verify --strict --verbose=2 dist/Stars.app
 | `src/telemetry.rs`、`src/transcript.rs` | OSC、日志解析、脱敏和 Chat 投影 |
 | `src/ledger.rs`、`src/store.rs` | SQLite、账号、会话关系、分钟用量和配额 |
 | `src/collaboration.rs`、`src/context.rs`、`src/notes.rs` | 交接包、事件、文件引用与行级批注 |
+| `src/cli.rs`、`src/jobs.rs`、`src/recipe.rs` | 命令行、IPC、运行回执与初始化配方 |
+| `src/runs.rs`、`src/bots.rs`、`src/race.rs`、`src/integrations.rs` | 调度、星使、竞速与任务来源 |
 | `src/preview.rs`、`preview/`、`build.rs` | 独立 Swift AppKit / WebKit 助手、媒体预览及 Design Mode |
 
 ## 验证
@@ -135,6 +203,14 @@ cargo test --locked local_codex_version_in_terminal -- --ignored --nocapture
 dist/Stars.app/Contents/Helpers/StarsPreview --self-test --offscreen
 ```
 
-本机通过 49 项默认测试及 1 项可选 Codex 测试。覆盖旧库升级、GPUI 视图切换、审查回传、批注、账号隔离、配额、年度统计、预览检查和原生日志解析。默认测试在临时目录创建仓库和 SQLite 索引，用测试程序并发运行十个真实 PTY，验证工作目录、中文输入、终端尺寸、切换和退出。端口测试会短暂监听随机的本机回环地址，检查子进程监听与无关端口的区分。可选测试仅在临时 `CODEX_HOME` 中执行 `codex --version`，通过 Ghostty VT 读取版本文本。
+在 macOS 上使用发布包运行包含 WebKit 与本机 Codex 版本检查的完整测试。需先完成打包和安装 Codex。
 
-本次验证覆盖 macOS arm64。GPUI 使用测试窗口，预览助手通过离屏 WebKit 验证实际 DOM、样式与 PNG 裁剪。尚未在可见桌面逐项复核窗口跟随和鼠标悬停效果，未进行十家真实账号在线调用、其他平台实机验证或 120 Hz 基准。大规模编排、跨窗口 PTY 迁移和远程接管属于功能文档后续阶段。
+```sh
+STARS_TEST_CLI="$PWD/dist/Stars.app/Contents/MacOS/Stars" \
+STARS_TEST_PREVIEW="$PWD/dist/Stars.app/Contents/Helpers/StarsPreview" \
+cargo test --locked --offline -- --include-ignored
+```
+
+本机 macOS arm64 共通过 92 项测试。覆盖旧库升级、十个 PTY、中文输入、窗格与副窗移交、DAG 与决策门禁、竞速采纳、计划与收件箱、授权配方、本地 Webhook、临时 Git 仓库及真实离屏 WebKit 截图。回环监听和 Unix socket 需要运行环境允许本机通信。Codex 只进行版本查询，多 Agent 任务使用本地替身。
+
+GPUI 界面使用测试窗口，未在可见桌面逐项复核跨显示器拖动、窗口遮挡或鼠标悬停。第三方 API 使用离线样例验证，未通过真实模型、任务平台账号或远端 PR 写操作验收。Linux、Windows 和 120 Hz 性能尚未实机验证。

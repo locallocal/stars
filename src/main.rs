@@ -1,11 +1,18 @@
+mod bots;
+mod cli;
 mod collaboration;
 mod context;
 mod engine;
+mod integrations;
+mod jobs;
 mod ledger;
 mod notes;
 mod preview;
 mod projects;
 mod pty;
+mod race;
+mod recipe;
+mod runs;
 mod store;
 mod telemetry;
 mod transcript;
@@ -15,6 +22,16 @@ mod vt;
 use gpui::{prelude::*, *};
 
 fn main() {
+    if let Some(result) = cli::entry() {
+        match result {
+            Ok(out) => println!("{out}"),
+            Err(e) => {
+                eprintln!("stars · {e:#}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     // With no arguments a Finder launch restores the last visited project.
     // Never index the filesystem root or the entire home directory by default.
     let project = std::env::args_os()

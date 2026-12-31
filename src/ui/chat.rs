@@ -160,7 +160,7 @@ impl Feed {
         }
         self.events.push(m);
     }
-    fn cards(&self) -> impl DoubleEndedIterator<Item = &Message> {
+    pub(super) fn cards(&self) -> impl DoubleEndedIterator<Item = &Message> {
         self.history.iter().chain(&self.pending).chain(&self.events)
     }
 }
@@ -172,6 +172,7 @@ impl Workspace {
     pub(super) fn composing(&self) -> bool {
         self.dialog.is_none()
             && !self.obs.visible
+            && self.deck.is_none()
             && self.preview.is_none()
             && self.is_chat()
             && (!self.split || self.chat_focus)
