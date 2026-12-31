@@ -164,13 +164,13 @@ impl Workspace {
                         .active()
                         .is_some_and(|s| s.agent != "shell" && s.pid.is_some() && s.root == root)
                     {
-                        self.error = Some("请先选择当前项目运行中的 Agent".into());
+                        self.error = Some("请先选择当前项目运行中的 Agent".ui_text().to_string());
                         return;
                     }
                     self.stage_feedback(&item.prompt());
                     self.deck = None;
                 } else if self.busy {
-                    self.error = Some("请等待上一个项目操作完成".into());
+                    self.error = Some("请等待上一个项目操作完成".ui_text().to_string());
                 } else if let Some(agent) = self.issue_agent() {
                     self.busy = true;
                     self.send(Cmd::Issues(Request::Create(root, agent.into(), item)));
@@ -294,14 +294,14 @@ impl Workspace {
                 );
         } else {
             let text = if state.loading {
-                "同步中…".to_string()
+                "同步中…".ui_text().to_string()
             } else if !ready {
-                "选择一个来源，读取指派给你的任务。".into()
+                "选择一个来源，读取指派给你的任务。".ui_text().to_string()
             } else {
                 state
                     .error
                     .clone()
-                    .unwrap_or_else(|| "没有匹配的记录".into())
+                    .unwrap_or_else(|| "没有匹配的记录".ui_text().to_string())
             };
             list = list.child(label("只读同步", BLUE, Role::Badge)).child(
                 div()
@@ -312,7 +312,7 @@ impl Workspace {
             let instructions = "在启动 Stars 的环境中提供访问凭证。联接后点击刷新。PR 与 CI 使用当前项目的 GitHub origin。";
             right = right
                 .child(label(
-                    format!("连接 {}", state.source.name()),
+                    tr!("连接 {0}", state.source.name()),
                     MAIN,
                     Role::Heading,
                 ))
@@ -333,8 +333,10 @@ impl Workspace {
             .flex_shrink_0()
             .child(
                 label(
-                    self.root()
-                        .map_or_else(|| "请打开项目".into(), |r| cut(&name(&r), 28)),
+                    self.root().map_or_else(
+                        || "请打开项目".ui_text().to_string(),
+                        |r| cut(&name(&r), 28),
+                    ),
                     SUB,
                     Role::Hint,
                 )

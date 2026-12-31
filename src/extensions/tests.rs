@@ -95,17 +95,58 @@ fn settings_survive_restart_and_revoke_immediately() -> Result<()> {
 }
 
 #[test]
-fn locales_have_all_six_columns_and_change_at_runtime() {
+fn language_preferences_use_stable_codes_and_restore_previous_choices() {
+    for (position, code) in ["zh-CN", "zh-CN", "en", "ja", "ko", "de"]
+        .iter()
+        .enumerate()
+    {
+        let mut saved = serde_json::to_value(Settings::default()).unwrap();
+        saved["language"] = position.into();
+        let restored: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(Some(restored.language), locale::index(code));
+    }
+    for item in locale::LANGUAGES {
+        let mut settings = Settings::default();
+        settings.choose_language(locale::index(item.code));
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["language"], item.code);
+        let restored: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.language, settings.language);
+    }
+}
+
+#[test]
+fn bundled_translations_cover_all_languages_and_preserve_slots() {
+    let slots = regex::Regex::new(r"\{([0-9]+)\}").unwrap();
+    let signature = |s: &str| {
+        let mut numbers = slots
+            .captures_iter(s)
+            .map(|cap| cap[1].parse::<usize>().unwrap())
+            .collect::<Vec<_>>();
+        numbers.sort_unstable();
+        assert_eq!(s.matches('{').count(), numbers.len(), "{s}");
+        assert_eq!(s.matches('}').count(), numbers.len(), "{s}");
+        numbers
+    };
     let mut keys = BTreeSet::new();
     for line in include_str!("../../assets/extensions/locales.tsv").lines() {
         let words: Vec<_> = line.split('\t').collect();
-        assert_eq!(words.len(), 6, "{line}");
+        assert_eq!(words.len(), locale::LANGUAGES.len(), "{line}");
+        let expected = signature(words[0]);
+        for text in &words[1..] {
+            assert_eq!(signature(text), expected, "{line}");
+            assert_eq!(
+                text.matches("\\n").count(),
+                words[0].matches("\\n").count(),
+                "{line}"
+            );
+        }
         assert!(keys.insert(words[0]), "duplicate {}", words[0]);
         assert!(words.iter().all(|c| !c.trim().is_empty()), "{line}");
     }
     for (i, title) in [
         "新建会话",
-        "新增工作階段",
+        "Nouvelle session",
         "New session",
         "新規セッション",
         "새 세션",

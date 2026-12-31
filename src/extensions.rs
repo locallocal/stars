@@ -181,12 +181,30 @@ pub struct Settings {
     pub day_theme: Option<usize>,
     #[serde(default)]
     pub night_theme: Option<usize>,
+    #[serde(with = "locale::preference")]
     pub language: usize,
+    #[serde(default)]
+    pub follow_system_language: bool,
     pub custom_theme: Option<String>,
     pub custom_language: Option<String>,
     pub installed: BTreeMap<String, Installed>,
 }
 impl Settings {
+    pub fn choose_language(&mut self, language: Option<usize>) {
+        self.custom_language = None;
+        self.follow_system_language = language.is_none();
+        if let Some(index) = language {
+            self.language = index;
+        }
+    }
+
+    pub fn language_packs(&self) -> impl Iterator<Item = &Package> {
+        self.installed.values().filter_map(|p| {
+            (p.enabled && matches!(p.package.content, Content::Language { .. }))
+                .then_some(&p.package)
+        })
+    }
+
     pub fn palette_index(&self, light: bool) -> usize {
         let remembered = if light {
             self.day_theme
@@ -337,7 +355,12 @@ impl Settings {
         {
             locale::activate(locale::index(base).unwrap_or_default(), messages.clone());
         } else {
-            locale::activate(self.language, BTreeMap::new());
+            let language = if self.follow_system_language {
+                locale::system_language()
+            } else {
+                self.language
+            };
+            locale::activate(language, BTreeMap::new());
         }
     }
 

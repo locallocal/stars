@@ -13,6 +13,65 @@ mod team;
 #[cfg(test)]
 mod tests;
 
+fn schedule_title(label: &str) -> String {
+    schedule::PRESETS
+        .into_iter()
+        .map(|(_, title, _)| title)
+        .chain(schedule::TRIGGERS.into_iter().map(|(_, title)| title))
+        .find(|&title| label == title)
+        .map_or_else(|| label.to_owned(), |title| title.ui_text().to_string())
+}
+
+// These messages come from the bot scheduler, never from an agent's reply.
+// Keep unknown messages and all inserted names, prompts and diagnostics intact.
+fn bot_notice(text: &str) -> String {
+    let fixed = [
+        "已解散 Crew，保留成员和执行记录",
+        "已移除计划",
+        "Bot 已启用",
+        "Bot 已暂停，已派发任务继续运行",
+        "已归档，保留认知文件与运行记录",
+        "计划已启用",
+        "计划已暂停",
+        "离线期间已错过，不补发",
+        "正在派发",
+    ];
+    if let Some(key) = fixed.into_iter().find(|&key| key == text) {
+        return key.ui_text().to_string();
+    }
+    if let Some(bot) = text.strip_prefix("已创建 @") {
+        return tr!("已创建 @{0}", bot);
+    }
+    if let Some(name) = text.strip_prefix("已创建 Crew · ") {
+        return tr!("已创建 Crew · {0}", name);
+    }
+    if let Some(doc) = text
+        .strip_prefix("已更新 ")
+        .and_then(|s| s.strip_suffix("，下次派发时生效"))
+    {
+        return tr!("已更新 {0}，下次派发时生效", doc);
+    }
+    if let Some(ids) = text.strip_prefix("已派发任务 ") {
+        return tr!("已派发任务 {0}", ids);
+    }
+    if let Some(session) = text.strip_prefix("回复已提交至会话 #") {
+        return tr!("回复已提交至会话 #{0}", session);
+    }
+    if let Some((id, title)) = text
+        .strip_prefix("已启用计划 #")
+        .and_then(|s| s.split_once(" · "))
+    {
+        return tr!("已启用计划 #{0} · {1}", id, schedule_title(title));
+    }
+    if let Some(reason) = text.strip_prefix("跳过 · ") {
+        return tr!("跳过 · {0}", reason);
+    }
+    if let Some(reason) = text.strip_prefix("规则已停用 · ") {
+        return tr!("规则已停用 · {0}", reason);
+    }
+    text.to_owned()
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Page {
     #[default]
@@ -128,14 +187,14 @@ fn pill(t: impl Into<SharedString>, ink: u32) -> Div {
         .rounded(px(6.))
 }
 
-fn info(symbol: &'static str, heading: &str, hint: &str) -> Div {
+fn info(symbol: &'static str, heading: &'static str, hint: &'static str) -> Div {
     card()
         .items_center()
         .py(px(48.))
         .gap(px(9.))
         .child(icon(symbol, BLUE, 24.))
-        .child(title(heading.to_owned()))
-        .child(label(hint.to_owned(), MUTED, Role::Hint).whitespace_normal())
+        .child(title(heading))
+        .child(label(hint, MUTED, Role::Hint).whitespace_normal())
 }
 
 fn line(s: &str, n: usize) -> String {
@@ -194,19 +253,23 @@ impl Workspace {
             .border_b_1()
             .border_color(rgb(BORDER));
         for (i, (key, text, action)) in [
-            (Page::Team, format!("星使  {}", state.count()), Action::Home),
-            (Page::Inbox, format!("Needs You  {needs}"), Action::Inbox),
+            (Page::Team, tr!("星使  {0}", state.count()), Action::Home),
+            (Page::Inbox, tr!("待处理  {0}", needs), Action::Inbox),
             (
                 Page::Crew,
-                format!("Crew  {}", state.data.crews.len()),
+                tr!("群组  {0}", state.data.crews.len()),
                 Action::Crew,
             ),
             (
                 Page::Schedule,
-                format!("自动化  {}", state.data.plans.len()),
+                tr!("自动化  {0}", state.data.plans.len()),
                 Action::Schedule,
             ),
-            (Page::History, "运行记录".into(), Action::History),
+            (
+                Page::History,
+                "运行记录".ui_text().to_string(),
+                Action::History,
+            ),
         ]
         .into_iter()
         .enumerate()
@@ -247,7 +310,7 @@ impl Workspace {
             .child(label("常驻星使", SUB, Role::Hint))
             .child(grow())
             .child(dot(if running > 0 { GREEN } else { MUTED }))
-            .child(label(format!("{running} 活跃"), SUB, Role::Badge))
+            .child(label(tr!("{0} 活跃", running), SUB, Role::Badge))
             .child(self.glyph("bots-refresh", "reload", Act::Bots(Action::Refresh), cx))
             .child(self.bot_main("bots-add", Action::New, "＋ 新建星使", cx))
     }

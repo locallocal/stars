@@ -1,5 +1,34 @@
 use super::*;
 
+// Translate only the known report format, leaving the Git result
+// (commit, PR URL or diagnostic) untouched.
+fn cleanup_notice(text: &str) -> Option<String> {
+    let (clean, kept) = text
+        .strip_prefix("已移除 ")?
+        .strip_suffix(" 个运行中、有改动或需核查的工作树。所有分支均保留。")?
+        .split_once(" 个干净工作树，保留 ")?;
+    Some(tr!(
+        "已移除 {0} 个干净工作树，保留 {1} 个运行中、有改动或需核查的工作树。所有分支均保留。",
+        clean.parse::<usize>().ok()?,
+        kept.parse::<usize>().ok()?
+    ))
+}
+
+fn race_notice(text: String) -> String {
+    let done = "测试完成。仅展示与当前差异一致的结果。";
+    if text == done {
+        return done.ui_text().to_string();
+    }
+    if let Some((result, cleanup)) = text
+        .strip_prefix("已采纳 · ")
+        .and_then(|s| s.rsplit_once(" · "))
+        && let Some(report) = cleanup_notice(cleanup)
+    {
+        return tr!("已采纳 · {0} · {1}", result, report);
+    }
+    cleanup_notice(&text).unwrap_or(text)
+}
+
 impl Workspace {
     pub(in crate::ui) fn race_event(&mut self, event: Event, cx: &mut Cx) {
         match event {
@@ -13,7 +42,9 @@ impl Workspace {
                 self.race.board = board;
                 self.race.loading = false;
             }
-            Event::Notice(msg) => self.race.notice = Some(msg),
+            Event::Notice(msg) => {
+                self.race.notice = Some(race_notice(msg));
+            }
             Event::Error(msg) => {
                 self.race.loading = false;
                 if matches!(self.deck, Some(Deck::Race)) {
@@ -31,7 +62,7 @@ impl Workspace {
             self.race.loading = true;
             self.race.notice = None;
         } else {
-            self.error = Some("后台忙，操作尚未提交".into());
+            self.error = Some("后台忙，操作尚未提交".ui_text().to_string());
         }
     }
 

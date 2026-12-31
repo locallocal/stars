@@ -137,10 +137,10 @@ impl Workspace {
                     .justify_end();
                 for m in msgs.into_iter().rev() {
                     let (name, tint) = match m.role.as_str() {
-                        "user" => ("YOU", GOLD),
-                        "assistant" => ("AGENT", BLUE),
+                        "user" => ("你", GOLD),
+                        "assistant" => ("Agent", BLUE),
                         "approval" => ("等待确认", GOLD),
-                        _ => ("EVENT", SUB),
+                        _ => ("事件", SUB),
                     };
                     cards = cards.child(
                         col()

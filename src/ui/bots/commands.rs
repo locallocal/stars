@@ -19,10 +19,10 @@ impl Workspace {
                 self.bots.data = data;
             }
             Event::Notice(msg) => {
-                self.bots.notice = Some((msg, GREEN));
+                self.bots.notice = Some((bot_notice(&msg), GREEN));
             }
             Event::Saved(id, doc, msg) => {
-                self.bots.notice = Some((msg, GREEN));
+                self.bots.notice = Some((bot_notice(&msg), GREEN));
                 self.bots.unsaved.remove(&(id, doc));
             }
             Event::Error(msg) => self.bots.notice = Some((msg, RED)),
@@ -35,7 +35,7 @@ impl Workspace {
                         .map(|b| b.name.clone())
                         .unwrap_or_default();
                     self.field(
-                        &format!("@{bot} · 编辑 {}", doc.name()),
+                        &tr!("@{0} · 编辑 {1}", bot, doc.name()),
                         &body,
                         Field::Bots(Action::Write(id, doc, body.clone())),
                     );
@@ -96,34 +96,50 @@ impl Workspace {
         if let Some(crew) = self.bots.data.crews.iter().find(|c| c.id == id) {
             match crew.targets(&self.bots.data.bots, &value) {
                 Ok(_) => self.bots.pending = Some(Change::Group(id, value)),
-                Err(e) => self.field(
-                    &e.to_string(),
-                    &value,
-                    Field::Bots(Action::SendGroup(id, String::new())),
-                ),
+                Err(e) => {
+                    let error = e.to_string();
+                    let title = [
+                        "群组成员已改变，请刷新",
+                        "请在 @成员 后写明任务",
+                        "@ 的 Bot 不在本组",
+                        "请使用 @everyone 或 @成员 开头，随后写明任务",
+                    ]
+                    .into_iter()
+                    .find(|&title| title == error)
+                    .map_or_else(|| error.into(), UiText::ui_text);
+                    self.field(
+                        &title,
+                        &value,
+                        Field::Bots(Action::SendGroup(id, String::new())),
+                    );
+                }
             }
         } else {
-            self.bots.notice = Some(("群组已解散，请刷新".into(), RED));
+            self.bots.notice = Some(("群组已解散，请刷新".ui_text().to_string(), RED));
         }
     }
 
     fn bot_choose_agent(&mut self, agent: &'static str) {
         if let Some(root) = self.root() {
             self.field(
-                &format!("新建 {} 星使 · 输入名称", preset(agent).name),
+                &tr!("新建 {0} 星使 · 输入名称", preset(agent).name),
                 "",
                 Field::Bots(Action::Create(agent, root, self.profile)),
             );
         } else {
-            self.error = Some("请先打开项目或工作树".into());
+            self.error = Some("请先打开项目或工作树".ui_text().to_string());
         }
     }
 
     fn bot_new_crew(&mut self) {
         if self.bots.members.len() < 2 {
-            self.bots.notice = Some(("请先勾选至少两名成员".into(), GOLD));
+            self.bots.notice = Some(("请先勾选至少两名成员".ui_text().to_string(), GOLD));
         } else {
-            self.field("新建 Crew · 输入群组名称", "", Field::Bots(Action::NewCrew));
+            self.field(
+                &"新建 Crew · 输入群组名称".ui_text(),
+                "",
+                Field::Bots(Action::NewCrew),
+            );
         }
     }
 
@@ -134,7 +150,11 @@ impl Workspace {
         } else {
             "0 9 * * 1-5".into()
         };
-        self.field("Cron · 分 时 日 月 星期", &start, Field::Bots(Action::Cron));
+        self.field(
+            &"Cron · 分 时 日 月 星期".ui_text(),
+            &start,
+            Field::Bots(Action::Cron),
+        );
     }
 
     fn bot_rrule(&mut self) {
@@ -144,7 +164,11 @@ impl Workspace {
             .strip_prefix("RRULE:")
             .unwrap_or("FREQ=WEEKLY;BYDAY=MO,WE,FR;BYHOUR=9;BYMINUTE=0")
             .to_owned();
-        self.field("RRULE · 本地时间", &selected, Field::Bots(Action::Rrule));
+        self.field(
+            &"RRULE · 本地时间".ui_text(),
+            &selected,
+            Field::Bots(Action::Rrule),
+        );
     }
 
     pub(in crate::ui) fn bots_action(&mut self, a: Action, cx: &mut Cx) {
@@ -177,7 +201,7 @@ impl Workspace {
             Run(id) => {
                 if let Some(b) = self.bots.data.bot(id) {
                     self.field(
-                        &format!("发送给 @{} · 填写任务", b.name),
+                        &tr!("发送给 @{0} · 填写任务", b.name),
                         "",
                         Field::Bots(Run(id)),
                     );
@@ -188,7 +212,7 @@ impl Workspace {
             NewCrew => self.bot_new_crew(),
             SendGroup(id, member) => {
                 self.field(
-                    "联合任务 · @everyone 或 @成员 开头",
+                    &"联合任务 · @everyone 或 @成员 开头".ui_text(),
                     &format!("@{member} "),
                     Field::Bots(SendGroup(id, member)),
                 );
@@ -201,16 +225,16 @@ impl Workspace {
             Cron => self.bot_cron(),
             Rrule => self.bot_rrule(),
             Filter => self.field(
-                "事件筛选词 · 留空匹配全部",
+                &"事件筛选词 · 留空匹配全部".ui_text(),
                 &self.bots.filter.clone(),
                 Field::Bots(Filter),
             ),
             Goal(id, rule, filter) => self.field(
-                "自动任务 · 触发后发送的提示词",
+                &"自动任务 · 触发后发送的提示词".ui_text(),
                 "",
                 Field::Bots(Goal(id, rule, filter)),
             ),
-            Reply(id) => self.field("回答星使的问题", "", Field::Bots(Reply(id))),
+            Reply(id) => self.field(&"回答星使的问题".ui_text(), "", Field::Bots(Reply(id))),
             Apply(change) => self.bot_submit(change),
             Ask(change) => self.bots.pending = Some(change),
             Confirm => {
@@ -221,7 +245,7 @@ impl Workspace {
             Cancel => (),
             Copy(s) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(s));
-                self.bots.notice = Some(("已复制到剪贴板".into(), GREEN));
+                self.bots.notice = Some(("已复制到剪贴板".ui_text().to_string(), GREEN));
             }
             Expand(id) => toggle(&mut self.bots.expanded, id),
             Create(..) | Write(..) => (),

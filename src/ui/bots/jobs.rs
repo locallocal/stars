@@ -32,6 +32,17 @@ impl Workspace {
 
     fn bot_job_card(&self, j: &Record, cx: &Cx) -> Div {
         let id = j.id as usize;
+        let source = if j.source == "手动" {
+            "手动".ui_text().to_string()
+        } else if let Some((plan, title)) = j
+            .source
+            .strip_prefix("计划 #")
+            .and_then(|s| s.split_once(" · "))
+        {
+            tr!("计划 #{0} · {1}", plan, schedule_title(title))
+        } else {
+            j.source.clone()
+        };
         let mut panel = card()
             .when(j.waiting(), |d| d.border_color(rgb(0x644824)))
             .child(
@@ -39,7 +50,7 @@ impl Workspace {
                     .gap(px(8.))
                     .child(dot(tone(j)))
                     .child(title(format!("@{}", j.name)))
-                    .child(label(j.source.clone(), SUB, Role::Caption).truncate())
+                    .child(label(source, SUB, Role::Caption).truncate())
                     .child(grow())
                     .child(label(
                         format!("#{id}   {}", schedule::time(j.started)),

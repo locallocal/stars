@@ -2,11 +2,15 @@ use super::*;
 
 const INPUT: u32 = 0x637d9e;
 
-fn swatch(color: u32, title: &str) -> Div {
+fn swatch(color: u32, title: &'static str) -> Div {
     row()
         .gap(px(5.))
         .child(div().size(px(7.)).rounded(px(2.)).bg(rgb(color)))
-        .child(label(title.to_owned(), SUB, Role::Caption))
+        .child(label(title, SUB, Role::Caption))
+}
+
+fn short_date(day: NaiveDate) -> String {
+    tr!("{0}/{1}", day.format("%m"), day.format("%d"))
 }
 
 struct ChartRange {
@@ -35,8 +39,8 @@ impl ChartRange {
 fn usage_summary(s: &Stats, metric: Metric) -> Div {
     let total = match metric {
         Metric::Cost => s.cost(),
-        Metric::Sessions => format!("{} 次", s.sessions()),
-        Metric::Tokens => format!("{} tok", number(s.tokens())),
+        Metric::Sessions => tr!("{0} 次会话", s.sessions()),
+        Metric::Tokens => tr!("{0} Token", number(s.tokens())),
     };
     row()
         .gap(px(11.))
@@ -44,7 +48,7 @@ fn usage_summary(s: &Stats, metric: Metric) -> Div {
         .child(label(total, MAIN, Role::Metric))
         .child(grow())
         .child(
-            label(format!("缓存命中 {}", s.hit()), GREEN, Role::Badge)
+            label(tr!("缓存命中 {0}", s.hit()), GREEN, Role::Badge)
                 .px(px(8.))
                 .py(px(3.))
                 .rounded(px(5.))
@@ -111,7 +115,7 @@ impl Workspace {
 
     fn usage_range(&self, r: &Report, dates: &ChartRange, cx: &Cx) -> Div {
         let ChartRange { left, right, .. } = *dates;
-        let range = format!("{} – {}", left.format("%m/%d"), right.format("%m/%d"));
+        let range = format!("{} – {}", short_date(left), short_date(right));
         let mut nav = row()
             .gap(px(5.))
             .flex_wrap()
@@ -152,7 +156,7 @@ impl Workspace {
         let active = self.obs.day == Some(day);
         let bar = usage_bar(d, self.obs.metric, dates.peak);
         let tick = if days <= 8 {
-            day.format("%m/%d").to_string()
+            short_date(day)
         } else if (i + 1) % 5 == 0 || i == 0 {
             day.format("%d").to_string()
         } else {
@@ -251,8 +255,8 @@ impl Workspace {
             .flex_wrap()
             .child(
                 label(
-                    format!(
-                        "输入 {}   输出 {}   读 {}   写 {}",
+                    tr!(
+                        "输入 {0}   输出 {1}   读 {2}   写 {3}",
                         number(s.input),
                         number(s.output),
                         number(s.read),
@@ -292,10 +296,10 @@ impl Workspace {
             .gap(px(10.))
             .flex_wrap()
             .child(icon("grid", BLUE, 15.))
-            .child(deck_title(format!("{}  ·  模型明细", day)));
+            .child(deck_title(tr!("{0}  ·  模型明细", display_date(day))));
         if let Some(s) = r.days.get(&day) {
             title = title.child(label(
-                format!("{} 次会话 · {} Token", s.sessions(), s.tokens()),
+                tr!("{0} 次会话 · {1} Token", s.sessions(), s.tokens()),
                 SUB,
                 Role::Hint,
             ));
@@ -316,7 +320,11 @@ impl Workspace {
         }
         // Keep exact amounts in the detail view. Allow the entire table to
         // scroll as a unit when either the amounts or the UI font are large.
-        let mut columns = [8; 5];
+        let headers =
+            ["输入", "输出", "缓存读", "缓存写", "费用"].map(|title| title.ui_text().to_string());
+        let mut columns = headers
+            .each_ref()
+            .map(|title| unicode_width::UnicodeWidthStr::width(title.as_str()).max(8));
         let rows = r
             .models
             .iter()
@@ -365,11 +373,7 @@ impl Workspace {
             .min_w_0()
             .overflow_x_scroll()
             .gap(px(10.))
-            .child(line(
-                "模型 / Agent".into(),
-                ["输入", "输出", "缓存读", "缓存写", "费用"].map(String::from),
-                true,
-            ));
+            .child(line("模型 / Agent".ui_text().to_string(), headers, true));
         for (name, values) in rows {
             table = table.child(line(name, values, false));
         }

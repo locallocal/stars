@@ -101,6 +101,35 @@ fn launch_requires_confirmation_and_keeps_prompt(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn review_localizes_warning_without_rewriting_test_command(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    let command = r#"["test", "启动中", "{0}", "{1}"]"#;
+    act(&view, cx, Act::Deck(Some(Deck::Race)));
+    view.update(cx, |w, cx| {
+        w.race_event(comparison("original", false), cx);
+        w.race.check = command.into();
+    });
+    for language in 0..6 {
+        act(
+            &view,
+            cx,
+            Act::Extensions(crate::ui::extensions::Action::Language(language)),
+        );
+        act(&view, cx, Act::Race(Action::Check));
+        view.read_with(cx, |w, _| {
+            let pending = w.race.pending.as_ref().unwrap();
+            if language == 2 {
+                assert!(pending.description.contains("Only run commands you trust."));
+            }
+            assert_eq!(pending.description.matches(command).count(), 1);
+            assert!(matches!(&pending.request, Request::Check(12, text) if text == command));
+        });
+        act(&view, cx, Act::Race(Action::Cancel));
+    }
+    assert!(!rx.try_iter().any(|cmd| matches!(cmd, Cmd::Race(_))));
+}
+
+#[gpui::test]
 fn compare_and_approve_only_reviewed_revision(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     act(&view, cx, Act::Deck(Some(Deck::Race)));

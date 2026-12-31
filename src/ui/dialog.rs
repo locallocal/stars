@@ -47,15 +47,17 @@ pub(super) enum Dialog {
 }
 
 impl Dialog {
-    fn title(&self) -> &str {
+    fn title(&self) -> SharedString {
         match self {
-            Dialog::Field(title, _) => title.as_str(),
+            // Field titles are already localized at the call site and may
+            // contain user data. Never use them as language-pack keys.
+            Dialog::Field(title, _) => return title.clone().into(),
             Dialog::Note => "批注",
             Dialog::Profiles => "账号与配额",
             Dialog::AddProfile => "新建隔离账号",
             Dialog::Budget(_) => "本地滚动预算",
             Dialog::Address => "预览本地服务或项目文件",
-            Dialog::Quick => "Star Launcher",
+            Dialog::Quick => "快速启动 Agent",
             Dialog::Branch(kind) => match *kind {
                 "review" => "发起独立审查",
                 "fork" => "分叉会话",
@@ -72,6 +74,7 @@ impl Dialog {
             Dialog::Confirm { .. } => "关闭运行中的会话",
             Dialog::Paste(..) => "确认多行粘贴",
         }
+        .ui_text()
     }
 }
 
@@ -90,7 +93,7 @@ impl Workspace {
             self.dialog.query = format!("{} {}", p.short, p.long);
         }
         if matches!(d, Dialog::Branch(_)) && self.library.active().is_none() {
-            self.error = Some("请先选择一个会话".into());
+            self.error = Some("请先选择一个会话".ui_text().to_string());
             cx.notify();
             return;
         }
@@ -153,7 +156,7 @@ impl Workspace {
             }
             Some(Dialog::Create) => {
                 if self.dialog.query.is_empty() {
-                    self.error = Some("请输入分支名".into());
+                    self.error = Some("请输入分支名".ui_text().to_string());
                 } else if let Some(path) = self.root() {
                     self.busy = true;
                     self.dialog.active = None;

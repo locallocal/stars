@@ -43,7 +43,7 @@ impl Workspace {
                     .child(self.bot_main(
                         "crew-new",
                         Action::NewCrew,
-                        format!("创建群组  ·  {}", self.bots.members.len()),
+                        tr!("创建群组  ·  {0}", self.bots.members.len()),
                         cx,
                     )),
             )
@@ -78,7 +78,7 @@ impl Workspace {
                     .gap(px(9.))
                     .child(icon("chat", BLUE, 17.))
                     .child(title(crew.name.clone()))
-                    .child(tag(format!("{} 人", crew.members.len())))
+                    .child(tag(tr!("成员  {0}", crew.members.len())))
                     .child(grow())
                     .child(self.bot_btn(
                         ("crew-dismiss", key),

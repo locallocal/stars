@@ -1,21 +1,77 @@
 //! Only translatable UI strings are looked up. Terminal text, drafts, file
 //! names, diffs and user messages are never supplied as language-pack keys.
 use std::{
+    borrow::Cow,
     cell::RefCell,
     collections::{BTreeMap, HashMap},
+    fmt::{Display, Write},
     sync::LazyLock,
 };
-pub const LANGUAGES: [(&str, &str); 6] = [
-    ("zh-CN", "简体中文"),
-    ("zh-TW", "繁體中文"),
-    ("en", "English"),
-    ("ja", "日本語"),
-    ("ko", "한국어"),
-    ("de", "Deutsch"),
-];
-pub fn index(language: &str) -> Option<usize> {
-    LANGUAGES.iter().position(|&(code, _)| code == language)
+
+pub use crate::languages::{LANGUAGES, Language};
+
+impl Language {
+    // Accept both the target language's endonym and its name in any UI language.
+    pub fn matches(&self, lower: &str) -> bool {
+        self.code.to_lowercase().contains(lower)
+            || self.native.to_lowercase().contains(lower)
+            || (self.code == "fr" && "francais".contains(lower))
+            || DICTIONARY
+                .get(self.name_key)
+                .is_some_and(|row| row.iter().any(|name| name.to_lowercase().contains(lower)))
+    }
 }
+
+pub fn index(language: &str) -> Option<usize> {
+    LANGUAGES.iter().position(|entry| entry.code == language)
+}
+
+// Store a stable tag, never the position of a language in the picker.
+pub(super) mod preference {
+    use super::{LANGUAGES, index};
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(language: &usize, serializer: S) -> Result<S::Ok, S::Error> {
+        let item = LANGUAGES
+            .get(*language)
+            .ok_or_else(|| serde::ser::Error::custom("invalid language"))?;
+        serializer.serialize_str(item.code)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<usize, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Stored {
+            Code(String),
+            Position(usize),
+        }
+        let tag = match Stored::deserialize(deserializer)? {
+            Stored::Code(code) => {
+                return index(&code).ok_or_else(|| serde::de::Error::custom("invalid language"));
+            }
+            // The retired slot at position 1 must not turn into French.
+            Stored::Position(0 | 1) => "zh-CN",
+            Stored::Position(2) => "en",
+            Stored::Position(3) => "ja",
+            Stored::Position(4) => "ko",
+            Stored::Position(5) => "de",
+            Stored::Position(_) => return Err(serde::de::Error::custom("invalid language")),
+        };
+        Ok(index(tag).unwrap_or_default())
+    }
+}
+
+fn preferred_language(tag: &str) -> Option<usize> {
+    let primary = tag.split(['.', '@', '-', '_']).next()?.to_ascii_lowercase();
+    index(if primary == "zh" { "zh-CN" } else { &primary })
+}
+
+pub fn system_language() -> usize {
+    sys_locale::get_locales()
+        .find_map(|tag| preferred_language(&tag))
+        .unwrap_or_else(|| index("en").expect("English is bundled"))
+}
+
 pub fn customizable(source: &str) -> bool {
     // A community translation cannot change permission, approval, command
     // or destructive-action wording. Those always use the built-in locale.
@@ -61,39 +117,110 @@ pub fn customizable(source: &str) -> bool {
             | "默认"
     )
 }
-type Table = HashMap<&'static str, [&'static str; 6]>;
+type Text = Cow<'static, str>;
+type Table = HashMap<Text, [Text; LANGUAGES.len()]>;
 static DICTIONARY: LazyLock<Table> = LazyLock::new(|| {
-    let mut table = Table::new();
-    for row in include_str!("../../assets/extensions/locales.tsv")
+    include_str!("../../assets/extensions/locales.tsv")
         .lines()
-        .filter(|s| !s.is_empty())
-    {
-        let columns: Vec<_> = row.split('\t').collect();
-        if let Ok(record) = <[&str; 6]>::try_from(columns) {
-            table.insert(record[0], record);
-        }
-    }
-    table
+        .filter(|row| !row.is_empty())
+        .map(|row| {
+            let columns: [&str; LANGUAGES.len()] = row
+                .split('\t')
+                .collect::<Vec<_>>()
+                .try_into()
+                .expect("one translation per built-in language");
+            let values = columns.map(|value| {
+                if value.contains("\\n") {
+                    Cow::Owned(value.replace("\\n", "\n"))
+                } else {
+                    Cow::Borrowed(value)
+                }
+            });
+            (values[0].clone(), values)
+        })
+        .collect()
 });
+
 #[derive(Default)]
 struct Locale {
     language: usize,
     custom: BTreeMap<String, String>,
 }
 thread_local! { static CURRENT: RefCell<Locale>=RefCell::new(Locale::default()); }
+
 pub fn activate(language: usize, custom: BTreeMap<String, String>) {
-    CURRENT.with(|state| *state.borrow_mut() = Locale { language, custom });
+    CURRENT.replace(Locale { language, custom });
 }
+
+pub fn active_index() -> usize {
+    CURRENT.with_borrow(|state| state.language)
+}
+
 pub fn translate(source: &str) -> Option<String> {
-    CURRENT.with(|state| {
-        let current = state.borrow();
+    CURRENT.with_borrow(|current| {
         if let Some(text) = current.custom.get(source) {
             return Some(text.clone());
         }
         if current.language == 0 {
             return None;
         }
-        let row = DICTIONARY.get(source)?;
-        Some(row[current.language].into())
+        Some(DICTIONARY.get(source)?.get(current.language)?.to_string())
     })
+}
+
+/// Only format trusted built-in templates. Insertions are opaque: a path,
+/// command or draft containing a literal "{1}" cannot become another slot.
+pub fn message(source: &'static str, arguments: &[&dyn Display]) -> String {
+    let mut text = DICTIONARY
+        .get(source)
+        .and_then(|row| row.get(active_index()))
+        .map_or(source, |s| s.as_ref());
+    let mut output = String::with_capacity(text.len());
+    while let Some((prefix, rest)) = text.split_once('{') {
+        let Some((slot, suffix)) = rest.split_once('}') else {
+            break;
+        };
+        let Some(argument) = slot.parse::<usize>().ok().and_then(|i| arguments.get(i)) else {
+            break;
+        };
+        output.push_str(prefix);
+        write!(output, "{argument}").expect("writing to a String cannot fail");
+        text = suffix;
+    }
+    output.push_str(text);
+    output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn system_language_handles_regions_scripts_and_unknown_tags() {
+        for (tag, code) in [
+            ("fr_FR.UTF-8", "fr"),
+            ("fr-CA", "fr"),
+            ("de-DE", "de"),
+            ("zh", "zh-CN"),
+            ("zh-Hans-HK", "zh-CN"),
+            ("zh-SG", "zh-CN"),
+            ("ja-JP", "ja"),
+            ("ko_KR", "ko"),
+            ("de-AT", "de"),
+            ("en-GB", "en"),
+        ] {
+            assert_eq!(preferred_language(tag), index(code), "{tag}");
+        }
+        assert_eq!(preferred_language("it-IT"), None);
+        assert_eq!(preferred_language("C"), None);
+        assert_eq!(index("en-CA"), None); // Extension manifests must use canonical codes.
+    }
+
+    #[test]
+    fn templates_reorder_values_and_never_interpret_inserted_data() {
+        activate(index("en").unwrap(), Default::default());
+        assert_eq!(message("{0}年{1}月{2}日", &[&2026, &12, &31]), "12/31/2026");
+        assert_eq!(message("打开 {0}", &[&"项目/{0}/{1}"]), "Open 项目/{0}/{1}");
+        activate(0, Default::default());
+    }
 }

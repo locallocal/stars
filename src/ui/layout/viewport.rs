@@ -24,7 +24,7 @@ impl Workspace {
                             cx.new(|_| *t)
                         })
                     })
-                    .when(w > 510., |el| el.child(label("Terminal", MAIN, Role::Body))),
+                    .when(w > 510., |el| el.child(label("终端", MAIN, Role::Body))),
             );
         if let Some(s) = self.library.active() {
             let p = preset(&s.agent);
@@ -38,7 +38,7 @@ impl Workspace {
                         })
                         .child(icon("chat", if self.is_chat() { BLUE } else { SUB }, 14.))
                         .on_drag(panes::Tab(s.id, p), |t, _, _, cx| cx.new(|_| *t))
-                        .when(w > 510., |el| el.child(label("Chat", MAIN, Role::Body))),
+                        .when(w > 510., |el| el.child(label("聊天", MAIN, Role::Body))),
                 )
                 .when(w > 650., |d| {
                     d.child(self.glyph("pair", "pair", Act::Chat(Chat::Split), cx))

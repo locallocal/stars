@@ -5660,6 +5660,7 @@ dependencies = [
  "serde_yaml_ng",
  "sha2 0.10.9",
  "subtle",
+ "sys-locale",
  "sysinfo 0.37.2",
  "tempfile",
  "unicode-width",

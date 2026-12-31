@@ -31,10 +31,11 @@ impl Workspace {
             );
         if p.diff {
             let mut modes = row().rounded(px(7.)).p(px(2.)).bg(rgb(SURFACE));
-            for (split, title) in [(false, "Unified"), (true, "Split")] {
+            for (split, id, title) in [(false, "Unified", "统一视图"), (true, "Split", "分栏")]
+            {
                 let active = self.inspector.note_ui.split == split;
                 modes = modes.child(
-                    self.button(title, Act::Note(Review::Split(split)), cx)
+                    self.button(id, Act::Note(Review::Split(split)), cx)
                         .h(Role::Body.line_height() + px(8.))
                         .px(px(7.))
                         .rounded(px(5.))

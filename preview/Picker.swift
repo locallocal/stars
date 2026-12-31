@@ -215,13 +215,22 @@ final class Picker: NSView {
     }
 }
 
-func confirmSelection(_ body: String, image: NSImage, window: NSWindow, cache: String, done: @escaping (String) -> Void) {
-    guard window.attachedSheet == nil else { return }
+func localizeConfirmation(_ sheet: NSAlert, _ strings: PreviewLanguage) {
+    sheet.messageText = strings("将元素加入 Stars 草稿？")
+    sheet.informativeText = strings("请检查截图与文字，移除敏感信息。仅写入草稿，不会自动提交给 Agent。")
+    for (index, key) in ["加入草稿", "取消"].enumerated() {
+        if index < sheet.buttons.count { sheet.buttons[index].title = strings(key) }
+        else { sheet.addButton(withTitle: strings(key)) }
+    }
+    sheet.buttons[1].keyEquivalent = "\u{1b}"
+    if sheet.accessoryView != nil { sheet.layout() }
+}
+
+func confirmSelection(_ body: String, image: NSImage, window: NSWindow, cache: String,
+                      strings: PreviewLanguage, done: @escaping (String) -> Void) -> NSAlert? {
+    guard window.attachedSheet == nil else { return nil }
     let sheet = NSAlert()
-    sheet.messageText = "将元素加入 Stars 草稿？"
-    sheet.informativeText = "请检查截图与文字，移除敏感信息。仅写入草稿，不会自动提交给 Agent。"
-    sheet.addButton(withTitle: "加入草稿")
-    sheet.addButton(withTitle: "取消")
+    localizeConfirmation(sheet, strings)
     let holder = NSView(frame: NSRect(x:0,y:0,width:440,height:320))
     let preview = NSImageView(frame: NSRect(x:0,y:198,width:440,height:122))
     preview.image = image
@@ -264,4 +273,5 @@ func confirmSelection(_ body: String, image: NSImage, window: NSWindow, cache: S
             done("无法保存选区或连接 Stars")
         }
     }
+    return sheet
 }

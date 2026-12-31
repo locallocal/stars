@@ -86,11 +86,13 @@ pub struct Host {
     cache: Option<PathBuf>,
     bounds: Option<[f64; 4]>,
     docked: bool,
+    language: usize,
 }
 impl Host {
     pub fn docked() -> Self {
         Self {
             docked: true,
+            language: 0,
             current: None,
             cache: None,
             bounds: None,
@@ -130,7 +132,11 @@ impl Host {
                 scratch.path().file_name().unwrap().to_string_lossy()
             ))
         });
-        let config = json!({"docked":self.docked,"screenshot":shot,"root": root, "target": source, "cache": cache, "scratch": scratch.path(), "bounds": self.bounds});
+        let config = json!({
+            "docked": self.docked, "language": self.language, "screenshot": shot,
+            "root": root, "target": source, "cache": cache,
+            "scratch": scratch.path(), "bounds": self.bounds,
+        });
         let mut cmd = Command::new(bin);
         cmd.env_clear()
             .current_dir("/")
@@ -207,16 +213,32 @@ impl Host {
         Ok(())
     }
 
+    pub fn set_language(&mut self, index: usize) {
+        let language = if index < crate::extensions::locale::LANGUAGES.len() {
+            index
+        } else {
+            0
+        };
+        if self.language != language {
+            self.language = language;
+            self.update(json!({"language": language}));
+        }
+    }
+
     pub fn position(&mut self, x: f64, y: f64, width: f64, height: f64) {
         let rect = [x, y, width, height];
         if self.bounds == Some(rect) || !rect.iter().all(|v| v.is_finite()) {
             return;
         }
         self.bounds = Some(rect);
+        self.update(json!({"bounds": rect}));
+    }
+
+    fn update(&mut self, message: Value) {
         if let Some(instance) = &mut self.current
             && instance.active.load(Ordering::Acquire)
         {
-            let _ = writeln!(instance.stdin, "{}", json!({"bounds":rect}));
+            let _ = writeln!(instance.stdin, "{message}");
         }
     }
 
@@ -303,6 +325,7 @@ fn only_native_confirmation_with_private_capture_becomes_a_draft() -> Result<()>
         current: None,
         cache: Some(cache.clone()),
         docked: false,
+        language: 0,
         bounds: None,
     };
     let name = "4A2A9967-B08D-4984-8B1C-B7414D8EC032.png";

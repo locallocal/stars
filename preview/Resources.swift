@@ -11,9 +11,14 @@ struct Launch: Decodable {
     let screenshot: String?
     let docked: Bool?
     let bounds: [Double]?
+    let language: Int?
 }
 
-struct Geometry: Decodable { let bounds: [Double] }
+// The live control pipe cannot change the launch origin, cache or output path.
+struct PreviewUpdate: Decodable {
+    let bounds: [Double]?
+    let language: Int?
+}
 
 enum PreviewError: LocalizedError {
     case denied, unavailable, large, unsupported, invalid
@@ -269,5 +274,146 @@ final class LocalScheme: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {
         active.remove(ObjectIdentifier(task as AnyObject))
+    }
+}
+
+// One locale per helper. The private pipe carries only an index, never
+// executable strings or translations from a page or third-party extension.
+struct PreviewLanguage {
+    let index: Int
+    init(_ value: Int?) {
+        index = value.flatMap { (0...5).contains($0) ? $0 : nil } ?? 0
+    }
+
+    func callAsFunction(_ key: String) -> String {
+        guard index != 0, let row = Self.table[key], index <= row.count else { return key }
+        return row[index - 1]
+    }
+
+    // Same order as Rust's locale::LANGUAGES. Simplified Chinese is the key,
+    // then French, English, Japanese, Korean and German.
+    static let table: [String: [String]] = [
+        "预览": ["Aperçu", "Preview", "プレビュー", "미리 보기", "Vorschau"],
+        "关闭预览": ["Fermer l’aperçu", "Close Preview", "プレビューを閉じる", "미리 보기 닫기", "Vorschau schließen"],
+        "刷新": ["Actualiser", "Reload", "再読み込み", "새로고침", "Neu laden"],
+        "后退": ["Précédent", "Back", "戻る", "뒤로", "Zurück"],
+        "前进": ["Suivant", "Forward", "進む", "앞으로", "Vorwärts"],
+        "编辑": ["Édition", "Edit", "編集", "편집", "Bearbeiten"],
+        "剪切": ["Couper", "Cut", "カット", "오려두기", "Ausschneiden"],
+        "拷贝": ["Copier", "Copy", "コピー", "복사하기", "Kopieren"],
+        "粘贴": ["Coller", "Paste", "ペースト", "붙여넣기", "Einsetzen"],
+        "全选": ["Tout sélectionner", "Select All", "すべてを選択", "모두 선택", "Alles auswählen"],
+        "撤销": ["Annuler", "Undo", "取り消す", "실행 취소", "Widerrufen"],
+        "选择页面元素，截取布局与样式": [
+            "Sélectionner un élément de la page pour capturer sa disposition et ses styles", "Select an element to capture its layout and styles",
+            "ページ上の要素を選んでレイアウトとスタイルを取得", "페이지 요소를 선택해 레이아웃과 스타일 캡처",
+            "Element auswählen, um Layout und Stile zu erfassen"
+        ],
+        "选取元素": ["Inspecter", "Inspect", "要素を選択", "요소 선택", "Auswählen"],
+        "结束选取": ["Terminer", "Done", "選択を終了", "선택 종료", "Fertig"],
+        "跟随 Stars 窗口": ["Suivre la fenêtre de Stars", "Follow Stars window", "Stars ウインドウに追従", "Stars 윈도우 따라가기", "Stars-Fenster folgen"],
+        "跟随 Stars 主窗口": ["L’aperçu suit la fenêtre principale de Stars.", "Following the Stars window", "Stars のメインウインドウに追従中", "Stars 기본 윈도우를 따라가는 중", "Folgt dem Stars-Hauptfenster"],
+        "已分离，可自由移动预览窗口": [
+            "Aperçu détaché. Vous pouvez déplacer la fenêtre librement.", "Detached. Move the preview window freely.",
+            "切り離しました。プレビューを自由に移動できます。", "분리되었습니다. 미리 보기 창을 자유롭게 이동할 수 있습니다.",
+            "Vorschau abgelöst und frei verschiebbar."
+        ],
+        "本机预览": ["Aperçu local", "Local preview", "ローカルプレビュー", "로컬 미리 보기", "Lokale Vorschau"],
+        "正在加载…": ["Chargement…", "Loading…", "読み込み中…", "불러오는 중…", "Wird geladen…"],
+        "1 页": ["1 page", "1 page", "1 ページ", "1페이지", "1 Seite"],
+        "{0} 页": ["{0} pages", "{0} pages", "{0} ページ", "{0}페이지", "{0} Seiten"],
+        "本地图片": ["Image locale", "Local image", "ローカル画像", "로컬 이미지", "Lokales Bild"],
+        "本地媒体   ·   使用播放控件开始预览": [
+            "Média local   ·   Lancez la lecture pour voir l’aperçu", "Local media   ·   Press play to preview",
+            "ローカルメディア   ·   再生してプレビュー", "로컬 미디어   ·   재생 버튼을 눌러 미리 보기",
+            "Lokale Medien   ·   Zum Ansehen Wiedergabe starten"
+        ],
+        "无法播放该媒体，请检查文件或编码格式": [
+            "Lecture impossible. Vérifiez le fichier et le codec.", "Playback failed. Check the file and codec.",
+            "再生できません。ファイルとコーデックを確認してください。", "재생할 수 없습니다. 파일과 코덱을 확인하세요.",
+            "Wiedergabe fehlgeschlagen. Datei und Codec prüfen."
+        ],
+        "预览失败": ["Échec de l’aperçu", "Preview failed", "プレビュー失敗", "미리 보기 실패", "Vorschau fehlgeschlagen"],
+        "请确认文件可读取或本机服务正在运行": [
+            "Vérifiez l’accès au fichier ou le fonctionnement du serveur local.", "Check file access or the local server.",
+            "ファイルの権限またはローカルサーバーを確認してください。", "파일 접근 권한이나 로컬 서버를 확인하세요.",
+            "Dateizugriff oder lokalen Server prüfen."
+        ],
+        "已拦截不在项目内的文件或外部地址": [
+            "Accès bloqué à un fichier hors du projet ou à une URL externe.", "Blocked a file outside the project or an external URL.",
+            "プロジェクト外のファイルまたは外部 URL をブロックしました。", "프로젝트 외부의 파일 또는 외부 URL을 차단했습니다.",
+            "Datei außerhalb des Projekts oder externe URL blockiert."
+        ],
+        "文件不存在或无法读取": ["Fichier introuvable ou illisible.", "File missing or unreadable.", "ファイルが見つからないか読み取れません。", "파일이 없거나 읽을 수 없습니다.", "Datei fehlt oder ist nicht lesbar."],
+        "文件超过预览大小限制": ["Fichier trop volumineux pour l’aperçu.", "File too large to preview.", "ファイルが大きすぎます。", "파일이 너무 커서 미리 볼 수 없습니다.", "Datei zu groß für die Vorschau."],
+        "暂不支持此文件格式": ["Format de fichier non pris en charge.", "Unsupported file format.", "非対応のファイル形式です。", "지원하지 않는 파일 형식입니다.", "Dateiformat nicht unterstützt."],
+        "无法解析预览内容": ["Impossible d’analyser le contenu de l’aperçu.", "Cannot parse preview content.", "プレビュー内容を解析できません。", "미리 보기 내용을 분석할 수 없습니다.", "Vorschauinhalt nicht lesbar."],
+        "悬停查看边界，点击元素检查 HTML、计算样式与截图": [
+            "Survolez un élément pour voir ses limites. Cliquez pour examiner le HTML, les styles calculés et la capture.", "Hover to see bounds. Click to inspect HTML, styles and a snapshot.",
+            "ポインタで範囲を確認し、クリックして HTML、スタイル、画像を表示", "가리켜서 영역을 확인하고 클릭해 HTML, 스타일, 스크린샷 보기",
+            "Auf ein Element zeigen und für HTML, Stile und Bild klicken."
+        ],
+        "本机预览   ·   选取元素后可加入 Stars 草稿": [
+            "Aperçu local   ·   Sélectionnez un élément à ajouter au brouillon dans Stars", "Local preview   ·   Select an element to add it to a Stars draft",
+            "ローカルプレビュー   ·   選択した要素を Stars の下書きに追加できます", "로컬 미리 보기   ·   선택한 요소를 Stars 초안에 추가할 수 있습니다",
+            "Lokale Vorschau   ·   Element für einen Stars-Entwurf wählen"
+        ],
+        "页面进程已退出，请刷新": ["Le processus de la page s’est arrêté. Actualisez la page.", "Page process stopped. Reload the page.", "ページが終了しました。再読み込みしてください。", "페이지 프로세스가 종료되었습니다. 새로고침하세요.", "Seitenprozess beendet. Bitte neu laden."],
+        "已阻止跨来源导航、嵌入框架或下载": [
+            "Navigation vers une autre origine, cadre intégré ou téléchargement bloqué.", "Blocked cross-origin navigation, an embedded frame or a download.",
+            "別オリジンへの移動、埋め込みフレームまたはダウンロードをブロックしました。", "다른 출처로의 이동, 삽입 프레임 또는 다운로드를 차단했습니다.",
+            "Fremdzugriff, eingebetteten Frame oder Download blockiert."
+        ],
+        "PDF 中的外部链接已阻止": ["Lien externe du PDF bloqué.", "External PDF link blocked.", "PDF の外部リンクをブロックしました。", "PDF의 외부 링크를 차단했습니다.", "Externer PDF-Link blockiert."],
+        "请选择可见的普通页面元素。表单和私密内容不参与选取。": [
+            "Sélectionnez un élément visible. Les formulaires et les contenus privés sont exclus.", "Select a visible element. Forms and private content are excluded.",
+            "表示中の要素を選択してください。フォームと非公開の内容は対象外です。", "보이는 요소를 선택하세요. 양식과 비공개 내용은 제외됩니다.",
+            "Sichtbares Element wählen. Formulare und private Inhalte sind ausgeschlossen."
+        ],
+        "无法截取该元素，请重新选择": [
+            "Capture impossible. Sélectionnez à nouveau l’élément.", "Could not capture the element. Select it again.",
+            "要素を取得できません。選び直してください。", "요소를 캡처할 수 없습니다. 다시 선택하세요.",
+            "Element konnte nicht erfasst werden. Bitte erneut wählen."
+        ],
+        "将元素加入 Stars 草稿？": ["Ajouter l’élément au brouillon dans Stars ?", "Add element to a Stars draft?", "要素を Stars の下書きに追加しますか？", "이 요소를 Stars 초안에 추가할까요?", "Element zum Stars-Entwurf hinzufügen?"],
+        "请检查截图与文字，移除敏感信息。仅写入草稿，不会自动提交给 Agent。": [
+            "Vérifiez la capture et le texte. Retirez toute information sensible. Seul le brouillon sera modifié. Rien ne sera envoyé automatiquement à l’agent.",
+            "Review the screenshot and text. Remove sensitive information. This only updates the draft. Nothing is sent to the agent automatically.",
+            "画像とテキストを確認し、機密情報を削除してください。下書きにのみ追加され、エージェントには自動送信されません。",
+            "스크린샷과 텍스트를 확인하고 민감한 정보를 삭제하세요. 초안에만 추가되며 에이전트에게 자동으로 전송되지 않습니다.",
+            "Prüfe Bild und Text und entferne vertrauliche Angaben. Nur der Entwurf wird aktualisiert. Der Agent erhält keine automatische Nachricht."
+        ],
+        "加入草稿": ["Ajouter au brouillon", "Add to Draft", "下書きに追加", "초안에 추가", "Zum Entwurf hinzufügen"],
+        "取消": ["Annuler", "Cancel", "キャンセル", "취소", "Abbrechen"],
+        "已取消选取": ["Sélection annulée.", "Selection cancelled.", "選択をキャンセルしました。", "선택을 취소했습니다.", "Auswahl abgebrochen."],
+        "请缩小选区或精简草稿后重试": [
+            "Réduisez la sélection ou raccourcissez le brouillon, puis réessayez.", "Select a smaller area or shorten the draft and try again.",
+            "選択範囲を狭めるか下書きを短くして再試行してください。", "선택 영역을 줄이거나 초안을 줄인 뒤 다시 시도하세요.",
+            "Auswahl verkleinern oder Entwurf kürzen und erneut versuchen."
+        ],
+        "已加入草稿，请在 Stars 中确认后发送": [
+            "Ajouté au brouillon. Vérifiez-le dans Stars avant l’envoi.", "Added to draft. Review and send it in Stars.",
+            "下書きに追加しました。Stars で確認して送信してください。", "초안에 추가했습니다. Stars에서 확인 후 전송하세요.",
+            "Zum Entwurf hinzugefügt. In Stars prüfen und senden."
+        ],
+        "无法保存选区或连接 Stars": [
+            "Impossible d’enregistrer la sélection ou de se connecter à Stars.", "Could not save the selection or connect to Stars.",
+            "選択範囲を保存できないか、Stars に接続できません。", "선택 영역을 저장하거나 Stars에 연결할 수 없습니다.",
+            "Auswahl nicht gespeichert oder Verbindung zu Stars fehlgeschlagen."
+        ]
+    ]
+}
+
+enum PreviewStatus {
+    case text(String), pages(Int), failure(String)
+
+    func render(_ strings: PreviewLanguage) -> String {
+        switch self {
+        case .text(let key): return strings(key)
+        case .failure(let reason): return strings("预览失败") + "  ·  " + strings(reason)
+        case .pages(let count):
+            let label = strings(count == 1 ? "1 页" : "{0} 页")
+            return "PDF   ·   " + label.replacingOccurrences(of: "{0}", with: String(count))
+        }
     }
 }

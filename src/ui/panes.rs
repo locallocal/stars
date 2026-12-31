@@ -143,7 +143,7 @@ impl Render for Tab {
             .rounded(px(9.))
             .child(self.1.icon(14.))
             .child(label(
-                format!("#{}  ·  拖至边缘分屏", self.0),
+                tr!("#{0}  ·  拖至边缘分屏", self.0),
                 MAIN,
                 Role::Hint,
             ))

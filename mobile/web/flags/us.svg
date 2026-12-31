@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 195 130" width="120" height="80">
+  <rect width="195" height="130" fill="#fff"/>
+  <path stroke="#b31942" stroke-width="10" d="M0 5H195M0 25H195M0 45H195M0 65H195M0 85H195M0 105H195M0 125H195"/>
+  <rect width="84" height="70" fill="#0a3161"/>
+  <defs>
+    <path id="star" fill="#fff" d="M0-4 .9-1.24 3.8-1.24 1.45.47 2.35 3.24 0 1.53 -2.35 3.24 -1.45.47 -3.8-1.24 -.9-1.24Z"/>
+    <g id="five">
+      <use xlink:href="#star"/><use xlink:href="#star" x="14"/><use xlink:href="#star" x="28"/>
+      <use xlink:href="#star" x="42"/><use xlink:href="#star" x="56"/>
+    </g>
+    <g id="six"><use xlink:href="#five"/><use xlink:href="#star" x="70"/></g>
+    <g id="pair"><use xlink:href="#six" x="7" y="7"/><use xlink:href="#five" x="14" y="14"/></g>
+  </defs>
+  <use xlink:href="#pair"/><use xlink:href="#pair" y="14"/><use xlink:href="#pair" y="28"/>
+  <use xlink:href="#pair" y="42"/><use xlink:href="#six" x="7" y="63"/>
+</svg>

@@ -46,19 +46,48 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
     private var design = NSButton()
     private var follow = NSButton()
     private var lastBounds: [Double]?
+    private var strings: PreviewLanguage
+    private var tips: [(NSButton, String, String)] = []
+    private var confirmation: NSAlert?
+    private var message = PreviewStatus.text("正在加载…") {
+        didSet { renderStatus() }
+    }
     private var linked = true
     private var docked: Bool { config.docked == true }
     private var activationObserver: NSObjectProtocol?
 
     init(config: Launch, origin: Origin, files: ProjectFiles) {
+        strings = PreviewLanguage(config.language)
         self.config = config; self.origin = origin; self.files = files
         super.init()
     }
 
-    private func button(_ icon: String, _ tooltip: String, _ action: Selector, title: String = "") -> NSButton {
-        let image = NSImage(systemSymbolName: icon, accessibilityDescription: tooltip) ?? NSImage()
+    private func renderStatus() {
+        status.stringValue = message.render(strings)
+        status.toolTip = status.stringValue
+    }
+
+    private func renderLanguage() {
+        // Only relabel native controls. setDesign would clear the picker,
+        // and recreating the confirmation sheet would discard pending edits.
+        menus()
+        window.title = "Stars · " + strings("预览")
+        address.placeholderString = strings("本机预览")
+        for (button, key, shortcut) in tips {
+            let title = strings(key)
+            button.toolTip = title + shortcut
+            button.setAccessibilityLabel(title)
+        }
+        design.title = " " + strings(picker.isHidden ? "选取元素" : "结束选取")
+        renderStatus()
+        if let confirmation { localizeConfirmation(confirmation, strings) }
+    }
+
+    private func button(_ icon: String, _ tooltip: String, _ action: Selector,
+                        shortcut: String = "", title: String = "") -> NSButton {
+        let image = NSImage(systemSymbolName: icon, accessibilityDescription: strings(tooltip)) ?? NSImage()
         let item = NSButton(title: title, image: image, target: self, action: action)
-        item.toolTip = tooltip
+        tips.append((item, tooltip, shortcut))
         item.bezelStyle = .accessoryBarAction
         item.isBordered = !title.isEmpty
         item.controlSize = .regular
@@ -80,10 +109,10 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
                       ("粘贴",#selector(NSText.paste(_:)),"v"),("全选",#selector(NSText.selectAll(_:)),"a"),
                       ("撤销",Selector(("undo:")),"z")])
         ] {
-            let item = NSMenuItem()
-            let submenu = NSMenu(title: name)
+            let item = NSMenuItem(title: strings(name), action: nil, keyEquivalent: "")
+            let submenu = NSMenu(title: strings(name))
             for (title, action, key) in entries {
-                let entry = submenu.addItem(withTitle: title, action: action, keyEquivalent: key)
+                let entry = submenu.addItem(withTitle: strings(title), action: action, keyEquivalent: key)
                 if ["r","[","]"].contains(key) { entry.target = self }
             }
             item.submenu = submenu
@@ -93,8 +122,6 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        menus()
-        window.title = "Stars · 预览"
         window.minSize = docked ? NSSize(width:300, height:110) : NSSize(width:405, height:320)
         if docked {
             window.styleMask.remove(.resizable)
@@ -118,10 +145,10 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         window.center()
         if let rect = config.bounds { position(rect) }
         guard let content = window.contentView else { return }
-        back = button("chevron.left", "后退  ⌘[", #selector(goBack))
-        forward = button("chevron.right", "前进  ⌘]", #selector(goForward))
-        refresh = button("arrow.clockwise", "刷新  ⌘R", #selector(reload))
-        design = button("scope", "选择页面元素，截取布局与样式", #selector(toggleDesign), title:" 选取元素")
+        back = button("chevron.left", "后退", #selector(goBack), shortcut: "  ⌘[")
+        forward = button("chevron.right", "前进", #selector(goForward), shortcut: "  ⌘]")
+        refresh = button("arrow.clockwise", "刷新", #selector(reload), shortcut: "  ⌘R")
+        design = button("scope", "选择页面元素，截取布局与样式", #selector(toggleDesign), title: " " + strings("选取元素"))
         follow = button("rectangle.righthalf.inset.filled", "跟随 Stars 窗口", #selector(toggleFollow))
         follow.contentTintColor = blue
         back.isEnabled = false; forward.isEnabled = false
@@ -136,7 +163,8 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         toolbar.orientation = .horizontal
         toolbar.spacing = 7
         toolbar.alignment = .centerY
-        status.stringValue = "正在加载…"
+        picker.isHidden = true
+        renderLanguage()
         status.font = .systemFont(ofSize: 11, weight: .medium)
         status.textColor = muted
         status.lineBreakMode = .byTruncatingTail
@@ -168,8 +196,14 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         // other app sessions and never requires polling or a listening socket.
         DispatchQueue.global(qos:.userInitiated).async { [weak self] in
             while let line = readLine() {
-                if let rect = try? JSONDecoder().decode(Geometry.self, from:Data(line.utf8)) {
-                    DispatchQueue.main.async { [weak self] in self?.position(rect.bounds) }
+                guard let update = try? JSONDecoder().decode(PreviewUpdate.self, from: Data(line.utf8)) else { continue }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    if let index = update.language {
+                        self.strings = PreviewLanguage(index)
+                        self.renderLanguage()
+                    }
+                    if let bounds = update.bounds { self.position(bounds) }
                 }
             }
             DispatchQueue.main.async { NSApp.terminate(nil) }
@@ -177,10 +211,10 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
     }
 
     private func displayURL(_ url: URL) -> String {
-        guard var parts = URLComponents(url:url, resolvingAgainstBaseURL:false) else { return "本机预览" }
+        guard var parts = URLComponents(url:url, resolvingAgainstBaseURL:false) else { return "" }
         parts.query = nil; parts.fragment = nil
         if origin.isLocalFile { return (parts.path as NSString).lastPathComponent }
-        return parts.string ?? "本机预览"
+        return parts.string ?? ""
     }
 
     private func syncVisibility() {
@@ -229,7 +263,7 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         linked.toggle()
         follow.contentTintColor = linked ? blue : muted
         if linked, let bounds = lastBounds { position(bounds) }
-        status.stringValue = linked ? "跟随 Stars 主窗口" : "已分离，可自由移动预览窗口"
+        message = .text(linked ? "跟随 Stars 主窗口" : "已分离，可自由移动预览窗口")
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -268,7 +302,7 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
                             view.autoScales = true
                             self.attach(view)
                             self.refresh.isEnabled = true
-                            self.status.stringValue = "PDF   ·   \(pdf.pageCount) 页"
+                            self.message = .pages(pdf.pageCount)
                         }
                     } else {
                         let url = try self.files.media(self.config.target, cache:self.config.scratch)
@@ -280,7 +314,7 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
                             let player = AVPlayer(playerItem:item)
                             self.playbackStatus = item.observe(\.status, options: [.initial,.new]) { [weak self = self] item, _ in
                                 if item.status == .failed {
-                                    DispatchQueue.main.async { self?.status.stringValue = "无法播放该媒体，请检查文件或编码格式" }
+                                    DispatchQueue.main.async { self?.message = .text("无法播放该媒体，请检查文件或编码格式") }
                                 }
                             }
                             self.player = player
@@ -288,7 +322,7 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
                             view.controlsStyle = .inline
                             self.attach(view)
                             self.refresh.isEnabled = true
-                            self.status.stringValue = "本地媒体   ·   使用播放控件开始预览"
+                            self.message = .text("本地媒体   ·   使用播放控件开始预览")
                         }
                     }
                 } catch {
@@ -325,13 +359,15 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
             self.attach(view)
             self.picker.web = view
             self.picker.isHidden = true
-            self.picker.message = { [weak self] in self?.status.stringValue = $0 }
+            self.picker.message = { [weak self] in self?.message = .text($0) }
             self.picker.confirm = { [weak self] text, image in
                 guard let self else { return }
                 self.setDesign(false)
-                confirmSelection("页面：" + self.address.stringValue + "\n" + text, image:image,
-                                 window:self.window, cache:self.config.cache) {
-                    [weak self] message in self?.status.stringValue = message
+                self.confirmation = confirmSelection("页面：" + self.address.stringValue + "\n" + text,
+                    image: image, window: self.window, cache: self.config.cache, strings: self.strings
+                ) { [weak self] message in
+                    self?.confirmation = nil
+                    self?.message = .text(message)
                 }
             }
             self.attach(self.picker)
@@ -340,7 +376,7 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
     }
 
     private func failure(_ error: Error) {
-        status.stringValue = "预览失败  ·  " + ((error as? PreviewError)?.localizedDescription ?? "请确认文件可读取或本机服务正在运行")
+        message = .failure((error as? PreviewError)?.errorDescription ?? "请确认文件可读取或本机服务正在运行")
     }
 
     @objc private func goBack() { if web?.canGoBack == true { web?.goBack() } }
@@ -358,13 +394,13 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         picker.clear()
         picker.isHidden = !enabled
         design.contentTintColor = enabled ? blue : muted
-        design.title = enabled ? " 结束选取" : " 选取元素"
-        status.stringValue = enabled ? "悬停查看边界，点击元素检查 HTML、计算样式与截图" : "本机预览   ·   选取元素后可加入 Stars 草稿"
+        design.title = " " + strings(enabled ? "结束选取" : "选取元素")
+        message = .text(enabled ? "悬停查看边界，点击元素检查 HTML、计算样式与截图" : "本机预览   ·   选取元素后可加入 Stars 草稿")
     }
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         setDesign(false)
         design.isEnabled = false
-        status.stringValue = "正在加载…"
+        message = .text("正在加载…")
     }
     private var captured = false
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -385,18 +421,18 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         back.isEnabled = webView.canGoBack
         forward.isEnabled = webView.canGoForward
         design.isEnabled = !origin.isLocalFile || !imageTypes.contains(webView.url?.pathExtension.lowercased() ?? "")
-        status.stringValue = design.isEnabled ? "本机预览   ·   选取元素后可加入 Stars 草稿" : "本地图片"
+        message = .text(design.isEnabled ? "本机预览   ·   选取元素后可加入 Stars 草稿" : "本地图片")
     }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         if (error as NSError).code != NSURLErrorCancelled { failure(error) }
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failure(error) }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { status.stringValue = "页面进程已退出，请刷新" }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { message = .text("页面进程已退出，请刷新") }
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let allowed = origin.allows(action.request.url) && action.targetFrame?.isMainFrame == true && !action.shouldPerformDownload
         decisionHandler(allowed ? .allow : .cancel)
-        if !allowed { status.stringValue = "已阻止跨来源导航、嵌入框架或下载" }
+        if !allowed { message = .text("已阻止跨来源导航、嵌入框架或下载") }
     }
     func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
                  decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
@@ -410,6 +446,6 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
                  initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) { decisionHandler(.deny) }
     func pdfViewWillClick(onLink sender: PDFView, with url: URL) {
-        status.stringValue = "PDF 中的外部链接已阻止"
+        message = .text("PDF 中的外部链接已阻止")
     }
 }

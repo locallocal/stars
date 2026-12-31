@@ -1,7 +1,9 @@
 // Cache only known static resources. Never intercept API traffic or credentials.
-const cacheName = 'stars-companion-v4'
+importScripts('./i18n.js')
+const cacheName = 'stars-companion-v6'
 const shell = [
- './','./app.js','./style.css','./icon.svg','./icon-192.png','./icon-512.png','./manifest.webmanifest',
+ './','./app.js','./i18n.js','./style.css','./icon.svg','./icon-192.png','./icon-512.png','./manifest.webmanifest',
+ ...StarsLocale.languages.map(item=>'./'+item.flag),
  './agents/agy.png','./agents/codex.png','./agents/claude.svg','./agents/kimi.png','./agents/grok.svg',
  './agents/mcode.png','./agents/zcode.png','./agents/qoder.png','./agents/traecli.svg','./agents/pi.svg'
 ]
@@ -28,9 +30,14 @@ self.addEventListener('push',event=>{
  try{payload=event.data?.json()||{}}catch{}
  const id=cleanId(payload.id)
  const body=typeof payload.body==='string'&&payload.body.trim()?payload.body.slice(0,120):'点按查看工作台更新'
- event.waitUntil(self.registration.showNotification('Stars',{
-   body,tag:'stars-'+id,icon:'./icon-192.png',data:{id}
- }))
+ event.waitUntil((async()=>{
+   const language=await withDevice(access=>access('language')).catch(()=>null)
+   const message=['任务已完成','有任务需要你处理','点按查看工作台更新'].includes(body)
+     ? StarsLocale.translate(language,body) : body
+   await self.registration.showNotification('Stars',{
+     body:message,tag:'stars-'+id,icon:'./icon-192.png',data:{id}
+   })
+ })())
 })
 self.onnotificationclick = e => {
   e.notification.close()
@@ -47,7 +54,7 @@ self.onnotificationclick = e => {
 self.addEventListener('periodicsync',event=>{
  if(event.tag==='stars-feed')event.waitUntil(checkUpdates())
 })
-async function checkUpdates(){
+async function withDevice(run){
  const db=await new Promise((resolve,reject)=>{
   const req=indexedDB.open('stars.v1',1)
   req.onupgradeneeded=()=>req.result.createObjectStore('device')
@@ -61,7 +68,10 @@ async function checkUpdates(){
      tx.oncomplete=()=>resolve(q.result);tx.onabort=()=>reject(tx.error)
    })
  }
- try{
+ try{return await run(access)}finally{db.close()}
+}
+function checkUpdates(){
+ return withDevice(async access=>{
    if(!await access('alerts'))return
    const item=await access('pair')
    if(!item)return
@@ -74,6 +84,11 @@ async function checkUpdates(){
    if(!await access('alerts')||!await access('pair'))return
    await access('seen',ids)
    const fresh=old&&feed.find((_,i)=>!old.includes(ids[i]))
-   if(fresh)await self.registration.showNotification('Stars · 新动态',{tag:'stars-'+fresh.id,data:{id:fresh.id},body:'点按查看工作台更新',icon:'./icon-192.png'})
- } finally { db.close() }
+   if(fresh){
+     const language=await access('language')
+     await self.registration.showNotification('Stars · '+StarsLocale.translate(language,'新动态'),{
+       tag:'stars-'+fresh.id,data:{id:fresh.id},body:StarsLocale.translate(language,'点按查看工作台更新'),icon:'./icon-192.png'
+     })
+   }
+ })
 }

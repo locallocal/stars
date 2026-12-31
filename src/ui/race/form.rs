@@ -13,7 +13,7 @@ impl Workspace {
 
     pub(super) fn race_edit_prompt(&mut self) {
         self.field(
-            "竞速任务 · 原文发送给所有选手",
+            &"竞速任务 · 原文发送给所有选手".ui_text(),
             &self.race.prompt.clone(),
             Field::Race(Action::Prompt),
         )
@@ -21,7 +21,7 @@ impl Workspace {
 
     pub(super) fn race_edit_command(&mut self) {
         self.field(
-            "测试命令 · 用空格分隔，或填写 JSON 参数数组",
+            &"测试命令 · 用空格分隔，或填写 JSON 参数数组".ui_text(),
             &self.race.check.clone(),
             Field::Race(Action::Command),
         )
@@ -33,7 +33,7 @@ impl Workspace {
         } else if !self.launcher.available.contains(&agent.as_str()) {
             self.dialog.active = Some(Dialog::Programs);
         } else if self.race.selected.len() == 5 {
-            self.error = Some("一次最多选择 5 个 Agent".into());
+            self.error = Some("一次最多选择 5 个 Agent".ui_text().to_string());
         } else {
             self.race.selected.push(agent);
         }
@@ -137,7 +137,7 @@ impl Workspace {
             .child(
                 row()
                     .child(label(
-                        format!("选择 2–5 个 Agent   ·   已选 {}", r.selected.len()),
+                        tr!("选择 2–5 个 Agent   ·   已选 {0}", r.selected.len()),
                         MAIN,
                         Role::Emphasis,
                     ))

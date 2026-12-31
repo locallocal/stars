@@ -9,6 +9,7 @@ import android.os.*;
 import android.speech.RecognizerIntent;
 import android.view.*;
 import android.webkit.*;
+import android.widget.FrameLayout;
 import java.io.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -55,9 +56,16 @@ public final class Main extends Activity {
                             mime = "text/css";
                             break;
                         case "app.js":
+                        case "i18n.js":
                             mime = "text/javascript";
                             break;
                         case "icon.svg":
+                        case "flags/cn.svg":
+                        case "flags/fr.svg":
+                        case "flags/us.svg":
+                        case "flags/jp.svg":
+                        case "flags/kr.svg":
+                        case "flags/de.svg":
                         case "agents/claude.svg":
                         case "agents/grok.svg":
                         case "agents/traecli.svg":
@@ -94,14 +102,19 @@ public final class Main extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(), "Stars");
+        // Apply system insets outside WebView. Its HTML viewport can ignore
+        // view padding and put the language selector behind the status bar.
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.rgb(11, 13, 20));
+        root.addView(web);
         if (Build.VERSION.SDK_INT >= 35)
-            web.setOnApplyWindowInsetsListener((v, insets) -> {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets edges = insets.getInsets(WindowInsets.Type.systemBars()
                     | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
                 v.setPadding(edges.left, edges.top, edges.right, edges.bottom);
-                return insets;
+                return WindowInsets.CONSUMED;
             });
-        setContentView(web);
+        setContentView(root);
         web.loadUrl(PAGE);
     }
 
@@ -144,11 +157,11 @@ public final class Main extends Activity {
                             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                                                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                                                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+                                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, device.speechLanguage())
                                                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
                             startActivityForResult(intent, SPEECH);
                         } catch (Exception e) {
-                            result(id, null, "请使用系统键盘听写");
+                            result(id, null, device.text("请使用系统键盘听写"));
                         }
                     } else
                         io.execute(() -> {
@@ -157,7 +170,7 @@ public final class Main extends Activity {
                             } catch (Exception e) {
                                 result(id, null,
                                     e instanceof IOException ? e.getMessage()
-                                                             : "请求失败，请检查网络与主机配对");
+                                                             : device.text("请求失败，请检查网络与主机配对"));
                             }
                         });
                 });
@@ -167,14 +180,14 @@ public final class Main extends Activity {
     }
     private void alerts(boolean enable, int id) {
         if (enable && !getSystemService(NotificationManager.class).areNotificationsEnabled()) {
-            result(id, null, "请在系统设置中开启通知");
+            result(id, null, device.text("请在系统设置中开启通知"));
             return;
         }
         try {
             device.enable(enable);
             result(id, new JSONObject(), null);
         } catch (Exception e) {
-            result(id, null, "无法设置提醒");
+            result(id, null, device.text("无法设置提醒"));
         }
     }
     @Override
@@ -196,7 +209,7 @@ public final class Main extends Activity {
             } catch (JSONException ignored) {
             }
         } else
-            result(voiceId, null, "未检测到语音");
+            result(voiceId, null, device.text("未检测到语音"));
     }
     @Override
     protected void onNewIntent(Intent intent) {

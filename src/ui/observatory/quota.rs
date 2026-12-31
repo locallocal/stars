@@ -5,9 +5,9 @@ fn countdown(end: i64, now: i64) -> String {
     if end == 0 {
         "—".into()
     } else if secs <= 0 {
-        "待刷新".into()
+        "待更新".ui_text().to_string()
     } else if secs >= 86400 {
-        format!("{}天 {}h", secs / 86400, secs % 86400 / 3600)
+        tr!("{0}天 {1}小时", secs / 86400, secs % 86400 / 3600)
     } else {
         format!(
             "{:02}:{:02}:{:02}",
@@ -47,12 +47,12 @@ fn quota_reading(l: &Limits, i: usize, now: i64, profile: Option<&Profile>) -> D
     } else if quota.is_some() {
         format!("{pct:.1}%")
     } else {
-        "未上报".to_string()
+        "未上报".ui_text().to_string()
     };
     let reset = quota.map_or_else(|| "—".into(), |q| countdown(q.resets_at, now));
     row()
         .gap(px(9.))
-        .child(label(["5H", "7D"][i], SUB, Role::Key))
+        .child(label(["5 小时", "7 天"][i], SUB, Role::Key).min_w(Role::Key.width_for(7)))
         .child(bar)
         .child(
             label(
@@ -128,11 +128,10 @@ impl Workspace {
                     .gap(px(9.))
                     .child(icon("clock", MUTED, 23.))
                     .child(label("尚无账号用量", SUB, Role::Body))
-                    .child(label(
-                        "启动 Agent 后显示其配额或本地预算",
-                        MUTED,
-                        Role::Hint,
-                    )),
+                    .child(
+                        label("启动 Agent 后显示其配额或本地预算", MUTED, Role::Hint)
+                            .whitespace_normal(),
+                    ),
             );
         }
         panel()

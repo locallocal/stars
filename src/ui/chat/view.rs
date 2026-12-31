@@ -21,7 +21,7 @@ impl Workspace {
                 div()
                     .typography(Role::Hint)
                     .text_color(rgb(MUTED))
-                    .child("暂无提示词。发送后可在这里复制或填回本次会话的指令。"),
+                    .child("暂无提示词。发送后可在这里复制或填回本次会话的指令。".ui_text()),
             );
         }
         for (i, m) in items.iter().enumerate().rev() {
@@ -70,7 +70,7 @@ impl Workspace {
             "user" => ("你", GOLD),
             "assistant" => (agent.name, BLUE),
             "approval" => ("需要确认", GOLD),
-            "tool" => ("Tool", GREEN),
+            "tool" => ("工具", GREEN),
             "diff" => ("Diff", GREEN),
             _ => ("事件", SUB),
         };

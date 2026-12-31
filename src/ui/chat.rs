@@ -221,13 +221,13 @@ impl Workspace {
             .filter(|s| s.agent != SHELL.id)
             .map(|s| s.id)
         else {
-            self.error = Some("请先选择一个 Agent 会话".into());
+            self.error = Some("请先选择一个 Agent 会话".ui_text().to_string());
             return false;
         };
         self.change_view(true, false);
         let feed = self.library.feeds.entry(id).or_default();
         if !feed.editor.append(text) {
-            self.error = Some("草稿已满，请缩短内容后重试".into());
+            self.error = Some("草稿已满，请缩短内容后重试".ui_text().to_string());
             return false;
         }
         feed.input_scroll.scroll_to_bottom();
@@ -262,7 +262,7 @@ impl Workspace {
             return;
         };
         if p.root != s.root || agent == "shell" {
-            self.error = Some("请先切换到来源工作树".into());
+            self.error = Some("请先切换到来源工作树".ui_text().to_string());
             return;
         }
         let mut records: Vec<_> = self
@@ -320,8 +320,11 @@ impl Workspace {
             }),
             UseSelection => {
                 if !self.can_insert_selection() {
-                    self.error =
-                        Some("请先选择当前项目中运行的 Agent，选区将保留在 Browser 中".into());
+                    self.error = Some(
+                        "请先选择当前项目中运行的 Agent，选区将保留在 Browser 中"
+                            .ui_text()
+                            .to_string(),
+                    );
                 } else {
                     self.insert_browser_selection();
                 }
@@ -371,7 +374,11 @@ impl Workspace {
                     })
                     .unwrap_or_default();
                 if answer.is_empty() {
-                    self.error = Some("还没有可回传的回复。也可以在终端选中报告后回传。".into());
+                    self.error = Some(
+                        "还没有可回传的回复。也可以在终端选中报告后回传。"
+                            .ui_text()
+                            .to_string(),
+                    );
                     return;
                 }
                 let report = format!(
@@ -382,7 +389,7 @@ impl Workspace {
             }
             Send => {
                 if self.hosts.name(id).is_some() {
-                    self.error = Some("请在目标终端核对当前连接并直接输入".into());
+                    self.error = Some("请在目标终端核对当前连接并直接输入".ui_text().to_string());
                     cx.notify();
                     return;
                 }
@@ -408,7 +415,7 @@ impl Workspace {
                     files: true,
                     directories: false,
                     multiple: true,
-                    prompt: Some("引用文件".into()),
+                    prompt: Some("引用文件".ui_text()),
                 });
                 cx.spawn(async move |weak, cx| {
                     if let Ok(Ok(Some(files))) = request.await {

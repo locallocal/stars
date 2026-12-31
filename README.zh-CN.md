@@ -39,7 +39,7 @@ cargo run --locked -- .
 2. **启动 Agent。** 先单独安装并登录常用的 CLI。按 **⌘N**，选择带绿点的程序。若显示「未检测到」，点「配置 → 选择程序」指定可执行文件。
 3. **审阅改动。** 按 **⌘⇧J** 在同一会话的 Terminal 和 Chat 之间切换。打开右侧的 **Diff**，选择文件，点击增删行即可批注。按 **Esc** 返回会话。
 
-Stars 提供[十款 CLI 预设](docs/workspace.md#接入-cli)。登录、模型请求与计费由各 CLI 自行处理。按 **⌘,** 打开[设置](docs/workspace.md#桌面设置)，可切换语言和主题，调整字体及快捷键。
+Stars 提供[十款 CLI 预设](docs/workspace.md#接入-cli)。登录、模型请求与计费由各 CLI 自行处理。按 **⌘,** 打开[设置](docs/workspace.md#桌面设置)，在[通用 → 界面语言](docs/images/languages-zh.png)中选择简体中文、英语、法语、德语、日语或韩语，也可跟随系统。切换立即生效，移动端可独立选择语言。
 
 ## 多会话协作
 

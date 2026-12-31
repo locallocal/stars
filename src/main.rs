@@ -10,6 +10,7 @@ mod extensions;
 mod hosts;
 mod integrations;
 mod jobs;
+mod languages;
 mod ledger;
 mod notes;
 mod preview;

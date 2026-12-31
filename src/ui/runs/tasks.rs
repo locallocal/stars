@@ -74,7 +74,7 @@ impl Workspace {
                 row()
                     .gap(px(7.))
                     .child(icon("shield", GOLD, 16.))
-                    .child(label("Decision Gate", GOLD, Role::Heading))
+                    .child(label("决策门禁", GOLD, Role::Heading))
                     .child(label(key.clone(), MAIN, Role::Code).truncate())
                     .child(grow())
                     .child(label(metric(t).0, GOLD, Role::Badge)),
@@ -97,12 +97,13 @@ impl Workspace {
                     div()
                         .text_color(rgb(GREEN))
                         .typography(Role::Caption)
-                        .child(format!(
-                            "前置任务 {k} · {}",
+                        .child(tr!(
+                            "前置任务 {0} · {1}",
+                            k,
                             if d.note.is_empty() {
-                                "已完成"
+                                "已完成".ui_text()
                             } else {
-                                &d.note
+                                d.note.clone().into()
                             }
                         )),
                 );
@@ -113,7 +114,7 @@ impl Workspace {
                 div()
                     .text_color(rgb(GOLD))
                     .typography(Role::Hint)
-                    .child(format!("补充指示 · {}", t.instructions)),
+                    .child(tr!("补充指示 · {0}", t.instructions)),
             );
         }
         gate.child(self.run_gate_controls(r, t, i, cx))
@@ -249,7 +250,7 @@ impl Workspace {
                 div()
                     .typography(Role::Hint)
                     .text_color(rgb(GOLD))
-                    .child(warning),
+                    .child(warning.ui_text()),
             );
         }
         if !r.terminal() {
@@ -266,9 +267,9 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .child(icon("runs", BLUE, 16.))
-                    .child(deck_title("Coordinator").truncate())
+                    .child(deck_title("协调器").truncate())
                     .child(grow())
-                    .child(tag(format!("{count}/{} 已完成", r.tasks.len()))),
+                    .child(tag(tr!("{0}/{1} 已完成", count, r.tasks.len()))),
             )
             .child(list)
     }

@@ -1,5 +1,5 @@
 //! Desktop startup. The headless daemon never links the GPUI window code.
-use super::{OpenSettings, Quit, Workspace, icons::Assets, settings};
+use super::{OpenSettings, Quit, UiText, Workspace, icons::Assets, settings};
 use crate::engine;
 use gpui::{prelude::*, *};
 use std::{env, path::PathBuf};
@@ -96,16 +96,20 @@ pub(crate) fn run() {
             });
         });
         cx.bind_keys([KeyBinding::new(quit, Quit, None)]);
-        cx.set_menus(vec![Menu {
-            name: "Stars".into(),
-            items: vec![
-                MenuItem::action("设置…", OpenSettings),
-                MenuItem::separator(),
-                MenuItem::action("退出 Stars", Quit),
-            ],
-        }]);
+        set_menus(cx);
         cx.activate(true);
     });
+}
+
+pub(super) fn set_menus(cx: &App) {
+    cx.set_menus(vec![Menu {
+        name: "Stars".into(),
+        items: vec![
+            MenuItem::action("设置…".ui_text(), OpenSettings),
+            MenuItem::separator(),
+            MenuItem::action("退出 Stars".ui_text(), Quit),
+        ],
+    }]);
 }
 
 #[cfg(test)]

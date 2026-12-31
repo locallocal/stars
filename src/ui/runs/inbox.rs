@@ -15,7 +15,12 @@ fn inbox_item(item: &crate::runs::Signal) -> Div {
         "revision" => (GOLD, "补充"),
         "retry" => (BLUE, "重试"),
         "exited" => (SUB, "已退出"),
-        _ => (SUB, item.kind.as_str()),
+        _ => (SUB, ""),
+    };
+    let name = if name.is_empty() {
+        SharedString::from(item.kind.clone())
+    } else {
+        name.ui_text()
     };
     col()
         .flex_shrink_0()
@@ -27,7 +32,7 @@ fn inbox_item(item: &crate::runs::Signal) -> Div {
             row()
                 .gap(px(6.))
                 .child(dot(color))
-                .child(label(name.to_string(), color, Role::Badge))
+                .child(label(name, color, Role::Badge))
                 .child(label(item.task.clone(), MAIN, Role::Code).truncate())
                 .child(grow())
                 .child(label(clock(item.time), MUTED, Role::Key)),
@@ -45,7 +50,7 @@ impl Workspace {
         let mut head = row()
             .gap(px(8.))
             .child(icon("diff", GREEN, 15.))
-            .child(deck_title("Diff Review").truncate())
+            .child(deck_title("差异审查").truncate())
             .child(grow())
             .child(self.glyph(
                 "run-patch-reload",
@@ -132,7 +137,7 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .child(icon("chat", BLUE, 16.))
-                    .child(deck_title("Worker Inbox").truncate())
+                    .child(deck_title("执行者收件箱").truncate())
                     .child(grow())
                     .child(tag(r.inbox.len().to_string())),
             )

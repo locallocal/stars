@@ -91,20 +91,6 @@ impl State {
         self.catalog.len()
     }
 
-    pub(super) fn save(&mut self, next: Settings) -> anyhow::Result<()> {
-        anyhow::ensure!(
-            !self.read_only,
-            "无法读取 extensions.json。请修复文件并重启 Stars。".ui_text()
-        );
-        if let Some(path) = &self.path {
-            next.save(path)?;
-        } else if !cfg!(test) {
-            anyhow::bail!("应用数据目录不可用");
-        }
-        next.apply();
-        self.settings = next;
-        Ok(())
-    }
     fn package(&self, id: &str) -> Option<&Package> {
         self.catalog
             .iter()
@@ -114,6 +100,36 @@ impl State {
 }
 
 impl Workspace {
+    pub(super) fn apply_appearance(&mut self, cx: &mut App) {
+        let previous = library::locale::active_index();
+        self.extensions.settings.apply();
+        if previous != library::locale::active_index() {
+            self.language_changed(cx);
+        }
+        cx.refresh_windows();
+    }
+
+    pub(super) fn language_changed(&mut self, cx: &App) {
+        application::set_menus(cx);
+        #[cfg(target_os = "macos")]
+        self.send(Cmd::PreviewLanguage(library::locale::active_index()));
+    }
+
+    pub(super) fn save_extensions(&mut self, next: Settings, cx: &mut App) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !self.extensions.read_only,
+            "无法读取 extensions.json。请修复文件并重启 Stars。".ui_text()
+        );
+        if let Some(path) = &self.extensions.path {
+            next.save(path)?;
+        } else if !cfg!(test) {
+            anyhow::bail!("应用数据目录不可用".ui_text());
+        }
+        self.extensions.settings = next;
+        self.apply_appearance(cx);
+        Ok(())
+    }
+
     pub(super) fn extensions_field(&mut self, a: Action, value: String, cx: &mut Cx) {
         self.dialog.active = None;
         if matches!(a, Action::Import) {
@@ -174,7 +190,11 @@ impl Workspace {
                 self.extensions.message = None;
                 self.extensions.output = None;
             }
-            Import => self.field("社区插件目录或 JSON 路径", "", Field::Extensions(Import)),
+            Import => self.field(
+                &"社区插件目录或 JSON 路径".ui_text(),
+                "",
+                Field::Extensions(Import),
+            ),
             Browse => {
                 let choice = cx.prompt_for_paths(PathPromptOptions {
                     files: true,
@@ -200,32 +220,32 @@ impl Workspace {
                 .detach();
             }
             Theme(i) => {
-                ensure!(i < THEMES.len(), "主题不可用");
+                ensure!(i < THEMES.len(), "主题不可用".ui_text());
                 let mut next = self.extensions.settings.clone();
                 next.choose_theme(i);
-                self.extensions.save(next)?;
-                cx.refresh_windows();
+                self.save_extensions(next, cx)?;
             }
             Language(i) => {
-                ensure!(i < LANGUAGES.len(), "语言不可用");
+                ensure!(i <= languages::SYSTEM, "语言不可用".ui_text());
                 let mut next = self.extensions.settings.clone();
-                next.custom_language = None;
-                next.language = i;
-                self.extensions.save(next)?;
-                cx.refresh_windows();
+                languages::select(&mut next, i);
+                self.save_extensions(next, cx)?;
             }
             Install(id) => {
-                let p = self.extensions.package(&id).context("插件不可用")?.clone();
+                let p = self
+                    .extensions
+                    .package(&id)
+                    .context("插件不可用".ui_text())?
+                    .clone();
                 let digest = p.digest();
                 self.extensions.approval = Some(Approval::Install(Box::new(p), digest));
             }
             Disable(id) => {
                 let mut next = self.extensions.settings.clone();
                 next.disable(&id);
-                self.extensions.save(next)?;
+                self.save_extensions(next, cx)?;
                 self.extensions.output = None;
                 self.validate_extension_panel();
-                cx.refresh_windows();
             }
             Remove(id) => {
                 self.extensions.approval = Some(Approval::Remove(id));
@@ -235,7 +255,7 @@ impl Workspace {
                     .extensions
                     .settings
                     .enabled(&id)
-                    .context("插件未启用")?;
+                    .context("插件未启用".ui_text())?;
                 match package.content {
                     Content::Panel { .. } => {
                         self.extensions.active_panel = Some(id);
@@ -247,17 +267,16 @@ impl Workspace {
                     _ => {
                         let mut next = self.extensions.settings.clone();
                         next.select(&id)?;
-                        self.extensions.save(next)?;
-                        cx.refresh_windows();
+                        self.save_extensions(next, cx)?;
                     }
                 }
             }
             Run(id) => {
-                ensure!(!self.extensions.working, "请等待当前操作完成");
+                ensure!(!self.extensions.working, "请等待当前操作完成".ui_text());
                 let Some(Content::Adapter { tool }) =
                     self.extensions.settings.enabled(&id).map(|p| &p.content)
                 else {
-                    anyhow::bail!("适配器未授权")
+                    anyhow::bail!("适配器未授权".ui_text())
                 };
                 let invocation = tool.plan(self.project.as_ref().map(|p| p.root.as_path()))?;
                 self.extensions.approval = Some(Approval::Run(id, invocation));
@@ -270,34 +289,32 @@ impl Workspace {
                     Approval::Install(pkg, digest) => {
                         ensure!(
                             self.extensions.package(&pkg.id) == Some(&pkg),
-                            "插件已变化，请重新授权"
+                            "插件已变化，请重新授权".ui_text()
                         );
                         let mut next = self.extensions.settings.clone();
                         next.install(*pkg, &digest)?;
-                        self.extensions.save(next)?;
+                        self.save_extensions(next, cx)?;
                         self.extensions.page = self::Page::Installed;
                         self.validate_extension_panel();
-                        cx.refresh_windows();
                     }
                     Approval::Remove(id) => {
                         let mut next = self.extensions.settings.clone();
                         next.remove(&id);
-                        self.extensions.save(next)?;
+                        self.save_extensions(next, cx)?;
                         self.extensions.output = None;
                         self.validate_extension_panel();
-                        cx.refresh_windows();
                     }
                     Approval::Run(id, invocation) => {
-                        ensure!(!self.extensions.working, "请等待当前操作完成");
+                        ensure!(!self.extensions.working, "请等待当前操作完成".ui_text());
                         let Some(Content::Adapter { tool }) =
                             self.extensions.settings.enabled(&id).map(|p| &p.content)
                         else {
-                            anyhow::bail!("适配器未授权")
+                            anyhow::bail!("适配器未授权".ui_text())
                         };
                         ensure!(
                             tool.plan(self.project.as_ref().map(|p| p.root.as_path()))?
                                 == invocation,
-                            "目标已变化，请重新确认"
+                            "目标已变化，请重新确认".ui_text()
                         );
                         self.extensions.working = true;
                         self.extensions.output = None;

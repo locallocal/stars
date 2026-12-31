@@ -28,11 +28,8 @@ impl Workspace {
                 }
             }
             MenuKind::Language => {
-                let name = s.custom_language.as_deref().and_then(|id| s.enabled(id));
-                match name {
-                    Some(package) => (package.name.clone(), None),
-                    None => (LANGUAGES[s.language].1.to_owned(), Some(s.language)),
-                }
+                let (name, id) = languages::current(s);
+                (name, Some(id))
             }
             MenuKind::UiFont | MenuKind::TerminalFont => {
                 let terminal = kind == MenuKind::TerminalFont;
@@ -78,11 +75,7 @@ impl Workspace {
                     }
                 }
             }
-            MenuKind::Language => {
-                for (i, (code, name)) in LANGUAGES.iter().enumerate() {
-                    push(i, &format!("{name}    ·    {code}"));
-                }
-            }
+            MenuKind::Language => return languages::options(&self.extensions.settings, &q),
             MenuKind::UiFont | MenuKind::TerminalFont => {
                 let default = if kind == MenuKind::UiFont {
                     self.default_ui_font()
@@ -133,7 +126,21 @@ impl Workspace {
                 index.filter(|_| matches!(kind, MenuKind::Theme(_)) && width > 322.),
                 |d, i| d.child(swatches(i)),
             )
-            .child(label(value, MAIN, Role::Body).flex_1().truncate())
+            .when_some(index.filter(|_| kind == MenuKind::Language), |d, i| {
+                let flag = if i == languages::SYSTEM {
+                    crate::extensions::locale::active_index()
+                } else {
+                    i
+                };
+                d.child(languages::mark(flag, 16.))
+            })
+            .child(label(value, MAIN, Role::Body).min_w_0().flex_1().truncate())
+            .when_some(
+                index
+                    .filter(|_| kind == MenuKind::Language && width >= 300.)
+                    .and_then(|i| LANGUAGES.get(i)),
+                |d, language| d.child(label(language.code, SUB, Role::Key)),
+            )
             .child(icon("down", SUB, 14.))
             .on_click(cx.listener(move |w, _, _, cx| {
                 cx.stop_propagation();
@@ -180,10 +187,7 @@ impl Workspace {
                         s.choose_theme(index)
                     }
                 }),
-            MenuKind::Language if index < LANGUAGES.len() => self.update_appearance(cx, |s| {
-                s.language = index;
-                s.custom_language = None;
-            }),
+            MenuKind::Language => self.update_appearance(cx, |s| languages::select(s, index)),
             MenuKind::TerminalFont | MenuKind::UiFont if index <= self.settings.fonts.len() => {
                 let font = if index == 0 {
                     String::new()
@@ -204,14 +208,19 @@ impl Workspace {
     pub(in crate::ui::settings) fn preference_menu(&self, menu: &Picker, cx: &Cx) -> Stateful<Div> {
         let items = self.menu_items(menu.kind, &menu.filter);
         let (_, active) = self.selected_item(menu.kind);
-        let search = matches!(menu.kind, MenuKind::UiFont | MenuKind::TerminalFont);
+        let language = menu.kind == MenuKind::Language;
+        let search = language || matches!(menu.kind, MenuKind::UiFont | MenuKind::TerminalFont);
         let mut panel = deck_card()
             .p(px(6.))
             .gap(px(4.))
             .border_color(rgb(LINE))
             .rounded(px(9.))
             .shadow_lg()
-            .w(px(340.))
+            .w(if language {
+                Role::Body.width_for(40).max(px(404.))
+            } else {
+                px(340.)
+            })
             .id("settings-menu")
             .occlude()
             .on_click(|_, _, cx| cx.stop_propagation());
@@ -226,7 +235,15 @@ impl Workspace {
                     .border_color(rgb(BORDER))
                     .child(icon("search", SUB, 15.))
                     .child(if empty {
-                        label("搜索字体", SUB, Role::Body)
+                        label(
+                            if language {
+                                "搜索语言"
+                            } else {
+                                "搜索字体"
+                            },
+                            SUB,
+                            Role::Body,
+                        )
                     } else {
                         label(format!("{}{}│", menu.filter, self.marked), MAIN, Role::Body)
                             .truncate()
@@ -244,13 +261,25 @@ impl Workspace {
             .children(items.into_iter().enumerate().map(|(n, (i, text))| {
                 self.button(("option", i), act(Action::Select(i)), cx)
                     .debug_selector(|| format!("option-{i}"))
-                    .h(px(33.))
+                    .h(px(if language { 39. } else { 33. }))
                     .when(n == menu.index, |d| d.bg(rgb(RAISED)))
+                    .when(language, |d| d.gap(px(11.)).child(languages::mark(i, 16.)))
                     .when(matches!(menu.kind, MenuKind::Theme(_)), |d| {
                         d.child(swatches(i))
                     })
-                    .child(label(text, MAIN, Role::Body).truncate().flex_1())
-                    .when(Some(i) == active, |d| d.child(icon("check", GOLD, 15.)))
+                    .child(if language {
+                        languages::option_label(i, text, Some(i) == active)
+                    } else {
+                        label(text, MAIN, Role::Body).truncate().flex_1()
+                    })
+                    .when(language || Some(i) == active, |d| {
+                        d.child(
+                            row()
+                                .size(px(16.))
+                                .flex_none()
+                                .when(Some(i) == active, |d| d.child(icon("check", GOLD, 15.))),
+                        )
+                    })
             }));
         div()
             .id("settings-picker-layer")

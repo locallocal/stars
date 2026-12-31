@@ -43,7 +43,11 @@ impl Workspace {
                 let members = self.bot_group_context(id, goal);
                 (
                     "派发联合任务",
-                    format!("各成员将使用绑定的项目与账号独立运行。\n{members}\n\n{goal}"),
+                    tr!(
+                        "各成员将使用绑定的项目与账号独立运行。\n{0}\n\n{1}",
+                        members,
+                        goal
+                    ),
                     "派发",
                 )
             }
@@ -58,7 +62,7 @@ impl Workspace {
                     .unwrap_or_default();
                 (
                     "回复星使",
-                    format!("任务 #{id}  {question}\n\n{reply}"),
+                    tr!("任务 #{0}  {1}\n\n{2}", id, question, reply),
                     "发送回复",
                 )
             }
@@ -69,8 +73,8 @@ impl Workspace {
                 filter,
             } => (
                 "启用自动化",
-                format!(
-                    "{}\n{}  {}\n\n{}\n\n触发后将自动启动 Agent 并发送指令。",
+                tr!(
+                    "{0}\n{1}  {2}\n\n{3}\n\n触发后将自动启动 Agent 并发送指令。",
                     self.bot_context(bot),
                     rule,
                     filter,
@@ -80,15 +84,15 @@ impl Workspace {
             ),
             Change::Archive(id) => (
                 "归档星使",
-                format!(
-                    "{}\n将移除该星使的计划，保留认知文件和执行记录。",
+                tr!(
+                    "{0}\n将移除该星使的计划，保留认知文件和执行记录。",
                     self.bot_context(id)
                 ),
                 "归档",
             ),
             Change::Disband(id) => (
                 "解散 Crew",
-                format!("群组 #{id} 将解散，成员和执行记录保留。"),
+                tr!("群组 #{0} 将解散，成员和执行记录保留。", id),
                 "解散",
             ),
             Change::Fire(id) => {
@@ -102,13 +106,17 @@ impl Workspace {
                     .unwrap_or_default();
                 (
                     "立即运行一次",
-                    format!("独立执行计划 #{id}，不会改变原定触发时间。\n{details}"),
+                    tr!(
+                        "独立执行计划 #{0}，不会改变原定触发时间。\n{1}",
+                        id,
+                        details
+                    ),
                     "立即派发",
                 )
             }
             Change::Remove(id) => (
                 "移除计划",
-                format!("将停止并移除计划 #{id}，不影响已派发任务。"),
+                tr!("将停止并移除计划 #{0}，不影响已派发任务。", id),
                 "移除",
             ),
             _ => ("确认操作", String::new(), "确认"),

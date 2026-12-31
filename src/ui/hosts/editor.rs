@@ -37,14 +37,14 @@ impl Workspace {
                 ..Default::default()
             });
         } else {
-            self.hosts.notice = Some(("请先打开一个项目或工作树".into(), GOLD));
+            self.hosts.notice = Some(("请先打开一个项目或工作树".ui_text().to_string(), GOLD));
         }
     }
 
     pub(super) fn host_copy_draft(&mut self, id: i64) {
         if let Some(cfg) = self.hosts.get(id) {
             let mut draft = cfg.draft();
-            draft.name = format!("{} 副本", draft.name);
+            draft.name = tr!("{0} 副本", draft.name);
             self.hosts.draft = Some(draft);
         }
     }
@@ -69,7 +69,7 @@ impl Workspace {
         if let Some(d) = &self.hosts.draft {
             let (title, value, _) = field_spec(d, field);
             let text = value.to_owned();
-            self.field(title, &text, Field::Hosts(Action::Edit(field)));
+            self.field(&title.ui_text(), &text, Field::Hosts(Action::Edit(field)));
         }
     }
 
@@ -208,8 +208,10 @@ impl Workspace {
             .child(self.host_kinds(draft, cx));
         let mut panel = self.host_inputs(panel, draft, cx);
         if draft.kind == Kind::Cloud {
-            let example =
-                r#"示例  ["/opt/tools/sandbox", "--project", "{root}", "--cli", "{agent}"]"#;
+            let example = tr!(
+                "示例  {0}",
+                r#"["/opt/tools/sandbox", "--project", "{root}", "--cli", "{agent}"]"#
+            );
             let hint = "启动器应安装在项目外。程序内容变化后需要重新添加目标。登录信息请交给服务商的原生登录流程。";
             panel = panel
                 .child(label(example, BLUE, Role::Code).whitespace_normal())

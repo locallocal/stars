@@ -31,7 +31,7 @@ private enum Credentials {
     let status = SecItemCopyMatching(query as CFDictionary, &value)
     if status == errSecItemNotFound { return [] }
     guard status == errSecSuccess, let rows = value as? [Payload] else {
-      throw Problem("请解锁设备以使用钥匙串")
+      throw Problem(deviceText("请解锁设备以使用钥匙串"))
     }
     return rows.compactMap { $0[kSecAttrAccount as String] as? String }.sorted()
   }
@@ -41,7 +41,7 @@ private enum Credentials {
     var value: CFTypeRef?
     guard SecItemCopyMatching(query as CFDictionary, &value) == errSecSuccess,
       let data = value as? Data, let token = String(data: data, encoding: .utf8)
-    else { throw Problem("请重新配对此主机") }
+    else { throw Problem(deviceText("请重新配对此主机")) }
     return token
   }
   static func save(_ token: String, host: String) throws {
@@ -54,11 +54,11 @@ private enum Credentials {
     if status == errSecItemNotFound {
       status = SecItemAdd(query.merging(changes) { _, new in new } as CFDictionary, nil)
     }
-    guard status == errSecSuccess else { throw Problem("无法保存主机凭据") }
+    guard status == errSecSuccess else { throw Problem(deviceText("无法保存主机凭据")) }
   }
   static func remove(_ host: String) throws {
     let status = SecItemDelete(item(host) as CFDictionary)
-    guard status == errSecSuccess || status == errSecItemNotFound else { throw Problem("移除凭据失败") }
+    guard status == errSecSuccess || status == errSecItemNotFound else { throw Problem(deviceText("移除凭据失败")) }
   }
 }
 
@@ -72,10 +72,28 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
   }
 }
 
+// Bundled strings only. Server messages and events remain opaque.
+private let deviceStrings: [String: [String: String]] = {
+  guard let url = Bundle.main.url(forResource: "native", withExtension: "json", subdirectory: "web"),
+    let data = try? Data(contentsOf: url),
+    let values = try? JSONDecoder().decode([String: [String: String]].self, from: data)
+  else { return [:] }
+  return values
+}()
+
+private var interfaceLanguage: String {
+  UserDefaults.standard.string(forKey: "language") ?? "zh-CN"
+}
+
+func deviceText(_ source: String) -> String {
+  deviceStrings[interfaceLanguage]?[source] ?? source
+}
+
 @MainActor final class Device {
   static let shared = Device()
   static let job = "dev.stars.companion.refresh"
   private let settings = UserDefaults.standard
+  var speechLanguage: String { deviceStrings[interfaceLanguage]?["speech"] ?? "zh-CN" }
   private var enabled: Bool { settings.bool(forKey: "alerts") }
   private let session: URLSession = {
     let config = URLSessionConfiguration.ephemeral
@@ -87,7 +105,15 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     return URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
   }()
   func request(_ kind: String, host: String, payload: Payload) async throws -> Payload {
-    if kind == "hosts" { return ["origins": try Credentials.all(), "enabled": enabled] }
+    if kind == "hosts" {
+      return ["origins": try Credentials.all(), "enabled": enabled, "language": interfaceLanguage]
+    }
+    if kind == "language" {
+      guard let code = payload["language"] as? String, deviceStrings[code] != nil
+      else { throw Problem(deviceText("不支持的请求")) }
+      settings.set(code, forKey: "language")
+      return ["language": code]
+    }
     if kind == "alerts" {
       let enable = payload["enabled"] as? Bool == true
       if enable {
@@ -96,7 +122,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
             .alert, .sound,
           ])
         else {
-          throw Problem("请在系统设置中允许通知")
+          throw Problem(deviceText("请在系统设置中开启通知"))
         }
       }
       settings.set(enable, forKey: "alerts")
@@ -108,7 +134,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
       parts.host?.isEmpty == false,
       parts.user == nil, parts.password == nil, parts.path.isEmpty, parts.query == nil,
       parts.fragment == nil
-    else { throw Problem("请填写完整 HTTPS 主机根地址") }
+    else { throw Problem(deviceText("请使用 HTTPS 主机根地址")) }
     if kind == "forget" {
       try Credentials.remove(host)
       settings.removeObject(forKey: "seen:" + host)
@@ -116,7 +142,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     }
     guard ["pair", "state", "action"].contains(kind), let url = URL(string: host + "/api/" + kind)
     else {
-      throw Problem("不支持的请求")
+      throw Problem(deviceText("不支持的请求"))
     }
     var request = URLRequest(url: url)
     request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -132,12 +158,12 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     let (data, response) = try await session.data(for: request)
     guard let http = response as? HTTPURLResponse, data.count <= 4_194_304,
       let result = try JSONSerialization.jsonObject(with: data) as? Payload
-    else { throw Problem("工作台响应无效") }
+    else { throw Problem(deviceText("工作台响应无效")) }
     guard (200..<300).contains(http.statusCode), result["error"] == nil,
       result["ok"] as? Bool != false
-    else { throw Problem(result["error"] as? String ?? "请求被拒绝") }
+    else { throw Problem(result["error"] as? String ?? deviceText("请求被拒绝")) }
     if kind == "pair" {
-      guard let token = result["token"] as? String, !token.isEmpty else { throw Problem("配对失败") }
+      guard let token = result["token"] as? String, !token.isEmpty else { throw Problem(deviceText("配对失败")) }
       try Credentials.save(token, host: host)
       settings.removeObject(forKey: "seen:" + host)
       return ["host": result["host"] as? String ?? host]
@@ -158,8 +184,8 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate {
     settings.set(ids, forKey: key)
     guard let old = seen, let first = ids.first(where: { !old.contains($0) }) else { return }
     let content = UNMutableNotificationContent()
-    content.title = first.hasPrefix("done:") ? "Stars · 任务完成" : "Stars · 新动态"
-    content.body = "点按查看工作台更新"
+    content.title = first.hasPrefix("done:") ? deviceText("Stars · 任务完成") : deviceText("Stars · 新动态")
+    content.body = deviceText("点按查看工作台更新")
     content.sound = .default
     try? await UNUserNotificationCenter.current().add(
       UNNotificationRequest(identifier: host, content: content, trigger: nil))

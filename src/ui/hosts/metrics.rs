@@ -62,13 +62,18 @@ impl Workspace {
     fn fleet_target(&self, cfg: Option<&Config>, cx: &Cx) -> Stateful<Div> {
         let id = cfg.map(|c| c.id);
         let (status, tone) = self.host_status(id);
-        let title = cfg.map_or(
-            match std::env::consts::OS {
-                "macos" => "Local Mac",
-                "windows" => "Local Windows",
-                _ => "Local Linux",
+        let title = cfg.map_or_else(
+            || {
+                tr!(
+                    "本机 {0}",
+                    match std::env::consts::OS {
+                        "macos" => "Mac",
+                        "windows" => "Windows",
+                        _ => "Linux",
+                    }
+                )
             },
-            |c| &c.name,
+            |c| c.name.clone(),
         );
         let active: Vec<_> = self.host_active(id).collect();
         let roots: HashSet<_> = active.iter().map(|s| &s.root).collect();
@@ -79,7 +84,7 @@ impl Workspace {
                 cfg.map_or(GOLD, |c| ink(c.kind)),
                 15.,
             ))
-            .child(heading(title.to_owned()))
+            .child(heading(title))
             .child(grow())
             .child(dot(tone))
             .child(label(status, tone, Role::Badge));
@@ -106,10 +111,10 @@ impl Workspace {
                 .child(
                     row()
                         .gap(px(6.))
-                        .child(tag(cfg.map_or("Local", |c| c.kind.title()).to_owned()))
+                        .child(tag(cfg.map_or("本机", |c| c.kind.title())))
                         .child(grow())
                         .child(label(
-                            format!("{} 工作目录  ·  {} 会话", roots.len(), active.len()),
+                            tr!("工作目录 {0}  ·  会话 {1}", roots.len(), active.len()),
                             SUB,
                             Role::Caption,
                         ))

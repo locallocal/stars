@@ -116,7 +116,7 @@ impl Workspace {
                     .ml(px(18.))
                     .gap(px(8.))
                     .child(icon("diff", SUB, 14.))
-                    .child(label("Files & Diff", SUB, Role::Body))
+                    .child(label("文件与变更", SUB, Role::Body).truncate())
                     .child(grow())
                     .child(tag(p.changes.len().to_string())),
                 );
@@ -162,11 +162,12 @@ impl Workspace {
                 .flex_shrink_0()
                 .gap(px(11.))
                 .child(icon("logo", GOLD, 30.))
-                .child(col().child(label("Stars", MAIN, Role::Page)).child(label(
-                    "Every agent in orbit",
-                    MUTED,
-                    Role::Caption,
-                ))),
+                .child(
+                    col()
+                        .min_w_0()
+                        .child(label("Stars", MAIN, Role::Page))
+                        .child(label("每个 Agent，各在其位", MUTED, Role::Caption).truncate()),
+                ),
         )
         .child(
             col()
@@ -193,15 +194,13 @@ impl Workspace {
                                 .child(icon("activity", BLUE, 16.))
                                 .child(label("观星台", MAIN, Role::Body).truncate())
                                 .child(grow())
-                                .when(
-                                    "观星台".ui_text().as_ref() != "Observatory"
-                                        && Role::Body.size() <= px(16.),
-                                    |d| {
-                                        d.child(
-                                            label("Observatory", MUTED, Role::Caption).truncate(),
-                                        )
-                                    },
-                                ),
+                                .when(Role::Body.size() <= px(16.), |d| {
+                                    d.child(label(
+                                        self.shortcut_label(Binding::Dashboard),
+                                        MUTED,
+                                        Role::Key,
+                                    ))
+                                }),
                         )
                         .child(self.glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)),
                 )
@@ -243,7 +242,7 @@ impl Workspace {
                             MUTED
                         }))
                         .child(label(
-                            format!("{} {}", self.library.running(), "Running".ui_text()),
+                            tr!("{0} 个运行中", self.library.running()),
                             SUB,
                             Role::Number,
                         ))
@@ -257,19 +256,11 @@ impl Workspace {
         let p = preset(&s.agent);
         let selected = self.library.current == Some(s.id);
         let live = s.pid.is_some();
-        let state = if let Some(code) = s.exit {
-            format!("{} · {code}", "已退出".ui_text())
-        } else if !live {
-            "休眠 · 点击重启".into()
-        } else if s.metrics.status.is_empty() {
-            "运行中".into()
-        } else {
-            s.metrics.status.clone()
-        };
+        let (state, color) = session_status(s);
         let relation = match (s.link.parent, s.link.kind.as_str()) {
-            (Some(n), "handoff") => format!("{} #{n}", "接棒".ui_text()),
-            (Some(n), "review") => format!("{} #{n}", "审查".ui_text()),
-            (Some(n), "fork") => format!("{} #{n}", "分叉".ui_text()),
+            (Some(n), "handoff") => tr!("接棒 #{0}", n),
+            (Some(n), "review") => tr!("审查 #{0}", n),
+            (Some(n), "fork") => tr!("分叉 #{0}", n),
             _ if self
                 .library
                 .items
@@ -280,18 +271,6 @@ impl Workspace {
             }
             _ => String::new(),
         };
-        let color = if state == "等待输入" {
-            GOLD
-        } else if state == "输出中" {
-            BLUE
-        } else if s.exit.is_some_and(|c| c != 0) {
-            RED
-        } else if live {
-            GREEN
-        } else {
-            MUTED
-        };
-        let state = crate::extensions::locale::translate(&state).unwrap_or(state);
 
         row()
             .ml(px(depth.min(3) as f32 * 9.))
@@ -335,7 +314,10 @@ impl Workspace {
                                 )
                                 .child(label(format!("#{}", s.id), MUTED, Role::Key))
                                 .when_some(self.hosts.name(s.id), |row, host| {
-                                    row.child(label(cut(host, 14), BLUE, Role::Caption).truncate())
+                                    row.child(
+                                        label(cut(host.as_str(), 14), BLUE, Role::Caption)
+                                            .truncate(),
+                                    )
                                 }),
                         )
                         .child(
@@ -343,7 +325,7 @@ impl Workspace {
                                 .gap(px(6.))
                                 .child(dot(color))
                                 .when(!relation.is_empty(), |d| {
-                                    d.child(label(relation, GOLD, Role::Caption))
+                                    d.child(label(relation, GOLD, Role::Caption).truncate())
                                 })
                                 .child(
                                     label(
@@ -374,4 +356,28 @@ impl Workspace {
                     .child(icon("x", MUTED, 12.)),
             )
     }
+}
+
+// Match only statuses produced by the telemetry adapters. A host may supply
+// other text that should be displayed verbatim.
+fn session_status(s: &Session) -> (String, u32) {
+    if let Some(code) = s.exit {
+        return (
+            tr!("已退出 · {0}", code),
+            if code != 0 { RED } else { MUTED },
+        );
+    }
+    let (status, color) = match s.metrics.status.as_str() {
+        _ if s.pid.is_none() => ("休眠 · 点击重启", MUTED),
+        "" | "运行中" => ("运行中", GREEN),
+        "等待输入" => ("等待输入", GOLD),
+        "输出中" => ("输出中", BLUE),
+        "执行中" => ("执行中", GREEN),
+        "空闲" => ("空闲", GREEN),
+        "思考中" => ("思考中", GREEN),
+        "出错" => ("出错", GREEN),
+        "命令失败" => ("命令失败", GREEN),
+        _ => return (s.metrics.status.clone(), GREEN),
+    };
+    (status.ui_text().to_string(), color)
 }

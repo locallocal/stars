@@ -14,7 +14,7 @@ impl Workspace {
                     20.,
                 ))
                 .child(label(title, MAIN, Role::Page).truncate())
-                .child(tag(config.map_or("Local", |c| c.kind.title())))
+                .child(tag(config.map_or("本机", |c| c.kind.title())))
                 .child(grow())
                 .child(dot(tone))
                 .child(label(status, tone, Role::Badge))
@@ -152,7 +152,7 @@ impl Workspace {
         let mut sessions = card().child(
             row()
                 .gap(px(8.))
-                .child(heading("活动终端"))
+                .child(deck_title("活动终端").flex_shrink_0())
                 .child(tag(active.len().to_string())),
         );
         if active.is_empty() {
@@ -180,7 +180,7 @@ impl Workspace {
                 if reconnect(cfg.kind, &cfg.session) {
                     "连接已有会话".ui_text().to_string()
                 } else {
-                    format!("{} {}", "启动".ui_text(), preset(agent).name)
+                    tr!("启动 {0}", preset(agent).name)
                 },
                 "确认连接",
                 info(cfg.kind, cfg.network),

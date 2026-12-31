@@ -64,7 +64,7 @@ impl Workspace {
             .find(|s| s.id == id && s.pid.is_some())
             .cloned()
         else {
-            self.error = Some("请选择正在运行的会话".into());
+            self.error = Some("请选择正在运行的会话".ui_text().to_string());
             return;
         };
         session.link.chat = false;
@@ -132,9 +132,10 @@ impl Workspace {
             )
             .child(
                 label(
-                    active
-                        .and_then(|s| s.pid)
-                        .map_or_else(|| "进程已退出".to_string(), |pid| format!("PID {pid}")),
+                    active.and_then(|s| s.pid).map_or_else(
+                        || "进程已退出".ui_text().to_string(),
+                        |pid| format!("PID {pid}"),
+                    ),
                     SUB,
                     if active.is_some_and(|s| s.pid.is_some()) {
                         Role::Number

@@ -7,9 +7,9 @@ impl Workspace {
             || !self.runs.belongs(id)
             || self.runs.target != Some(id)
         {
-            self.error = Some("预览目标已更改，请重新选择 Worker".into());
+            self.error = Some("预览目标已更改，请重新选择 Worker".ui_text().to_string());
         } else if text.is_empty() || text.chars().any(char::is_control) {
-            self.error = Some("请输入单行本机地址或项目内路径".into());
+            self.error = Some("请输入单行本机地址或项目内路径".ui_text().to_string());
         } else {
             self.open_run_preview(id, text);
         }
@@ -31,7 +31,7 @@ impl Workspace {
                 .map(|(_, address)| address.clone())
                 .unwrap_or_default();
             self.field(
-                "Live Preview · localhost:3000 或项目内路径",
+                &"Live Preview · localhost:3000 或项目内路径".ui_text(),
                 &value,
                 Field::Runs(Action::SurfaceAddress(id)),
             );
@@ -59,7 +59,7 @@ impl Workspace {
         .min_w_0()
         .child(
             label(
-                target.unwrap_or_else(|| "打开页面".into()),
+                target.unwrap_or_else(|| "打开页面".ui_text().to_string()),
                 if open { MAIN } else { GOLD },
                 if open { Role::Code } else { Role::Body },
             )
@@ -92,7 +92,7 @@ impl Workspace {
             .gap(px(6.))
             .flex_shrink_0()
             .child(icon("browser", BLUE, 14.))
-            .child(label("Live Preview", MAIN, Role::Heading).truncate());
+            .child(label("实时预览", MAIN, Role::Heading).truncate());
         if let Some(&(session, task)) = choices.get(index) {
             let key = cut(&task.spec.id, 10);
             if choices.len() > 1 {

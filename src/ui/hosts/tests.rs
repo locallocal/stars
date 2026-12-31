@@ -24,13 +24,40 @@ fn fleet() -> Fleet {
 }
 
 #[gpui::test]
+fn locale_switch_translates_removed_targets_but_preserves_host_names(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    let mut data = fleet();
+    data.configs[0].name = "已移除目标".into();
+    data.sessions.insert(8, None);
+    view.update(cx, |w, cx| w.hosts_event(Event::Snapshot(data), cx));
+    for (language, removed) in [
+        (2, "Target removed"),
+        (5, "Ziel entfernt"),
+        (0, "已移除目标"),
+    ] {
+        act(
+            &view,
+            cx,
+            Act::Extensions(crate::ui::extensions::Action::Language(language)),
+        );
+        view.read_with(cx, |w, _| {
+            assert_eq!(w.hosts.name(7).unwrap().as_str(), "已移除目标");
+            assert_eq!(w.hosts.name(8).unwrap().as_str(), removed);
+            assert!(w.hosts.name(9).is_none());
+        });
+    }
+}
+
+#[gpui::test]
 fn fleet_and_launcher_require_explicit_confirmation(cx: &mut TestAppContext) {
     let (view, cx, recv) = fixture(cx);
     cx.update(|_, app| view.update(app, |w, cx| w.hosts_event(Event::Snapshot(fleet()), cx)));
-    assert!(
-        view.read_with(cx, |w, _| w.hosts.name(7) == Some("worker-0")
-            && w.host_results().len() == 4)
-    );
+    assert!(view.read_with(cx, |w, _| {
+        w.hosts
+            .name(7)
+            .is_some_and(|name| name.as_str() == "worker-0")
+            && w.host_results().len() == 4
+    }));
     for (width, height) in [(1440., 900.), (760., 560.)] {
         cx.simulate_resize(size(px(width), px(height)));
         for id in [None, Some(1), Some(2), Some(3), Some(4)] {
