@@ -261,7 +261,10 @@ impl Workspace {
                 .h(px(327.))
                 .gap(px(10.))
                 .child(self.run_tasks(r, cx))
-                .child(right_column(self.run_inbox(r, cx), self.layout.compact));
+                .child(right_column(
+                    self.run_inbox(r, cx),
+                    self.layout.compact_runs,
+                ));
             page = page
                 .child(self.run_header(r, cx))
                 .child(middle)

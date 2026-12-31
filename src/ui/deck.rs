@@ -1,4 +1,5 @@
 use super::*;
+use crate::extensions::themes::NAV_ACCENT;
 use crate::ui::settings::shortcuts::Binding;
 impl Workspace {
     pub(super) fn open_run_preview(&mut self, session: i64, target: String) {
@@ -73,8 +74,10 @@ impl Workspace {
         self.marked.clear();
         self.dialog.active = Some(Dialog::Field(title.into(), field));
     }
-    pub(super) fn navigation(&self, sidebar: Option<layout::Sidebar>, cx: &Cx) -> Div {
-        let mut list = layout::Sidebar::section().flex_shrink_0();
+    pub(super) fn navigation(&self, sidebar: Option<layout::Sidebar>, cx: &Cx) -> Stateful<Div> {
+        let mut list = layout::Sidebar::section()
+            .id("workspace-page-links")
+            .flex_shrink_0();
         for (deck, symbol, title, needs) in [
             (Deck::Runs, "runs", "星阵编排", self.runs.needs()),
             (Deck::Race, "race", "竞速", 0),
@@ -90,11 +93,13 @@ impl Workspace {
             } else {
                 Act::Deck((!selected).then_some(deck))
             };
-            let button = self.button(symbol, action, cx);
+            let button = self
+                .plain_button(symbol, action, cx)
+                .debug_selector(move || format!("nav-{symbol}"));
             let item = if let Some(sidebar) = sidebar {
                 let entry = layout::Sidebar::item(button, symbol, title, selected);
                 if needs > 0 {
-                    entry.child(label(needs.to_string(), GOLD, Role::Number))
+                    entry.child(label(needs.to_string(), NAV_ACCENT, Role::Number))
                 } else if deck == Deck::Runs {
                     sidebar.with_shortcut(entry, self.shortcut_label(Binding::Runs))
                 } else if deck == Deck::Bots && self.bots.count() > 0 {
@@ -103,69 +108,12 @@ impl Workspace {
                     entry
                 }
             } else {
-                button
-                    .relative()
-                    .size(px(31.))
-                    .px_0()
-                    .justify_center()
-                    .when(selected, |el| el.bg(rgb(RAISED)))
-                    .child(icon(
-                        symbol,
-                        if needs > 0 {
-                            GOLD
-                        } else if selected {
-                            BLUE
-                        } else {
-                            SUB
-                        },
-                        16.,
-                    ))
-                    .when(needs > 0, |el| {
-                        el.child(dot(GOLD).absolute().right(px(1.)).top(px(1.)))
-                    })
+                layout::Sidebar::rail_item(button, symbol, title, selected).when(needs > 0, |el| {
+                    el.child(dot(NAV_ACCENT).absolute().right(px(1.)).top(px(1.)))
+                })
             };
             list = list.child(item);
         }
         list
-    }
-    pub(super) fn deck_page(&mut self, deck: Deck, width: f32, height: f32, cx: &mut Cx) -> Div {
-        let content = match deck {
-            Deck::Settings => return self.settings_view(width, height, cx),
-            Deck::Hosts => self.hosts_view(cx),
-            Deck::Extensions => self.extensions_view(cx),
-            Deck::Remote => self.remote_view(cx),
-            Deck::Runs => self.runs_view(cx),
-            Deck::Race => self.race_view(cx),
-            Deck::Bots => self.bots_view(cx),
-            Deck::Issues => self.issues_view(cx),
-        };
-        row()
-            .min_h_0()
-            .flex_1()
-            .w_full()
-            .child(
-                col()
-                    .items_center()
-                    .pt(px(15.))
-                    .w(px(56.))
-                    .h_full()
-                    .flex_shrink_0()
-                    .gap(px(16.))
-                    .bg(rgb(SIDE))
-                    .border_r_1()
-                    .border_color(rgb(BORDER))
-                    .child(self.glyph("back-workspace", "back", Act::Deck(None), cx))
-                    .child(self.navigation(None, cx))
-                    .child(grow())
-                    .child(keycap("Esc").mb(px(16.))),
-            )
-            .child(
-                div()
-                    .min_w_0()
-                    .h_full()
-                    .flex_1()
-                    .overflow_hidden()
-                    .child(content),
-            )
     }
 }

@@ -135,6 +135,9 @@ impl Workspace {
                 self.leave_settings();
             }
             self.deck = None;
+            if !matches!(action, Dashboard) {
+                self.obs.visible = false;
+            }
         }
         match action {
             Settings(a) => self.settings_action(a, window, cx),
@@ -166,7 +169,7 @@ impl Workspace {
             Obs(a) => self.obs_action(a, cx),
             Dashboard => {
                 self.dialog.active = None;
-                self.obs.visible = !self.obs.visible;
+                self.obs.toggle();
                 if self.obs.visible {
                     self.last_report = std::time::Instant::now();
                     self.send(Cmd::Dashboard);

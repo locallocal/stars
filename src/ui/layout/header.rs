@@ -1,4 +1,5 @@
 use super::*;
+use crate::extensions::themes::{NAV_ACCENT, NAV_ICON};
 
 fn spark(values: Vec<f32>, color: u32) -> impl IntoElement {
     canvas(
@@ -110,8 +111,8 @@ impl Workspace {
         } else {
             (
                 "本机".ui_text(),
-                GOLD,
-                icon("logo", GOLD, 14.).into_any_element(),
+                NAV_ACCENT,
+                icon("logo", NAV_ACCENT, 14.).into_any_element(),
             )
         };
         let agent = agent.as_str();
@@ -155,7 +156,7 @@ impl Workspace {
             .overflow_hidden()
             .gap(px(5.))
             .pl(px(LEADING))
-            .child(self.glyph("toggle-left", "sidebar", Act::ToggleSide, cx))
+            .child(self.nav_glyph("toggle-left", "sidebar", Act::ToggleSide, cx))
             .child(
                 self.button("root-menu", Act::Modal(Dialog::Trees), cx)
                     .min_w_0()
@@ -171,7 +172,7 @@ impl Workspace {
                         .truncate(),
                     )
                     .when(fit.branch, |d| {
-                        d.child(icon("branch", SUB, 13.)).child(
+                        d.child(icon("branch", NAV_ICON, 13.)).child(
                             label(
                                 p.map_or("—".into(), |p| cut(&p.branch, 20)),
                                 SUB,
@@ -181,7 +182,7 @@ impl Workspace {
                             .truncate(),
                         )
                     })
-                    .child(icon("down", MUTED, 12.)),
+                    .child(icon("down", NAV_ICON, 12.)),
             );
         let center = self
             .button("usage", Act::Modal(Dialog::Metrics), cx)
@@ -231,12 +232,18 @@ impl Workspace {
                     ))
             })
             .child(
-                self.glyph("open-settings", "gear", settings::open(), cx)
+                self.nav_glyph("open-settings", "gear", settings::open(), cx)
                     .debug_selector(|| "open-settings".into())
                     .tooltip(navigation::hint("设置".ui_text(), Some(format!("{MOD},")))),
             )
-            .child(self.glyph("help", "info", Act::Modal(Dialog::Info), cx))
-            .child(self.glyph("toggle-right", "drawer", Act::ToggleDrawer, cx));
+            .child(self.nav_glyph("help", "info", Act::Modal(Dialog::Info), cx))
+            .child(if self.on_workspace() {
+                self.nav_glyph("toggle-right", "drawer", Act::ToggleDrawer, cx)
+            } else {
+                self.nav_glyph("back-workspace", "back", Act::Deck(None), cx)
+                    .debug_selector(|| "back-workspace".into())
+                    .tooltip(navigation::hint("返回".ui_text(), Some("Esc".into())))
+            });
         row()
             .h(px(HEADER))
             .w_full()

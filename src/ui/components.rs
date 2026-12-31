@@ -168,7 +168,13 @@ pub(super) fn deck_overlay(id: &'static str) -> Stateful<Div> {
 }
 
 impl Workspace {
-    pub(super) fn button(&self, id: impl Into<ElementId>, act: Act, cx: &Cx) -> Stateful<Div> {
+    // GPUI accepts one hover style per element. Navigation supplies its own.
+    pub(super) fn plain_button(
+        &self,
+        id: impl Into<ElementId>,
+        act: Act,
+        cx: &Cx,
+    ) -> Stateful<Div> {
         row()
             .id(id)
             .rounded(px(6.))
@@ -177,12 +183,15 @@ impl Workspace {
             .px(px(9.))
             .h(px(29.))
             .flex_shrink_0()
-            .hover(|s| s.bg(rgb(0x232c40)).text_color(rgb(MAIN)))
-            .active(|s| s.bg(rgb(LINE)))
             .on_click(cx.listener(move |w, _, window, cx| {
                 cx.stop_propagation();
                 w.apply(act.clone(), window, cx);
             }))
+    }
+    pub(super) fn button(&self, id: impl Into<ElementId>, act: Act, cx: &Cx) -> Stateful<Div> {
+        self.plain_button(id, act, cx)
+            .hover(|s| s.bg(rgb(0x232c40)).text_color(rgb(MAIN)))
+            .active(|s| s.bg(rgb(LINE)))
     }
     pub(super) fn glyph(
         &self,

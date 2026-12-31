@@ -2,6 +2,7 @@
 //! must never replace a preference when the user switches pages or resizes.
 use super::*;
 
+const COMPACT_WINDOW: f32 = 1100.;
 const MIN_CENTER: f32 = 360.;
 const MIN_SETTINGS: f32 = 460.;
 
@@ -86,9 +87,11 @@ impl State {
     }
 
     pub(super) fn measure(&mut self, width: f32) -> Columns {
-        self.compact = width < 1100.;
+        self.compact = width < COMPACT_WINDOW;
         let expanded = self.expanded();
         let sidebar = self.sidebar_size(width);
+        // The preview dock needs space beside the run monitors.
+        self.compact_runs = width - sidebar < COMPACT_WINDOW - RAIL;
         let (overlay, maximum) = Self::available_drawer(width - sidebar);
         let drawer = if self.drawer.unwrap_or(!self.compact) {
             Panel::Drawer.preferred(self.drawer_width).min(maximum)

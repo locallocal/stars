@@ -1,5 +1,6 @@
 //! Expanded navigation uses the same geometry in the workspace and settings.
 use super::*;
+use crate::extensions::themes::{self, NAV_ACCENT, NAV_ICON};
 
 pub(super) const INSET: f32 = 14.;
 pub(super) const GAP: f32 = 12.;
@@ -7,6 +8,7 @@ const GROUP: f32 = 16.;
 pub(super) const ROW: f32 = 38.;
 pub(super) const SPACE: f32 = 3.;
 pub(super) const ICON: f32 = 17.;
+const NAV_BUTTON: &str = "nav-button";
 
 struct Hint {
     title: SharedString,
@@ -49,6 +51,22 @@ pub(in crate::ui) struct Sidebar {
     pub(in crate::ui) compact: bool,
 }
 
+impl Workspace {
+    pub(super) fn nav_glyph(
+        &self,
+        id: &'static str,
+        symbol: &'static str,
+        act: Act,
+        cx: &Cx,
+    ) -> Stateful<Div> {
+        Sidebar::interactive(self.plain_button(id, act, cx), false)
+            .size(px(27.))
+            .px_0()
+            .justify_center()
+            .child(Sidebar::symbol(symbol, false, 15.))
+    }
+}
+
 impl Sidebar {
     pub(in crate::ui) fn new(width: f32) -> Self {
         Self {
@@ -81,11 +99,11 @@ impl Sidebar {
             .flex_shrink_0()
             .gap(px(10.))
             .pl(px(7.))
-            .child(icon("logo", GOLD, 27.))
+            .child(icon("logo", NAV_ACCENT, 27.))
             .child(label("Stars", MAIN, Role::Page).flex_shrink_0())
             .when(!self.compact, |d| {
                 d.child(div().w(px(1.)).h(px(16.)).mx(px(3.)).bg(rgb(LINE)))
-                    .child(fitted_label(title, SUB, Role::Body))
+                    .child(fitted_label(title, NAV_ICON, Role::Body))
             })
             .when(self.compact, |d| d.child(grow()))
     }
@@ -113,20 +131,40 @@ impl Sidebar {
             .overflow_hidden()
     }
 
+    pub(in crate::ui) fn interactive(button: Stateful<Div>, selected: bool) -> Stateful<Div> {
+        let colors = themes::navigation();
+        let button = button.group(NAV_BUTTON);
+        if selected {
+            button
+                .bg(Self::selection())
+                .hover(|d| d.bg(gpui::rgb(colors.selected_hover)))
+                .active(|d| d.bg(gpui::rgb(colors.selected_pressed)))
+        } else {
+            button
+                .hover(|d| d.bg(gpui::rgb(colors.hover)))
+                .active(|d| d.bg(gpui::rgb(colors.pressed)))
+        }
+    }
+
+    pub(in crate::ui) fn symbol(name: &'static str, selected: bool, size: f32) -> Svg {
+        icon(name, if selected { NAV_ACCENT } else { NAV_ICON }, size)
+            .group_hover(NAV_BUTTON, |d| d.text_color(rgb(NAV_ACCENT)))
+    }
+
     pub(in crate::ui) fn search(
         button: Stateful<Div>,
         text: SharedString,
         active: bool,
     ) -> Stateful<Div> {
-        Self::control(button)
+        Self::interactive(Self::control(button), false)
             .debug_selector(|| "sidebar-search".into())
             .border_1()
-            .border_color(rgb(if active { GOLD } else { LINE }))
+            .border_color(rgb(if active { NAV_ACCENT } else { LINE }))
             .bg(rgb(SURFACE))
-            .child(icon("search", SUB, ICON))
+            .child(Self::symbol("search", active, ICON))
             .child(fitted_label(
                 text,
-                if active { MAIN } else { MUTED },
+                if active { MAIN } else { NAV_ICON },
                 Role::Body,
             ))
     }
@@ -138,29 +176,37 @@ impl Sidebar {
         active: bool,
     ) -> Stateful<Div> {
         let title = title.ui_text();
-        Self::control(button)
+        Self::interactive(Self::control(button), active)
             .tooltip(hint(title.clone(), None))
-            .when(active, |d| d.bg(Self::selection()))
-            .child(icon(symbol, if active { GOLD } else { SUB }, ICON))
+            .child(Self::symbol(symbol, active, ICON))
             .child(fitted_label(
                 title,
-                if active { GOLD } else { MAIN },
+                if active { NAV_ACCENT } else { MAIN },
                 if active { Role::Emphasis } else { Role::Body },
             ))
     }
 
+    pub(in crate::ui) fn rail_item(
+        button: Stateful<Div>,
+        symbol: &'static str,
+        title: &'static str,
+        selected: bool,
+    ) -> Stateful<Div> {
+        Self::interactive(button, selected)
+            .tooltip(hint(title.ui_text(), None))
+            .relative()
+            .size(px(31.))
+            .px_0()
+            .justify_center()
+            .child(Self::symbol(symbol, selected, 16.))
+    }
+
     pub(super) fn selection() -> Rgba {
-        let mut color = rgb(GOLD);
-        color.a = if crate::extensions::themes::is_light() {
-            0.19
-        } else {
-            0.14
-        };
-        color
+        gpui::rgb(themes::navigation().selected)
     }
 
     pub(in crate::ui) fn footer(button: Stateful<Div>) -> Stateful<Div> {
-        Self::control(button).debug_selector(|| "sidebar-footer".into())
+        Self::interactive(Self::control(button), false).debug_selector(|| "sidebar-footer".into())
     }
 
     pub(in crate::ui) fn with_shortcut(

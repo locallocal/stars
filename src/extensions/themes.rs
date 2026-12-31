@@ -17,6 +17,10 @@ pub const GOLD: u32 = 0xf5a623;
 pub const BLUE: u32 = 0x38bdf8;
 pub const GREEN: u32 = 0x34d399;
 pub const RED: u32 = 0xf87171;
+// Derived tokens live outside the sRGB range so an imported color can never
+// collide with them. The theme's original accent remains available as GOLD.
+pub const NAV_ICON: u32 = 0x0100_0000;
+pub const NAV_ACCENT: u32 = 0x0100_0001;
 const TOKENS: [u32; 14] = [
     CANVAS, SIDE, CODE, SURFACE, RAISED, BORDER, LINE, MAIN, SUB, MUTED, GOLD, BLUE, GREEN, RED,
 ];
@@ -244,7 +248,77 @@ fn mix(a: u32, b: u32, percent: u32) -> u32 {
     channel(16) << 16 | channel(8) << 8 | channel(0)
 }
 
+#[derive(Clone, Copy)]
+pub struct Navigation {
+    icon: u32,
+    accent: u32,
+    pub hover: u32,
+    pub pressed: u32,
+    pub selected: u32,
+    pub selected_hover: u32,
+    pub selected_pressed: u32,
+}
+
 impl Palette {
+    // Compute the actual fills once per theme change. The same ink is used for
+    // labels and icons, including while a selected item is hovered or pressed.
+    fn navigation(self) -> Navigation {
+        let [
+            canvas,
+            side,
+            _,
+            surface,
+            raised,
+            _,
+            _,
+            ink,
+            _,
+            _,
+            accent,
+            ..,
+        ] = self.colors;
+        // Scale the whole range together so hover and press stay distinct
+        // even when a custom accent is as bright as its foreground.
+        const MAX_TINT: u32 = 23;
+        let limit = (0..=MAX_TINT)
+            .take_while(|&amount| contrast(ink, mix(side, accent, amount)) >= 4.5)
+            .last()
+            .unwrap_or(0);
+        let tint = |amount| mix(side, accent, amount * limit / MAX_TINT);
+        let hover = tint(6);
+        let pressed = tint(11);
+        let selected = tint(15);
+        let selected_hover = tint(19);
+        let selected_pressed = tint(MAX_TINT);
+        let backgrounds = [
+            canvas,
+            side,
+            surface,
+            raised,
+            hover,
+            pressed,
+            selected,
+            selected_hover,
+            selected_pressed,
+        ];
+        let readable = |color| {
+            (0..=100)
+                .step_by(5)
+                .map(|amount| mix(color, ink, amount))
+                .find(|&fg| backgrounds.iter().all(|&bg| contrast(fg, bg) >= 4.5))
+                .unwrap_or(ink)
+        };
+        Navigation {
+            icon: readable(mix(mix(side, ink, 70), accent, 16)),
+            accent: readable(accent),
+            hover,
+            pressed,
+            selected,
+            selected_hover,
+            selected_pressed,
+        }
+    }
+
     pub fn minimum(&self) -> f64 {
         self.colors[..5]
             .iter()
@@ -311,6 +385,7 @@ impl Palette {
 
 thread_local! {
     static CURRENT: Cell<Palette> = const { Cell::new(THEMES[0].1) };
+    static NAVIGATION: Cell<Navigation> = Cell::new(THEMES[0].1.navigation());
     static SYSTEM_LIGHT: Cell<bool> = const { Cell::new(false) };
 }
 pub fn set_system_light(light: bool) {
@@ -320,14 +395,23 @@ pub fn system_light() -> bool {
     SYSTEM_LIGHT.get()
 }
 pub fn activate(palette: Palette) {
-    CURRENT.set(palette);
+    if CURRENT.replace(palette) != palette {
+        NAVIGATION.set(palette.navigation());
+    }
+}
+pub fn navigation() -> Navigation {
+    NAVIGATION.get()
 }
 pub fn is_light() -> bool {
     CURRENT.get().light
 }
 #[inline]
 pub fn color(input: u32) -> u32 {
-    CURRENT.get().resolve(input)
+    match input {
+        NAV_ICON => navigation().icon,
+        NAV_ACCENT => navigation().accent,
+        _ => CURRENT.get().resolve(input),
+    }
 }
 pub fn terminal(fg: u32, bg: u32) -> u32 {
     if bg == CODE && fg == 0x161c2c && CURRENT.get().light {
@@ -362,6 +446,40 @@ pub fn terminal(fg: u32, bg: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn navigation_stays_readable_across_themes_and_pointer_states() {
+        let custom = [
+            ("light", "#ffffff", "#111111", "#949494"),
+            ("dark", "#000000", "#f8f8f8", "#5a5a5a"),
+            ("bright accent", "#595959", "#ffffff", "#ffffff"),
+        ]
+        .map(|(name, bg, ink, accent)| {
+            let colors = [bg, bg, bg, ink, accent].map(String::from);
+            (name, Palette::imported(&colors).unwrap())
+        });
+        for (name, palette) in THEMES.into_iter().chain(custom) {
+            activate(palette);
+            let nav = navigation();
+            let states = [
+                color(SIDE),
+                nav.hover,
+                nav.pressed,
+                nav.selected,
+                nav.selected_hover,
+                nav.selected_pressed,
+            ];
+            assert!(states.windows(2).all(|pair| pair[0] != pair[1]), "{name}");
+            for bg in states.into_iter().chain([color(SURFACE), color(RAISED)]) {
+                for fg in [color(MAIN), color(NAV_ICON), color(NAV_ACCENT)] {
+                    assert!(contrast(fg, bg) >= 4.5, "{name}: {fg:06x} on {bg:06x}");
+                }
+            }
+            assert_eq!(color(GOLD), palette.resolve(GOLD));
+        }
+        activate(THEMES[0].1);
+    }
+
     #[test]
     fn every_reading_surface_meets_aaa() {
         assert!((contrast(0xffffff, 0) - 21.).abs() < 1e-10);

@@ -1,15 +1,25 @@
 use crate::ui::{
-    Act, Cmd, Frame, InspectorTab, settings,
+    Act, Cmd, Deck, Frame, InspectorTab, settings,
     tests::{act, fixture},
 };
 use gpui::{
-    Bounds, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, TestAppContext,
-    VisualTestContext, point, px, size,
+    Bounds, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, ScrollDelta,
+    ScrollWheelEvent, TestAppContext, VisualTestContext, point, px, size,
 };
 use std::sync::Arc;
 
 const LEFT: &str = "resize-sidebar";
 const RIGHT: &str = "resize-drawer";
+const NAVIGATION: [(&str, Option<Deck>); 8] = [
+    ("nav-observatory", None),
+    ("nav-runs", Some(Deck::Runs)),
+    ("nav-race", Some(Deck::Race)),
+    ("nav-bots", Some(Deck::Bots)),
+    ("nav-issues", Some(Deck::Issues)),
+    ("nav-hosts", Some(Deck::Hosts)),
+    ("nav-phone", Some(Deck::Remote)),
+    ("nav-extensions", Some(Deck::Extensions)),
+];
 
 fn resize(cx: &mut VisualTestContext, width: f32) {
     cx.simulate_resize(size(px(width), px(900.)));
@@ -38,6 +48,12 @@ fn drag(cx: &mut VisualTestContext, name: &'static str, dx: f32) {
     cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::none());
     assert_eq!(bounds(cx, name).center().x, to.x, "live resize of {name}");
     cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+}
+
+fn click(cx: &mut VisualTestContext, name: &'static str) {
+    let position = bounds(cx, name).center();
+    cx.simulate_click(position, Modifiers::none());
+    cx.run_until_parked();
 }
 
 fn double_click(cx: &mut VisualTestContext, name: &'static str) {
@@ -75,6 +91,96 @@ fn workspace_and_settings_keep_the_same_sidebar_geometry(cx: &mut TestAppContext
     drag(cx, LEFT, -72.);
     act(&view, cx, settings::open());
     assert_eq!(sidebar(cx), original);
+}
+
+#[gpui::test]
+fn navigation_preserves_sidebar_width_and_manual_collapse(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    resize(cx, 1440.);
+    drag(cx, LEFT, 48.);
+    let expanded = sidebar(cx);
+    for wide in [true, false] {
+        for (name, deck) in NAVIGATION {
+            click(cx, name);
+            view.read_with(cx, |w, _| {
+                assert_eq!(w.deck, deck, "{name}");
+                assert_eq!(w.obs.visible, deck.is_none(), "{name}");
+                assert_eq!(w.library.current, Some(7));
+            });
+            if wide {
+                assert_eq!(sidebar(cx), expanded, "{name}");
+            } else {
+                assert!(bounds(cx, name).right() <= px(super::RAIL), "{name}");
+            }
+        }
+        act(&view, cx, Act::ToggleSide);
+    }
+    assert_eq!(sidebar(cx), expanded);
+    drag(cx, LEFT, 32.);
+    let wider = sidebar(cx);
+    click(cx, "sidebar-first");
+    assert_eq!(sidebar(cx), wider);
+}
+
+#[gpui::test]
+fn new_session_returns_from_each_page_without_sending_terminal_input(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    resize(cx, 1440.);
+    for (name, _) in NAVIGATION {
+        act(&view, cx, Act::Session(7));
+        click(cx, name);
+        assert!(
+            view.read_with(cx, |w, _| w.deck.is_some() || w.obs.visible),
+            "{name}"
+        );
+        click(cx, "sidebar-first");
+        view.read_with(cx, |w, _| {
+            assert!(w.deck.is_none() && !w.obs.visible, "{name}");
+            assert_eq!(w.library.current, None, "{name}");
+        });
+    }
+    assert!(!rx.try_iter().any(|cmd| matches!(
+        cmd,
+        Cmd::Input(..) | Cmd::Deliver(..) | Cmd::Start(..) | Cmd::Close(..)
+    )));
+}
+
+#[gpui::test]
+fn narrow_tools_scroll_separately_and_keep_the_sidebar_reachable(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    resize(cx, 720.);
+    let toggle = if cfg!(target_os = "macos") {
+        "cmd-\\"
+    } else {
+        "ctrl-\\"
+    };
+    click(cx, "nav-observatory");
+    assert_eq!(bounds(cx, "tool-content").right(), px(720.));
+    cx.simulate_keystrokes(toggle);
+    let expanded = sidebar(cx);
+    let initial = bounds(cx, "tool-content");
+    assert_eq!(initial.left(), px(260.));
+    for (dx, dy) in [(0., -80.), (-80., 0.)] {
+        cx.simulate_event(ScrollWheelEvent {
+            position: point(px(430.), px(310.)),
+            delta: ScrollDelta::Pixels(point(px(dx), px(dy))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        assert_eq!(bounds(cx, "tool-content").left(), initial.left() + px(dx));
+        assert_eq!(sidebar(cx), expanded);
+    }
+    click(cx, "nav-runs");
+    assert_eq!(bounds(cx, "tool-content").left(), initial.left());
+    click(cx, "back-workspace");
+    assert!(view.read_with(cx, |w, _| w.on_workspace() && w.library.current == Some(7)));
+    assert_eq!(sidebar(cx), expanded);
+    click(cx, "nav-bots");
+    cx.simulate_keystrokes(toggle);
+    assert!(bounds(cx, "nav-bots").right() <= px(super::RAIL));
+    cx.simulate_keystrokes("escape");
+    assert!(view.read_with(cx, |w, _| w.on_workspace()));
+    assert!(bounds(cx, "nav-bots").right() <= px(super::RAIL));
 }
 
 #[gpui::test]

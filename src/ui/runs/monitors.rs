@@ -2,7 +2,7 @@ use super::*;
 
 impl Workspace {
     pub(super) fn submit_run_address(&mut self, id: i64, text: String) {
-        if self.layout.compact
+        if self.layout.compact_runs
             || !self.runs.show_surface()
             || !self.runs.belongs(id)
             || self.runs.target != Some(id)
@@ -16,7 +16,7 @@ impl Workspace {
     }
 
     pub(super) fn select_run_preview(&mut self, id: i64, edit: bool) {
-        if !self.runs.belongs(id) || self.layout.compact || !self.runs.show_surface() {
+        if !self.runs.belongs(id) || self.layout.compact_runs || !self.runs.show_surface() {
             return;
         }
         if self.run_preview.as_ref().is_some_and(|(sid, _)| *sid != id) {
@@ -214,7 +214,7 @@ impl Workspace {
 
     pub(super) fn run_terminals(&self, r: &Run, cx: &Cx) -> Div {
         let ids = self.runs.visible();
-        let dock = !self.layout.compact && self.runs.show_surface();
+        let dock = !self.layout.compact_runs && self.runs.show_surface();
         let mut panes = div()
             .flex()
             .flex_row()
