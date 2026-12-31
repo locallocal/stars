@@ -1,5 +1,5 @@
 use super::*;
-use crate::extensions::themes::{NAV_ACCENT, NAV_ICON};
+use crate::extensions::themes::{self, NAV_ACCENT, NAV_ICON};
 
 fn spark(values: Vec<f32>, color: u32) -> impl IntoElement {
     canvas(
@@ -38,6 +38,8 @@ const COST: usize = 10;
 const CPU: usize = 8;
 const MEMORY: usize = 10;
 const LEADING: f32 = if cfg!(target_os = "macos") { 82. } else { 12. };
+const INDICATOR: f32 = 14.;
+const MODEL_ICONS: f32 = INDICATOR + 14. + 2. * 6.;
 
 struct HeaderFit {
     model: Pixels,
@@ -55,22 +57,27 @@ impl HeaderFit {
         let left = px(LEADING + 68.) + Role::Body.width_for(6);
         let mut right = px(105.); // Three glyphs, two gaps and an edge inset.
         let detailed = width >= px(950.);
-        let model = if detailed {
-            (Role::Body.width_for(17) + px(20.)).clamp(px(158.), px(204.))
+        let desired = if detailed {
+            (Role::Body.width_for(18) + px(MODEL_ICONS)).clamp(px(182.), px(238.))
         } else {
-            px(96.)
+            px(116.)
         };
-        // Pill padding, divider and inter-item gaps.
-        let mut pill = px(45.) + model + cells(TOKENS) + cells(RATE);
+        // Reserve both icons even when changing status. At maximum font size
+        // only the caption yields space to the fixed-width counters and tools.
+        let mut pill = px(49.) + cells(TOKENS) + cells(RATE);
         if detailed {
             pill += cells(COST) + px(8.);
         }
+        let model = desired
+            .min(width - left - right - pill)
+            .max(px(MODEL_ICONS));
+        pill += model;
         let strip = panels::quota_width() + px(8.);
         let quota = width >= px(1260.) && width >= left + pill + strip + right;
         if quota {
             pill += strip;
         }
-        let meters = cells(CPU) + cells(MEMORY) + px(93.);
+        let meters = cells(CPU) + cells(MEMORY) + px(105.);
         let health = !compact && width >= left + pill + right + meters;
         if health {
             right += meters;
@@ -101,21 +108,24 @@ impl Workspace {
     pub(super) fn header(&self, width: f32, cx: &Cx) -> impl IntoElement {
         let p = self.project.as_ref();
         let current = self.library.active();
-        let (agent, tint, symbol) = if let Some(s) = current {
+        let (agent, signal, symbol) = if let Some(s) = current {
             let a = preset(&s.agent);
             (
                 SharedString::from(a.name),
-                a.color,
+                Some(self.session_status(s).0.signal(a, s.id)),
                 a.icon(14.).into_any_element(),
             )
         } else {
             (
                 "本机".ui_text(),
-                NAV_ACCENT,
+                None,
                 icon("logo", NAV_ACCENT, 14.).into_any_element(),
             )
         };
         let agent = agent.as_str();
+        let tint = signal.map_or_else(|| Hsla::from(rgb(NAV_ACCENT)), |s| s.ink);
+        let active = signal.is_some_and(|s| s.state.active());
+        let light = themes::is_light();
         let m = current.map(|s| &s.metrics);
         let model = m.map_or("", |m| m.model.as_str());
         let tokens = compact(m.map_or(0, |m| m.tokens));
@@ -139,7 +149,7 @@ impl Workspace {
         } else if let Some(s) = current {
             // The compact pill keeps the remote target or a short agent name.
             // The full account and model remain available on click.
-            let room = fit.model - px(20.);
+            let room = fit.model - px(MODEL_ICONS);
             let short = if Role::Body.width_for(agent.len()) <= room {
                 agent
             } else {
@@ -184,28 +194,55 @@ impl Workspace {
                     })
                     .child(icon("down", NAV_ICON, 12.)),
             );
+        let fill = Hsla::from(rgb(RAISED));
+        let border = Hsla::from(rgb(LINE));
         let center = self
-            .button("usage", Act::Modal(Dialog::Metrics), cx)
+            .plain_button("usage", Act::Modal(Dialog::Metrics), cx)
             .debug_selector(|| "telemetry-pill".into())
             .h((Role::Body.line_height() + px(8.)).max(px(28.)))
-            .px(px(9.))
+            .px(px(11.))
             .gap(px(8.))
-            .rounded(px(7.))
-            .bg(rgb(RAISED))
+            .rounded_full()
+            .bg(fill)
             .border_1()
-            .border_color(rgb(LINE))
+            .border_color(border)
+            .when(active, |d| {
+                d.bg(fill.blend(tint.opacity(if light { 0.045 } else { 0.075 })))
+                    .border_color(border.blend(tint.opacity(0.62)))
+                    .shadow(vec![BoxShadow {
+                        color: tint.opacity(if light { 0.07 } else { 0.16 }),
+                        offset: Point::default(),
+                        blur_radius: px(7.),
+                        spread_radius: px(0.),
+                    }])
+            })
+            .hover(move |d| d.border_color(tint).bg(fill.blend(tint.opacity(0.1))))
+            .active(move |d| d.bg(fill.blend(tint.opacity(0.14))))
             .child(
                 row()
                     .gap(px(6.))
                     .overflow_hidden()
                     .w(fit.model)
                     .flex_shrink_0()
+                    .when_some(signal, |d, signal| {
+                        d.child(
+                            div()
+                                .debug_selector(|| "header-activity".into())
+                                .flex_none()
+                                .child(signal.indicator(INDICATOR, &self.layout.motion)),
+                        )
+                    })
                     .child(symbol)
-                    .child(label(caption, tint, Role::Body).min_w_0().truncate()),
+                    .child(
+                        label(caption, MAIN, Role::Body)
+                            .text_color(tint)
+                            .min_w_0()
+                            .truncate(),
+                    ),
             )
             .when(fit.quota, |d| d.child(self.quota_strip()))
             .child(div().w(px(1.)).h(Role::Number.size()).bg(rgb(LINE)))
-            .child(counter(format!("{tokens} tok"), SUB, TOKENS))
+            .child(counter(format!("{tokens} tok"), MAIN, TOKENS))
             .when(fit.detailed, |b| b.child(counter(cost, SUB, COST)))
             .child(counter(format!("{rate} t/s"), BLUE, RATE));
         let (cpu, mem) = self.health.last().copied().unwrap_or_default();
@@ -217,7 +254,8 @@ impl Workspace {
             .gap(px(6.))
             .pr(px(12.))
             .when(fit.health, |r| {
-                r.child(counter(format!("CPU {cpu:>3.0}%"), SUB, CPU))
+                r.pl(px(12.))
+                    .child(counter(format!("CPU {cpu:>3.0}%"), SUB, CPU))
                     .child(spark(
                         self.health.iter().map(|(c, _)| *c / 100.).collect(),
                         GREEN,

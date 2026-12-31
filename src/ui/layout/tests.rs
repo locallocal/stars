@@ -325,3 +325,52 @@ fn constrained_drawer_remains_resizable_without_losing_split_focus(cx: &mut Test
             .any(|cmd| matches!(cmd, Cmd::Input(..) | Cmd::Deliver(..)))
     );
 }
+
+#[gpui::test]
+fn activity_aligns_with_nested_sessions_and_survives_rail_and_font_changes(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, _rx) = fixture(cx);
+    view.update(cx, |w, cx| {
+        let mut second = w.library.items[0].clone();
+        second.id = 8;
+        second.link.parent = Some(7);
+        second.link.kind = "review".into();
+        second.metrics.status = "等待输入".into();
+        w.library.items.push(second);
+        cx.notify();
+    });
+    for (width, font) in [(1440., 13), (960., 19), (720., 19)] {
+        cx.simulate_resize(size(px(width), px(1120.)));
+        view.update(cx, |w, cx| {
+            w.layout.sidebar = Some(true);
+            w.change_prefs(cx, |p| p.ui_size = font);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let pill = bounds(cx, "telemetry-pill");
+        let signal = bounds(cx, "header-activity");
+        let tree = bounds(cx, "project-tree-0");
+        let first = bounds(cx, "session-row-7");
+        let second = bounds(cx, "session-row-8");
+        let tools = bounds(cx, "telemetry-tools");
+        assert_eq!(signal.size.width, px(14.));
+        assert!(pill.contains(&signal.center()) && pill.right() <= tools.left());
+        assert!(tools.right() <= px(width));
+        assert_eq!(second.left() - first.left(), px(9.));
+        assert_eq!(second.top() - first.bottom(), px(super::navigation::SPACE));
+        assert_eq!(tree.bottom(), second.bottom());
+        assert_eq!(first.size.height, super::connections::row_height());
+        act(&view, cx, Act::Session(8));
+        assert_eq!(bounds(cx, "telemetry-pill"), pill);
+        act(&view, cx, Act::ToggleSide);
+        assert!(bounds(cx, "nav-observatory").right() <= px(super::RAIL));
+        assert!(bounds(cx, "rail-status-8").right() <= px(super::RAIL));
+        act(&view, cx, Act::Session(7));
+    }
+    click(cx, "telemetry-pill");
+    assert!(view.read_with(cx, |w, _| matches!(
+        w.dialog.active,
+        Some(crate::ui::Dialog::Metrics)
+    )));
+}

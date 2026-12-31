@@ -242,7 +242,7 @@ pub fn contrast(a: u32, b: u32) -> f64 {
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
 
-fn mix(a: u32, b: u32, percent: u32) -> u32 {
+pub(crate) fn mix(a: u32, b: u32, percent: u32) -> u32 {
     let channel =
         |s: usize| (((a >> s) & 255) * (100 - percent) + ((b >> s) & 255) * percent) / 100;
     channel(16) << 16 | channel(8) << 8 | channel(0)
@@ -423,6 +423,7 @@ thread_local! {
     static SOURCE: Cell<SourceColors> = Cell::new(THEMES[0].1.source());
     static NAVIGATION: Cell<Navigation> = Cell::new(THEMES[0].1.navigation());
     static SYSTEM_LIGHT: Cell<bool> = const { Cell::new(false) };
+    static ACTIVITY: std::cell::RefCell<std::collections::HashMap<u32, u32>> = Default::default();
 }
 pub fn set_system_light(light: bool) {
     SYSTEM_LIGHT.set(light);
@@ -434,7 +435,28 @@ pub fn activate(palette: Palette) {
     if CURRENT.replace(palette) != palette {
         SOURCE.set(palette.source());
         NAVIGATION.set(palette.navigation());
+        ACTIVITY.with_borrow_mut(|inks| inks.clear());
     }
+}
+// Resolve each agent or semantic color once per palette, outside the animation
+// loop. Brand colors are raw sRGB and must not be reinterpreted as theme tokens.
+pub(crate) fn activity_ink(accent: u32) -> u32 {
+    ACTIVITY.with_borrow_mut(|inks| {
+        *inks.entry(accent).or_insert_with(|| {
+            let ink = color(MAIN);
+            readable_ink(
+                accent,
+                ink,
+                &[
+                    color(SURFACE),
+                    color(SIDE),
+                    color(RAISED),
+                    navigation().selected_pressed,
+                    mix(color(RAISED), ink, 14),
+                ],
+            )
+        })
+    })
 }
 pub fn source() -> SourceColors {
     SOURCE.get()

@@ -64,7 +64,7 @@ impl Notice {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Turn {
+pub(in crate::ui) enum Turn {
     Active,
     Waiting,
     Done,
@@ -160,6 +160,8 @@ impl State {
         let kind = match turn {
             Turn::Active | Turn::Failed => return None,
             Turn::Waiting => Kind::Waiting,
+            // An idle worker stops animating. Only its scheduler announces completion.
+            Turn::Done if session.link.kind == "run" => return None,
             Turn::Done => Kind::Done,
         };
         Some(Notice { kind, target })
@@ -197,13 +199,10 @@ impl State {
                 return None;
             }
             Update::Metrics(_, m) => match m.status.as_str() {
-                "思考中" | "执行中" | "输出中" => Turn::Active,
+                "运行中" | "思考中" | "执行中" | "输出中" => Turn::Active,
                 "等待输入" => Turn::Waiting,
                 "命令失败" | "出错" => Turn::Failed,
-                "空闲"
-                    if !worker
-                        && matches!(self.turns.get(&id), Some(Turn::Active | Turn::Waiting)) =>
-                {
+                "空闲" if matches!(self.turns.get(&id), Some(Turn::Active | Turn::Waiting)) => {
                     Turn::Done
                 }
                 _ => return None,
@@ -318,6 +317,16 @@ fn play_sound(cx: &Cx) {
 }
 
 impl Workspace {
+    // Native approvals and completion hooks can arrive without a metrics change.
+    pub(in crate::ui) fn observed_turn(&self, id: i64) -> Option<Turn> {
+        let state = &self.settings.notifications;
+        if state.native_approvals.contains(&id) {
+            Some(Turn::Waiting)
+        } else {
+            state.turns.get(&id).copied()
+        }
+    }
+
     pub(in crate::ui) fn observe_notification(&mut self, event: &Update, cx: &mut Cx) {
         for notice in self.settings.notifications.observe(event, &self.library) {
             self.show_notification(notice, cx);

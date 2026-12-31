@@ -4,9 +4,48 @@ use crate::session::Quota;
 
 const QUOTA_GAP: f32 = 10.;
 const QUOTA_CELLS: usize = 15;
+const GAUGE: f32 = 12.;
+const GAUGE_GAP: f32 = 5.;
 
 pub(super) fn quota_width() -> Pixels {
-    Role::Number.width_for(QUOTA_CELLS) * 2. + px(QUOTA_GAP)
+    (Role::Number.width_for(QUOTA_CELLS) + px(GAUGE + GAUGE_GAP)) * 2. + px(QUOTA_GAP)
+}
+
+fn quota_gauge(quota: Option<Quota>, ink: u32) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            window.paint_quad(
+                fill(bounds, transparent_black())
+                    .corner_radii(px(GAUGE * 0.5))
+                    .border_widths(px(1.6))
+                    .border_color(Hsla::from(rgb(MUTED)).opacity(0.35)),
+            );
+            let Some(q) = quota.filter(|q| q.used_pct > 0.) else {
+                return;
+            };
+            let mut arc = PathBuilder::stroke(px(1.7));
+            let r = px(GAUGE * 0.5 - 0.8);
+            let center = bounds.center();
+            arc.move_to(center - point(px(0.), r));
+            let sweep = q.used_pct.min(100.) as f32 / 100. * std::f32::consts::TAU;
+            for angle in [sweep * 0.5, sweep] {
+                let (sin, cos) = angle.sin_cos();
+                arc.arc_to(
+                    point(r, r),
+                    px(0.),
+                    false,
+                    true,
+                    center + point(r * sin, -r * cos),
+                );
+            }
+            if let Ok(path) = arc.build() {
+                window.paint_path(path, rgb(ink));
+            }
+        },
+    )
+    .size(px(GAUGE))
+    .flex_none()
 }
 
 pub(super) fn remaining(q: Quota) -> String {
@@ -83,9 +122,15 @@ impl Workspace {
                 None => MUTED,
             };
             bar = bar.child(
-                label(text, c, Role::Number)
-                    .w(Role::Number.width_for(QUOTA_CELLS))
-                    .truncate(),
+                row()
+                    .flex_none()
+                    .gap(px(GAUGE_GAP))
+                    .child(quota_gauge(q, c))
+                    .child(
+                        label(text, c, Role::Number)
+                            .w(Role::Number.width_for(QUOTA_CELLS))
+                            .truncate(),
+                    ),
             );
         }
         bar
