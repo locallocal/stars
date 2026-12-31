@@ -459,6 +459,12 @@ impl EntityInputHandler for Workspace {
         _: &mut Window,
         _: &mut Cx,
     ) -> Option<Bounds<Pixels>> {
+        if self.dialog.active.is_none()
+            && self.showing_extensions()
+            && let Some(caret) = self.extensions.search_caret()
+        {
+            return Some(caret);
+        }
         if self.bot_editor_open() {
             return Some(self.bot_name_caret());
         }

@@ -149,7 +149,7 @@ impl Workspace {
             }
         }
         match action {
-            Settings(a) => self.settings_action(a, window, cx),
+            Settings(a) => self.settings_action(a, cx),
             Deck(d) => {
                 self.dialog.active = None;
                 self.route_deck(d);

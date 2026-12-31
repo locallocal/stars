@@ -1,4 +1,4 @@
-//! Language choices shared by General and the extension gallery.
+//! Built-in languages and enabled language packs in General settings.
 use super::*;
 use crate::extensions::{
     Settings,

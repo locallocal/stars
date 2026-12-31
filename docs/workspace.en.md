@@ -61,7 +61,8 @@ Use the gear icon at the top right, **⌘,** on macOS or **Ctrl+,** on other des
 - **Terminal and sessions** controls cursor shape, copying selections, scrolling on input and the default shell. The scrollback memory limit applies to new sessions.
 - **Agents and CLI** lets you choose a detected agent for the quick launcher and set a program path. Enter optional arguments as a JSON array such as `["--model","example"]`. These are plain arguments for new, manually launched local sessions only. Keep credentials out of preferences. Windows batch launchers require a standalone executable to use custom arguments.
 - **Accounts & quotas**, **Notifications** and **Keyboard shortcuts** manage profiles, budgets, in-app completion and approval alerts, optional system sound and 18 remappable commands. If two commands use the same key, you can swap them.
-- **Add-ons** opens the extension catalog and installed packages. **Privacy and security** lets you open the data directory, turn off automatic CLI log reading for new sessions, and review paired devices and extension access. **About Stars** includes the version, GitHub releases and a list of dependency licenses.
+- **[Add-ons](extensions.md)** has two searchable tabs. In **Marketplace**, import a local catalog or install and update extensions. In **Installed**, review permissions, enable, disable or uninstall extensions, and apply third-party themes and language packs. Enabled panels also appear in the workspace inspector.
+- **Privacy and security** lets you open the data directory, turn off automatic CLI log reading for new sessions, and review paired devices and extension access. **About Stars** includes the version, GitHub releases and a list of dependency licenses.
 
 Open [General → Interface language](images/languages.png) to choose 简体中文, Français, English, 日本語, 한국어 or Deutsch. Each entry shows a flag and the language’s own name. Search by name or code (such as `fr` or `de`), move with ↑ and ↓, then press Enter to switch or Esc to cancel. **System** picks the first supported language in your system preferences and falls back to English. Changes apply immediately. Sessions keep running, and terminal output, code and drafts stay as written.
 
@@ -220,6 +221,8 @@ These shortcuts apply in the main workspace. Dialogs, detached windows and the O
 | **⌘Q** | Request app exit, including checks for running sessions |
 
 **⌘K** searches the current project's already loaded GitHub, Linear, Jira, PR review and CI entries. Type a nonempty query in All or Projects to include files. For terminal programs that capture mouse input, hold **Shift** while dragging to select text. If shell icons are missing, install a compatible Nerd Font such as Hack Nerd Font Mono.
+
+Press **⌘K** in the workspace to open **Quick jump**. Search for **Add-ons**, **Marketplace** or the name of an enabled extension tool. Each run requires confirmation. Results appear in **Settings → Add-ons**.
 
 ## What Stars reads and stores
 

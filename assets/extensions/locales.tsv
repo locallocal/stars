@@ -175,10 +175,6 @@ Chat	Discussion	Chat	チャット	채팅	Chat
 已载入目录，尚未授权	Catalogue chargé, aucun accès accordé	Catalog loaded, no permissions granted	読込完了。権限は未付与です	목록 불러옴, 권한 미부여	Katalog geladen, keine Rechte erteilt
 深色	Sombre	Dark	ダーク	어두운 테마	Dunkel
 浅色	Clair	Light	ライト	밝은 테마	Hell
-正文对比度至少 7:1，切换不会中断会话。	Le contraste du texte est d’au moins 7:1. Le changement de thème n’interrompt pas les sessions.	Body text contrast is at least 7:1. Sessions stay connected.	本文のコントラストは 7:1 以上です。セッションは継続します。	본문 명암비는 7:1 이상이며 세션은 유지됩니다.	Textkontrast ab 7:1. Sitzungen bleiben aktiv.
-立即切换，终端内容与用户数据保留原文。	La langue change immédiatement. Le contenu du terminal et vos données restent dans leur langue d’origine.	Switch instantly. Terminal output and user content stay unchanged.	すぐに切り替わります。端末やユーザーの内容は変更されません。	즉시 전환하며 터미널과 사용자 데이터는 원문을 유지합니다.	Sofort wechseln. Terminalausgabe und Benutzerdaten bleiben unverändert.
-可随时停用并撤销权限。	Désactivez l’extension à tout moment pour révoquer ses autorisations.	Disable an extension to revoke access at any time.	無効にすると権限が取り消されます。	언제든지 비활성화하여 권한을 취소할 수 있습니다.	Deaktivieren entzieht jederzeit die Rechte.
-浏览内置目录或从本机导入社区清单。安装前逐项核对权限。	Parcourez les extensions intégrées ou importez un manifeste communautaire local. Vérifiez chaque autorisation avant l’installation.	Browse bundled extensions or import local manifests. Review permissions before installing.	標準の拡張機能を選ぶか、ローカルのカタログを読み込みます。事前に権限を確認してください。	기본 목록을 보거나 로컬 명세를 가져옵니다. 설치 전에 권한을 확인하세요.	Enthaltene Erweiterungen ansehen oder lokale Pakete importieren. Vor Installation Rechte prüfen.
 仅启用声明的功能。命令和通知需要另行确认。	Seules les fonctions indiquées sont activées. Les commandes et les notifications nécessitent une confirmation distincte.	Only the listed capabilities are granted. Commands and notifications require separate confirmation.	記載の機能だけを有効にします。コマンドと通知は別途確認します。	표시된 기능만 허용합니다. 명령과 알림은 따로 확인합니다.	Nur aufgeführte Rechte werden erteilt. Befehle und Meldungen separat bestätigen.
 撤销授权并移除本地安装副本。	Révoquer les autorisations et supprimer la copie locale de l’extension.	Revoke access and remove the local installation.	権限を取り消してローカルのコピーを削除します。	권한을 취소하고 로컬 설치본을 제거합니다.	Rechte entziehen und lokale Installation entfernen.
 请核对工作目录、可执行文件和参数。	Vérifiez le répertoire de travail, l’exécutable et les arguments.	Check the working directory, executable and arguments.	作業ディレクトリ、実行ファイル、引数を確認してください。	작업 디렉터리, 실행 파일, 인수를 확인하세요.	Arbeitsverzeichnis, Programm und Argumente prüfen.
@@ -260,7 +256,9 @@ Terminal · 实时画面	Terminal en direct	Live terminal	端末 · ライブ	�
 处理中…	Traitement…	Working…	処理中…	처리 중…	In Arbeit…
 刷新	Actualiser	Refresh	更新	새로 고침	Aktualisieren
 Hosts · 宿主机与云沙箱	Hôtes · Machines et bacs à sable cloud	Hosts · Machines and sandboxes	ホストとクラウド環境	호스트 및 클라우드 환경	Hosts und Cloud-Sandboxes
-Marketplace · 扩展与主题	Catalogue · Extensions et thèmes	Marketplace · Extensions and themes	拡張機能とテーマ	확장 및 테마	Erweiterungen und Designs
+管理扩展	Gérer les extensions	Manage add-ons	拡張機能を管理	확장 관리	Extras verwalten
+运行扩展工具 · {0}  ·  {1}	Exécuter l’outil d’extension · {0}  ·  {1}	Run add-on tool · {0}  ·  {1}	拡張機能のツールを実行 · {0}  ·  {1}	확장 도구 실행 · {0}  ·  {1}	Erweiterungswerkzeug ausführen · {0}  ·  {1}
+搜索扩展…	Rechercher une extension…	Search add-ons…	拡張機能を検索…	확장 검색…	Extras suchen…
 Remote · 移动接管	Accès à distance · Contrôle mobile	Remote · Mobile access	モバイル操作	모바일 제어	Mobilzugriff
 全部	Tout	All	すべて	전체	Alle
 命令	Commandes	Commands	コマンド	명령	Befehle
@@ -675,13 +673,8 @@ Agent 请求确认、星使等待答复或编排进入决策门时提醒。	Me p
 个参数	arguments	args	個の引数	개 인수	Argumente
 仅用于手动新建的本地 Agent 会话。输入 JSON 字符串数组，留空清除。请勿填写密钥。	Uniquement pour les sessions d’agent locales lancées manuellement. Saisissez un tableau JSON de chaînes ou laissez le champ vide pour effacer les arguments. N’incluez aucun secret.	Applies only to local agent sessions you start manually. Enter a JSON array of strings or leave blank to clear. Do not include secrets.	手動で開始したローカルセッションにのみ適用します。文字列の JSON 配列を入力し、削除するには空欄にしてください。秘密情報は入力しないでください。	직접 시작한 로컬 에이전트 세션에만 적용됩니다. JSON 문자열 배열을 입력하거나 비워서 지우세요. 비밀 키를 입력하지 마세요.	Gilt nur für manuell gestartete lokale Sitzungen. Gib ein JSON-Array aus Strings ein oder lasse das Feld zum Löschen leer. Keine Zugangsdaten eingeben.
 尚未安装扩展。可在市场中添加检视面板、主题、语言包和工具适配器。	Aucune extension installée. Le catalogue propose des panneaux d’inspection, des thèmes, des packs de langues et des adaptateurs d’outils.	No add-ons installed. Find inspector panels, themes, language packs and tool adapters in the marketplace.	拡張は未インストールです。マーケットでインスペクターパネル、テーマ、言語パック、ツールアダプターを追加できます。	설치한 확장이 없습니다. 마켓에서 검사 패널, 테마, 언어 팩 및 도구 어댑터를 추가하세요.	Keine Extras installiert. Im Katalog findest du Inspektor-Panels, Designs, Sprachpakete und Werkzeugadapter.
-项可用	disponibles	available	件利用可能	개 사용 가능	verfügbar
-浏览扩展	Parcourir les extensions	Browse add-ons	拡張を探す	확장 둘러보기	Extras durchsuchen
-安装前可查看来源、版本与所需权限。	Vérifiez la source, la version et les autorisations requises avant l’installation.	Review the source, version and required permissions before installing.	インストール前に配布元、バージョン、必要な権限を確認できます。	설치 전에 출처, 버전 및 필요한 권한을 확인하세요.	Prüfe vor der Installation Quelle, Version und benötigte Berechtigungen.
-打开市场	Ouvrir le catalogue	Open marketplace	マーケットを開く	마켓 열기	Katalog öffnen
 导入本地扩展	Importer une extension locale	Import local add-ons	ローカル拡張を読み込む	로컬 확장 가져오기	Lokale Extras importieren
 选择 JSON 文件或社区目录，载入后再确认安装。	Choisissez un fichier JSON ou un catalogue communautaire. Vérifiez son contenu avant de confirmer l’installation.	Choose a JSON file or community catalog. Review it before confirming installation.	JSON ファイルかコミュニティカタログを選び、内容を確認してからインストールしてください。	JSON 파일이나 커뮤니티 카탈로그를 선택하고 내용을 검토한 뒤 설치하세요.	Wähle eine JSON-Datei oder einen Community-Katalog. Prüfe den Inhalt und bestätige dann die Installation.
-选择文件	Choisir un fichier	Choose file	ファイルを選択	파일 선택	Datei wählen
 已启用	Activé	Enabled	有効	활성	Aktiv
 完整路径已隐藏	Chemin complet masqué	Full path hidden	フルパスは非表示です	전체 경로 숨김	Vollständiger Pfad ausgeblendet
 应用数据目录不可用	Dossier de données de l’application indisponible	App data folder unavailable	アプリのデータフォルダーは使用できません	앱 데이터 폴더를 사용할 수 없습니다	Datenordner nicht verfügbar
@@ -722,7 +715,6 @@ Stars 数据目录	Dossier de données de Stars	Stars data folder	Stars デー�
 设置…	Réglages…	Settings…	設定…	설정…	Einstellungen…
 退出 Stars	Quitter Stars	Quit Stars	Stars を終了	Stars 종료	Stars beenden
 主题不可用	Thème indisponible	Theme unavailable	テーマを使用できません	테마를 사용할 수 없습니다	Design nicht verfügbar
-语言不可用	Langue indisponible	Language unavailable	言語を使用できません	언어를 사용할 수 없습니다	Sprache nicht verfügbar
 插件不可用	Extension indisponible	Add-on unavailable	拡張機能を使用できません	확장 기능을 사용할 수 없습니다	Erweiterung nicht verfügbar
 插件已变化，请重新授权	L’extension a changé. Vérifiez et accordez à nouveau les autorisations.	The add-on has changed. Review permissions again.	拡張機能が変更されました。権限を再確認してください。	확장 기능이 변경되었습니다. 권한을 다시 확인하세요.	Die Erweiterung hat sich geändert. Berechtigungen erneut prüfen.
 插件未启用	Extension désactivée	Add-on disabled	拡張機能は無効です	확장 기능이 비활성화되었습니다	Erweiterung deaktiviert

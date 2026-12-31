@@ -2,28 +2,26 @@
 //! requires a second confirmation independent of installation.
 use super::*;
 use crate::extensions::{
-    self as library, Content, Invocation, Package, Settings,
-    locale::{LANGUAGES, translate},
-    themes::THEMES,
+    self as library, Content, Invocation, Package, Settings, locale::translate,
 };
 
 mod inspector;
+mod market;
+mod preferences;
+mod search;
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Page {
     #[default]
-    Themes,
-    Languages,
-    Market,
     Installed,
+    Market,
 }
 
 #[derive(Clone)]
 pub(super) enum Action {
-    Back,
-    Page(Page),
-    Theme(usize),
-    Language(usize),
+    Open(Page),
+    ClearSearch,
+    Permissions(String),
     Import,
     Browse,
     Install(String),
@@ -33,10 +31,12 @@ pub(super) enum Action {
     Run(String),
     Confirm,
     Cancel,
-    Dismiss,
+    DismissOutput,
+    DismissNotice,
 }
 enum Approval {
-    Install(Box<Package>, String),
+    Install(Box<Package>, String, Page),
+    Permissions(String),
     Remove(String),
     Run(String, Invocation),
 }
@@ -46,11 +46,15 @@ pub(super) struct State {
     pub(super) read_only: bool,
     catalog: Vec<Package>,
     page: Page,
+    pub(super) scroll: ScrollHandle,
+    query: chat::Editor,
+    searching: bool,
+    viewport: Rc<single_line::Viewport>,
     approval: Option<Approval>,
     active_panel: Option<String>,
     working: bool,
     output: Option<String>,
-    message: Option<String>,
+    import_notice: bool,
 }
 impl Default for State {
     fn default() -> Self {
@@ -65,37 +69,49 @@ impl Default for State {
 }
 impl State {
     pub(super) fn from_path(path: Option<PathBuf>) -> Self {
-        let (settings, message) = match path.as_deref().map(Settings::load).transpose() {
-            Ok(loaded) => (loaded.unwrap_or_default(), None),
-            Err(err) => (
-                Settings::default(),
-                Some(crate::redaction::redact(&format!("{err:#}"))),
-            ),
+        let (settings, read_only) = match path.as_deref().map(Settings::load).transpose() {
+            Ok(loaded) => (loaded.unwrap_or_default(), false),
+            Err(_) => (Settings::default(), true),
         };
         settings.apply();
         Self {
             settings,
             path,
-            read_only: message.is_some(),
+            read_only,
             catalog: library::catalog(),
             page: Page::default(),
+            scroll: ScrollHandle::new(),
+            query: Default::default(),
+            searching: false,
+            viewport: Default::default(),
             approval: None,
             active_panel: None,
             working: false,
             output: None,
-            message,
+            import_notice: false,
         }
     }
 
-    pub(super) fn catalog_size(&self) -> usize {
-        self.catalog.len()
+    pub(super) fn reset_view(&mut self) {
+        self.show(Page::Installed);
     }
 
-    fn package(&self, id: &str) -> Option<&Package> {
-        self.catalog
-            .iter()
-            .find(|p| p.id == id)
-            .or_else(|| self.settings.installed.get(id).map(|p| &p.package))
+    fn show(&mut self, page: Page) {
+        self.import_notice = false;
+        self.page = page;
+        self.approval = None;
+        self.searching = false;
+        self.query = Default::default();
+        self.scroll.set_offset(Point::default());
+    }
+
+    // Re-enabling a disabled add-on must never install a different manifest
+    // from a newly imported catalog, even when the ids are identical.
+    fn package(&self, source: Page, id: &str) -> Option<&Package> {
+        match source {
+            Page::Installed => self.settings.installed.get(id).map(|entry| &entry.package),
+            Page::Market => self.catalog.iter().find(|p| p.id == id),
+        }
     }
 }
 
@@ -140,6 +156,7 @@ impl Workspace {
 
     fn load_extensions(&mut self, path: PathBuf, cx: &mut Cx) {
         if self.extensions.working {
+            self.error = Some("请等待当前操作完成".ui_text().to_string());
             return;
         }
         self.extensions.working = true;
@@ -151,10 +168,12 @@ impl Workspace {
                 state.working = false;
                 match result {
                     Ok(packages) => {
-                        state.catalog = library::catalog();
-                        state.catalog.extend(packages);
-                        state.page = Page::Market;
-                        state.message = Some("已载入目录，尚未授权".ui_text().to_string());
+                        state.catalog = packages;
+                        state.catalog.extend(library::catalog());
+                        if state.approval.is_none() {
+                            state.show(Page::Market);
+                            state.import_notice = true;
+                        }
                     }
                     Err(e) => w.error = Some(crate::redaction::redact(&format!("{e:#}"))),
                 }
@@ -173,23 +192,34 @@ impl Workspace {
     fn extension_change(&mut self, action: Action, cx: &mut Cx) -> anyhow::Result<()> {
         use self::Action::*;
         use anyhow::{Context as _, ensure};
+        self.settings.searching = false;
+        self.extensions.blur_search();
+        self.marked.clear();
         if !matches!(action, Confirm) {
             self.extensions.approval = None;
         }
-        if !matches!(action, Dismiss) {
-            self.extensions.message = None;
-        }
         match action {
-            Back => self.route_deck(None),
-            Page(p) => {
-                self.extensions.page = p;
-                self.extensions.output = None;
+            Open(page) => {
+                if !self.showing_extensions() {
+                    self.open_settings_page(settings::Page::Extensions);
+                }
+                self.extensions.show(page);
+            }
+            ClearSearch => {
+                self.extensions.query = Default::default();
+                self.extensions.searching = true;
+                self.extensions.scroll.set_offset(Point::default());
+            }
+            Permissions(id) => {
+                ensure!(
+                    self.extensions.settings.installed.contains_key(&id),
+                    "插件不可用".ui_text()
+                );
+                self.extensions.approval = Some(Approval::Permissions(id));
             }
             Cancel => (),
-            Dismiss => {
-                self.extensions.message = None;
-                self.extensions.output = None;
-            }
+            DismissOutput => self.extensions.output = None,
+            DismissNotice => self.extensions.import_notice = false,
             Import => self.field(
                 &"社区插件目录或 JSON 路径".ui_text(),
                 "",
@@ -219,26 +249,15 @@ impl Workspace {
                 })
                 .detach();
             }
-            Theme(i) => {
-                ensure!(i < THEMES.len(), "主题不可用".ui_text());
-                let mut next = self.extensions.settings.clone();
-                next.choose_theme(i);
-                self.save_extensions(next, cx)?;
-            }
-            Language(i) => {
-                ensure!(i <= languages::SYSTEM, "语言不可用".ui_text());
-                let mut next = self.extensions.settings.clone();
-                languages::select(&mut next, i);
-                self.save_extensions(next, cx)?;
-            }
             Install(id) => {
+                let source = self.extensions.page;
                 let p = self
                     .extensions
-                    .package(&id)
+                    .package(source, &id)
                     .context("插件不可用".ui_text())?
                     .clone();
                 let digest = p.digest();
-                self.extensions.approval = Some(Approval::Install(Box::new(p), digest));
+                self.extensions.approval = Some(Approval::Install(Box::new(p), digest, source));
             }
             Disable(id) => {
                 let mut next = self.extensions.settings.clone();
@@ -259,7 +278,7 @@ impl Workspace {
                 match package.content {
                     Content::Panel { .. } => {
                         self.extensions.active_panel = Some(id);
-                        self.deck = None;
+                        self.route_deck(None);
                         self.dialog.active = None;
                         self.open_tab(InspectorTab::Extension);
                     }
@@ -272,6 +291,9 @@ impl Workspace {
                 }
             }
             Run(id) => {
+                if !self.showing_extensions() {
+                    self.open_settings_page(settings::Page::Extensions);
+                }
                 ensure!(!self.extensions.working, "请等待当前操作完成".ui_text());
                 let Some(Content::Adapter { tool }) =
                     self.extensions.settings.enabled(&id).map(|p| &p.content)
@@ -286,15 +308,18 @@ impl Workspace {
                     return Ok(());
                 };
                 match approval {
-                    Approval::Install(pkg, digest) => {
+                    Approval::Permissions(_) => (),
+                    Approval::Install(pkg, digest, source) => {
                         ensure!(
-                            self.extensions.package(&pkg.id) == Some(&pkg),
+                            self.extensions.package(source, &pkg.id) == Some(&pkg),
                             "插件已变化，请重新授权".ui_text()
                         );
                         let mut next = self.extensions.settings.clone();
                         next.install(*pkg, &digest)?;
                         self.save_extensions(next, cx)?;
-                        self.extensions.page = self::Page::Installed;
+                        if source == Page::Market {
+                            self.extensions.show(Page::Installed);
+                        }
                         self.validate_extension_panel();
                     }
                     Approval::Remove(id) => {
@@ -318,6 +343,7 @@ impl Workspace {
                         );
                         self.extensions.working = true;
                         self.extensions.output = None;
+                        self.extensions.scroll.set_offset(Point::default());
                         let task = cx.background_spawn(async move { invocation.execute() });
                         cx.spawn(async move |this, cx| {
                             let result = task.await;
@@ -343,7 +369,6 @@ impl Workspace {
         Ok(())
     }
 }
-mod market;
 
 #[cfg(test)]
 mod tests;

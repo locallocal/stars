@@ -98,8 +98,13 @@ impl Workspace {
                 .child(label(pkg.name.clone(), MAIN, Role::Heading).truncate())
                 .child(grow())
                 .child(
-                    self.button("manage-extension", Act::Deck(Some(Deck::Extensions)), cx)
-                        .child(label("管理", BLUE, Role::Body)),
+                    self.button(
+                        "manage-extension",
+                        Act::Extensions(Action::Open(Page::Installed)),
+                        cx,
+                    )
+                    .debug_selector(|| "manage-extension".into())
+                    .child(label("管理", BLUE, Role::Body)),
                 ),
         );
         for section in sections {

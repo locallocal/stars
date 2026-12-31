@@ -49,9 +49,7 @@ fn keyboard_search_and_escape_preserve_the_active_session(cx: &mut TestAppContex
 }
 
 #[gpui::test]
-fn picker_clicks_and_keyboard_update_the_same_theme_and_locale_as_extensions(
-    cx: &mut TestAppContext,
-) {
+fn general_pickers_update_the_active_theme_and_language(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
     cx.simulate_resize(size(px(1360.), px(860.)));
     act(&view, cx, open());
@@ -79,11 +77,9 @@ fn picker_clicks_and_keyboard_update_the_same_theme_and_locale_as_extensions(
     act(&view, cx, Act::Settings(Action::Mode(Some(true))));
     act(&view, cx, Act::Settings(Action::Mode(Some(false))));
     assert_eq!(view.read_with(cx, |w, _| w.extensions.settings.theme), 2);
-    act(
-        &view,
-        cx,
-        Act::Extensions(crate::ui::extensions::Action::Theme(11)),
-    );
+    act(&view, cx, Act::Settings(Action::Mode(Some(true))));
+    click(cx, "theme-light");
+    click(cx, "option-11");
     assert!(themes::is_light());
     assert_eq!(
         view.read_with(cx, |w, _| w.extensions.settings.palette_index(true)),
@@ -245,18 +241,15 @@ fn layout_is_restored_only_when_enabled(cx: &mut TestAppContext) {
 fn all_pages_render_at_minimum_size_without_sending_terminal_input(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     cx.simulate_resize(size(px(720.), px(480.)));
-    for lang in 0..crate::extensions::locale::LANGUAGES.len() {
-        act(
-            &view,
-            cx,
-            Act::Extensions(crate::ui::extensions::Action::Language(lang)),
-        );
+    for lang in 0..locale::LANGUAGES.len() {
+        locale::activate(lang, Default::default());
         for page in Page::ALL {
             act(&view, cx, Act::Settings(settings::Action::Open(page)));
             cx.simulate_input("text");
             assert_eq!(view.read_with(cx, |w, _| w.settings.page), page);
         }
     }
+    locale::activate(0, Default::default());
     assert!(
         !rx.try_iter()
             .any(|c| matches!(c, Cmd::Input(..) | Cmd::Start(..) | Cmd::Deliver(..)))
@@ -359,9 +352,14 @@ fn language_search_persists_without_changing_running_sessions(cx: &mut TestAppCo
 
 #[gpui::test]
 fn installed_language_packs_can_be_reselected_and_disabled(cx: &mut TestAppContext) {
-    use crate::ui::extensions::Action as Extension;
+    use crate::ui::extensions::{Action as Extension, Page as ExtensionPage};
     let (view, cx, _rx) = fixture(cx);
     let id = "stars.fr-nav";
+    act(
+        &view,
+        cx,
+        Act::Extensions(Extension::Open(ExtensionPage::Market)),
+    );
     act(&view, cx, Act::Extensions(Extension::Install(id.into())));
     act(&view, cx, Act::Extensions(Extension::Confirm));
     cx.simulate_resize(size(px(1360.), px(860.)));
@@ -374,8 +372,14 @@ fn installed_language_packs_can_be_reselected_and_disabled(cx: &mut TestAppConte
     cx.simulate_keystrokes("enter");
     assert_eq!(locale::translate("星使").as_deref(), Some("Assistants"));
     assert_eq!(locale::translate("设置").as_deref(), Some("Réglages"));
+    act(
+        &view,
+        cx,
+        Act::Extensions(Extension::Open(ExtensionPage::Installed)),
+    );
     act(&view, cx, Act::Extensions(Extension::Disable(id.into())));
     assert_eq!(locale::active_index(), 3);
+    act(&view, cx, open());
     click(cx, "select-language");
     cx.simulate_input("fr-nav");
     cx.simulate_keystrokes("enter");

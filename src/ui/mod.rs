@@ -114,7 +114,6 @@ fn compact(n: u64) -> String {
 enum Deck {
     Settings,
     Hosts,
-    Extensions,
     Remote,
     Runs,
     Race,

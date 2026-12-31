@@ -6,7 +6,7 @@ use crate::{
     session::Quota,
     terminal_settings::CursorShape,
     ui::{
-        Act, Cmd, Deck, Dialog, extensions as market, settings,
+        Act, Cmd, Dialog, extensions as market, settings,
         tests::{act, fixture},
     },
 };
@@ -186,23 +186,32 @@ fn settings_navigate_to_approval_without_silently_granting_permissions(cx: &mut 
         }
     }
     let id = "stars.change-dock";
-    act(&view, cx, more(Action::Extensions(market::Page::Market)));
-    assert!(view.read_with(cx, |w, _| w.deck == Some(Deck::Extensions)));
+    act(
+        &view,
+        cx,
+        Act::Extensions(market::Action::Open(market::Page::Market)),
+    );
+    assert!(view.read_with(cx, |w, _| w.showing_extensions()));
     act(
         &view,
         cx,
         Act::Extensions(market::Action::Install(id.into())),
     );
+    assert!(view.read_with(cx, |w, _| w.extensions.settings.installed.is_empty()));
     act(&view, cx, Act::Extensions(market::Action::Confirm));
-    act(&view, cx, Act::Extensions(market::Action::Back));
-    act(&view, cx, open(Page::Extensions));
+    assert!(view.read_with(cx, |w, _| w.showing_extensions()
+        && w.extensions.settings.enabled(id).is_some()));
     act(
         &view,
         cx,
         Act::Extensions(market::Action::Disable(id.into())),
     );
-    act(&view, cx, more(Action::Enable(id.into())));
-    assert!(view.read_with(cx, |w, _| w.deck == Some(Deck::Extensions)
+    act(
+        &view,
+        cx,
+        Act::Extensions(market::Action::Install(id.into())),
+    );
+    assert!(view.read_with(cx, |w, _| w.showing_extensions()
         && w.extensions.settings.enabled(id).is_none()));
     act(&view, cx, Act::Extensions(market::Action::Confirm));
     assert!(view.read_with(cx, |w, _| w.extensions.settings.enabled(id).is_some()));

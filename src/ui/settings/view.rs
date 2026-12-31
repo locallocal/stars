@@ -95,9 +95,13 @@ impl Workspace {
                 cx,
             );
             nav = nav.child(
-                Sidebar::item(button, symbol, text, on).when(page == Page::General, |d| {
-                    d.debug_selector(|| "sidebar-first".into())
-                }),
+                Sidebar::item(button, symbol, text, on)
+                    .when(page == Page::Extensions, |d| {
+                        d.debug_selector(|| "settings-extensions".into())
+                    })
+                    .when(page == Page::General, |d| {
+                        d.debug_selector(|| "sidebar-first".into())
+                    }),
             );
         }
         let empty = !state.searching && state.query.is_empty();
@@ -232,6 +236,10 @@ impl Workspace {
                         .child(label("恢复默认值", MAIN, Role::Body)),
                 );
         }
+        let extensions = page == Page::Extensions && !hits;
+        if extensions {
+            header = header.child(self.extension_imports(w, cx));
+        }
         let body = col()
             .id((
                 "settings-body",
@@ -241,7 +249,14 @@ impl Workspace {
             .w_full()
             .min_h_0()
             .overflow_y_scroll()
-            .pt(px(if height < 660. { 16. } else { 24. }))
+            .when(extensions, |d| d.track_scroll(&self.extensions.scroll))
+            .pt(px(if extensions {
+                14.
+            } else if height < 660. {
+                16.
+            } else {
+                24.
+            }))
             .pb(px(30.))
             .when(self.extensions.read_only, |d| {
                 d.child(
@@ -270,14 +285,17 @@ impl Workspace {
             .bg(rgb(CANVAS))
             .child(self.settings_sidebar(side, cx))
             .child(
-                col()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .items_center()
-                    .child(col().w(px(w)).h_full().child(header).child(body)),
+                col().flex_1().min_w_0().h_full().items_center().child(
+                    col()
+                        .w(px(w))
+                        .h_full()
+                        .child(header)
+                        .when(extensions, |d| d.child(self.extension_toolbar(w, cx)))
+                        .child(body),
+                ),
             )
             .child(self.resize_handle(layout::Panel::Sidebar, side, cx))
+            .when(extensions, |d| d.children(self.extension_approval(cx)))
             .when_some(self.settings.menu.as_ref(), |d, menu| {
                 d.child(self.preference_menu(menu, cx))
             })
