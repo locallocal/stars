@@ -1,0 +1,114 @@
+<p align="center">
+  <img src="assets/Stars.svg" width="112" height="112" alt="Stars 应用图标">
+</p>
+
+<h1 align="center">Stars</h1>
+
+<p align="center"><strong>让多个编程助手并行工作的原生桌面应用</strong></p>
+
+<p align="center">
+  <a href="README.md">English</a> · <strong>简体中文</strong>
+</p>
+
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="docs/workspace.md">工作台指南</a> ·
+  <a href="#手机伴侣">手机伴侣</a> ·
+  <a href="#构建与测试">构建与测试</a>
+</p>
+
+在一个窗口里运行 Codex、Claude Code 和本地 Shell。给每个 Agent 分配独立的 Git 工作树，对比各自的改动，再把逐行批注发回对应的会话。
+
+![Stars 工作台中，Codex 正在修复结算页的运费计算，右侧展示项目文件](docs/images/workspace-zh.png)
+
+*截图使用虚构的结算项目和模拟用量数据。*
+
+## 快速开始
+
+如果已有 **`Stars.app`**，直接双击打开，跳到下方的操作步骤。
+
+**从源码运行**需要 macOS 13 或更高版本、Git、稳定版 Rust，以及包含 Swift 编译器和 macOS SDK 的 Xcode。在仓库根目录运行以下命令，即可用 Stars 打开当前目录。
+
+```sh
+cargo run --locked -- .
+```
+
+首次构建会下载 Cargo 依赖和 Ghostty VT 框架。无需另装 Ghostty 应用，使用内置终端也无需模型账号。
+
+1. **打开项目。** 按 **⌘O** 选择目录，按 **⌘T** 启动 Shell。如果打开的是 Git 仓库，可以先运行 `git status`。
+2. **启动 Agent。** 先单独安装并登录常用的 CLI。按 **⌘N**，选择带绿点的程序。若显示「未检测到」，点「配置 → 选择程序」指定可执行文件。
+3. **审阅改动。** 按 **⌘⇧J** 在同一会话的 Terminal 和 Chat 之间切换。打开右侧的 **Diff**，选择文件，点击增删行即可批注。按 **Esc** 返回会话。
+
+Stars 提供[十款 CLI 预设](docs/workspace.md#接入-cli)。登录、模型请求与计费由各 CLI 自行处理。桌面端可在「扩展 → 语言」切换界面语言。
+
+## 多会话协作
+
+| 想做什么 | macOS 操作 |
+| --- | --- |
+| 一边让 Agent 改代码，一边看测试输出 | 打开 Shell，按 **⌘⇧D** 向右分屏，或按 **⌘⌥⇧D** 向下分屏。 |
+| 在独立目录尝试另一种方案 | 选择「新建隔离工作树」。Stars 从当前 `HEAD` 建立新分支，未提交的改动留在原目录。 |
+| 请另一个 Agent 审查或接手 | 按 **⌘⇧R** 发起独立审查，或按 **⌘⇧H** 交接任务。核对新会话里的草稿后再发送。 |
+| 找到会话或文件 | 按 **⌘K** 输入名称。按 **⌘.** 在运行中的会话间轮换。 |
+| 查看用量 | 按 **⌘⇧O** 打开观星台，按项目、Agent、账号或模型筛选。仅在 CLI 提供费用数据时显示金额。 |
+
+<details>
+<summary>查看观星台截图，了解全年活跃度、近七天用量和账号配额</summary>
+
+![观星台的年度热力图、每日 Token 用量和账号配额](docs/images/observatory-zh.png)
+
+</details>
+
+[工作台指南](docs/workspace.md)还介绍了[开发与审阅](docs/workspace.md#开发与审阅)、[命令行与工作树配方](docs/workspace.md#命令行与自动化)、[完整快捷键](docs/workspace.md#常用操作)和[本地数据存储](docs/workspace.md#本地数据)。
+
+## 手机伴侣
+
+通过 iOS、Android 或浏览器查看会话进度、处理待审批任务，也可以在提交前逐行核对 Git 暂存区的变更。
+
+<p align="center">
+  <img src="docs/images/companion-feed.png" width="32%" alt="动态页中的部署审批与优惠券测试结果">
+  <img src="docs/images/companion-sessions.png" width="32%" alt="配对主机上正在运行的 Codex 和 Claude Code 会话">
+  <img src="docs/images/companion-diff.png" width="32%" alt="提交前核对运费修复的暂存区 Diff 和提交说明">
+</p>
+
+<p align="center">
+  <a href="docs/images/companion-feed.png">动态与审批</a> ·
+  <a href="docs/images/companion-sessions.png">在线会话</a> ·
+  <a href="docs/images/companion-diff.png">暂存区变更</a>
+</p>
+
+**在本机试用**时，点「接管 → 开启服务 → 生成配对码」。在同一台电脑的浏览器打开 <http://127.0.0.1:7827/>，三分钟内输入 8 位一次性配对码。接管服务默认关闭。
+
+**从手机连接**时，需先配置手机能访问的[私网 HTTPS 入口](docs/companion.md)。配对后的设备可以审批任务、提交暂存区改动，请只配对你信任的设备。
+
+## 更多用法
+
+| 指南 | 可以做什么 |
+| --- | --- |
+| [星阵编排](docs/runs.md) · [竞速](docs/race.md) | 把任务拆成有依赖关系的步骤，或让 2–5 款不同的 Agent 从同一提交出发，对比改动和测试结果。 |
+| [任务](docs/integrations.md) · [星使](docs/bots.md) | 从 GitHub、Linear、Jira 工单、PR 评论或 CI 失败记录发起任务，也能让星使定期执行。 |
+| [主机](docs/hosts.md) · [远程接管](docs/remote.md) | 连接 SSH 主机或容器。需要在笔记本合盖后继续工作时，可在另一台常开主机运行 `stars daemon`。 |
+| [伴侣](docs/companion.md) · [消息桥接](docs/bridge.md) | 配对设备，或通过 Slack、飞书和企业微信派发任务、处理审批。 |
+| [扩展](docs/extensions.md) | 选择 16 套主题和 6 种界面语言，安装扩展前可以查看来源和所需权限。 |
+
+## 构建与测试
+
+Stars [v1.0.0](Cargo.toml) 使用 Rust、GPUI、Ghostty VT 和 SQLite。macOS 预览助手使用 Swift 和 WebKit。如果想生成可双击打开的应用，先退出正在运行的开发实例，再在仓库根目录执行以下命令。
+
+```sh
+scripts/package-macos.sh --release
+open dist/Stars.app
+```
+
+脚本会为当前 Mac 的架构生成 `dist/Stars.app`。本地构建使用 ad hoc 签名，未经 Apple 公证。Apple Silicon 与 Intel 双架构打包、正式签名和各平台验证进度见 [macOS 发布说明](docs/release.md)及 [Windows 与 Linux 构建指南](docs/release-windows-linux.md)。
+
+在仓库根目录执行常规检查和测试。
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+[源码索引](docs/workspace.md#源码索引) · [可选集成测试](docs/workspace.md#验证)
+
+工作台布局参考了 [One](https://one.stormzhang.com/)。
