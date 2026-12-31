@@ -130,13 +130,40 @@ pub fn available(id: &str) -> bool {
 #[derive(Debug)]
 pub enum Event {
     Output(Vec<u8>),
+    Delivered(String),
     Exit(u32),
     Error(String),
 }
 
+struct InputPacket {
+    bytes: Vec<u8>,
+    confirmation: Option<String>,
+}
+
+// A queue slot is not a delivery receipt. Keep the original text attached to
+// the same packet as its encoded bytes until every byte has reached the PTY.
+fn write_input(
+    mut writer: impl Write,
+    rx: mpsc::Receiver<InputPacket>,
+    stopped: &AtomicBool,
+    emit: impl Fn(Event),
+) {
+    for packet in rx {
+        if let Err(err) = writer.write_all(&packet.bytes).and_then(|_| writer.flush()) {
+            if packet.confirmation.is_some() || !stopped.load(Ordering::Acquire) {
+                emit(Event::Error(err.to_string()));
+            }
+            break;
+        }
+        if let Some(text) = packet.confirmation {
+            emit(Event::Delivered(text));
+        }
+    }
+}
+
 pub struct Pty {
     master: Box<dyn MasterPty + Send>,
-    input: SyncSender<Vec<u8>>,
+    input: SyncSender<InputPacket>,
     pid: u32,
     closing: bool,
     exited: Arc<AtomicBool>,
@@ -152,13 +179,65 @@ fn size(cols: u16, rows: u16) -> PtySize {
     }
 }
 
+// Profiles are separate CLI environments. Do not copy credentials, provider
+// configuration or an agent socket from the desktop login environment.
+fn isolate(cmd: &mut CommandBuilder, home: &Path) -> Result<()> {
+    cmd.env_clear();
+    for key in [
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "TZ",
+        "SystemRoot",
+        "WINDIR",
+        "COMSPEC",
+        "PATHEXT",
+    ] {
+        if let Some(v) = env::var_os(key) {
+            cmd.env(key, v);
+        }
+    }
+    for k in ["HOME", "USERPROFILE", "CFFIXED_USER_HOME"] {
+        cmd.env(k, home);
+    }
+    for (key, name) in [
+        ("XDG_CONFIG_HOME", ".config"),
+        ("XDG_CACHE_HOME", ".cache"),
+        ("XDG_STATE_HOME", ".local/state"),
+        ("XDG_DATA_HOME", ".local/share"),
+        ("CODEX_HOME", ".codex"),
+        ("CLAUDE_CONFIG_DIR", ".claude"),
+        ("KIMI_CODE_HOME", ".kimi-code"),
+        ("PI_CODING_AGENT_DIR", ".pi/agent"),
+        ("APPDATA", "AppData/Roaming"),
+        ("LOCALAPPDATA", "AppData/Local"),
+        ("TMPDIR", "tmp"),
+        ("TEMP", "tmp"),
+        ("TMP", "tmp"),
+    ] {
+        let dir = home.join(name);
+        ensure!(!dir.is_symlink(), "配置目录不能是软链接");
+        std::fs::create_dir_all(&dir)?;
+        ensure!(
+            dir.canonicalize()?.starts_with(home),
+            "配置目录超出了账号范围"
+        );
+        cmd.env(key, dir);
+    }
+    Ok(())
+}
+
 impl Pty {
     pub fn spawn(
         id: &str,
         cwd: &Path,
         configured: Option<&Path>,
-        cols: u16,
-        rows: u16,
+        profile_home: Option<&Path>,
+        hook: Option<&Path>,
+        dimensions: (u16, u16),
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Self> {
         let dirs = search_path();
@@ -210,14 +289,21 @@ impl Pty {
         {
             cmd.arg("-l");
         }
+        if let Some(home) = profile_home {
+            isolate(&mut cmd, home)?;
+        }
         cmd.cwd(cwd);
         cmd.env("PWD", cwd);
         cmd.env("PATH", env::join_paths(dirs)?);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "Stars");
+        cmd.env_remove("STARS_EVENT_SOCKET");
+        if let Some(path) = hook {
+            cmd.env("STARS_EVENT_SOCKET", path);
+        }
         cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
-        Self::start(cmd, size(cols, rows), emit)
+        Self::start(cmd, size(dimensions.0, dimensions.1), emit)
     }
 
     fn start(
@@ -227,7 +313,7 @@ impl Pty {
     ) -> Result<Self> {
         let pair = native_pty_system().openpty(dimensions)?;
         let mut reader = pair.master.try_clone_reader()?;
-        let mut writer = pair.master.take_writer()?;
+        let writer = pair.master.take_writer()?;
         let mut child = pair.slave.spawn_command(cmd)?;
         drop(pair.slave);
         let Some(pid) = child.process_id().filter(|&p| p > 1) else {
@@ -238,7 +324,7 @@ impl Pty {
 
         // Blocking stdin must never stall other sessions (e.g. on Ctrl-S or
         // a large paste). Bound the backlog and report pressure to the caller.
-        let (input, rx) = mpsc::sync_channel::<Vec<u8>>(256);
+        let (input, rx) = mpsc::sync_channel(256);
         let (drained_tx, drained) = mpsc::channel();
         let exited = Arc::new(AtomicBool::new(false));
         let session = Self {
@@ -254,16 +340,7 @@ impl Pty {
         let emit = Arc::new(emit);
         let write_event = emit.clone();
         let stopped = exited.clone();
-        thread::spawn(move || {
-            while let Ok(bytes) = rx.recv() {
-                if let Err(err) = writer.write_all(&bytes).and_then(|_| writer.flush()) {
-                    if !stopped.load(Ordering::Acquire) {
-                        write_event(Event::Error(err.to_string()));
-                    }
-                    break;
-                }
-            }
-        });
+        thread::spawn(move || write_input(writer, rx, &stopped, |ev| write_event(ev)));
         let read_event = emit.clone();
         thread::spawn(move || {
             let mut buf = [0; 16 * 1024];
@@ -302,13 +379,25 @@ impl Pty {
     }
 
     pub fn write(&self, bytes: &[u8]) -> Result<()> {
+        self.enqueue(InputPacket {
+            bytes: bytes.to_vec(),
+            confirmation: None,
+        })
+    }
+
+    pub fn deliver(&self, bytes: Vec<u8>, text: String) -> Result<()> {
+        self.enqueue(InputPacket {
+            bytes,
+            confirmation: Some(text),
+        })
+    }
+
+    fn enqueue(&self, packet: InputPacket) -> Result<()> {
         ensure!(!self.exited.load(Ordering::Acquire), "会话已退出");
-        self.input
-            .try_send(bytes.to_vec())
-            .map_err(|err| match err {
-                mpsc::TrySendError::Full(_) => anyhow::anyhow!("终端输入队列已满"),
-                mpsc::TrySendError::Disconnected(_) => anyhow::anyhow!("终端输入已关闭"),
-            })
+        self.input.try_send(packet).map_err(|err| match err {
+            mpsc::TrySendError::Full(_) => anyhow::anyhow!("终端输入队列已满"),
+            mpsc::TrySendError::Disconnected(_) => anyhow::anyhow!("终端输入已关闭"),
+        })
     }
 
     pub fn resize(&self, cols: u16, rows: u16) -> Result<()> {
@@ -544,6 +633,73 @@ mod tests {
     }
 
     #[test]
+    fn only_acknowledge_complete_flushed_chat_packets() -> Result<()> {
+        #[derive(Default)]
+        struct Sink(Vec<u8>);
+        impl Write for Sink {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                let n = buf.len().min(2);
+                self.0.extend_from_slice(&buf[..n]);
+                Ok(n)
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                if self.0.ends_with(b"stop") {
+                    return Err(io::Error::other("flush failed"));
+                }
+                Ok(())
+            }
+        }
+        let (tx, rx) = mpsc::channel();
+        for (bytes, confirmation) in [
+            ("key", None),
+            ("encoded", Some("原始消息")),
+            ("stop", Some("未送达")),
+        ] {
+            tx.send(InputPacket {
+                bytes: bytes.as_bytes().to_vec(),
+                confirmation: confirmation.map(str::to_owned),
+            })
+            .unwrap();
+        }
+        drop(tx);
+        let (events, output) = mpsc::channel();
+        let mut sink = Sink::default();
+        write_input(&mut sink, rx, &AtomicBool::new(false), |e| {
+            events.send(e).unwrap()
+        });
+        assert_eq!(sink.0, b"keyencodedstop");
+        assert!(matches!(output.try_recv()?,Event::Delivered(t) if t=="原始消息"));
+        assert!(matches!(output.try_recv()?,Event::Error(e) if e=="flush failed"));
+        assert!(output.try_recv().is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn delivery_receipt_uses_original_text_on_real_pty() -> Result<()> {
+        let (pty, rx) = test_session(
+            "stty -echo; echo READY; read value; echo got:$value; read end",
+            &env::temp_dir(),
+        )?;
+        read_until(&rx, b"READY")?;
+        pty.deliver(b"sent value\r".to_vec(), "sent\nvalue".into())?;
+        let mut delivered = false;
+        let mut output = Vec::new();
+        while !delivered || !String::from_utf8_lossy(&output).contains("got:sent value") {
+            match rx.recv_timeout(WAIT)? {
+                Event::Output(b) => output.extend(b),
+                Event::Delivered(text) => {
+                    assert_eq!(text, "sent\nvalue");
+                    delivered = true;
+                }
+                other => bail!("unexpected event {other:?}"),
+            }
+        }
+        pty.write(b"end\r")?;
+        assert!(matches!(rx.recv_timeout(WAIT)?, Event::Exit(0)));
+        Ok(())
+    }
+
+    #[test]
     fn launchers_are_ordered_and_reject_unknown_programs() {
         assert_eq!(
             PRESETS.iter().map(|p| p.id).collect::<Vec<_>>(),
@@ -649,6 +805,27 @@ mod tests {
     }
 
     #[test]
+    fn isolated_profiles_have_distinct_homes_and_no_inherited_keys() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        for n in ["work", "personal"] {
+            let home = temp.path().canonicalize()?.join(n);
+            std::fs::create_dir(&home)?;
+            let mut cmd = CommandBuilder::new("/bin/sh");
+            cmd.env("OPENAI_API_KEY", "test-marker");
+            cmd.env("SSH_AUTH_SOCK", "test-agent");
+            isolate(&mut cmd, &home)?;
+            assert_eq!(cmd.get_env("HOME"), Some(home.as_os_str()));
+            assert_eq!(
+                cmd.get_env("CODEX_HOME"),
+                Some(home.join(".codex").as_os_str())
+            );
+            assert!(cmd.get_env("OPENAI_API_KEY").is_none());
+            assert!(cmd.get_env("SSH_AUTH_SOCK").is_none());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn all_ten_launchers_forward_the_selected_working_directory() -> Result<()> {
         use std::os::unix::fs::PermissionsExt;
         let agents = &PRESETS[..10];
@@ -661,7 +838,7 @@ mod tests {
                 let fixture = root.join(id);
                 assert_eq!(resolve(id, &search_path()).as_ref(), Some(&fixture));
                 let (tx, rx) = mpsc::channel();
-                let _pty = Pty::spawn(id, &root, None, 80, 24, move |ev| {
+                let _pty = Pty::spawn(id, &root, None, None, None, (80, 24), move |ev| {
                     let _ = tx.send(ev);
                 })?;
                 let output = read_until(&rx, b"!")?;

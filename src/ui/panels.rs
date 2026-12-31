@@ -1,0 +1,372 @@
+use super::chat::Action as Chat;
+use super::*;
+use crate::telemetry::Quota;
+
+pub(super) fn remaining(q: Quota) -> String {
+    let t = q.resets_at - chrono::Local::now().timestamp();
+    if q.resets_at == 0 {
+        "—".into()
+    } else if t <= 0 {
+        "更新中".into()
+    } else if t >= 86400 {
+        format!("{}d{:02}h", t / 86400, t % 86400 / 3600)
+    } else {
+        format!("{}h{:02}m", t / 3600, t % 3600 / 60)
+    }
+}
+pub(super) fn tree(sessions: &[Session], root: &Path) -> Vec<(usize, usize)> {
+    let mut children: HashMap<Option<i64>, Vec<usize>> = HashMap::new();
+    for (i, s) in sessions.iter().enumerate().filter(|(_, s)| s.root == root) {
+        let parent = s
+            .link
+            .parent
+            .filter(|p| sessions.iter().any(|s| s.id == *p && s.root == root));
+        children.entry(parent).or_default().push(i);
+    }
+    let mut seen = HashSet::new();
+    let mut stack = vec![(None, 0)];
+    let mut out = vec![];
+    while let Some((id, depth)) = stack.pop() {
+        if let Some(indices) = children.get(&id) {
+            for &i in indices.iter().rev() {
+                if seen.insert(i) {
+                    stack.push((Some(sessions[i].id), depth + 1));
+                }
+            }
+        }
+        if let Some(id) = id
+            && let Some(i) = sessions.iter().position(|s| s.id == id)
+        {
+            out.push((i, depth - 1));
+        }
+    }
+    out
+}
+impl Workspace {
+    pub(super) fn profile_label(&self, id: i64) -> String {
+        self.profiles
+            .iter()
+            .find(|p| p.id == id)
+            .map_or("默认".into(), |p| p.label.clone())
+    }
+    pub(super) fn quota_strip(&self) -> Div {
+        let l = self.active().and_then(|s| {
+            self.limits
+                .iter()
+                .find(|l| l.profile == s.link.profile && l.agent == s.agent)
+        });
+        let mut bar = row().gap(px(10.)).flex_shrink_0();
+        for (key, q, k) in [
+            ("5h", l.and_then(|l| l.five), 0),
+            ("7d", l.and_then(|l| l.week), 1),
+        ] {
+            let hint = if l.is_some_and(|l| l.local[k]) {
+                "*"
+            } else {
+                ""
+            };
+            let text = q.map_or_else(
+                || format!("{key} —"),
+                |q| format!("{key}{hint} {:.0}% {}", q.used_pct, remaining(q)),
+            );
+            let c = match q {
+                Some(q) if q.used_pct >= 95. => RED,
+                Some(q) if q.used_pct >= 85. => GOLD,
+                Some(_) => BLUE,
+                None => MUTED,
+            };
+            bar = bar.child(mono(text, c, 10.).w(px(87.)).truncate());
+        }
+        bar
+    }
+    pub(super) fn profile_panel(&self, cx: &Cx) -> Div {
+        let mut list=col().gap(px(9.)).child(div().text_color(rgb(SUB)).text_size(px(12.)).child("选择后仅影响新会话。独立账号使用专属 HOME 和 CLI 配置目录，需要首次登录。已有会话保持原账号。"));
+        for p in &self.profiles {
+            let chosen = self.profile == p.id;
+            list = list.child(
+                row()
+                    .gap(px(6.))
+                    .child(
+                        self.button(("account", p.id as usize), Act::Account(p.id), cx)
+                            .flex_1()
+                            .min_w_0()
+                            .h(px(46.))
+                            .bg(rgb(if chosen { 0x27221f } else { CODE }))
+                            .child(icon(
+                                if chosen { "check" } else { "profile" },
+                                if chosen { GOLD } else { MUTED },
+                                16.,
+                            ))
+                            .child(
+                                col()
+                                    .min_w_0()
+                                    .child(label(p.label.clone(), MAIN, 13.).truncate())
+                                    .child(label(
+                                        if p.id == 0 {
+                                            "沿用系统环境"
+                                        } else {
+                                            "独立配置目录"
+                                        },
+                                        MUTED,
+                                        11.,
+                                    )),
+                            ),
+                    )
+                    .child(
+                        self.button(("cap", p.id as usize), Act::Modal(Dialog::Budget(p.id)), cx)
+                            .child(label("本地预算", BLUE, 12.)),
+                    ),
+            );
+        }
+        list.child(
+            self.button("add-profile", Act::Modal(Dialog::AddProfile), cx)
+                .bg(rgb(RAISED))
+                .h(px(36.))
+                .justify_center()
+                .child(icon("plus", GOLD, 15.))
+                .child(label("新建隔离账号", GOLD, 12.)),
+        )
+        .child(
+            self.button("open-usage", Act::Dashboard, cx)
+                .child(icon("activity", BLUE, 14.))
+                .child(label("到观星台查看配额与用量", SUB, 12.)),
+        )
+    }
+    pub(super) fn branch_panel(&self, kind: &'static str, cx: &Cx) -> Div {
+        let Some(s) = self.active() else { return col() };
+        let details = match kind {
+            "review" => {
+                "向另一个 Agent 发起独立只读审查。完成后可在子会话将报告回传。只读要求写入提示词，实际权限由 CLI 控制。"
+            }
+            "fork" => "创建关联分支会话，在同一工作树从已有结论探索其他方案。",
+            _ => {
+                "将当前目标、最新结论、变更文件和未解决批注整理成可编辑的交接包。原会话会继续运行。"
+            }
+        };
+        let mut body = col()
+            .gap(px(8.))
+            .child(
+                row()
+                    .gap(px(7.))
+                    .child(icon(preset(&s.agent).id, preset(&s.agent).color, 16.))
+                    .child(label(
+                        format!("{}  #{}", preset(&s.agent).name, s.id),
+                        MAIN,
+                        13.,
+                    ))
+                    .child(grow())
+                    .child(tag(self.profile_label(self.profile))),
+            )
+            .child(div().text_color(rgb(SUB)).child(details))
+            .child(label("选择接收方 · 启动后检查草稿再发送", GOLD, 12.));
+        if kind == "review" && s.agent == "shell" {
+            return body.child(label("请先选择接收审查报告的 Agent 会话。", GOLD, 12.));
+        }
+        if kind == "fork" && s.pid.is_some() && s.agent != "shell" {
+            body = body.child(
+                self.button("fork-native", Act::Chat(Chat::Insert("/fork".into())), cx)
+                    .child(label("在当前会话填入 /fork（需 CLI 支持）", BLUE, 12.)),
+            );
+        }
+        let mut n = 0usize;
+        for p in &PRESETS[..10] {
+            if !self.available.contains(&p.id) {
+                continue;
+            }
+            n += 1;
+            body = body.child(
+                self.button(("child", n), Act::Child(kind, p.id), cx)
+                    .bg(rgb(RAISED))
+                    .h(px(37.))
+                    .child(icon(p.id, p.color, 16.))
+                    .child(label(p.name, MAIN, 13.))
+                    .child(grow())
+                    .when(s.agent == p.id, |d| d.child(label("独立新会话", SUB, 11.)))
+                    .child(icon("right", SUB, 13.)),
+            );
+        }
+        body.child(
+            self.button("setup-target", Act::Modal(Dialog::Programs), cx)
+                .child(label("配置其他 CLI", BLUE, 12.)),
+        )
+    }
+    pub(super) fn launch_ring(&self, cx: &Cx) -> Div {
+        let selected = PRESETS[self.index.min(9)];
+        let ready = self.available.contains(&selected.id);
+        let mut orbit = col()
+            .relative()
+            .w(px(420.))
+            .h(px(294.))
+            .flex_shrink_0()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .absolute()
+                    .top(px(28.))
+                    .left(px(44.))
+                    .w(px(332.))
+                    .h(px(238.))
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .rounded_full(),
+            )
+            .child(
+                col()
+                    .items_center()
+                    .gap(px(7.))
+                    .child(icon(selected.id, selected.color, 32.))
+                    .child(label(selected.name, MAIN, 16.).font_weight(FontWeight::SEMIBOLD))
+                    .child(
+                        self.button(
+                            "quick-go",
+                            if ready {
+                                Act::Start(selected.id)
+                            } else {
+                                Act::Modal(Dialog::Programs)
+                            },
+                            cx,
+                        )
+                        .h(px(25.))
+                        .bg(rgb(RAISED))
+                        .child(label(
+                            if ready {
+                                "↵ 启动会话"
+                            } else {
+                                "配置程序"
+                            },
+                            if ready { GOLD } else { SUB },
+                            12.,
+                        )),
+                    ),
+            );
+        for (i, p) in PRESETS[..10].iter().enumerate() {
+            let ready = self.available.contains(&p.id);
+            let action = if ready {
+                Act::Start(p.id)
+            } else {
+                Act::Modal(Dialog::Programs)
+            };
+            let angle = i as f32 * std::f32::consts::TAU / 10.;
+            orbit = orbit.child(
+                self.button(("quick", i), action, cx)
+                    .absolute()
+                    .left(px(181. + 166. * angle.sin()))
+                    .top(px(128. - 119. * angle.cos()))
+                    .w(px(58.))
+                    .h(px(38.))
+                    .rounded(px(17.))
+                    .px_0()
+                    .justify_center()
+                    .border_1()
+                    .border_color(rgb(if self.index == i { GOLD } else { LINE }))
+                    .bg(rgb(if self.index == i { 0x2c2216 } else { RAISED }))
+                    .child(icon(
+                        p.id,
+                        if ready || self.index == i {
+                            p.color
+                        } else {
+                            MUTED
+                        },
+                        17.,
+                    ))
+                    .child(mono(
+                        ((i + 1) % 10).to_string(),
+                        if self.index == i { GOLD } else { SUB },
+                        11.,
+                    )),
+            );
+        }
+        col()
+            .items_center()
+            .gap(px(9.))
+            .child(orbit)
+            .child(label("数字键 1–0 选择，方向键切换，回车启动", SUB, 12.))
+            .child(
+                row()
+                    .gap(px(6.))
+                    .child(
+                        self.button("quick-account", Act::Modal(Dialog::Profiles), cx)
+                            .child(icon("profile", GOLD, 14.))
+                            .child(label(cut(&self.profile_label(self.profile), 18), GOLD, 12.)),
+                    )
+                    .child(
+                        self.button("quick-tree", Act::Modal(Dialog::Trees), cx)
+                            .child(icon("branch", BLUE, 14.))
+                            .child(label(
+                                self.project
+                                    .as_ref()
+                                    .map_or("打开项目".into(), |p| cut(&p.branch, 20)),
+                                BLUE,
+                                12.,
+                            )),
+                    ),
+            )
+    }
+    pub(super) fn browser_panel(&self, cx: &Cx) -> Div {
+        let mut panel=col().id("browser-inspector").flex_1().min_h_0().overflow_y_scroll().p(px(14.)).gap(px(11.))
+            .child(row().gap(px(7.)).child(icon("browser",BLUE,15.)).child(label("预览与 Design Mode",MAIN,13.)))
+            .child(self.button("local-address",Act::Modal(Dialog::Address),cx).h(px(36.)).bg(rgb(CODE)).border_1().border_color(rgb(LINE))
+                .child(mono(if self.address.is_empty(){"输入 localhost 地址…".to_string()}else{self.address.clone()},if self.address.is_empty(){MUTED}else{MAIN},11.).truncate()).child(grow()).child(icon("open",SUB,13.)))
+            .child(row().gap(px(7.)).child(self.button("show-host",if self.address.is_empty(){Act::Modal(Dialog::Address)}else{Act::Browser(self.address.clone())},cx).bg(rgb(RAISED)).flex_1().justify_center().child(label("打开浮窗",GOLD,12.))).child(self.button("close-host",Act::HideBrowser,cx).child(label("关闭浮窗",SUB,12.))))
+            .child(div().text_color(rgb(SUB)).text_size(px(12.)).child("在浮窗启用 Design，选择页面元素。确认后，选择器、结构、样式和截图路径将加入 Chat 草稿。"));
+        if let Some(text) = &self.picked {
+            panel = panel
+                .child(
+                    div()
+                        .bg(rgb(CODE))
+                        .p(px(9.))
+                        .text_size(px(11.))
+                        .child(cut(text, 280)),
+                )
+                .child(
+                    self.button("insert-selection", Act::Chat(Chat::UseSelection), cx)
+                        .bg(rgb(RAISED))
+                        .child(label("加入当前 Agent 草稿", BLUE, 12.)),
+                );
+        }
+        if let Some(p) = &self.project {
+            panel = panel.child(label("项目预览文件", MUTED, 12.).mt(px(9.)));
+            let files = p.files.iter().filter(|s| {
+                !s.starts_with('.')
+                    && s.rsplit_once('.').is_some_and(|(_, ext)| {
+                        matches!(
+                            ext.to_lowercase().as_str(),
+                            "html"
+                                | "htm"
+                                | "pdf"
+                                | "md"
+                                | "markdown"
+                                | "png"
+                                | "jpg"
+                                | "jpeg"
+                                | "svg"
+                                | "gif"
+                                | "heic"
+                                | "webp"
+                                | "mp4"
+                                | "m4v"
+                                | "mov"
+                                | "mp3"
+                                | "wav"
+                                | "m4a"
+                                | "flac"
+                                | "aac"
+                                | "webm"
+                                | "avif"
+                        )
+                    })
+            });
+            for (i, file) in files.take(100).enumerate() {
+                panel = panel.child(
+                    self.button(("media", i), Act::Browser(file.clone()), cx)
+                        .child(icon("files", SUB, 14.))
+                        .child(label(file.clone(), SUB, 12.).truncate())
+                        .child(grow())
+                        .child(icon("open", MUTED, 11.)),
+                );
+            }
+        }
+        col().min_h_0().flex_1().child(panel)
+    }
+}

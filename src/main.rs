@@ -1,8 +1,14 @@
+mod collaboration;
+mod context;
 mod engine;
+mod ledger;
+mod notes;
+mod preview;
 mod projects;
 mod pty;
 mod store;
 mod telemetry;
+mod transcript;
 mod ui;
 mod vt;
 
@@ -31,6 +37,16 @@ fn main() {
         } else {
             size(px(1360.), px(840.))
         };
+        let size = std::env::var("STARS_WINDOW_SIZE")
+            .ok()
+            .and_then(|value| {
+                let (w, h) = value.split_once('x')?;
+                Some(gpui::size(
+                    px(w.parse::<u16>().ok()?.max(720) as f32).min(size.width),
+                    px(h.parse::<u16>().ok()?.max(480) as f32).min(size.height),
+                ))
+            })
+            .unwrap_or(size);
         let bounds = Bounds::centered(None, size, cx);
         let window = cx
             .open_window(

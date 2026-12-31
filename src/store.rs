@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone, Debug)]
 pub struct Session {
     pub id: i64,
+    pub link: crate::ledger::Link,
     pub root: PathBuf,
     pub agent: String,
     pub metrics: Metrics,
@@ -15,10 +16,10 @@ pub struct Session {
     pub exit: Option<u32>,
 }
 
-pub struct Store(Connection);
+pub struct Store(pub(crate) Connection);
 
 impl Store {
-    pub fn open() -> Result<Self> {
+    pub fn directory() -> Result<PathBuf> {
         let dir = std::env::var_os("STARS_DATA_DIR")
             .map(PathBuf::from)
             .or_else(|| {
@@ -27,7 +28,10 @@ impl Store {
             })
             .context("无法定位应用数据目录")?;
         std::fs::create_dir_all(&dir)?;
-        Self::init(Connection::open(dir.join("stars.sqlite3"))?)
+        Ok(dir.canonicalize()?)
+    }
+    pub fn open() -> Result<Self> {
+        Self::init(Connection::open(Self::directory()?.join("stars.sqlite3"))?)
     }
     pub fn memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
@@ -47,6 +51,7 @@ impl Store {
             cost REAL, transcript_path TEXT
         );",
         )?;
+        crate::ledger::init(&db)?;
         Ok(Self(db))
     }
     pub fn launchers(&self) -> Result<std::collections::HashMap<String, PathBuf>> {
@@ -85,6 +90,10 @@ impl Store {
     }
     pub fn remove_project(&self, root: &Path) -> Result<()> {
         self.0.execute(
+            "DELETE FROM launches WHERE root=?1",
+            [root.to_string_lossy()],
+        )?;
+        self.0.execute(
             "DELETE FROM project WHERE root=?1",
             [root.to_string_lossy()],
         )?;
@@ -120,11 +129,17 @@ impl Store {
         Ok(())
     }
     pub fn sessions(&self) -> Result<Vec<Session>> {
-        let mut stmt=self.0.prepare("SELECT id,root,agent,model,tokens,input,output,cache_read,cache_write,cost,transcript_path FROM session ORDER BY id")?;
+        let mut stmt=self.0.prepare("SELECT id,root,agent,model,tokens,input,output,cache_read,cache_write,cost,transcript_path,coalesce(d.profile,0),d.parent,coalesce(d.kind,''),coalesce(d.chat,0) FROM session LEFT JOIN session_detail d ON d.session=session.id ORDER BY id")?;
         Ok(stmt
             .query_map([], |r| {
                 Ok(Session {
                     id: r.get(0)?,
+                    link: crate::ledger::Link {
+                        profile: r.get(11)?,
+                        parent: r.get(12)?,
+                        kind: r.get(13)?,
+                        chat: r.get(14)?,
+                    },
                     root: PathBuf::from(r.get::<_, String>(1)?),
                     agent: r.get(2)?,
                     pid: None,
@@ -170,6 +185,34 @@ mod tests {
         let paths = open()?.launchers()?;
         assert_eq!(paths.len(), 1);
         assert_eq!(paths["claude"], claude);
+        Ok(())
+    }
+
+    #[test]
+    fn v01_metadata_survives_beta_initialization() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("legacy.sqlite3");
+        let db = Connection::open(&file)?;
+        db.execute_batch("CREATE TABLE project(root TEXT PRIMARY KEY,seen INTEGER NOT NULL);
+            INSERT INTO project VALUES('/old',1);
+            CREATE TABLE session(id INTEGER PRIMARY KEY AUTOINCREMENT,root TEXT NOT NULL REFERENCES project(root) ON DELETE CASCADE,
+            agent TEXT NOT NULL, model TEXT,tokens INTEGER DEFAULT 0,input INTEGER DEFAULT 0,output INTEGER DEFAULT 0,cache_read INTEGER DEFAULT 0,cache_write INTEGER DEFAULT 0,cost REAL,transcript_path TEXT);
+            INSERT INTO session(root,agent,model,tokens,transcript_path) VALUES('/old','codex','legacy',1024,'/old/session.jsonl');")?;
+        let beta = Store::init(db)?;
+        let session = beta.sessions()?.remove(0);
+        assert_eq!(session.metrics.tokens, 1024);
+        assert_eq!(session.link, crate::ledger::Link::default());
+        assert!(beta.buckets()?.is_empty());
+        beta.set_view(session.id, true)?;
+        drop(beta);
+        let reopened = Store::init(Connection::open(file)?)?;
+        let restored = reopened.sessions()?.remove(0);
+        assert!(restored.link.chat && restored.pid.is_none());
+        assert_eq!(
+            restored.metrics.transcript,
+            Some("/old/session.jsonl".into())
+        );
+        assert_eq!(reopened.profiles()?.len(), 1);
         Ok(())
     }
 

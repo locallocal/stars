@@ -1,3 +1,4 @@
+use super::chat::Action as Chat;
 use super::*;
 use ghostty_vt::mouse::{Action as Pointer, Button};
 use std::ops::Range;
@@ -17,11 +18,50 @@ impl Workspace {
         }
     }
     fn typed(&mut self, text: &str) {
-        if matches!(self.dialog, Some(Dialog::Create | Dialog::Jump)) {
-            let remaining = 120usize.saturating_sub(self.query.chars().count());
+        if matches!(self.dialog, Some(Dialog::Note)) {
+            let count = 2000usize.saturating_sub(self.note_ui.draft.chars().count());
+            self.note_ui.draft.extend(
+                text.chars()
+                    .filter(|c| !c.is_control() || *c == '\n')
+                    .take(count),
+            )
+        } else if matches!(
+            self.dialog,
+            Some(
+                Dialog::Create
+                    | Dialog::Jump
+                    | Dialog::Address
+                    | Dialog::AddProfile
+                    | Dialog::Budget(_)
+            )
+        ) {
+            let remaining = 4096usize.saturating_sub(self.query.chars().count());
             self.query
                 .extend(text.chars().filter(|c| !c.is_control()).take(remaining));
             self.index = 0;
+        } else if self.obs.visible {
+            // Dashboard shortcuts are handled in key(), never forward text to a hidden PTY.
+        } else if self.composing() {
+            if let Some(id) = self.current {
+                let f = self.feeds.entry(id).or_default();
+                if !f.editor.all && f.editor.text.len() + text.len() > 131072 || text.len() > 131072
+                {
+                    self.error = Some("输入内容超过 128 KiB".into());
+                    return;
+                }
+                f.editor.insert(text);
+                f.input_scroll.scroll_to_bottom();
+                f.symbols.clear();
+                if let Some(q) = f
+                    .editor
+                    .mention()
+                    .filter(|v| v.starts_with('#'))
+                    .map(str::to_owned)
+                    && let Some(p) = self.project.clone()
+                {
+                    self.send(Cmd::Symbols(p, q, id));
+                }
+            }
         } else if self.dialog.is_none() && self.preview.is_none() && !text.is_empty() {
             self.input(Input::Text(text.into()));
         }
@@ -35,10 +75,33 @@ impl Workspace {
         } else {
             m.control
         };
+        if !self.marked.is_empty() && !cmd {
+            return;
+        }
         if self.dialog.is_some() {
             match key {
                 "escape" => self.apply(Act::Dismiss, window, cx),
+                "enter" if m.shift && matches!(self.dialog, Some(Dialog::Note)) => self.typed("\n"),
                 "enter" => self.apply(Act::Submit, window, cx),
+                "left" | "up" | "down" | "right" if matches!(self.dialog, Some(Dialog::Quick)) => {
+                    self.index =
+                        (self.index + if matches!(key, "left" | "up") { 9 } else { 1 }) % 10
+                }
+                digit
+                    if matches!(self.dialog, Some(Dialog::Quick))
+                        && digit.len() == 1
+                        && digit.as_bytes()[0].is_ascii_digit() =>
+                {
+                    self.index = (digit.parse::<usize>().unwrap() + 9) % 10;
+                    self.apply(Act::Submit, window, cx)
+                }
+                "backspace" if matches!(self.dialog, Some(Dialog::Note)) => {
+                    self.note_ui.draft.pop();
+                }
+                "backspace" if cmd => {
+                    self.query.clear();
+                    self.index = 0;
+                }
                 "down" | "up" if matches!(self.dialog, Some(Dialog::Jump)) => {
                     let n = self.results().len().max(1);
                     self.index = (self.index + if key == "up" { n - 1 } else { 1 }) % n;
@@ -59,8 +122,18 @@ impl Workspace {
             cx.notify();
             return;
         }
+        if self.obs.visible {
+            self.obs_key(key, cx);
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         let action = if cmd {
             match key {
+                "j" | "J" if m.shift => Some(Act::Chat(Chat::Toggle)),
+                "h" | "H" if m.shift => Some(Act::Modal(Dialog::Branch("handoff"))),
+                "r" | "R" if m.shift => Some(Act::Modal(Dialog::Branch("review"))),
+                "o" | "O" if m.shift => Some(Act::Dashboard),
                 "o" => Some(Act::Open),
                 "d" => Some(Act::ToggleDrawer),
                 "\\" => Some(Act::ToggleSide),
@@ -71,11 +144,11 @@ impl Workspace {
                 "w" => Some(Act::Close(self.current)),
                 "k" => Some(Act::Modal(Dialog::Jump)),
                 "c" if self.select.is_some() || self.preview.is_some() => Some(Act::Copy),
-                "r" if m.platform || m.shift => Some(Act::Refresh),
+                "r" if m.platform => Some(Act::Refresh),
                 _ => None,
             }
         } else if key == "space" && m.alt {
-            Some(Act::New)
+            Some(Act::Modal(Dialog::Quick))
         } else if key == "escape" && self.preview.is_some() {
             Some(Act::Back)
         } else if key == "escape" && self.error.is_some() {
@@ -91,6 +164,48 @@ impl Workspace {
             return;
         }
         if self.preview.is_some() {
+            return;
+        }
+        if self.composing()
+            && let Some(id) = self.current
+        {
+            match key {
+                "enter" if m.shift => self.typed("\n"),
+                "enter" => self.apply(Act::Chat(Chat::Send), window, cx),
+                "v" if cmd => {
+                    if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()) {
+                        self.typed(&t)
+                    }
+                }
+                "c" | "x" if cmd => {
+                    let f = self.feeds.entry(id).or_default();
+                    cx.write_to_clipboard(ClipboardItem::new_string(crate::telemetry::redact(
+                        &f.editor.text,
+                    )));
+                    if key == "x" && f.editor.all {
+                        f.editor = Default::default();
+                    }
+                }
+                "tab" => {
+                    if let Some(first) = self.suggestions().into_iter().next() {
+                        self.apply(Act::Chat(Chat::Pick(first)), window, cx)
+                    }
+                }
+                "escape" => self.input(Input::Key {
+                    name: "escape".into(),
+                    ctrl: false,
+                    alt: false,
+                    shift: false,
+                }),
+                "c" if m.control => self.apply(Act::Chat(Chat::Interrupt), window, cx),
+                _ => {
+                    if !self.feeds.entry(id).or_default().editor.edit(key, cmd) {
+                        return;
+                    }
+                }
+            }
+            cx.stop_propagation();
+            cx.notify();
             return;
         }
         if cmd && key == "v" {
@@ -408,6 +523,8 @@ impl EntityInputHandler for Workspace {
         let (x, y) = self.frame.cursor.unwrap_or_default();
         let pos = if self.dialog.is_some() {
             bounds.center()
+        } else if self.composing() {
+            point(bounds.center().x, bounds.bottom() - px(120.))
         } else {
             self.terminal_bounds.get().origin + cell(x, y)
         };

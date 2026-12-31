@@ -1,3 +1,12 @@
+mod chat;
+mod notes;
+mod observatory;
+mod panels;
+use crate::{
+    ledger::{Bucket, Limits, Link, Profile},
+    transcript::Message,
+};
+use std::collections::HashMap;
 mod icons;
 mod input;
 mod inspector;
@@ -136,6 +145,13 @@ fn compact(n: u64) -> String {
 
 #[derive(Clone)]
 enum Dialog {
+    Note,
+    Profiles,
+    AddProfile,
+    Budget(i64),
+    Address,
+    Branch(&'static str),
+    Quick,
     Trees,
     Create,
     Jump,
@@ -152,6 +168,16 @@ enum Dialog {
 }
 #[derive(Clone)]
 enum Act {
+    Note(notes::Action),
+    Obs(observatory::Action),
+    Dashboard,
+    Chat(chat::Action),
+    Account(i64),
+    Panel(&'static str),
+    Browser(String),
+    HideBrowser,
+    Child(&'static str, &'static str),
+    History(i64),
     Open,
     Inspect(PathBuf),
     Remove(PathBuf),
@@ -185,10 +211,26 @@ struct Preview {
     path: String,
     diff: bool,
     lines: Vec<String>,
+    diff_rows: Option<crate::notes::DiffRows>,
     widest: usize,
 }
 
 pub struct Workspace {
+    notes: Vec<crate::notes::Note>,
+    note_ui: notes::NoteUi,
+    feeds: HashMap<i64, chat::Feed>,
+    split: bool,
+    chat_focus: bool,
+    panel: &'static str,
+    address: String,
+    picked: Option<String>,
+    host_bounds: Option<[f64; 4]>,
+    obs: observatory::State,
+    buckets: Vec<Bucket>,
+    limits: Vec<Limits>,
+    profiles: Vec<Profile>,
+    profile: i64,
+    last_report: std::time::Instant,
     tx: engine::Sender,
     focus: FocusHandle,
     roots: Vec<PathBuf>,
@@ -240,6 +282,8 @@ impl Workspace {
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window);
+        cx.observe_window_bounds(window, |_, _, cx| cx.notify())
+            .detach();
         let handle = cx.weak_entity();
         window.on_window_should_close(cx, move |_, cx| {
             handle
@@ -277,6 +321,21 @@ impl Workspace {
         .into();
         Self {
             term_font,
+            feeds: Default::default(),
+            split: false,
+            chat_focus: true,
+            notes: vec![],
+            note_ui: Default::default(),
+            panel: "",
+            address: String::new(),
+            picked: None,
+            host_bounds: None,
+            obs: Default::default(),
+            buckets: vec![],
+            limits: vec![],
+            profiles: vec![],
+            profile: 0,
+            last_report: std::time::Instant::now(),
             tx,
             focus,
             roots: vec![],
@@ -317,6 +376,9 @@ impl Workspace {
         if self.tx.try_send(cmd).is_err() {
             self.busy = false;
             self.checking = false;
+            for f in self.feeds.values_mut() {
+                f.sending = false;
+            }
             self.error = Some("后台忙或已停止，请重试".into());
         }
     }
@@ -336,11 +398,77 @@ impl Workspace {
         self.marked.clear();
         self.frame = Arc::default();
         self.current = id;
+        self.split = false;
+        self.chat_focus = true;
         self.last_size.set((0, 0));
         self.send(Cmd::Select(id));
     }
     fn update(&mut self, event: Update, window: &mut Window, _cx: &mut Cx) {
         match event {
+            Update::Profiles(p, id) => {
+                self.profiles = p;
+                self.profile = id;
+            }
+            Update::Limits(l) => self.limits = l,
+            Update::Buckets(b) => self.buckets = b,
+            Update::Notes(root, notes) => {
+                if self.root() == Some(root) {
+                    self.notes = notes;
+                    self.note_updated();
+                }
+            }
+            Update::Address(root, address) => {
+                if self.root() == Some(root) {
+                    self.address = address.unwrap_or_default();
+                }
+            }
+            Update::Picked(root, text) => {
+                if self.root().as_ref() == Some(&root) {
+                    if self
+                        .active()
+                        .is_some_and(|s| s.agent != "shell" && s.pid.is_some() && s.root == root)
+                    {
+                        self.stage_feedback(text);
+                    } else {
+                        self.picked = Some(text);
+                        self.panel = "browser";
+                        self.drawer = Some(true);
+                    }
+                }
+            }
+            Update::Sent(id, text) => {
+                let f = self.feeds.entry(id).or_default();
+                f.sending = false;
+                if f.editor.text == text {
+                    f.editor = Default::default();
+                }
+                f.add_prompt(text.clone());
+            }
+            Update::Messages(id, messages) => {
+                let f = self.feeds.entry(id).or_default();
+                f.receive(messages);
+            }
+            Update::Hook(id, m) => {
+                self.feeds.entry(id).or_default().hook(m);
+            }
+            Update::Seed(id, text) => {
+                if !self.sessions.iter().any(|s| s.id == id) {
+                    return;
+                }
+                if self.current == Some(id) {
+                    self.stage_feedback(text)
+                } else {
+                    self.feeds.entry(id).or_default().editor.append(&text);
+                }
+            }
+            Update::Symbols(id, q, items) => {
+                if let Some(f) = self.feeds.get_mut(&id)
+                    && f.editor.mention() == Some(q.as_str())
+                {
+                    f.symbols = items;
+                }
+            }
+
             Update::Library(roots, mut sessions) => {
                 for s in &mut sessions {
                     if let Some(prev) = self.sessions.iter().find(|old| old.id == s.id) {
@@ -348,12 +476,18 @@ impl Workspace {
                     }
                 }
                 self.sessions = sessions;
+                self.feeds
+                    .retain(|id, _| self.sessions.iter().any(|s| s.id == *id));
                 self.roots = roots;
                 if self.current.is_some() && self.active().is_none() {
                     self.switch(None);
                 }
                 if self.root().is_some_and(|r| !self.roots.contains(&r)) {
                     self.project = None;
+                    self.notes.clear();
+                    self.note_ui = Default::default();
+                    self.picked = None;
+                    self.address.clear();
                     self.tree.clear();
                     self.switch(None);
                     if let Some(next) = self.roots.first() {
@@ -377,6 +511,10 @@ impl Workspace {
                             self.switch(None);
                         }
                         self.expanded.clear();
+                        self.notes.clear();
+                        self.note_ui = Default::default();
+                        self.picked = None;
+                        self.address.clear();
                         self.preview = None;
                         self.pending = None;
                         self.file_scroll = UniformListScrollHandle::new();
@@ -399,10 +537,12 @@ impl Workspace {
                     self.preview = Some(Preview {
                         path,
                         diff,
+                        diff_rows: diff.then(|| crate::notes::DiffRows::parse(&lines)),
                         lines,
                         widest,
                     });
                     self.preview_scroll = UniformListScrollHandle::new();
+                    self.locate_note();
                     self.marked.clear();
                 }
             }
@@ -411,6 +551,8 @@ impl Workspace {
                 let id = s.id;
                 self.sessions.retain(|old| old.id != id);
                 self.sessions.push(s);
+                self.feeds.entry(id).or_default().restart();
+                self.obs.visible = false;
                 self.switch(Some(id));
             }
             Update::Frame(id, f) => {
@@ -424,6 +566,9 @@ impl Workspace {
                 }
             }
             Update::Exited(id, code) => {
+                if let Some(feed) = self.feeds.get_mut(&id) {
+                    feed.sending = false;
+                }
                 if let Some(s) = self.sessions.iter_mut().find(|s| s.id == id) {
                     s.pid = None;
                     s.exit = Some(code);
@@ -445,6 +590,10 @@ impl Workspace {
                 }
             }
             Update::Health(cpu, mem) => {
+                if self.obs.visible && self.last_report.elapsed().as_secs() >= 4 {
+                    self.last_report = std::time::Instant::now();
+                    self.send(Cmd::Dashboard);
+                }
                 if self.health.len() >= 24 {
                     self.health.remove(0);
                 }
@@ -452,6 +601,10 @@ impl Workspace {
             }
             Update::Error(e) => {
                 self.error = Some(e);
+                self.note_failed();
+                for f in self.feeds.values_mut() {
+                    f.sending = false;
+                }
                 self.pending = None;
                 self.busy = false;
                 self.checking = false;
@@ -501,7 +654,7 @@ impl Workspace {
                 self.switch(Some(id));
             } else {
                 self.busy = true;
-                self.send(Cmd::Start(s.root, s.agent, Some(id)));
+                self.send(Cmd::Start(s.root, s.agent, Some(id), s.link));
             }
         }
     }
@@ -510,6 +663,36 @@ impl Workspace {
         self.error = None;
         self.focus.focus(window);
         match action {
+            Note(a) => self.note_action(a, window, cx),
+            Chat(a) => self.chat_action(a, window, cx),
+            Obs(a) => self.obs_action(a, cx),
+            Dashboard => {
+                self.dialog = None;
+                self.obs.visible = !self.obs.visible;
+                if self.obs.visible {
+                    self.last_report = std::time::Instant::now();
+                    self.send(Cmd::Dashboard);
+                }
+            }
+            Account(id) => {
+                self.profile = id;
+                self.send(Cmd::Profile(id));
+                self.dialog = None;
+            }
+            Panel(panel) => {
+                self.dialog = None;
+                self.panel = panel;
+                self.drawer = Some(true);
+            }
+            Browser(target) => {
+                if let Some(root) = self.root() {
+                    self.dialog = None;
+                    self.send(Cmd::Browser(root, target));
+                }
+            }
+            HideBrowser => self.send(Cmd::HideBrowser),
+            Child(kind, agent) => self.child_session(kind, agent),
+            History(id) => self.history(id),
             Open => {
                 self.dialog = None;
                 self.open(cx);
@@ -566,7 +749,15 @@ impl Workspace {
                 self.dialog = None;
                 if let Some(root) = self.root() {
                     self.busy = true;
-                    self.send(Cmd::Start(root, agent.into(), None));
+                    self.send(Cmd::Start(
+                        root,
+                        agent.into(),
+                        None,
+                        Link {
+                            profile: self.profile,
+                            ..Default::default()
+                        },
+                    ));
                 } else {
                     self.open(cx);
                 }
@@ -608,6 +799,8 @@ impl Workspace {
             ToggleSide => self.sidebar = Some(!self.sidebar.unwrap_or(!self.compact)),
             ToggleDrawer => self.drawer = Some(!self.drawer.unwrap_or(!self.compact)),
             Tab(diff) => {
+                self.dialog = None;
+                self.panel = "";
                 self.diff = diff;
                 self.drawer = Some(true);
                 self.file_scroll = UniformListScrollHandle::new();
@@ -617,6 +810,25 @@ impl Workspace {
                 self.query.clear();
                 self.marked.clear();
                 self.index = 0;
+                if matches!(d, Dialog::Address) {
+                    self.query = self.address.clone();
+                }
+                if let Dialog::Budget(id) = d
+                    && let Some(p) = self.profiles.iter().find(|p| p.id == id)
+                {
+                    self.query = format!("{} {}", p.short, p.long);
+                }
+                if matches!(d, Dialog::Branch(_)) && self.active().is_none() {
+                    self.error = Some("请先选择一个会话".into());
+                    cx.notify();
+                    return;
+                }
+                if matches!(d, Dialog::Quick) {
+                    self.index = PRESETS[..10]
+                        .iter()
+                        .position(|p| self.available.contains(&p.id))
+                        .unwrap_or(0);
+                }
                 self.dialog = Some(d);
             }
             Dismiss => {
@@ -624,6 +836,31 @@ impl Workspace {
                 self.dialog = None;
             }
             Submit => match self.dialog.clone() {
+                Some(Dialog::Note) => self.note_submit(cx),
+                Some(Dialog::AddProfile) => {
+                    self.send(Cmd::AddProfile(self.query.clone()));
+                    self.dialog = Some(Dialog::Profiles);
+                }
+                Some(Dialog::Budget(id)) => {
+                    self.send(Cmd::Budget(id, self.query.clone()));
+                    self.dialog = Some(Dialog::Profiles);
+                }
+                Some(Dialog::Address) => {
+                    let url = self.query.clone();
+                    self.apply(Browser(url), window, cx);
+                }
+                Some(Dialog::Quick) => {
+                    let p = PRESETS[self.index.min(9)];
+                    self.apply(
+                        if self.available.contains(&p.id) {
+                            Start(p.id)
+                        } else {
+                            Modal(Dialog::Programs)
+                        },
+                        window,
+                        cx,
+                    );
+                }
                 Some(Dialog::Create) => {
                     if self.query.is_empty() {
                         self.error = Some("请输入分支名".into());
@@ -702,3 +939,6 @@ impl Workspace {
             .child(icon(symbol, SUB, 15.))
     }
 }
+
+#[cfg(test)]
+mod tests;
