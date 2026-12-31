@@ -69,7 +69,7 @@ impl Preferences {
         let metadata = path.symlink_metadata()?;
         ensure!(
             metadata.is_file() && metadata.len() <= MAX_BYTES,
-            "设置文件无效"
+            "设置文件无效".ui_text()
         );
         let mut options = std::fs::OpenOptions::new();
         options.read(true);
@@ -83,15 +83,16 @@ impl Preferences {
             .open(path)?
             .take(MAX_BYTES + 1)
             .read_to_end(&mut bytes)?;
-        ensure!(bytes.len() as u64 <= MAX_BYTES, "设置文件过大");
-        let mut next: Self = serde_json::from_slice(&bytes).context("无法读取设置")?;
+        ensure!(bytes.len() as u64 <= MAX_BYTES, "设置文件过大".ui_text());
+        let mut next: Self = serde_json::from_slice(&bytes).context("无法读取设置".ui_text())?;
         next.normalize();
         Ok(next)
     }
     pub(super) fn save(&self, path: &Path) -> Result<()> {
-        let mut file = tempfile::NamedTempFile::new_in(path.parent().context("设置目录不可用")?)?;
+        let mut file =
+            tempfile::NamedTempFile::new_in(path.parent().context("设置目录不可用".ui_text())?)?;
         let bytes = serde_json::to_vec_pretty(self)?;
-        ensure!(bytes.len() as u64 <= MAX_BYTES, "设置文件过大");
+        ensure!(bytes.len() as u64 <= MAX_BYTES, "设置文件过大".ui_text());
         file.write_all(&bytes)?;
         file.as_file().sync_all()?;
         file.persist(path)?;
@@ -195,7 +196,7 @@ impl State {
         if let Some(path) = &self.path {
             prefs.save(path)?;
         } else if !cfg!(test) {
-            anyhow::bail!("应用数据目录不可用");
+            anyhow::bail!("应用数据目录不可用".ui_text());
         }
         Ok(())
     }

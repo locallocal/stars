@@ -14,7 +14,24 @@ const self={
   async openWindow(url){opened.push(url)}
  }
 }
-runInNewContext(await readFile(new URL('../web/sw.js',import.meta.url),'utf8'),{self,URL})
+let language
+const indexedDB={open(){
+ const result={
+  close(){},
+  transaction(store,mode){
+   assert.equal(store,'device');assert.equal(mode,'readonly')
+   const tx={objectStore(){return {get(key){assert.equal(key,'language');return {result:language}}}}}
+   queueMicrotask(()=>tx.oncomplete())
+   return tx
+  }
+ }
+ const request={result}
+ queueMicrotask(()=>request.onsuccess())
+ return request
+}}
+const locale=await readFile(new URL('../web/i18n.js',import.meta.url),'utf8')
+const worker=await readFile(new URL('../web/sw.js',import.meta.url),'utf8')
+runInNewContext(locale+'\n;'+worker,{self,URL,indexedDB,importScripts:path=>assert.equal(path,'./i18n.js')})
 async function dispatch(handler,values){
  let work
  handler({...values,waitUntil(promise){work=promise}})
@@ -39,4 +56,11 @@ assert.equal(messages.at(-1).show,'feed')
 await push('invalid')
 assert.equal(messages.at(-1).id,'')
 assert.equal(shown.length,4)
-console.log('PASS • push alerts, safe same-origin links, existing client focus, invalid payload fallback')
+language='en'
+await push('{"id":"evt_3","body":"任务已完成"}')
+assert.match(shown.at(-1).body,/task/i)
+await push('{"id":"evt_4","body":"项目"}')
+assert.equal(shown.at(-1).body,'项目')
+await push('invalid')
+assert.match(shown.at(-1).body,/workspace/i)
+console.log('PASS • localized push alerts, safe same-origin links, existing client focus, invalid payload fallback')

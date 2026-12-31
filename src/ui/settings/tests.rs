@@ -273,3 +273,81 @@ fn system_theme_selection_survives_a_restart() {
     settings.night_theme = Some(13);
     assert!(settings.save(&path).is_err());
 }
+
+#[gpui::test]
+fn language_search_persists_without_changing_running_sessions(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("extensions.json");
+    view.update(cx, |w, _| {
+        w.extensions = crate::ui::extensions::State::from_path(Some(path.clone()));
+    });
+    cx.simulate_resize(size(px(1360.), px(860.)));
+    act(&view, cx, open());
+    for (query, code) in [
+        ("deutsch", "de"),
+        ("英语", "en"),
+        ("Korean", "ko"),
+        ("日本語", "ja"),
+        ("français", "fr"),
+        ("简体中文", "zh-CN"),
+    ] {
+        click(cx, "select-language");
+        cx.simulate_input(query);
+        cx.simulate_keystrokes("enter");
+        let expected = locale::index(code).unwrap();
+        assert_eq!(locale::active_index(), expected, "{query}");
+        let saved = Settings::load(&path).unwrap();
+        assert_eq!(saved.language, expected);
+        assert!(!saved.follow_system_language);
+        assert!(saved.custom_language.is_none());
+    }
+    click(cx, "select-language");
+    cx.simulate_input("unknown");
+    cx.simulate_keystrokes("down enter escape");
+    assert_eq!(locale::active_index(), 0);
+    click(cx, "select-language");
+    click(cx, "option-6");
+    let saved = Settings::load(&path).unwrap();
+    assert!(saved.follow_system_language);
+    assert_eq!(locale::active_index(), locale::system_language());
+    assert!(view.read_with(cx, |w, _| {
+        w.library.active().is_some_and(|s| s.pid == Some(123))
+    }));
+    assert!(!rx.try_iter().any(|cmd| matches!(
+        cmd,
+        Cmd::Input(..) | Cmd::Deliver(..) | Cmd::Start(..) | Cmd::Close(..)
+    )));
+    locale::activate(0, Default::default());
+}
+
+#[gpui::test]
+fn installed_language_packs_can_be_reselected_and_disabled(cx: &mut TestAppContext) {
+    use crate::ui::extensions::Action as Extension;
+    let (view, cx, _rx) = fixture(cx);
+    let id = "stars.fr-nav";
+    act(&view, cx, Act::Extensions(Extension::Install(id.into())));
+    act(&view, cx, Act::Extensions(Extension::Confirm));
+    cx.simulate_resize(size(px(1360.), px(860.)));
+    act(&view, cx, open());
+    click(cx, "select-language");
+    click(cx, "option-3");
+    assert_eq!(locale::active_index(), 3);
+    click(cx, "select-language");
+    cx.simulate_input("fr-nav");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(locale::translate("星使").as_deref(), Some("Assistants"));
+    assert_eq!(locale::translate("设置").as_deref(), Some("Réglages"));
+    act(&view, cx, Act::Extensions(Extension::Disable(id.into())));
+    assert_eq!(locale::active_index(), 3);
+    click(cx, "select-language");
+    cx.simulate_input("fr-nav");
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |w, _| {
+        assert!(w.settings.menu.is_some());
+        assert!(crate::ui::languages::options(&w.extensions.settings, "fr-nav").is_empty());
+        assert!(w.extensions.settings.custom_language.is_none());
+    });
+    assert_eq!(locale::active_index(), 3);
+    locale::activate(0, Default::default());
+}

@@ -36,6 +36,11 @@ fn coverage_symbol(mark: &str) -> AnyElement {
 }
 
 fn heat_legend(r: &Report) -> Div {
+    let active = if r.active_days == 1 {
+        "1 天".ui_text().to_string()
+    } else {
+        tr!("{0} 天", r.active_days)
+    };
     let mut legend = row().gap(px(3.)).child(label("少", MUTED, Role::Caption));
     for color in HEAT {
         legend = legend.child(div().size(px(9.)).rounded(px(2.)).bg(rgb(color)));
@@ -44,7 +49,7 @@ fn heat_legend(r: &Report) -> Div {
     col()
         .gap(px(9.))
         .child(deck_title("年度活跃度"))
-        .child(label(format!("{} 天", r.active_days), MAIN, Role::Metric))
+        .child(label(active, MAIN, Role::Metric))
         .child(legend)
 }
 
@@ -65,7 +70,11 @@ fn heat_kpis(r: &Report, stacked: bool) -> Div {
             row()
                 .when(!stacked, |item| item.flex_1())
                 .gap(px(7.))
-                .child(label(label_text, SUB, Role::Caption))
+                .child(
+                    label(label_text, SUB, Role::Caption)
+                        .min_w_0()
+                        .whitespace_normal(),
+                )
                 .child(grow())
                 .child(
                     label(value.clone(), [MAIN, GREEN, BLUE][i], Role::Number)
@@ -175,19 +184,19 @@ impl Workspace {
                 .flex_wrap()
                 .gap(px(8.))
                 .child(icon("activity", BLUE, 16.))
-                .child(deck_title("Every orbit recorded"))
+                .child(deck_title("年度活动热力图"))
                 .when(!legend, |d| {
                     d.child(label(
-                        format!("近一年活跃 {} 天", r.active_days),
+                        tr!("近一年活跃 {0} 天", r.active_days),
                         SUB,
                         Role::Hint,
                     ))
                 })
                 .child(grow())
                 .child(label(
-                    format!(
-                        "按 {} 着色    / 缺失    · 部分采集",
-                        self.obs.metric.title()
+                    tr!(
+                        "按 {0} 着色    / 缺失    · 部分采集",
+                        self.obs.metric.title().ui_text()
                     ),
                     MUTED,
                     Role::Caption,

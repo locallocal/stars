@@ -18,6 +18,12 @@ impl Workspace {
     ) -> Self {
         let mut this = Self::for_window(tx, window, cx);
         this.init_terminal_settings(cx);
+        #[cfg(target_os = "macos")]
+        if crate::extensions::locale::active_index() != 0 {
+            this.send(Cmd::PreviewLanguage(
+                crate::extensions::locale::active_index(),
+            ));
+        }
         this.event_task = Some(cx.spawn_in(window, async move |this, cx| {
             while let Ok(event) = events.recv().await {
                 if this
@@ -60,15 +66,30 @@ impl Workspace {
                 .unwrap_or(true)
         });
         settings::set_appearance(window);
+        cx.observe_window_activation(window, |w, window, cx| {
+            if window.is_window_active()
+                && w.panes.parent.is_none()
+                && w.extensions.settings.follow_system_language
+                && w.extensions.settings.custom_language.is_none()
+            {
+                let index = crate::extensions::locale::system_language();
+                if index != crate::extensions::locale::active_index() {
+                    crate::extensions::locale::activate(index, Default::default());
+                    w.language_changed(cx);
+                    cx.refresh_windows();
+                }
+            }
+        })
+        .detach();
         cx.observe_window_appearance(window, |w, window, cx| {
             settings::set_appearance(window);
             if w.panes.parent.is_none() && w.extensions.settings.follow_system {
-                w.extensions.settings.apply();
-                cx.refresh_windows();
+                w.apply_appearance(cx);
             }
         })
         .detach();
         let mut this = Self {
+            extensions: Default::default(),
             settings: settings::State::load(cx),
             library: Default::default(),
             dialog: Default::default(),
@@ -79,7 +100,6 @@ impl Workspace {
             event_task: None,
             deck: None,
             hosts: Default::default(),
-            extensions: Default::default(),
             remote: Default::default(),
             run_preview: None,
             run_bounds: Default::default(),
@@ -120,10 +140,10 @@ impl Workspace {
         match error {
             TrySendError::Disconnected(_) => {
                 self.disconnected = true;
-                self.operation_failed("后台已停止，请重新打开工作台".into());
+                self.operation_failed("后台已停止，请重新打开工作台".ui_text().to_string());
             }
             TrySendError::Full(cmd) => {
-                self.error = Some("后台忙，请重试".into());
+                self.error = Some("后台忙，请重试".ui_text().to_string());
                 match cmd {
                     Cmd::Check(_) => self.checking = false,
                     Cmd::Start(..)

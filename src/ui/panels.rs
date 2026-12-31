@@ -14,7 +14,7 @@ pub(super) fn remaining(q: Quota) -> String {
     if q.resets_at == 0 {
         "—".into()
     } else if t <= 0 {
-        "更新中".into()
+        "更新中".ui_text().to_string()
     } else if t >= 86400 {
         format!("{}d{:02}h", t / 86400, t % 86400 / 3600)
     } else {
@@ -53,8 +53,8 @@ impl Workspace {
     pub(super) fn profile_label(&self, id: i64) -> String {
         self.profiles
             .iter()
-            .find(|p| p.id == id)
-            .map_or("默认".into(), |p| p.label.clone())
+            .find(|p| id != 0 && p.id == id)
+            .map_or_else(|| "默认".ui_text().to_string(), |p| p.label.clone())
     }
     pub(super) fn quota_strip(&self) -> Div {
         let l = self.library.active().and_then(|s| {
@@ -96,7 +96,7 @@ impl Workspace {
             div()
                 .text_color(rgb(SUB))
                 .typography(Role::Hint)
-                .child(hint),
+                .child(hint.ui_text()),
         );
         for p in &self.profiles {
             let chosen = self.profile == p.id;
@@ -117,7 +117,10 @@ impl Workspace {
                             .child(
                                 col()
                                     .min_w_0()
-                                    .child(label(p.label.clone(), MAIN, Role::Emphasis).truncate())
+                                    .child(
+                                        label(self.profile_label(p.id), MAIN, Role::Emphasis)
+                                            .truncate(),
+                                    )
                                     .child(label(
                                         if p.id == 0 {
                                             "沿用系统环境"
@@ -180,7 +183,7 @@ impl Workspace {
                 div()
                     .typography(Role::Body)
                     .text_color(rgb(SUB))
-                    .child(details),
+                    .child(details.ui_text()),
             )
             .child(label("选择接收方 · 启动后检查草稿再发送", GOLD, Role::Hint));
         if kind == "review" && s.agent == "shell" {
@@ -343,9 +346,10 @@ impl Workspace {
                             .child(icon("branch", BLUE, 14.))
                             .child(
                                 label(
-                                    self.project
-                                        .as_ref()
-                                        .map_or("打开项目".into(), |p| cut(&p.branch, 20)),
+                                    self.project.as_ref().map_or_else(
+                                        || "打开项目".ui_text().to_string(),
+                                        |p| cut(&p.branch, 20),
+                                    ),
                                     BLUE,
                                     Role::Code,
                                 )
@@ -411,7 +415,7 @@ impl Workspace {
                 div()
                     .text_color(rgb(SUB))
                     .typography(Role::Hint)
-                    .child(hint),
+                    .child(hint.ui_text()),
             );
         if let Some(text) = &self.inspector.picked {
             panel = panel

@@ -7,6 +7,9 @@ impl AssetSource for Assets {
         Ok(Vec::new())
     }
     fn load(&self, name: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
+        if name.starts_with("flags/") {
+            return Ok(crate::languages::flag(name).map(Cow::Borrowed));
+        }
         if name.starts_with("agents/") {
             return Ok(crate::agents::icons::by_path(name).map(|icon| Cow::Borrowed(icon.bytes)));
         }
@@ -16,6 +19,9 @@ impl AssetSource for Assets {
             ))));
         }
         let d = match name {
+            "globe" => {
+                "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M3 12H21M12 3C6 8 6 16 12 21C18 16 18 8 12 3"
+            }
             "logo" => {
                 "M10 1Q11 11 20 12Q11 13 10 23Q9 13 0 12Q9 11 10 1Z M19 0Q19.6 4.4 24 5Q19.6 5.6 19 10Q18.4 5.6 14 5Q18.4 4.4 19 0Z"
             }
@@ -100,6 +106,31 @@ mod tests {
     use super::Assets;
     use crate::agents::icons::ICONS;
     use gpui::{AssetSource, Image, ImageFormat, TestAppContext};
+
+    #[gpui::test]
+    fn language_flags_are_unique_embedded_colour_images(cx: &mut TestAppContext) {
+        let renderer = cx.update(|app| app.svg_renderer());
+        let mut paths = std::collections::HashSet::new();
+        for lang in crate::languages::LANGUAGES {
+            assert!(paths.insert(lang.flag));
+            let bytes = Assets.load(lang.flag).unwrap().unwrap();
+            let frame = Image::from_bytes(ImageFormat::Svg, bytes.into_owned())
+                .to_image_data(renderer.clone())
+                .unwrap();
+            assert!(
+                frame
+                    .as_bytes(0)
+                    .unwrap()
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .any(|p| p[3] > 128 && p[0] != p[2]),
+                "{}",
+                lang.flag
+            );
+        }
+        assert!(Assets.load("flags/unknown.svg").unwrap().is_none());
+    }
 
     #[gpui::test]
     fn embedded_agent_images_decode_in_gpui(cx: &mut TestAppContext) {

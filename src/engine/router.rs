@@ -82,6 +82,11 @@ impl Core {
             Deliver(id, text, notes) => self.deliver(id, text, notes)?,
             RunPreview(target) => self.run_preview(target)?,
             RunBounds([x, y, w, h]) => self.run_host.position(x, y, w, h),
+            #[cfg(all(feature = "desktop", target_os = "macos"))]
+            PreviewLanguage(index) => {
+                self.host.set_language(index);
+                self.run_host.set_language(index);
+            }
             Browser(root, target) => self.browser(root, target)?,
             HideBrowser => self.hide_browser(),
             Position([x, y, w, h]) => self.host.position(x, y, w, h),

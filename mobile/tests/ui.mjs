@@ -14,6 +14,17 @@ const output=new URL('../.build/test/',import.meta.url)
 const chrome=process.env.CHROME || (process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':'chromium')
 const agentFiles=['codex.png','agy.png','claude.svg','kimi.png','grok.svg','mcode.png','zcode.png','qoder.png','traecli.svg','pi.svg'].map(file=>'agents/'+file)
 const knownAgents=agentFiles.map(file=>file.split('/')[1].split('.')[0])
+const languages=['zh-CN','fr','en','ja','ko','de']
+const flags=['cn','fr','us','jp','kr','de'].map(code=>'flags/'+code+'.svg')
+// The native shells read this local file independently of the web view.
+const nativeStrings=JSON.parse(await readFile(new URL('native.json',web),'utf8'))
+assert.deepEqual(Object.keys(nativeStrings).sort(),[...languages].sort())
+for(const code of languages){
+ const entries=nativeStrings[code]
+ assert.deepEqual(Object.keys(entries).sort(),Object.keys(nativeStrings['zh-CN']).sort(),code)
+ assert(Object.values(entries).every(text=>text.trim()),code)
+ assert.equal(entries.speech.split('-')[0],code.split('-')[0])
+}
 const untrusted=['shell','unknown','__proto__','toString','../icon','"><img src=x onerror=alert(1)>']
 const feed=[
  {id:'plan',kind:'gate',run:14,task:'api',session:7,title:'Checkout · 迁移前确认',text:'接口检查通过。确认后生成数据库迁移计划。',added:37,deleted:6},
@@ -54,12 +65,12 @@ const server=createServer(async(req,res)=>{
     return json({ok:true,message:'已提交'})
   }
   const file=req.url==='/'?'index.html':req.url.slice(1)
-  if(agentFiles.includes(file)){
+  if(agentFiles.includes(file)||flags.includes(file)||file==='i18n.js'){
     assert.equal(req.headers.authorization,undefined)
     if(iconsOffline){req.socket.destroy();return}
   }
   else if(!/^(index\.html|app\.js|style\.css|sw\.js|manifest\.webmanifest|icon(-192\.png|-512\.png|\.svg))$/.test(file)){
-    if(file.startsWith('agents/'))failures.push('Unexpected asset request: '+file)
+    if(/^(agents|flags)\//.test(file))failures.push('Unexpected asset request: '+file)
     res.writeHead(404);return res.end()
   }
   res.setHeader('Content-Type',mime[file.split('.').at(-1)])
@@ -105,6 +116,15 @@ const click=async(selector,index=0)=>{
  await wait(45)
 }
 const put=(selector,value)=>evaluate(query(selector)+'.value='+JSON.stringify(value))
+async function language(code){
+ const select='select[data-language]'
+ await put(select,code)
+ await evaluate(query(select)+'.dispatchEvent(new Event("change",{bubbles:true}))')
+ await until('document.documentElement.lang==='+JSON.stringify(code)+'&&document.querySelector(".language img")?.naturalWidth>0')
+ assert.equal(await evaluate(query('.language img')+'.getAttribute("src")'),flags[languages.indexOf(code)])
+ assert.equal(await evaluate(query(select)+'.value'),code)
+ assert(await evaluate('document.body.scrollWidth<=innerWidth'))
+}
 async function shot(name){
  const {data}=await cdp('Page.captureScreenshot',{format:'png'})
  await writeFile(new URL(name+'.png',output),Buffer.from(data,'base64'))
@@ -140,6 +160,20 @@ try{
  await checkType('.orbit p',13,18,400)
  await checkType('input[name=code]',16,24,400)
  await shot('pair')
+ assert.equal(await evaluate('document.documentElement.lang'),'zh-CN')
+ assert.deepEqual(await evaluate('Array.from(document.querySelector("[data-language]").options,o=>o.text)'),['简体中文','Français','English','日本語','한국어','Deutsch'])
+ await put('input[name=code]','00009999')
+ await put('input[name=device]','设置 <test>')
+ for(const code of languages){
+   await language(code)
+   if(code==='fr')assert.equal(await evaluate('document.querySelector("main h1").innerText'),'Se connecter à Stars')
+   assert.equal(await evaluate('document.querySelector("[name=code]").value'),'00009999')
+   assert.equal(await evaluate('document.querySelector("[name=device]").value'),'设置 <test>')
+   assert(!await evaluate('JSON.stringify(localStorage).includes("00009999")||!!document.querySelector("test")'))
+ }
+ assert.equal(await evaluate('document.querySelector("main h1").innerText'),'Mit Stars verbinden')
+ await language('zh-CN')
+ await put('input[name=device]','')
  await put('input[name=code]','00000000');await click('main button.primary')
  await until('document.body.innerText.includes("配对失败")')
  await put('input[name=code]','12345678');await click('main button.primary')
@@ -167,7 +201,17 @@ try{
  assert.equal(await evaluate('Array.from(document.querySelectorAll("main .tile svg")).filter(svg=>getComputedStyle(svg).display!=="none").length'),untrusted.length)
  assert(await evaluate('document.body.scrollWidth<=innerWidth'))
  await shot('sessions')
+ // The host's status deliberately matches a UI key and must stay verbatim.
+ const actionsBefore=received.length
+ await action('settings');await language('en')
+ assert.equal(await evaluate('document.querySelector("#sheet-title").innerText'),'Settings')
+ assert.equal(await evaluate('document.querySelector("nav [aria-current]").innerText'),'Sessions')
+ assert.equal(await evaluate('document.querySelector("main article .badge").innerText'),'等待输入')
+ assert.equal(await evaluate('localStorage.getItem("stars.language")'),'en')
+ assert.equal(actionsBefore,received.length)
+ await action('close')
  await action('session')
+ assert.equal(await evaluate('document.querySelector("#sheet-title").innerText'),'Session details')
  await checkIcons('dialog .tile',['agents/codex.png'])
  // Exercise a missing local image without attempting an untrusted URL.
  assert(await evaluate('(()=>{const tile=document.querySelector("dialog .tile");tile.querySelector("img").dispatchEvent(new Event("error"));return !tile.querySelector("img")&&getComputedStyle(tile.querySelector("svg")).display!=="none"})()'))
@@ -186,15 +230,21 @@ try{
  await until('!!navigator.serviceWorker.controller')
  const cached=await evaluate('(async()=>{const cache=await caches.open((await caches.keys()).find(key=>key.startsWith("stars-companion-")));return (await cache.keys()).map(r=>new URL(r.url).pathname)})()')
  assert.deepEqual(cached.filter(path=>path.startsWith('/agents/')).sort(),agentFiles.map(file=>'/'+file).sort())
+ assert.deepEqual(cached.filter(path=>path.startsWith('/flags/')).sort(),flags.map(file=>'/'+file).sort())
+ assert(cached.includes('/i18n.js'))
  assert(!cached.some(path=>path.startsWith('/api/')))
  // A disconnected origin must still serve the exact cached images via the
  // worker. Bypass the browser HTTP cache so it cannot mask a missing entry.
  iconsOffline=true
- const offline=await evaluate('Promise.all('+JSON.stringify(agentFiles)+'.map(async path=>{const r=await fetch(path,{cache:"no-store"});return r.ok&&r.headers.get("Content-Type").startsWith("image/")&&(await r.blob()).size>0}))')
+ const offline=await evaluate('Promise.all('+JSON.stringify([...agentFiles,...flags,'i18n.js'])+'.map(async path=>{const r=await fetch(path,{cache:"no-store"});return r.ok&&r.headers.get("Content-Type").startsWith(path==="i18n.js"?"text/javascript":"image/")&&(await r.blob()).size>0}))')
  iconsOffline=false
  assert(offline.every(Boolean))
  await cdp('Page.reload')
  await until('document.querySelectorAll("nav button").length===4')
+ assert.equal(await evaluate('document.documentElement.lang'),'en')
+ assert.equal(await evaluate('document.querySelector("[data-event=plan] h2").textContent'),feed[0].title)
+ assert.equal(await evaluate('document.querySelector("[data-event=plan] [data-act=decision]").textContent'),'Approve')
+ await action('settings');await language('zh-CN');await action('close')
  assert.equal(await evaluate('window.subscriptionCalls'),0)
  await action('settings');await action('push')
  await until('window.subscriptionCalls===1 && !document.querySelector("dialog").open')
@@ -209,17 +259,21 @@ try{
  await until('!!document.querySelector("[name=code]")')
  assert(!paired)
  await cdp('Page.addScriptToEvaluateOnNewDocument',{source:
-  'window.Stars={postMessage(raw){const {id,kind,host}=JSON.parse(raw);const answer=kind==="hosts"?{origins:["https://alpha.example.invalid","https://beta.example.invalid"],enabled:true}:kind==="voice"?{text:"语音草稿"}:{...'+JSON.stringify(state)+',host};if(kind==="state")answer.feed=[];setTimeout(()=>window.starsResult(id,answer,null),1)}}'})
+  'window.Stars={postMessage(raw){const {id,kind,host,payload}=JSON.parse(raw);if(kind==="language")window.savedLanguage=payload.language;const answer=kind==="hosts"?{origins:["https://alpha.example.invalid","https://beta.example.invalid"],enabled:true,language:"ja"}:kind==="voice"?{text:"语音草稿"}:{...'+JSON.stringify(state)+',host};if(kind==="state")answer.feed=[];setTimeout(()=>window.starsResult(id,answer,null),1)}}'})
  await cdp('Page.reload')
  await until('document.querySelectorAll(".chips button").length===3')
  await click('.chips button',2);await tab(2)
+ assert.equal(await evaluate('document.documentElement.lang'),'ja')
+ await action('settings');await language('ko');await action('close')
+ assert.equal(await evaluate('window.savedLanguage'),'ko')
+ assert.equal(await evaluate('localStorage.getItem("stars.language")'),'zh-CN')
  await checkIcons('main article',agentFiles)
  assert(await evaluate('document.querySelector("article").innerText.includes("beta.example.invalid")'))
  await action('reply');await action('voice')
  await until('document.querySelector("textarea")?.value==="语音草稿"')
  assert.equal(received.at(-1).action,'unpair')
  assert.deepEqual(failures,[])
- console.log('PASS • pairing, SW cache, 10 local agent icons, fallback, XSS, opt-in push, 4 tabs, approval targets, replies, draft voice, Bot, reviewed commit, profile, unpair, native multi-host')
+ console.log('PASS • 6 languages, form and session preservation, language isolation, pairing, SW cache, 10 local agent icons, fallback, XSS, opt-in push, 4 tabs, approval targets, replies, draft voice, Bot, reviewed commit, profile, unpair, native multi-host')
 }finally{
  proc.kill('SIGTERM')
  if(proc.exitCode===null)await Promise.race([once(proc,'exit'),wait(1200)])

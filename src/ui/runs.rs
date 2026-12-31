@@ -182,7 +182,7 @@ impl Workspace {
             .gap(px(9.))
             .child(icon("grid", GOLD, 18.))
             .child(label("星阵编排", MAIN, Role::Page))
-            .child(tag(format!("{} Runs", self.runs.list.len())))
+            .child(tag(tr!("编排 {0}", self.runs.list.len())))
             .child(grow());
         if !self.runs.list.is_empty() {
             if self.runs.editing {
@@ -287,6 +287,6 @@ fn phase(run: &Run) -> (&'static str, u32) {
         Mode::Completed => ("已完成", GREEN),
         Mode::Paused => ("已暂停", GOLD),
         Mode::Live if run.blocked() => ("等待处理", GOLD),
-        Mode::Live => ("Live", GREEN),
+        Mode::Live => ("运行中", GREEN),
     }
 }

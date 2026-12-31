@@ -1,5 +1,33 @@
 use super::*;
 
+// Persisted states include diagnostic text. Localize the fixed part only.
+fn entry_state(state: &str) -> SharedString {
+    let (name, detail) = state.split_once(" · ").unwrap_or((state, ""));
+    if !detail.is_empty() {
+        return match (name, detail) {
+            ("创建失败", reason) => tr!("创建失败 · {0}", reason).into(),
+            ("失败", reason) => tr!("失败 · {0}", reason).into(),
+            ("已退出", code) => tr!("已退出 · {0}", code).into(),
+            ("已清理", "保留分支") => "已清理 · 保留分支".ui_text(),
+            ("未派发", "就绪不足两人") => "未派发 · 就绪不足两人".ui_text(),
+            _ => state.to_owned().into(),
+        };
+    }
+    [
+        "准备中",
+        "就绪",
+        "启动中",
+        "启动失败",
+        "已停止",
+        "运行中",
+        "已交付",
+        "等待答复",
+    ]
+    .into_iter()
+    .find(|&key| state == key)
+    .map_or_else(|| state.to_owned().into(), UiText::ui_text)
+}
+
 fn race_diff_line(text: &str) -> Div {
     let (bg, fg) = if text.starts_with("diff --git")
         || text.starts_with("index ")
@@ -29,7 +57,7 @@ fn race_score(c: &Card, checking: bool) -> Div {
     let mut stats = row()
         .flex_wrap()
         .gap(px(7.))
-        .child(label(format!("{} 文件", review.files), SUB, Role::Caption))
+        .child(label(tr!("文件 {0}", review.files), SUB, Role::Caption))
         .child(label(format!("+{}", review.added), GREEN, Role::Number))
         .child(label(format!("−{}", review.deleted), RED, Role::Number))
         .child(grow());
@@ -234,7 +262,7 @@ impl Workspace {
                 row()
                     .gap(px(6.))
                     .child(dot(if e.active { BLUE } else { MUTED }))
-                    .child(label(e.state.clone(), SUB, Role::Badge).truncate())
+                    .child(label(entry_state(&e.state), SUB, Role::Badge).truncate())
                     .child(grow())
                     .child(label(e.branch.clone(), MUTED, Role::Code).truncate()),
             )

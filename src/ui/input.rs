@@ -59,7 +59,7 @@ impl Workspace {
                 let f = self.library.feeds.entry(id).or_default();
                 if !f.editor.all && f.editor.text.len() + text.len() > 131072 || text.len() > 131072
                 {
-                    self.error = Some("输入内容超过 128 KiB".into());
+                    self.error = Some("输入内容超过 128 KiB".ui_text().to_string());
                     return;
                 }
                 f.editor.insert(text);

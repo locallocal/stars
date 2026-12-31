@@ -102,10 +102,19 @@ impl Workspace {
         let current = self.library.active();
         let (agent, tint, symbol) = if let Some(s) = current {
             let a = preset(&s.agent);
-            (a.name, a.color, a.icon(14.).into_any_element())
+            (
+                SharedString::from(a.name),
+                a.color,
+                a.icon(14.).into_any_element(),
+            )
         } else {
-            ("Local", GOLD, icon("logo", GOLD, 14.).into_any_element())
+            (
+                "本机".ui_text(),
+                GOLD,
+                icon("logo", GOLD, 14.).into_any_element(),
+            )
         };
+        let agent = agent.as_str();
         let m = current.map(|s| &s.metrics);
         let model = m.map_or("", |m| m.model.as_str());
         let tokens = compact(m.map_or(0, |m| m.tokens));
@@ -118,26 +127,27 @@ impl Workspace {
         let fit = HeaderFit::new(px(width), self.layout.compact);
         let host = current.and_then(|s| self.hosts.name(s.id));
         let caption = if fit.detailed {
-            let account = host.map(str::to_owned).unwrap_or_else(|| {
+            let account = host.unwrap_or_else(|| {
                 self.profile_label(current.map_or(self.profile, |s| s.link.profile))
+                    .into()
             });
             format!(
                 "{account} · {}",
                 if model.is_empty() { agent } else { model }
             )
-        } else {
+        } else if let Some(s) = current {
             // The compact pill keeps the remote target or a short agent name.
             // The full account and model remain available on click.
             let room = fit.model - px(20.);
-            let short = current.map_or(agent, |s| {
-                if Role::Body.width_for(agent.len()) <= room {
-                    agent
-                } else {
-                    s.agent.as_str()
-                }
-            });
+            let short = if Role::Body.width_for(agent.len()) <= room {
+                agent
+            } else {
+                s.agent.as_str()
+            };
             let budget = (f32::from(room) / (f32::from(Role::Body.size()) * 0.64)) as usize;
-            cut(host.unwrap_or(short), budget)
+            cut(host.as_ref().map_or(short, SharedString::as_str), budget)
+        } else {
+            agent.to_string()
         };
         let left = row()
             .flex_1()
@@ -153,7 +163,7 @@ impl Workspace {
                     .gap(px(6.))
                     .child(
                         label(
-                            p.map_or("项目".into(), |p| name(&p.root)),
+                            p.map_or_else(|| "项目".ui_text().to_string(), |p| name(&p.root)),
                             MAIN,
                             Role::Emphasis,
                         )

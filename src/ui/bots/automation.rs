@@ -112,11 +112,10 @@ impl Workspace {
                     .child(
                         label(
                             if filter.is_empty() {
-                                "匹配此类型的所有事件"
+                                "匹配此类型的所有事件".ui_text()
                             } else {
-                                filter.as_str()
-                            }
-                            .to_owned(),
+                                filter.clone().into()
+                            },
                             SUB,
                             Role::Hint,
                         )
@@ -151,13 +150,13 @@ impl Workspace {
         };
         let enabled = p.enabled && bot.enabled;
         let status = if !p.enabled {
-            "已停用".into()
+            "已停用".ui_text().to_string()
         } else if !bot.enabled {
-            "星使已暂停".into()
+            "星使已暂停".ui_text().to_string()
         } else {
             p.next.map_or_else(
-                || "等待事件".into(),
-                |t| format!("下次 {}", schedule::time(t)),
+                || "等待事件".ui_text().to_string(),
+                |t| tr!("下次 {0}", schedule::time(t)),
             )
         };
         let mut panel = card()
@@ -168,7 +167,7 @@ impl Workspace {
                     .child(title(format!(
                         "@{}  ·  {}",
                         bot.name,
-                        schedule::label(&p.rule)
+                        schedule_title(schedule::label(&p.rule))
                     )))
                     .child(grow())
                     .child(label(format!("#{id}"), MUTED, Role::Key))
@@ -176,11 +175,11 @@ impl Workspace {
             )
             .child(deck_text(cut(&p.goal, 250), MAIN));
         if !p.filter.is_empty() {
-            panel = panel.child(deck_text(format!("事件包含「{}」", p.filter), BLUE));
+            panel = panel.child(deck_text(tr!("事件包含「{0}」", p.filter), BLUE));
         }
         if !p.note.is_empty() {
             let time = p.last.map(schedule::time).unwrap_or_default();
-            panel = panel.child(deck_text(format!("{time}  {}", p.note), SUB));
+            panel = panel.child(deck_text(format!("{time}  {}", bot_notice(&p.note)), SUB));
         }
         panel.child(
             row()

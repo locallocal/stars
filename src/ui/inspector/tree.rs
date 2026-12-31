@@ -170,8 +170,8 @@ impl Workspace {
                         .child(
                             label(
                                 if self.inspector.is_diff() {
-                                    format!(
-                                        "变更 · {} 条待办",
+                                    tr!(
+                                        "变更 · {0} 条待办",
                                         self.inspector.notes.iter().filter(|n| !n.resolved).count()
                                     )
                                 } else {

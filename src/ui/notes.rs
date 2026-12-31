@@ -62,7 +62,11 @@ impl Workspace {
                 .preview_scroll
                 .scroll_to_item(i, ScrollStrategy::Center);
         } else {
-            self.error = Some("此行不在最新 Diff 中，可在批注历史查看原文".into());
+            self.error = Some(
+                "此行不在最新 Diff 中，可在批注历史查看原文"
+                    .ui_text()
+                    .to_string(),
+            );
         }
     }
     pub(super) fn note_action(&mut self, action: Action, window: &mut Window, cx: &mut Cx) {
@@ -175,7 +179,11 @@ impl Workspace {
                         && s.root == root
                         && s.agent != "shell"
                 }) {
-                    self.error = Some("请先在当前工作树启动或选择一个 Agent 会话".into());
+                    self.error = Some(
+                        "请先在当前工作树启动或选择一个 Agent 会话"
+                            .ui_text()
+                            .to_string(),
+                    );
                     return;
                 };
                 let notes: Vec<_> = self
@@ -185,12 +193,12 @@ impl Workspace {
                     .filter(|n| n.root == root && !n.resolved && !ui.excluded.contains(&n.id))
                     .collect();
                 if notes.is_empty() {
-                    self.error = Some("请勾选需要反馈的批注".into());
+                    self.error = Some("请勾选需要反馈的批注".ui_text().to_string());
                     return;
                 }
                 let prompt = feedback(&notes);
                 if prompt.len() > 32 * 1024 {
-                    self.error = Some("反馈内容超过 32 KiB，请分批发送".into());
+                    self.error = Some("反馈内容超过 32 KiB，请分批发送".ui_text().to_string());
                     return;
                 }
                 self.stage_feedback(&prompt);
@@ -256,7 +264,14 @@ impl Workspace {
         let body = match crate::notes::sanitize(&self.inspector.note_ui.draft) {
             Ok(body) => body,
             Err(err) => {
-                self.error = Some(err.to_string());
+                let message = err.to_string();
+                self.error = Some(match message.as_str() {
+                    "批注应为 1–2000 字" => "批注应为 1–2000 字".ui_text().to_string(),
+                    "批注含不可见控制字符" => {
+                        "批注含不可见控制字符".ui_text().to_string()
+                    }
+                    _ => message,
+                });
                 cx.notify();
                 return;
             }
@@ -272,7 +287,7 @@ impl Workspace {
             },
         };
         if self.tx.try_send(Cmd::Notes(root, request)).is_err() {
-            self.error = Some("后台忙或已停止，批注草稿已保留".into());
+            self.error = Some("后台忙或已停止，批注草稿已保留".ui_text().to_string());
             cx.notify();
             return;
         }
@@ -365,11 +380,11 @@ impl Workspace {
                 row()
                     .gap(px(6.))
                     .child(label(path.clone(), SUB, Role::Code).truncate().flex_1())
-                    .child(tag(format!(
-                        "{}行 {}",
-                        if anchor.old { "原" } else { "新" },
-                        anchor.line
-                    ))),
+                    .child(tag(if anchor.old {
+                        tr!("原行 {0}", anchor.line)
+                    } else {
+                        tr!("新行 {0}", anchor.line)
+                    })),
             )
             .child(
                 label(
@@ -396,7 +411,7 @@ impl Workspace {
                     .typography(Role::Body)
                     .text_color(rgb(if text.is_empty() { MUTED } else { MAIN }))
                     .child(if text.is_empty() {
-                        "描述问题及期望的修改…".to_string()
+                        "描述问题及期望的修改…".ui_text().to_string()
                     } else {
                         format!("{text}│")
                     }),
@@ -567,7 +582,7 @@ impl Workspace {
                                 12.,
                             ))
                             .child(
-                                label(format!("待解决  {open}"), GOLD, Role::Emphasis).truncate(),
+                                label(tr!("待解决  {0}", open), GOLD, Role::Emphasis).truncate(),
                             ),
                     )
                     .child(grow())
@@ -580,9 +595,9 @@ impl Workspace {
                             .child(
                                 label(
                                     if ui.history {
-                                        "仅待解决".to_owned()
+                                        "仅待解决".ui_text().to_string()
                                     } else {
-                                        format!("全部批注  {}", self.inspector.notes.len())
+                                        tr!("全部批注  {0}", self.inspector.notes.len())
                                     },
                                     SUB,
                                     Role::Hint,
@@ -628,7 +643,7 @@ impl Workspace {
                             .child(icon("open", GOLD, 13.))
                             .child(
                                 label(
-                                    format!("发送给 Agent 修复  ·  {selected}"),
+                                    tr!("发送给 Agent 修复  ·  {0}", selected),
                                     GOLD,
                                     Role::Emphasis,
                                 )

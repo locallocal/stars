@@ -13,6 +13,16 @@ mod usage;
 
 #[cfg(test)]
 mod tests;
+
+fn display_date(day: NaiveDate) -> String {
+    tr!(
+        "{0}年{1}月{2}日",
+        day.format("%Y"),
+        day.format("%m"),
+        day.format("%d")
+    )
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum Period {
     Overview,
@@ -47,7 +57,7 @@ impl Metric {
     const ALL: [Self; 3] = [Self::Tokens, Self::Cost, Self::Sessions];
     fn title(self) -> &'static str {
         match self {
-            Self::Tokens => "Token",
+            Self::Tokens => "Token 数",
             Self::Cost => "费用",
             Self::Sessions => "会话",
         }
@@ -181,7 +191,7 @@ impl Workspace {
                     .gap(px(10.))
                     .flex_wrap()
                     .child(label(
-                        format!("{} tok", number(r.year.tokens())),
+                        tr!("{0} Token", number(r.year.tokens())),
                         MAIN,
                         Role::Metric,
                     ))
@@ -189,8 +199,8 @@ impl Workspace {
             )
             .child(
                 label(
-                    format!(
-                        "近 365 天  ·  {} 次会话  ·  {} 个 Agent",
+                    tr!(
+                        "近 365 天  ·  {0} 次会话  ·  {1} 个 Agent",
                         r.year.sessions(),
                         r.year.agents()
                     ),

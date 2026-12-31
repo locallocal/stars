@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'none'; manifest-src 'self'; worker-src 'self'; object-src 'none'">
@@ -14,10 +14,11 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
+<script src="i18n.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
-<div id="shell"><header id="top"></header><main id="main"><section class="empty"><img src="icon.svg" alt="" width="72" height="72"><h1>Stars</h1><p>正在连接工作台…</p></section></main></div>
+<div id="shell"><header id="top"></header><main id="main"><section class="empty"><img src="icon.svg" alt="" width="72" height="72"><h1>Stars</h1><p id="loading">正在连接工作台…</p></section></main></div>
 <nav id="nav" aria-label="主导航"></nav>
 <dialog id="sheet" aria-labelledby="sheet-title"><div id="contents"></div></dialog>
 <div id="notice" role="status" aria-live="polite"></div>

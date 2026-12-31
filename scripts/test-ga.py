@@ -81,13 +81,16 @@ while read -r line; do echo "echo $line"; done
             return api("/api/state")
         def card(kind):
             return next((c for c in state()["feed"] if c["kind"] == kind), None)
-        for f in ["", "style.css", "app.js", "icon.svg", "icon-192.png", "icon-512.png", "sw.js", "manifest.webmanifest"]:
+        for f in ["", "style.css", "app.js", "i18n.js", "icon.svg", "icon-192.png", "icon-512.png", "sw.js", "manifest.webmanifest"]:
             assert api("/"+f)
         icons = Path(__file__).resolve().parents[1] / "mobile/web/agents"
         for icon in icons.iterdir():
             if icon.suffix in (".png", ".svg"):
                 assert api("/agents/" + icon.name) == icon.read_bytes(), icon.name
         api("/agents/unknown.svg", status=404)
+        for flag in (icons.parent / "flags").glob("*.svg"):
+            assert api("/flags/" + flag.name) == flag.read_bytes(), flag.name
+        api("/flags/unknown.svg", status=404)
         api("/../Cargo.toml", status=404)
         api("/api/state", status=401)
         code = cli("pair")

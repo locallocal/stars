@@ -222,35 +222,79 @@ impl Workspace {
         body
     }
     fn language_tiles(&self, cx: &Cx) -> Div {
-        let mut choices = row().flex_wrap().gap(px(12.)).w_full();
         let settings = &self.extensions.settings;
-        for (i, (code, name)) in LANGUAGES.iter().enumerate() {
-            let active = settings.language == i && settings.custom_language.is_none();
+        let (_, selected) = languages::current(settings);
+        let mut choices = row().flex_wrap().gap(px(12.)).w_full();
+        for (i, item) in LANGUAGES.iter().enumerate() {
+            let active = selected == i;
+            let local = languages::subtitle(item);
             choices = choices.child(
                 self.button(
                     ("language-choice", i),
                     Act::Extensions(Action::Language(i)),
                     cx,
                 )
+                .debug_selector(|| format!("language-{i}"))
                 .gap(px(10.))
-                .w(px(246.))
-                .h(px(68.))
-                .px(px(16.))
+                .w(px(302.))
+                .min_h(px(76.))
+                .h_auto()
+                .p(px(12.))
                 .rounded(px(10.))
                 .bg(rgb(SURFACE))
                 .border_1()
                 .border_color(rgb(if active { GOLD } else { BORDER }))
-                .child(marker(active))
-                .child(label(*name, MAIN, Role::Emphasis).truncate())
-                .child(grow())
-                .child(keycap(*code)),
+                .child(languages::mark(i, 24.))
+                .child(
+                    col()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(4.))
+                        .child(
+                            row()
+                                .gap(px(9.))
+                                .child(label(item.native.to_owned(), MAIN, Role::Emphasis))
+                                .when(local.is_some(), |d| {
+                                    d.child(label(item.code, SUB, Role::Key))
+                                }),
+                        )
+                        .child(
+                            label(
+                                local.unwrap_or_else(|| item.code.into()),
+                                SUB,
+                                Role::Caption,
+                            )
+                            .whitespace_normal(),
+                        ),
+                )
+                .child(marker(active)),
             );
         }
+        let system = selected == languages::SYSTEM;
         body()
             .child(heading(
                 "界面语言",
                 "立即切换，终端内容与用户数据保留原文。",
             ))
+            .child(
+                self.button(
+                    "language-system",
+                    Act::Extensions(Action::Language(languages::SYSTEM)),
+                    cx,
+                )
+                .gap(px(10.))
+                .h(px(42.))
+                .child(languages::mark(languages::SYSTEM, 16.))
+                .child(label("跟随系统", MAIN, Role::Body))
+                .when(system, |row| {
+                    row.child(label(
+                        LANGUAGES[library::locale::active_index()].native.to_owned(),
+                        SUB,
+                        Role::Hint,
+                    ))
+                })
+                .child(marker(system)),
+            )
             .child(choices)
     }
     fn packages(&self, cx: &Cx) -> Div {

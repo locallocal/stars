@@ -110,6 +110,13 @@ fn asset(path: &str) -> Response {
             body: std::borrow::Cow::Borrowed(icon.bytes),
         };
     }
+    if let Some(bytes) = path.strip_prefix('/').and_then(crate::languages::flag) {
+        return Response {
+            status: "200 OK",
+            mime: "image/svg+xml",
+            body: std::borrow::Cow::Borrowed(bytes),
+        };
+    }
     macro_rules! file {
         ($f:literal,$kind:literal) => {
             Response {
@@ -122,6 +129,7 @@ fn asset(path: &str) -> Response {
     match path {
         "/" | "/index.html" => file!("index.html", "text/html; charset=utf-8"),
         "/app.js" => file!("app.js", "text/javascript; charset=utf-8"),
+        "/i18n.js" => file!("i18n.js", "text/javascript; charset=utf-8"),
         "/sw.js" => file!("sw.js", "text/javascript; charset=utf-8"),
         "/style.css" => file!("style.css", "text/css; charset=utf-8"),
         "/icon.svg" => file!("icon.svg", "image/svg+xml"),
@@ -267,7 +275,15 @@ mod icon_tests {
             };
             assert_eq!(response.mime, mime);
         }
+        for lang in crate::languages::LANGUAGES {
+            let response = asset(&format!("/{}", lang.flag));
+            assert_eq!(response.status, "200 OK");
+            assert_eq!(response.mime, "image/svg+xml");
+            assert_eq!(response.body.as_ref(), lang.bytes);
+        }
         for path in [
+            "/flags/unknown.svg",
+            "/flags/../app.js",
             "/agents/unknown.svg",
             "/agents/../app.js",
             "/agents/shell.png",

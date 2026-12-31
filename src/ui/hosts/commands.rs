@@ -18,7 +18,7 @@ impl Workspace {
             Event::Added(id) => {
                 h.selected = Some(id);
                 h.draft = None;
-                h.notice = Some(("目标已保存，选择程序后可连接".into(), GREEN));
+                h.notice = Some(("目标已保存，选择程序后可连接".ui_text().to_string(), GREEN));
             }
             Event::Watching(id, enabled) => {
                 if enabled {
@@ -62,7 +62,8 @@ impl Workspace {
                 Pending::Watch(id) => self.send(Cmd::Hosts(Request::Watch(id, true))),
                 Pending::Remove(id) => {
                     if self.host_active(Some(id)).next().is_some() {
-                        self.hosts.notice = Some(("请先关闭这个目标的活动终端".into(), GOLD));
+                        self.hosts.notice =
+                            Some(("请先关闭这个目标的活动终端".ui_text().to_string(), GOLD));
                     } else {
                         self.send(Cmd::Hosts(Request::Remove(id)));
                     }

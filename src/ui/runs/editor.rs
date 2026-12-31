@@ -4,7 +4,7 @@ pub(super) const EXAMPLE: &str = r#"[{"id":"code","prompt":"只读检查代码�
 impl Workspace {
     pub(super) fn edit_run_goal(&mut self) {
         self.field(
-            "编排目标",
+            &"编排目标".ui_text(),
             &self.runs.goal.clone(),
             Field::Runs(Action::EditGoal),
         )
@@ -12,7 +12,7 @@ impl Workspace {
 
     pub(super) fn start_run(&mut self) {
         let Some(project) = self.project.as_ref().filter(|p| p.is_git) else {
-            self.error = Some("请先打开有初始提交的 Git 项目".into());
+            self.error = Some("请先打开有初始提交的 Git 项目".ui_text().to_string());
             return;
         };
         if self.runs.goal.is_empty() {
@@ -132,7 +132,9 @@ impl Workspace {
                     .child(deck_title("新建 Run"))
                     .child(grow())
                     .child(small(
-                        self.root().as_deref().map_or("未选择项目".into(), name),
+                        self.root()
+                            .as_deref()
+                            .map_or_else(|| "未选择项目".ui_text().to_string(), name),
                     ))
                     .child(tag(self.profile_label(self.profile))),
             )
@@ -147,7 +149,9 @@ impl Workspace {
                     .child(
                         label(
                             if self.runs.goal.is_empty() {
-                                "描述目标，例如检查认证流程并补充回归测试".into()
+                                "描述目标，例如检查认证流程并补充回归测试"
+                                    .ui_text()
+                                    .to_string()
                             } else {
                                 self.runs.goal.clone()
                             },

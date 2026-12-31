@@ -18,7 +18,7 @@ fn switch_theme_language_and_keep_session_live(cx: &mut TestAppContext) {
             act(&view, cx, Act::Extensions(Action::Page(page)));
         }
     }
-    for i in 0..6 {
+    for i in 0..locale::LANGUAGES.len() {
         act(&view, cx, Act::Extensions(Action::Language(i)));
         assert_eq!(view.read_with(cx, |w, _| w.extensions.settings.language), i);
     }

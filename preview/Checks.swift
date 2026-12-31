@@ -8,6 +8,17 @@ func selfTest() throws {
     func check(_ test: Bool, _ message: String = #function) throws {
         guard test else { throw NSError(domain: "Stars", code: 1, userInfo:[NSLocalizedDescriptionKey:message]) }
     }
+    let update = try JSONDecoder().decode(PreviewUpdate.self, from: Data(#"{"language":1}"#.utf8))
+    try check(update.bounds == nil, "Language update must not move the preview")
+    let fr = PreviewLanguage(update.language)
+    try check(fr("关闭预览") == "Fermer l’aperçu" && fr("加入草稿") == "Ajouter au brouillon", "French preview and sheet")
+    let en = PreviewLanguage(2)
+    try check(en("关闭预览") == "Close Preview", "English menu")
+    let pages = PreviewStatus.pages(8)
+    try check(pages.render(fr).hasSuffix("8 pages") && PreviewStatus.pages(1).render(fr).hasSuffix("1 page"), "French page counts")
+    try check(pages.render(en).hasSuffix("8 pages") && pages.render(PreviewLanguage(5)).hasSuffix("8 Seiten"), "Live status")
+    try check(PreviewLanguage(nil)("预览") == "预览" && PreviewLanguage(999)("预览") == "预览", "Unknown language")
+    try check(PreviewLanguage.table.values.allSatisfy { $0.count == 5 && !$0.contains("") }, "Missing preview localization")
     if CommandLine.arguments.contains("--offscreen") { try checkWebKit() }
     let manager = FileManager.default
     let dir = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -42,7 +42,7 @@ impl Workspace {
             Action::Annotate(mark) => self.send(Cmd::Runs(Request::Annotate(mark, text))),
             Action::Field(id, mut control) => {
                 if text.is_empty() {
-                    self.error = Some("请输入内容后再提交".into());
+                    self.error = Some("请输入内容后再提交".ui_text().to_string());
                     return;
                 }
                 match &mut control {
@@ -79,12 +79,16 @@ impl Workspace {
             Control::Plan(_) => ("替协调器提交任务图 · JSON 数组", String::new()),
             _ => return,
         };
-        self.field(name, &prefill, Field::Runs(Action::Field(id, control)));
+        self.field(
+            &name.ui_text(),
+            &prefill,
+            Field::Runs(Action::Field(id, control)),
+        );
     }
 
     fn open_run_session(&mut self, id: i64, view: &str) {
         if !self.library.items.iter().any(|s| s.id == id) {
-            self.error = Some("关联会话已被移除".into());
+            self.error = Some("关联会话已被移除".ui_text().to_string());
             return;
         }
         self.deck = None;
@@ -113,8 +117,8 @@ impl Workspace {
             SurfaceClose => self.close_run_preview(),
             ToggleList => self.runs.history = !self.runs.history,
             Annotate(mark) => {
-                let title = format!(
-                    "发送批注给 {} · {} 行 {}",
+                let title = tr!(
+                    "发送批注给 {0} · {1} 行 {2}",
                     mark.task,
                     cut(&mark.path, 32),
                     mark.anchor.line
@@ -130,7 +134,7 @@ impl Workspace {
             Browse => self.runs.editing = false,
             EditGoal => self.edit_run_goal(),
             EditPlan => self.field(
-                "任务图 · JSON 数组",
+                &"任务图 · JSON 数组".ui_text(),
                 &self.runs.plan.clone(),
                 super::Field::Runs(EditPlan),
             ),

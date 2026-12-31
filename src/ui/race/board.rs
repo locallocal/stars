@@ -103,7 +103,7 @@ impl Workspace {
                 .gap(px(6.))
                 .flex_shrink_0()
                 .when(!verified.is_empty(), |d| {
-                    d.child(tag(format!("验证成功  {passed}/{}", verified.len())))
+                    d.child(tag(tr!("验证成功  {0}/{1}", passed, verified.len())))
                 })
                 .child(icon("shield", MUTED, 12.))
                 .child(

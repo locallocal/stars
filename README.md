@@ -35,7 +35,7 @@ cargo run --locked -- .
 
 The first build downloads Cargo dependencies and the Ghostty VT framework. You can use the built-in terminal without installing Ghostty or signing in to a model provider.
 
-**Switch to English** with **⌘,** → **通用 → 界面语言 → English**. [Settings](docs/workspace.en.md#desktop-settings) also lets you change themes, fonts and keyboard shortcuts. Some messages and the mobile interface remain in Chinese.
+**Switch languages** in [Settings → General → Interface language](docs/images/languages.png). Choose Simplified Chinese, English, French, German, Japanese or Korean, or follow the system. If Stars opens in Chinese, press **⌘,** on macOS and select **通用 → 界面语言 → English**. The companion saves its own language on each device.
 
 1. **Open a project.** Press **⌘O** to choose a folder, then **⌘T** to start your shell. In a Git repository, try `git status`.
 2. **Start an agent.** Install and sign in to your preferred CLI separately. Press **⌘N** and choose a CLI with a green dot. If Stars cannot find it, use **Configure → Choose program**.

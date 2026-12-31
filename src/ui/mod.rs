@@ -1,5 +1,13 @@
 //! GPUI workspace. The UI sends commands to the engine and only mutates
 //! view state on its foreground thread.
+// Only source literals are looked up. Arguments are rendered exactly once
+// and may appear in a different order in the target language.
+macro_rules! tr {
+    ($source:literal, $($value:expr),+ $(,)?) => {
+        $crate::extensions::locale::message($source, &[$(&$value),+])
+    };
+}
+
 mod actions;
 mod application;
 mod bots;
@@ -14,6 +22,7 @@ mod icons;
 mod input;
 mod inspector;
 mod issues;
+mod languages;
 mod launcher;
 mod layout;
 mod lifecycle;

@@ -3,9 +3,11 @@ use super::*;
 use crate::ui::launcher::FILTERS;
 use crate::ui::settings::shortcuts::Binding;
 
-fn paragraph(s: String) -> Div {
-    let s = crate::extensions::locale::translate(&s).unwrap_or(s);
-    div().text_color(rgb(SUB)).typography(Role::Body).child(s)
+fn paragraph(s: impl UiText) -> Div {
+    div()
+        .text_color(rgb(SUB))
+        .typography(Role::Body)
+        .child(s.ui_text())
 }
 
 impl Workspace {
@@ -58,16 +60,13 @@ impl Workspace {
                     .child(icon("logo", GOLD, 18.))
                     .gap(px(9.))
                     .child(
-                        label(
-                            crate::extensions::locale::translate(title)
-                                .unwrap_or_else(|| title.to_owned()),
-                            MAIN,
-                            Role::Heading,
-                        )
-                        .min_w_0()
-                        .truncate(),
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .typography(Role::Heading)
+                            .text_color(rgb(MAIN))
+                            .child(title),
                     )
-                    .child(grow())
                     .child(self.glyph("dismiss", "x", Act::Dismiss, cx)),
             );
         let cancel = || {
@@ -89,18 +88,18 @@ impl Workspace {
                 let hint = "使用独立 HOME、配置和日志目录。请勿在此输入密钥。";
                 body = body
                     .child(self.single_field("账号别名，例如 Work"))
-                    .child(paragraph(hint.into()))
+                    .child(paragraph(hint))
                     .child(self.primary("add-p", "创建并选用", Act::Submit, cx));
             }
             Dialog::Address => {
                 body = body
                     .child(self.single_field("localhost:3000 或项目内路径"))
-                    .child(paragraph("仅访问本机回环地址和项目内的预览文件。".into()))
+                    .child(paragraph("仅访问本机回环地址和项目内的预览文件。"))
                     .child(self.primary("browse", "打开预览", Act::Submit, cx));
             }
             Dialog::Budget(id) => {
-                let hint = format!(
-                    "{} · 依次输入 5 小时及 7 天的 Token 上限，空格分隔，0 表示关闭。仅在 CLI 未上报配额时按每个 Agent 单独统计，顶栏以 * 标记。",
+                let hint = tr!(
+                    "{0} · 依次输入 5 小时及 7 天的 Token 上限，空格分隔，0 表示关闭。仅在 CLI 未上报配额时按每个 Agent 单独统计，顶栏以 * 标记。",
                     self.profile_label(*id)
                 );
                 body = body
@@ -113,7 +112,7 @@ impl Workspace {
             Dialog::Create => {
                 body = body
                     .child(paragraph(
-                        "从当前 HEAD 创建独立目录，未提交的修改保留在原工作区。".into(),
+                        "从当前 HEAD 创建独立目录，未提交的修改保留在原工作区。",
                     ))
                     .child(self.single_field("名称，例如 auth-refactor"))
                     .child(label(
@@ -139,8 +138,8 @@ impl Workspace {
             Dialog::Metrics => body = self.session_metrics(body, cx),
             Dialog::Remove(root) => {
                 body = body
-                    .child(paragraph(format!(
-                        "将移除 {} 的本地项目和会话索引。磁盘文件、分支和工作树均保留。",
+                    .child(paragraph(tr!(
+                        "将移除 {0} 的本地项目和会话索引。磁盘文件、分支和工作树均保留。",
                         name(root)
                     )))
                     .child(row().justify_end().child(cancel()).child(danger(
@@ -156,29 +155,28 @@ impl Workspace {
             } => {
                 if !ports.is_empty() {
                     body = body.child(
-                        label(
+                        div().typography(Role::Number).text_color(rgb(GOLD)).child(
                             ports
                                 .iter()
                                 .map(|p| format!(":{p}"))
                                 .collect::<Vec<_>>()
                                 .join("   "),
-                            GOLD,
-                            Role::Number,
-                        )
-                        .truncate(),
+                        ),
                     );
                 }
                 if *unknown {
-                    body = body.child(paragraph("无法完全检查子进程的监听端口。".into()));
+                    body = body.child(paragraph("无法完全检查子进程的监听端口。"));
                 }
                 body = body
                     .child(paragraph(if target.is_none() {
-                        format!(
-                            "退出会终止 {} 个会话及其子进程。可最小化窗口，让任务继续运行。",
+                        tr!(
+                            "退出会终止 {0} 个会话及其子进程。可最小化窗口，让任务继续运行。",
                             self.library.running()
                         )
                     } else {
-                        "终止后无法恢复进程。保留运行可在侧栏重新进入会话。".into()
+                        "终止后无法恢复进程。保留运行可在侧栏重新进入会话。"
+                            .ui_text()
+                            .to_string()
                     }))
                     .child(self.primary("keep", "保持后台运行并隐藏", Act::Keep(*target), cx))
                     .child(
@@ -191,8 +189,8 @@ impl Workspace {
             }
             Dialog::Paste(_, s) => {
                 body = body
-                    .child(paragraph(format!(
-                        "剪贴板含 {} 行，粘贴可能直接执行命令。",
+                    .child(paragraph(tr!(
+                        "剪贴板含 {0} 行，粘贴可能直接执行命令。",
                         s.lines().count()
                     )))
                     .child(row().justify_end().child(cancel()).child(self.primary(
@@ -245,8 +243,7 @@ impl Workspace {
     }
     fn programs_form(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
         body = body.child(paragraph(
-            "默认从系统路径查找。也可选择本机已安装、可信的 CLI 程序。更改只影响之后新开的会话。"
-                .into(),
+            "默认从系统路径查找。也可选择本机已安装、可信的 CLI 程序。更改只影响之后新开的会话。",
         ));
         for p in AGENTS {
             let path = self.launcher.launchers.get(p.id);
@@ -270,9 +267,9 @@ impl Workspace {
                                                 "{} · {}",
                                                 p.id,
                                                 if ready {
-                                                    "已检测到"
+                                                    "已检测到".ui_text()
                                                 } else {
-                                                    "未检测到"
+                                                    "未检测到".ui_text()
                                                 }
                                             )
                                         },
@@ -338,13 +335,13 @@ impl Workspace {
             body = body.child(self.primary("create", "新建工作树", Act::Modal(Dialog::Create), cx));
         } else {
             body = body.child(paragraph(
-                "此目录没有 Git 工作树，请打开已提交过的 Git 仓库。".into(),
+                "此目录没有 Git 工作树，请打开已提交过的 Git 仓库。",
             ));
         }
         body = body.child(
             self.button("add-proj", Act::Open, cx)
                 .child(icon("folder", SUB, 14.))
-                .child("打开其他项目"),
+                .child("打开其他项目".ui_text()),
         );
 
         body
@@ -388,7 +385,7 @@ impl Workspace {
                         .child(keycap("Tab"))
                         .child(label(
                             if self.dialog.query.starts_with('@') {
-                                "Bots"
+                                "星使"
                             } else {
                                 FILTERS[self.dialog.jump_filter]
                             },
@@ -398,18 +395,18 @@ impl Workspace {
                 )
                 .child(label(count.to_string(), SUB, Role::Number))
                 .child(grow())
-                .child(
-                    label("↵ Open    Esc Close    ↑↓ Move    @ Bots", SUB, Role::Key).truncate(),
-                ),
+                .child(label("↵ 打开    Esc 关闭    ↑↓ 移动    @ 星使", SUB, Role::Key).truncate()),
         );
 
         body
     }
     fn about_stars(&self, mut body: Stateful<Div>) -> Stateful<Div> {
-        body=body.child(paragraph("Rust  ·  GPUI  ·  Ghostty VT".into()))
-                    .child(paragraph("会话直接启动本机 CLI。SQLite 保存本地项目、批注、用量、编排任务、Bot 计划与工作摘要。休眠记录重新启动进程，历史对话由各 CLI 管理。".into()));
+        let about = "会话直接启动本机 CLI。SQLite 保存本地项目、批注、用量、编排任务、Bot 计划与工作摘要。休眠记录重新启动进程，历史对话由各 CLI 管理。";
+        body = body
+            .child(paragraph("Rust  ·  GPUI  ·  Ghostty VT"))
+            .child(paragraph(about));
         for (title, key) in [
-            ("Terminal ↔ Chat", Binding::Chat),
+            ("终端 ↔ 对话", Binding::Chat),
             ("阶段交接", Binding::Handoff),
             ("跨 Agent 审查", Binding::Review),
             ("星阵编排", Binding::Runs),
@@ -454,7 +451,7 @@ impl Workspace {
                         .child(label("设置新会话账号与预算", BLUE, Role::Body)),
                 );
             if !m.effort.is_empty() {
-                body = body.child(label(format!("推理档位 · {}", m.effort), SUB, Role::Hint));
+                body = body.child(label(tr!("推理档位 · {0}", m.effort), SUB, Role::Hint));
             }
             body = body.child(
                 label(
@@ -488,13 +485,13 @@ impl Workspace {
             }
             if let Some(ctx) = m.context_pct {
                 body = body.child(label(
-                    format!("上下文占用  {ctx:.1}%"),
+                    tr!("上下文占用  {0}%", format_args!("{ctx:.1}")),
                     if ctx >= 80. { GOLD } else { SUB },
                     Role::Body,
                 ));
             }
             if let Some(code) = m.exit_code {
-                body = body.child(label(format!("上条命令退出码   {code}"), SUB, Role::Hint));
+                body = body.child(label(tr!("上条命令退出码   {0}", code), SUB, Role::Hint));
             }
         }
         body = body
@@ -504,7 +501,7 @@ impl Workspace {
                     .child(label("打开观星台", BLUE, Role::Emphasis)),
             )
             .child(paragraph(
-                "配额来自 CLI 或标 * 的本地预算。未提供的数据以横线表示。".into(),
+                "配额来自 CLI 或标 * 的本地预算。未提供的数据以横线表示。",
             ));
 
         body

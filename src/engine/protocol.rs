@@ -53,6 +53,8 @@ pub(crate) enum Command {
     Budget(i64, String),
     Dashboard,
     Notes(PathBuf, crate::notes::Request),
+    #[cfg(all(feature = "desktop", target_os = "macos"))]
+    PreviewLanguage(usize),
     Browser(PathBuf, String),
     RunPreview(Option<(i64, String)>),
     RunBounds([f64; 4]),

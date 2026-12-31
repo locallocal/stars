@@ -14,6 +14,7 @@ impl Workspace {
 
     fn obs_periods(&self, width: f32, cx: &Cx) -> Div {
         let mut periods = row()
+            .flex_wrap()
             .gap(px(2.))
             .rounded(px(8.))
             .p(px(3.))
@@ -125,12 +126,12 @@ impl Workspace {
         let mut head = row()
             .gap(px(9.))
             .child(icon("logo", GOLD, 22.))
-            .child(label("Observatory", MAIN, Role::Page));
+            .child(label("观星台", MAIN, Role::Page));
         if stacked || px(width) > Role::Body.width_for(88) + px(245.) {
             head = head.child(
                 label(
-                    format!(
-                        "{} 次会话  ·  {} 个 Agent",
+                    tr!(
+                        "{0} 次会话  ·  {1} 个 Agent",
                         r.period.sessions(),
                         r.period.agents()
                     ),

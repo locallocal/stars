@@ -139,7 +139,7 @@ impl Page {
             || (self == Self::Agents && AGENTS.iter().any(|a| contains(a.id) || contains(a.name)))
             || (self == Self::General
                 && (THEMES.iter().any(|(name, _)| contains(name))
-                    || LANGUAGES.iter().any(|(_, name)| contains(name))))
+                    || LANGUAGES.iter().any(|language| language.matches(query))))
     }
 }
 
@@ -294,10 +294,8 @@ impl Workspace {
     ) {
         let mut next = self.extensions.settings.clone();
         mutate(&mut next);
-        if let Err(e) = self.extensions.save(next) {
+        if let Err(e) = self.save_extensions(next, cx) {
             self.error = Some(crate::redaction::redact(&format!("{e:#}")));
-        } else {
-            cx.refresh_windows();
         }
     }
     pub(super) fn settings_action(&mut self, action: Action, window: &mut Window, cx: &mut Cx) {
@@ -336,9 +334,8 @@ impl Workspace {
                 }
                 self.update_appearance(cx, |s| {
                     s.theme = 0;
-                    s.language = 0;
+                    s.choose_language(Some(0));
                     s.custom_theme = None;
-                    s.custom_language = None;
                     s.follow_system = false;
                     s.day_theme = None;
                     s.night_theme = None;

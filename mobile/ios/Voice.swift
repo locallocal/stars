@@ -27,7 +27,7 @@ import Speech
     }
   }
   private func record() {
-    guard done != nil, let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN")),
+    guard done != nil, let recognizer = SFSpeechRecognizer(locale: Locale(identifier: Device.shared.speechLanguage)),
       recognizer.isAvailable
     else {
       stop()
@@ -87,7 +87,7 @@ import Speech
     }
     let callback = done
     done = nil
-    callback?(transcript, transcript.isEmpty ? "未识别到语音，请检查听写与麦克风权限" : nil)
+    callback?(transcript, transcript.isEmpty ? deviceText("未识别到语音，请检查听写与麦克风权限") : nil)
     transcript = ""
   }
 }

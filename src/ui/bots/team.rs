@@ -17,11 +17,7 @@ impl Workspace {
                     .bg(rgb(0x30251b))
                     .h(px(40.))
                     .child(dot(GOLD))
-                    .child(label(
-                        format!("{needs} 条请求等待处理"),
-                        GOLD,
-                        Role::Emphasis,
-                    ))
+                    .child(label(tr!("待处理请求  {0}", needs), GOLD, Role::Emphasis))
                     .child(grow())
                     .child(label("查看收件箱", GOLD, Role::Body))
                     .child(icon("right", GOLD, 15.)),
@@ -116,7 +112,7 @@ impl Workspace {
                 actions = actions.child(self.bot_btn(
                     SharedString::from(format!("bot-draft-{id}-{key}")),
                     Action::Copy(text.clone()),
-                    format!("复制 {} 未保存草稿", doc.name()),
+                    tr!("复制 {0} 未保存草稿", doc.name()),
                     GOLD,
                     cx,
                 ));

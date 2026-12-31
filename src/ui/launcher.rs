@@ -7,7 +7,7 @@ pub(super) struct State {
     pub(super) launchers: std::collections::HashMap<String, PathBuf>,
 }
 
-pub(super) const FILTERS: [&str; 7] = ["全部", "主机", "项目", "会话", "Bots", "Issues", "命令"];
+pub(super) const FILTERS: [&str; 7] = ["全部", "主机", "项目", "会话", "星使", "任务", "命令"];
 fn score(name: &str, query: &str) -> Option<usize> {
     if query.is_empty() {
         return Some(0);
@@ -28,64 +28,55 @@ fn score(name: &str, query: &str) -> Option<usize> {
 
 impl Workspace {
     pub(super) fn results(&self) -> Vec<(String, Act)> {
-        let mut entries: Vec<(String, Act)> = vec![
-            ("打开项目".into(), Act::Open),
-            ("设置".into(), settings::open()),
-            ("Needs You · 待处理".into(), Act::Bots(bots::Action::Inbox)),
-            ("新建会话".into(), Act::New),
-            ("Observatory · 观星台".into(), Act::Dashboard),
+        let mut commands: Vec<(&'static str, Act)> = vec![
+            ("打开项目", Act::Open),
+            ("设置", settings::open()),
+            ("Needs You · 待处理", Act::Bots(bots::Action::Inbox)),
+            ("新建会话", Act::New),
+            ("Observatory · 观星台", Act::Dashboard),
+            ("Constellation · 星阵编排", Act::Deck(Some(Deck::Runs))),
+            ("Race · 多 Agent 竞速", Act::Deck(Some(Deck::Race))),
+            ("@ Bots · 常驻星使", Act::Deck(Some(Deck::Bots))),
             (
-                "Constellation · 星阵编排".into(),
-                Act::Deck(Some(Deck::Runs)),
-            ),
-            ("Race · 多 Agent 竞速".into(), Act::Deck(Some(Deck::Race))),
-            ("@ Bots · 常驻星使".into(), Act::Deck(Some(Deck::Bots))),
-            (
-                "Issues · GitHub / Linear / Jira".into(),
+                "任务 · GitHub / Linear / Jira",
                 Act::Deck(Some(Deck::Issues)),
             ),
+            ("Hosts · 宿主机与云沙箱", Act::Deck(Some(Deck::Hosts))),
+            ("Remote · 移动接管", Act::Deck(Some(Deck::Remote))),
             (
-                "Hosts · 宿主机与云沙箱".into(),
-                Act::Deck(Some(Deck::Hosts)),
-            ),
-            ("Remote · 移动接管".into(), Act::Deck(Some(Deck::Remote))),
-            (
-                "Marketplace · 扩展与主题".into(),
+                "Marketplace · 扩展与主题",
                 Act::Deck(Some(Deck::Extensions)),
             ),
-            ("左右分屏".into(), Act::Pane(panes::Action::Split(false))),
-            ("上下分屏".into(), Act::Pane(panes::Action::Split(true))),
-            ("独立副窗".into(), Act::Pane(panes::Action::Detach)),
-            ("账号与配额".into(), Act::Modal(Dialog::Profiles)),
-            ("Browser · 网页预览".into(), Act::Tab(InspectorTab::Browser)),
-            ("Prompts · 提示词".into(), Act::Tab(InspectorTab::Prompts)),
-            ("Files · 浏览文件".into(), Act::Tab(InspectorTab::Files)),
-            ("Diff · 查看变更".into(), Act::Tab(InspectorTab::Diff)),
+            ("左右分屏", Act::Pane(panes::Action::Split(false))),
+            ("上下分屏", Act::Pane(panes::Action::Split(true))),
+            ("独立副窗", Act::Pane(panes::Action::Detach)),
+            ("账号与配额", Act::Modal(Dialog::Profiles)),
+            ("Browser · 网页预览", Act::Tab(InspectorTab::Browser)),
+            ("Prompts · 提示词", Act::Tab(InspectorTab::Prompts)),
+            ("Files · 浏览文件", Act::Tab(InspectorTab::Files)),
+            ("Diff · 查看变更", Act::Tab(InspectorTab::Diff)),
         ];
         if self.project.as_ref().is_some_and(|p| p.is_git) {
-            entries.push(("新建 Worktree".into(), Act::Modal(Dialog::Create)));
+            commands.push(("新建 Worktree", Act::Modal(Dialog::Create)));
         }
         if self.library.active().is_some() {
-            entries.extend([
-                ("Terminal ↔ Chat".into(), Act::Chat(chat::Action::Toggle)),
-                (
-                    "交棒 · Handoff".into(),
-                    Act::Modal(Dialog::Branch("handoff")),
-                ),
-                ("独立审查".into(), Act::Modal(Dialog::Branch("review"))),
-                ("分叉会话".into(), Act::Modal(Dialog::Branch("fork"))),
+            commands.extend([
+                ("终端 ↔ 对话", Act::Chat(chat::Action::Toggle)),
+                ("交棒 · Handoff", Act::Modal(Dialog::Branch("handoff"))),
+                ("独立审查", Act::Modal(Dialog::Branch("review"))),
+                ("分叉会话", Act::Modal(Dialog::Branch("fork"))),
             ]);
         }
-        for (text, _) in &mut entries {
-            if let Some(localized) = crate::extensions::locale::translate(text) {
-                *text = localized;
-            }
-        }
+        let mut entries = commands
+            .into_iter()
+            .map(|(title, action)| (title.ui_text().to_string(), action))
+            .collect::<Vec<_>>();
+        let local = "本机".ui_text();
         for s in &self.library.items {
             entries.push((
                 format!(
                     "{}  ·  {}  ·  {}  #{}",
-                    self.hosts.name(s.id).unwrap_or("Local"),
+                    self.hosts.name(s.id).unwrap_or_else(|| local.clone()),
                     name(&s.root),
                     preset(&s.agent).name,
                     s.id
@@ -94,13 +85,10 @@ impl Workspace {
             ));
         }
         for p in programs().filter(|p| self.launcher.available.contains(&p.id)) {
-            entries.push((format!("{} {}", "启动".ui_text(), p.name), Act::Start(p.id)));
+            entries.push((tr!("启动 {0}", p.name), Act::Start(p.id)));
         }
         for root in &self.roots {
-            entries.push((
-                format!("{} {}", "打开".ui_text(), name(root)),
-                Act::Inspect(root.clone()),
-            ));
+            entries.push((tr!("打开 {0}", name(root)), Act::Inspect(root.clone())));
         }
         entries.extend(self.host_results());
         entries.extend(self.bots.jump_bots());
@@ -234,8 +222,8 @@ impl Workspace {
                         )
                         .child(grow())
                         .child(label(
-                            format!(
-                                "已检测到 {} / 10",
+                            tr!(
+                                "已检测到 {0} / 10",
                                 self.launcher
                                     .available
                                     .iter()

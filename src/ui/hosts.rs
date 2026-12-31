@@ -27,10 +27,10 @@ impl State {
         self.fleet.configs.len()
     }
 
-    pub(super) fn name(&self, session: i64) -> Option<&str> {
+    pub(super) fn name(&self, session: i64) -> Option<SharedString> {
         self.fleet.sessions.get(&session).map(|id| {
             id.and_then(|id| self.get(id))
-                .map_or("已移除目标", |cfg| cfg.name.as_str())
+                .map_or_else(|| "已移除目标".ui_text(), |cfg| cfg.name.clone().into())
         })
     }
 
@@ -111,7 +111,7 @@ fn endpoint(cfg: &Config) -> String {
         Kind::Cloud => serde_json::from_str::<Vec<String>>(&cfg.target)
             .ok()
             .and_then(|a| a.into_iter().next())
-            .unwrap_or_else(|| "自定义启动器".into()),
+            .unwrap_or_else(|| "自定义启动器".ui_text().to_string()),
         _ => cfg.target.clone(),
     }
 }
@@ -150,7 +150,7 @@ impl Workspace {
                 (
                     format!(
                         "{} · {} · {} · {}",
-                        c.kind.title(),
+                        c.kind.title().ui_text(),
                         c.name,
                         endpoint(c),
                         name(&c.root)
@@ -221,7 +221,7 @@ impl Workspace {
         let current = self.hosts.draft.is_none() && self.hosts.selected == id;
         let (status, tone) = self.host_status(id);
         let title = config.map_or_else(|| "本机".ui_text(), |c| c.name.clone().into());
-        let kind = config.map_or("Local", |c| c.kind.title());
+        let kind = config.map_or("本机", |c| c.kind.title());
         self.button(
             ("host-pick", id.unwrap_or(0) as usize),
             Act::Hosts(Action::Select(id)),
@@ -276,7 +276,11 @@ impl Workspace {
                 .h(px(35.))
                 .gap(px(8.))
                 .child(icon("hosts", GOLD, 17.))
-                .child(heading("主机舰队"))
+                .child(heading(if Role::Body.size() > px(15.) {
+                    "主机"
+                } else {
+                    "主机舰队"
+                }))
                 .child(grow())
                 .child(tag(format!("{}", 1 + state.count()))),
         );

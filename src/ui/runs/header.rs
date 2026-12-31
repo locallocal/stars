@@ -29,11 +29,7 @@ impl Workspace {
             .flex_wrap()
             .gap(px(12.))
             .child(small(cut(&name(&r.root), 20)))
-            .child(label(
-                format!("{} Agents Active", active),
-                BLUE,
-                Role::Badge,
-            ))
+            .child(label(tr!("活跃 Agent {0}", active), BLUE, Role::Badge))
             .child(label(
                 format!("{:02}:{:02}:{:02}", dt / 3600, dt / 60 % 60, dt % 60),
                 SUB,
@@ -41,7 +37,10 @@ impl Workspace {
             ))
             .child(label(format!("{} tok", compact(total)), SUB, Role::Number))
             .child(label(
-                usd.map_or_else(|| "费用未上报".into(), |v| format!("${v:.2}")),
+                usd.map_or_else(
+                    || "费用未上报".ui_text().to_string(),
+                    |v| format!("${v:.2}"),
+                ),
                 SUB,
                 if usd.is_some() {
                     Role::Number
@@ -50,8 +49,8 @@ impl Workspace {
                 },
             ))
             .child(grow())
-            .child(small(format!(
-                "并发上限 {} · {}",
+            .child(small(tr!(
+                "并发上限 {0} · {1}",
                 r.parallel,
                 self.profile_label(r.profile)
             )))
