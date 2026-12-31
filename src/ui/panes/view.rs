@@ -184,11 +184,11 @@ impl Workspace {
                         .flex_shrink_0()
                         .gap(px(6.))
                         .bg(rgb(SIDE))
-                        .child(
-                            self.tab_handle(id, cx)
-                                .child(icon(p.id, p.color, 14.))
-                                .child(label(format!("{}  #{id}", p.name), MAIN, 12.)),
-                        )
+                        .child(self.tab_handle(id, p).child(p.icon(14.)).child(label(
+                            format!("{}  #{id}", p.name),
+                            MAIN,
+                            12.,
+                        )))
                         .child(grow())
                         .child(mono(
                             s.map_or_else(String::new, |s| cut(&name(&s.root), 17)),

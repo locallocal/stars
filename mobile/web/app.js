@@ -21,9 +21,23 @@ const icons={
  send:'M3 4l18 8-18 8 4-8zM7 12h9',branch:'M6 4v12M8 16q9-1 9-8M3 19a3 3 0 1 0 6 0 3 3 0 1 0-6 0M14 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
  host:'M3 4h18v12H3zM12 16v4M7 20h10',message:'M4 4h16v13H9l-5 4zM8 9h8M8 13h4',
 }
-const icon=name=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>'
-function button(action,label,glyph='',data={},style=''){
- return '<button type="button" class="'+style+'" data-act="'+action+'" data-value="'+e(JSON.stringify(data))+'" aria-label="'+e(label)+'">'+(glyph?icon(glyph):'')+(style.includes('icon')?'':e(label))+'</button>'
+// Agent IDs are untrusted host data. Only exact matches can select a file.
+const agentImages=new Map([
+ ['agy','agents/agy.png'],['codex','agents/codex.png'],['claude','agents/claude.svg'],
+ ['kimi','agents/kimi.png'],['grok','agents/grok.svg'],['mcode','agents/mcode.png'],
+ ['zcode','agents/zcode.png'],['qoder','agents/qoder.png'],['traecli','agents/traecli.svg'],['pi','agents/pi.svg']
+])
+function icon(name,agent){
+ const fallback='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>'
+ const src=agentImages.get(agent)
+ return src?'<img class="agent-icon" src="'+src+'" alt="" draggable="false">'+fallback:fallback
+}
+// Reveal the adjacent fallback if a local file is missing or cannot be decoded.
+document.addEventListener('error',event=>{
+ if(event.target.matches?.('img.agent-icon'))event.target.remove()
+},true)
+function button(action,label,glyph='',data={},style='',agent){
+ return '<button type="button" class="'+style+'" data-act="'+action+'" data-value="'+e(JSON.stringify(data))+'" aria-label="'+e(label)+'">'+(glyph?icon(glyph,agent):'')+(style.includes('icon')?'':e(label))+'</button>'
 }
 const badge=(s,color='blue')=>'<span class="badge '+color+'">'+e(s)+'</span>'
 const small=s=>'<span class="sub">'+e(s)+'</span>'
@@ -214,7 +228,7 @@ function feedCard({host,state,v},history=false){
  (v.time?small(tapTime(v.time)):'')+
  (v.instructions?'<div class="warning">补充指示 · '+e(v.instructions)+'</div>':'')+
  (v.decision==='rejected'?small('已驳回，当前任务处于挂起状态'):'')+
- (v.kind==='native'?'<p class="warning">请在原终端核对并处理安全确认。</p>':session?'<div class="row wrap">'+button('session',session.agent+' · #'+v.session,'Sessions',{host,id:v.session},'ghost')+
+ (v.kind==='native'?'<p class="warning">请在原终端核对并处理安全确认。</p>':session?'<div class="row wrap">'+button('session',session.agent+' · #'+v.session,'Sessions',{host,id:v.session},'ghost',session.agent)+
  button('diff','Diff','diff',{host,id:v.session},'ghost')+'</div>':'')+
  (actions?'<div class="row wrap">'+actions+'</div>':'')+'</article>'
 }
@@ -222,14 +236,14 @@ function sessionCard(host,s,v,detail=false){
  const ref={host,id:v.id}
  const locked=s.feed.some(item=>item.session===v.id&&['gate','native','approval','question'].includes(item.kind))
  const status=badge(v.status,v.live?'green':'')
- return '<article class="card"><div class="row"><div class="tile">'+icon('Sessions')+'</div><div class="fill"><h3>'+e(v.agent)+' · #'+e(v.id)+'</h3>'+small(name(host)+' · '+profile(s,v.profile))+'</div>'+status+'</div>'+
+ return '<article class="card"><div class="row"><div class="tile">'+icon('Sessions',v.agent)+'</div><div class="fill"><h3>'+e(v.agent)+' · #'+e(v.id)+'</h3>'+small(name(host)+' · '+profile(s,v.profile))+'</div>'+status+'</div>'+
  '<strong>'+e(v.project)+'</strong>'+(v.summary?'<p class="body">'+e(v.summary)+'</p>':'')+
  '<div class="row wrap">'+small(count(v.tokens)+' tokens'+(v.cost==null?'':' · $'+Number(v.cost).toFixed(3)))+'<span class="fill"></span>'+change(v)+'</div><div class="row wrap">'+
  button('diff','Diff','diff',ref,'fill')+(detail?'':button('session','详情','Sessions',ref,'fill'))+
  (v.live&&v.agent!=='shell'&&!locked?button('reply','回复','message',ref,'primary fill'):'')+'</div></article>'
 }
 function botCard({host,v}){
- return '<article class="card"><div class="row"><div class="tile gold">'+icon('Bots')+'</div><div class="fill"><h2>'+e(v.name)+'</h2>'+small(name(host)+' · '+v.agent)+'</div>'+badge(v.enabled?'已启用':'暂停',v.enabled?'green':'')+'</div>'+
+ return '<article class="card"><div class="row"><div class="tile gold">'+icon('Bots',v.agent)+'</div><div class="fill"><h2>'+e(v.name)+'</h2>'+small(name(host)+' · '+v.agent)+'</div>'+badge(v.enabled?'已启用':'暂停',v.enabled?'green':'')+'</div>'+
  (v.enabled?button('bot','派发任务','send',{host,id:v.id},'primary full'):'')+'</article>'
 }
 function meter(label,value){
@@ -246,7 +260,7 @@ function activity(){
  for(const [host,state] of snapshots){
    if(filter&&host!==filter)continue
    body+='<section class="card"><div class="row"><strong class="fill">'+e(name(host))+'</strong>'+button('profile',profile(state,state.profile),'down',{host})+'</div>'
-   for(const q of state.quota||[])body+='<div class="line"></div><h3>'+e(q.agent)+' · '+e(profile(state,q.profile))+'</h3>'+meter('5 小时',q.five)+meter('7 天',q.week)
+   for(const q of state.quota||[])body+='<div class="line"></div><h3 class="row">'+icon('Sessions',q.agent)+'<span>'+e(q.agent)+' · '+e(profile(state,q.profile))+'</span></h3>'+meter('5 小时',q.five)+meter('7 天',q.week)
    if(!state.quota?.length)body+=small('暂无已上报的配额')
    body+='</section>'
  }

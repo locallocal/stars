@@ -67,7 +67,7 @@ impl Workspace {
         let agent = preset(&l.agent);
         let mut title = row()
             .gap(px(7.))
-            .child(icon(agent.id, agent.color, 15.))
+            .child(agent.icon(15.))
             .child(
                 label(
                     format!("{} · {}", self.profile_label(l.profile), agent.name),

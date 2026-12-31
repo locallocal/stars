@@ -1,4 +1,4 @@
-//! Embedded, monochrome paths for the GPUI glyph atlas. No UI-thread file lookups.
+//! Embedded product artwork and monochrome workspace glyphs. No UI-thread file lookups.
 use gpui::{AssetSource, SharedString};
 use std::borrow::Cow;
 pub struct Assets;
@@ -7,6 +7,9 @@ impl AssetSource for Assets {
         Ok(Vec::new())
     }
     fn load(&self, name: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
+        if name.starts_with("agents/") {
+            return Ok(crate::agents::icons::by_path(name).map(|icon| Cow::Borrowed(icon.bytes)));
+        }
         if name == "orbit.png" {
             return Ok(Some(Cow::Borrowed(include_bytes!(
                 "../../assets/orbit.png"
@@ -64,20 +67,6 @@ impl AssetSource for Assets {
             "shield" => "M12 2L21 6C21 15 17 19 12 22C7 19 3 15 3 6ZM8 12L11 15L16 9",
             "info" => "M12 3A9 9 0 1 1 11.99 3M12 11V16M12 7V7.5",
             "grid" => "M4 4H10V10H4ZM14 4H20V10H14ZM4 14H10V20H4ZM14 14H20V20H14Z",
-            "agy" => "M2 18Q8 2 12 4Q16 2 22 18Q12 4 2 18Z",
-            "codex" => "M6 8L10 12L6 16M13 16H18M3 16C-1 11 4 8 5 8C9 -1 20 4 20 10Q25 15 19 19H7",
-            "claude" => {
-                "M12 2V22M2 12H22M5 5L19 19M5 19L19 5M3 8L21 16M3 16L21 8M8 3L16 21M16 3L8 21"
-            }
-            "kimi" => "M5 4V20M6 13L18 3M10 10L19 20M19 5L21 3",
-            "grok" => {
-                "M3 21L21 3M8 5A8.5 8.5 0 0 1 16 4M5 8A8.5 8.5 0 0 0 4 16M8 20A8.5 8.5 0 0 0 20 8"
-            }
-            "mcode" => "M3 14V10M7 5V19M11 9V15M15 6V18M19 4V20M22 10V14",
-            "zcode" => "M4 5H20L4 19H20M9 12H15",
-            "qoder" => "M12 3A9 9 0 1 1 11.99 3M13 13L21 21",
-            "traecli" => "M3 6L12 2L21 6V17L12 22L3 17ZM3 6L12 11L21 6M12 11V22",
-            "pi" => "M3 7H21M9 7L7 20M16 7V17Q16 21 20 19",
             "shell" => "M4 6L10 12L4 18M12 18H20",
             _ => return Ok(None),
         };
@@ -87,5 +76,40 @@ impl AssetSource for Assets {
             "fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'"
         };
         Ok(Some(Cow::Owned(format!("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path {style} d='{d}'/></svg>").into_bytes())))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Assets;
+    use crate::agents::icons::ICONS;
+    use gpui::{AssetSource, Image, ImageFormat, TestAppContext};
+
+    #[gpui::test]
+    fn embedded_agent_images_decode_in_gpui(cx: &mut TestAppContext) {
+        let renderer = cx.update(|app| app.svg_renderer());
+        for mark in ICONS {
+            let bytes = Assets.load(mark.path).unwrap().unwrap();
+            let format = if mark.path.ends_with(".svg") {
+                ImageFormat::Svg
+            } else {
+                ImageFormat::Png
+            };
+            let image = Image::from_bytes(format, bytes.into_owned())
+                .to_image_data(renderer.clone())
+                .unwrap_or_else(|err| panic!("{}: {err}", mark.path));
+            let pixels = image.as_bytes(0).unwrap();
+            assert!(
+                pixels.as_chunks::<4>().0.iter().any(|p| p[3] > 128),
+                "{} rendered blank",
+                mark.path
+            );
+            assert!(
+                Assets.load(mark.id).unwrap().is_none(),
+                "{} still has a placeholder glyph",
+                mark.id
+            );
+        }
+        assert!(Assets.load("shell").unwrap().is_some());
     }
 }

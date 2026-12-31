@@ -64,7 +64,7 @@ impl Workspace {
                 .border_1()
                 .border_color(rgb(if selected { 0x866327 } else { LINE }))
                 .bg(rgb(if selected { 0x2e241b } else { CODE }))
-                .child(icon(p.id, if ready { p.color } else { MUTED }, 15.))
+                .child(p.icon(15.).when(!ready, |logo| logo.opacity(0.55)))
                 .child(label(p.name, tint, 12.).flex_1().truncate())
                 .when(selected, |d| d.child(icon("check", GOLD, 14.)))
                 .when(!ready, |d| d.child(icon("open", MUTED, 12.))),

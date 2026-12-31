@@ -121,7 +121,7 @@ impl Workspace {
         let agent = preset(&e.agent);
         let mut head = row()
             .gap(px(8.))
-            .child(icon(agent.id, agent.color, 17.))
+            .child(agent.icon(17.))
             .child(deck_title(agent.name))
             .child(grow())
             .when(selected, |d| {

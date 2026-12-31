@@ -257,7 +257,7 @@ impl Workspace {
                         .bg(rgb(SURFACE))
                         .border_1()
                         .border_color(rgb(if ready { LINE } else { BORDER }))
-                        .child(icon(p.id, p.color, 17.))
+                        .child(p.icon(if roomy { 20. } else { 17. }))
                         .child(
                             label(
                                 p.name,

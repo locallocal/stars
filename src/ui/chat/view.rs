@@ -57,18 +57,13 @@ impl Workspace {
         }
         col().flex_1().min_h_0().child(list)
     }
-    fn bubble(&self, i: usize, m: &Message, wide: bool, cx: &Cx) -> Div {
+    fn bubble(&self, i: usize, m: &Message, agent: Preset, wide: bool, cx: &Cx) -> Div {
         let tool = matches!(m.role.as_str(), "diff" | "tool");
         let open = self.feed().is_some_and(|f| f.expanded.contains(&i));
         let user = m.role == "user";
         let (name, tint) = match m.role.as_str() {
             "user" => ("你", GOLD),
-            "assistant" => (
-                self.library
-                    .active()
-                    .map_or("Agent", |s| preset(&s.agent).name),
-                BLUE,
-            ),
+            "assistant" => (agent.name, BLUE),
             "approval" => ("需要确认", GOLD),
             "tool" => ("Tool", GREEN),
             "diff" => ("Diff", GREEN),
@@ -76,6 +71,7 @@ impl Workspace {
         };
         let mut head = row()
             .gap(px(7.))
+            .when(m.role == "assistant", |head| head.child(agent.icon(14.)))
             .child(label(name, tint, 11.).font_weight(FontWeight::SEMIBOLD))
             .child(label(cut(&m.title, if wide { 55 } else { 18 }), SUB, 11.).truncate())
             .child(grow());
@@ -182,6 +178,7 @@ impl Workspace {
             .px(px(if w > 610. { 28. } else { 12. }))
             .py(px(15.))
             .gap(px(11.));
+        let agent = preset(&s.agent);
         if f.cards().next().is_none() {
             cards = cards.child(
                 col()
@@ -190,8 +187,8 @@ impl Workspace {
                     .child(
                         row()
                             .gap(px(9.))
-                            .child(icon(preset(&s.agent).id, preset(&s.agent).color, 18.))
-                            .child(label(preset(&s.agent).name, MAIN, 15.)),
+                            .child(agent.icon(18.))
+                            .child(label(agent.name, MAIN, 15.)),
                     )
                     .child(div().text_color(rgb(SUB)).child(if s.pid.is_some() {
                         "等待原生日志。终端输出和提示会同步显示在下方。".ui_text()
@@ -201,7 +198,7 @@ impl Workspace {
             );
         }
         for (i, m) in f.cards().enumerate() {
-            cards = cards.child(self.bubble(i, m, w >= 530., cx));
+            cards = cards.child(self.bubble(i, m, agent, w >= 530., cx));
         }
         if s.pid.is_some()
             && (!f.history.iter().any(|m| m.role == "assistant") || s.metrics.status == "等待输入")

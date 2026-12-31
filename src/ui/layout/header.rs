@@ -33,10 +33,12 @@ impl Workspace {
     pub(super) fn header(&self, width: f32, cx: &Cx) -> impl IntoElement {
         let p = self.project.as_ref();
         let current = self.library.active();
-        let (agent, tint, symbol) = current.map_or(("Local", GOLD, "logo"), |s| {
+        let (agent, tint, symbol) = if let Some(s) = current {
             let a = preset(&s.agent);
-            (a.name, a.color, a.id)
-        });
+            (a.name, a.color, a.icon(14.).into_any_element())
+        } else {
+            ("Local", GOLD, icon("logo", GOLD, 14.).into_any_element())
+        };
         let m = current.map(|s| &s.metrics);
         let model = m.map_or("", |m| m.model.as_str());
         let tokens = compact(m.map_or(0, |m| m.tokens));
@@ -91,7 +93,7 @@ impl Workspace {
                     .overflow_hidden()
                     .w(px(if narrow { 89. } else { 166. }))
                     .flex_shrink_0()
-                    .child(icon(symbol, tint, 14.))
+                    .child(symbol)
                     .child(
                         label(
                             format!(

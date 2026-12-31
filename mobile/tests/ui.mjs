@@ -12,6 +12,9 @@ import { setTimeout as wait } from 'node:timers/promises'
 const web=new URL('../web/',import.meta.url)
 const output=new URL('../.build/test/',import.meta.url)
 const chrome=process.env.CHROME || (process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':'chromium')
+const agentFiles=['codex.png','agy.png','claude.svg','kimi.png','grok.svg','mcode.png','zcode.png','qoder.png','traecli.svg','pi.svg'].map(file=>'agents/'+file)
+const knownAgents=agentFiles.map(file=>file.split('/')[1].split('.')[0])
+const untrusted=['shell','unknown','__proto__','toString','../icon','"><img src=x onerror=alert(1)>']
 const feed=[
  {id:'plan',kind:'gate',run:14,task:'api',session:7,title:'Checkout · 迁移前确认',text:'接口检查通过。确认后生成数据库迁移计划。',added:37,deleted:6},
  {id:'waiting',kind:'waiting',session:7,title:'Codex · 等待答复',text:'是否继续执行单元测试？',added:8,deleted:1},
@@ -23,11 +26,12 @@ const feed=[
 const state={
  host:'Studio',pushEnabled:false,pushKey:Buffer.from([4,...Array(64).fill(123)]).toString('base64url'),profiles:[{id:1,label:'Work'},{id:2,label:'Personal'}],profile:1,
  quota:[{profile:1,agent:'codex',five:18,week:24.5}],
- sessions:[{id:7,agent:'codex',project:'checkout',status:'等待输入',live:true,profile:1,tokens:243863,cost:.39,summary:'服务端适配已完成',added:37,deleted:6}],
- bots:[{id:1,name:'审查助手',agent:'codex',enabled:true}],
+ sessions:[{id:7,agent:'codex',project:'checkout',status:'等待输入',live:true,profile:1,tokens:243863,cost:.39,summary:'服务端适配已完成',added:37,deleted:6},
+   ...knownAgents.slice(1).concat(untrusted).map((agent,i)=>({id:i+8,agent,project:'checkout',status:'休眠',live:false,profile:1,tokens:0}))],
+ bots:[{id:1,name:'审查助手',agent:'claude',enabled:true},{id:2,name:'备用助手',agent:'constructor',enabled:false}],
  feed,activity:[feed.at(-1)]}
 const received=[],failures=[]
-let paired=false,origin
+let paired=false,origin,iconsOffline=false
 const mime={js:'text/javascript',css:'text/css',html:'text/html',svg:'image/svg+xml',png:'image/png',webmanifest:'application/manifest+json'}
 const server=createServer(async(req,res)=>{
  try{
@@ -50,7 +54,12 @@ const server=createServer(async(req,res)=>{
     return json({ok:true,message:'已提交'})
   }
   const file=req.url==='/'?'index.html':req.url.slice(1)
-  if(!/^(index\.html|app\.js|style\.css|sw\.js|manifest\.webmanifest|icon(-192\.png|-512\.png|\.svg))$/.test(file)){
+  if(agentFiles.includes(file)){
+    assert.equal(req.headers.authorization,undefined)
+    if(iconsOffline){req.socket.destroy();return}
+  }
+  else if(!/^(index\.html|app\.js|style\.css|sw\.js|manifest\.webmanifest|icon(-192\.png|-512\.png|\.svg))$/.test(file)){
+    if(file.startsWith('agents/'))failures.push('Unexpected asset request: '+file)
     res.writeHead(404);return res.end()
   }
   res.setHeader('Content-Type',mime[file.split('.').at(-1)])
@@ -105,6 +114,13 @@ const tab=i=>click('nav button',i)
 const field=(v)=>put('dialog textarea',v)
 const submit=()=>click('dialog button:not([type=button])')
 const action=(selector,i=0)=>click('[data-act='+selector+']',i)
+async function checkIcons(selector,files){
+ const images='Array.from(document.querySelectorAll('+JSON.stringify(selector+' img')+'))'
+ await until(images+'.every(img=>img.complete&&img.naturalWidth>0)')
+ assert.deepEqual(await evaluate(images+'.map(img=>img.getAttribute("src"))'),files)
+ assert(await evaluate(images+'.every(img=>img.matches(".agent-icon")&&img.alt===""&&getComputedStyle(img).objectFit==="contain"&&getComputedStyle(img.nextElementSibling).display==="none")'))
+ assert(await evaluate('!document.querySelector("nav img, [onerror]")'))
+}
 try{
  const {targetId}=await cdp('Target.createTarget',{url:'about:blank'})
  sessionId=(await cdp('Target.attachToTarget',{targetId,flatten:true})).sessionId
@@ -121,8 +137,10 @@ try{
  await until('document.body.innerText.includes("配对失败")')
  await put('input[name=code]','12345678');await click('main button.primary')
  await until('document.querySelectorAll("nav button").length===4')
+ await checkIcons('main article',['agents/codex.png','agents/codex.png'])
+ assert(await evaluate('Array.from(document.querySelectorAll("article img")).every(img=>img.closest("[data-act=session]"))'))
+ assert(await evaluate('document.querySelector("[data-event=native]").innerText.includes("<img src=x onerror=alert(1)>")'))
  await shot('feed')
- assert(await evaluate('!document.querySelector("article img")'))
  assert.equal(await evaluate('Array.from(document.querySelectorAll("article")).find(x=>x.innerText.includes("原生安全确认")).querySelectorAll("button").length'),0)
  await action('decision')
  assert.deepEqual(received.at(-1),{action:'gate',event:'plan',run:14,task:'api',decision:'approve',text:''})
@@ -132,17 +150,36 @@ try{
  assert.deepEqual(received.at(-1),{action:'answer',event:'question',job:10,text:'测试机'})
  await action('decision',2)
  assert.equal(received.at(-1).event,'approval')
- await tab(1);await action('bot');await field('运行审查');await submit()
+ await tab(1);await checkIcons('main article',['agents/claude.svg'])
+ await action('bot');await field('运行审查');await submit()
  assert.deepEqual(received.at(-1),{action:'bot',bot:1,text:'运行审查'})
- await tab(2);await action('diff');await until('!!document.querySelector("pre.diff")');await shot('diff')
+ await tab(2);await checkIcons('main article',agentFiles)
+ assert.equal(await evaluate('Array.from(document.querySelectorAll("main .tile svg")).filter(svg=>getComputedStyle(svg).display!=="none").length'),untrusted.length)
+ assert(await evaluate('document.body.scrollWidth<=innerWidth'))
+ await shot('sessions')
+ await action('session')
+ await checkIcons('dialog .tile',['agents/codex.png'])
+ // Exercise a missing local image without attempting an untrusted URL.
+ assert(await evaluate('(()=>{const tile=document.querySelector("dialog .tile");tile.querySelector("img").dispatchEvent(new Event("error"));return !tile.querySelector("img")&&getComputedStyle(tile.querySelector("svg")).display!=="none"})()'))
+ await action('close');await action('diff');await until('!!document.querySelector("pre.diff")');await shot('diff')
  await field('fix checkout');await submit()
  assert.equal(received.at(-1).action,'diff')
  await submit()
  assert.deepEqual(received.at(-1),{action:'commit',session:7,text:'fix checkout',revision:'checked-tree'})
- await tab(3);await shot('activity');await action('profile');await put('dialog select','2');await submit()
+ await tab(3);await checkIcons('main h3',['agents/codex.png'])
+ await shot('activity');await action('profile');await put('dialog select','2');await submit()
  assert.deepEqual(received.at(-1),{action:'profile',profile:2})
  assert(!await evaluate('JSON.stringify(localStorage).includes("temporary-fixture")'))
  await until('!!navigator.serviceWorker.controller')
+ const cached=await evaluate('(async()=>{const cache=await caches.open((await caches.keys()).find(key=>key.startsWith("stars-companion-")));return (await cache.keys()).map(r=>new URL(r.url).pathname)})()')
+ assert.deepEqual(cached.filter(path=>path.startsWith('/agents/')).sort(),agentFiles.map(file=>'/'+file).sort())
+ assert(!cached.some(path=>path.startsWith('/api/')))
+ // A disconnected origin must still serve the exact cached images via the
+ // worker. Bypass the browser HTTP cache so it cannot mask a missing entry.
+ iconsOffline=true
+ const offline=await evaluate('Promise.all('+JSON.stringify(agentFiles)+'.map(async path=>{const r=await fetch(path,{cache:"no-store"});return r.ok&&r.headers.get("Content-Type").startsWith("image/")&&(await r.blob()).size>0}))')
+ iconsOffline=false
+ assert(offline.every(Boolean))
  await cdp('Page.reload')
  await until('document.querySelectorAll("nav button").length===4')
  assert.equal(await evaluate('window.subscriptionCalls'),0)
@@ -163,12 +200,13 @@ try{
  await cdp('Page.reload')
  await until('document.querySelectorAll(".chips button").length===3')
  await click('.chips button',2);await tab(2)
+ await checkIcons('main article',agentFiles)
  assert(await evaluate('document.querySelector("article").innerText.includes("beta.example.invalid")'))
  await action('reply');await action('voice')
  await until('document.querySelector("textarea")?.value==="语音草稿"')
  assert.equal(received.at(-1).action,'unpair')
  assert.deepEqual(failures,[])
- console.log('PASS • pairing, SW reload, opt-in push, 4 tabs, approval targets, replies, draft voice, Bot, reviewed commit, profile, unpair, native multi-host')
+ console.log('PASS • pairing, SW cache, 10 local agent icons, fallback, XSS, opt-in push, 4 tabs, approval targets, replies, draft voice, Bot, reviewed commit, profile, unpair, native multi-host')
 }finally{
  proc.kill('SIGTERM')
  if(proc.exitCode===null)await Promise.race([once(proc,'exit'),wait(1200)])

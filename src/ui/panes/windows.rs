@@ -116,11 +116,11 @@ impl Workspace {
             .gap(px(10.))
             .bg(rgb(SIDE))
             .window_control_area(WindowControlArea::Drag)
-            .child(
-                self.tab_handle(id, cx)
-                    .child(icon(p.id, p.color, 15.))
-                    .child(label(format!("{}  #{id}", p.name), MAIN, 12.)),
-            )
+            .child(self.tab_handle(id, p).child(p.icon(15.)).child(label(
+                format!("{}  #{id}", p.name),
+                MAIN,
+                12.,
+            )))
             .child(mono(
                 active
                     .and_then(|s| s.pid)

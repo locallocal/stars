@@ -66,7 +66,7 @@ impl Workspace {
                     .h(px(35.))
                     .rounded(px(7.))
                     .bg(rgb(RAISED))
-                    .child(icon(p.id, p.color, 16.))
+                    .child(p.icon(16.))
                     .child(label(p.name, if ready { MAIN } else { MUTED }, 12.))
                     .child(if ready { dot(GREEN) } else { dot(LINE) }),
             );
@@ -171,7 +171,7 @@ impl Workspace {
                             .justify_center()
                             .bg(rgb(CODE))
                             .rounded(px(9.))
-                            .child(icon(agent.id, agent.color, 20.)),
+                            .child(agent.icon(20.)),
                     )
                     .child(
                         col()

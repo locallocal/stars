@@ -134,7 +134,7 @@ impl Workspace {
         let a = preset(&t.spec.agent);
         let top = row()
             .gap(px(6.))
-            .child(icon(a.id, a.color, 16.))
+            .child(a.icon(16.))
             .child(mono(t.spec.id.clone(), MAIN, 12.).truncate())
             .child(grow())
             .child(

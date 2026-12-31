@@ -96,6 +96,20 @@ impl Response {
     }
 }
 fn asset(path: &str) -> Response {
+    if let Some(icon) = path
+        .strip_prefix('/')
+        .and_then(crate::agents::icons::by_path)
+    {
+        return Response {
+            status: "200 OK",
+            mime: if icon.path.ends_with(".svg") {
+                "image/svg+xml"
+            } else {
+                "image/png"
+            },
+            body: std::borrow::Cow::Borrowed(icon.bytes),
+        };
+    }
     macro_rules! file {
         ($f:literal,$kind:literal) => {
             Response {
@@ -234,4 +248,32 @@ fn handle(
         Ok(v) => Response::json(v),
         Err(e) => Response::error("409 Conflict", &summary(&e.to_string())),
     })
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::asset;
+
+    #[test]
+    fn serves_only_registered_product_artwork() {
+        for icon in crate::agents::icons::ICONS {
+            let response = asset(&format!("/{}", icon.path));
+            assert_eq!(response.status, "200 OK");
+            assert_eq!(response.body.as_ref(), icon.bytes);
+            let mime = if icon.bytes.starts_with(b"<svg") {
+                "image/svg+xml"
+            } else {
+                "image/png"
+            };
+            assert_eq!(response.mime, mime);
+        }
+        for path in [
+            "/agents/unknown.svg",
+            "/agents/../app.js",
+            "/agents/shell.png",
+            "/agents/pi.png",
+        ] {
+            assert_eq!(asset(path).status, "404 Not Found");
+        }
+    }
 }
