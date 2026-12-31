@@ -145,10 +145,9 @@ impl Core {
                     );
                     id
                 } else {
-                    let id = self.launch(
+                    let id = self.launch_plain(
                         root,
                         agent,
-                        None,
                         Link {
                             profile: self.db.selected_profile(),
                             ..Default::default()

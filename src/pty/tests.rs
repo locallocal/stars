@@ -15,7 +15,7 @@ fn test_session(script: &str, cwd: &Path) -> Result<(Pty, Receiver<Event>)> {
     cmd.arg(test_name(
         "port_guard_tracks_descendant_and_not_unrelated_listeners",
     ));
-    let pty = Pty::start(cmd, size(80, 24), move |ev| {
+    let pty = Pty::start(cmd, size((80, 24), CellSize::default()), move |ev| {
         let _ = tx.send(ev);
     })?;
     Ok((pty, rx))
@@ -116,9 +116,9 @@ fn local_codex_version_in_terminal() -> Result<()> {
     cmd.env("CODEX_HOME", temp.path());
     cmd.env("TERM", "xterm-256color");
     cmd.arg("--version");
-    let mut vt = crate::vt::Vt::new(100, 12)?;
+    let mut vt = crate::vt::Vt::new(100, 12, &Default::default(), CellSize::default())?;
     let (tx, rx) = mpsc::channel();
-    let pty = Pty::start(cmd, size(100, 12), move |event| {
+    let pty = Pty::start(cmd, size((100, 12), CellSize::default()), move |event| {
         let _ = tx.send(event);
     })?;
     let deadline = Instant::now() + WAIT;
@@ -166,7 +166,17 @@ fn five_live_ptys_preserve_bytes_dimensions_cwd_and_exit() -> Result<()> {
         5
     );
     for (i, (pty, _)) in sessions.iter().enumerate() {
-        pty.resize(105 + i as u16, 31)?;
+        let cols = 105 + i as u16;
+        let cell = CellSize {
+            width: 11,
+            height: 27,
+        };
+        pty.resize(size((cols, 31), cell))?;
+        let physical = pty.master.get_size()?;
+        assert_eq!(
+            (physical.pixel_width, physical.pixel_height),
+            (cols * 11, 31 * 27)
+        );
         pty.write(format!("{i}\r").as_bytes())?;
     }
     for (i, (_, rx)) in sessions.into_iter().enumerate() {
@@ -231,9 +241,20 @@ fn all_ten_launchers_forward_the_selected_working_directory() -> Result<()> {
             let fixture = root.join(id);
             assert_eq!(resolve(id, &search_path()).as_ref(), Some(&fixture));
             let (tx, rx) = mpsc::channel();
-            let _pty = Pty::spawn(id, &root, None, None, None, (80, 24), move |ev| {
-                let _ = tx.send(ev);
-            })?;
+            let _pty = Pty::spawn(
+                Launcher {
+                    id,
+                    configured: None,
+                    args: &[],
+                },
+                &root,
+                None,
+                None,
+                size((80, 24), CellSize::default()),
+                move |ev| {
+                    let _ = tx.send(ev);
+                },
+            )?;
             let output = read_until(&rx, b"!")?;
             let expected = format!("{};0;xterm-256color;{}!", fixture.display(), root.display());
             assert!(String::from_utf8_lossy(&output).contains(&expected));

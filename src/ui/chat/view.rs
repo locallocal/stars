@@ -31,7 +31,7 @@ impl Workspace {
                     .rounded(px(8.))
                     .p(px(10.))
                     .gap(px(5.))
-                    .child(div().text_size(px(12.)).child(cut(&m.text, 220)))
+                    .child(div().text_size(ui_px(12.)).child(cut(&m.text, 220)))
                     .child(
                         row()
                             .child(mono(format!("#{}", i + 1), MUTED, 11.))
@@ -137,7 +137,7 @@ impl Workspace {
                 };
                 body = body.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(ui_px(12.))
                         .when(code, |d| d.bg(rgb(CODE)).font_family(MONO))
                         .text_color(rgb(c))
                         .child(line.to_owned()),
@@ -146,8 +146,8 @@ impl Workspace {
         } else {
             body = body.child(
                 div()
-                    .text_size(px(13.))
-                    .line_height(px(21.))
+                    .text_size(ui_px(13.))
+                    .line_height(ui_px(21.))
                     .text_color(rgb(MAIN))
                     .when(tool, |d| d.font_family(MONO))
                     .child(text),
@@ -223,7 +223,7 @@ impl Workspace {
                         .child(
                             div()
                                 .font_family(MONO)
-                                .text_size(px(12.))
+                                .text_size(ui_px(12.))
                                 .text_color(rgb(SUB))
                                 .child(output.to_owned()),
                         ),
@@ -306,7 +306,7 @@ impl Workspace {
                     .px(px(4.))
                     .py(px(4.))
                     .text_color(rgb(if empty { MUTED } else { MAIN }))
-                    .line_height(px(20.))
+                    .line_height(ui_px(20.))
                     .when(editor.all, |d| d.bg(rgb(0x29496a)))
                     .child(text),
             )

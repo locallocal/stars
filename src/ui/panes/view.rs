@@ -150,7 +150,7 @@ impl Workspace {
                             .child(
                                 div()
                                     .text_color(rgb(MAIN))
-                                    .text_size(px(12.))
+                                    .text_size(ui_px(12.))
                                     .line_height(px(19.))
                                     .child(cut(&m.text, 166)),
                             ),

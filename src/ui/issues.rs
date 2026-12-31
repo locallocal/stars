@@ -256,7 +256,7 @@ impl Workspace {
                 .child(label(issue.id.clone(), BLUE, 12.))
                 .child(
                     div()
-                        .text_size(px(17.))
+                        .text_size(ui_px(17.))
                         .line_height(px(24.))
                         .child(issue.title.clone()),
                 )

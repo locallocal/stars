@@ -6,7 +6,7 @@ use crate::{
     collaboration::Inbox,
     hosts,
     jobs::{self, Owner},
-    pty::Pty,
+    pty::{self, Launcher, Pty},
     session::{Link, Metrics, Session},
     telemetry::Telemetry,
     vt::Vt,
@@ -25,16 +25,29 @@ struct LaunchPlan {
     link: Link,
     owner: Option<Owner>,
     host: Option<hosts::Config>,
+    args: Vec<String>,
 }
 
 impl LaunchPlan {
+    fn local(root: PathBuf, agent: String, link: Link) -> Self {
+        Self {
+            root,
+            agent,
+            link,
+            existing: None,
+            owner: None,
+            host: None,
+            args: Vec::new(),
+        }
+    }
+
     fn spawn(&self, core: &Core, id: i64, home: Option<&Path>) -> Result<(Pty, Option<Inbox>)> {
         let generation = core.generation;
         let tx = core.tx.clone();
         let emit = move |event| {
             let _ = tx.send(Command::Stream(id, generation, event));
         };
-        let dimensions = core.views.size;
+        let dimensions = pty::size(core.views.size, core.views.cell);
         if let Some(config) = &self.host {
             ensure!(config.root == self.root, "目标绑定的工作树不匹配");
             let pty = Pty::spawn_host(config, &self.agent, dimensions, emit)?;
@@ -52,9 +65,12 @@ impl LaunchPlan {
             None
         };
         let pty = Pty::spawn(
-            &self.agent,
+            Launcher {
+                id: &self.agent,
+                configured: paths.get(&self.agent).map(PathBuf::as_path),
+                args: &self.args,
+            },
             &self.root,
-            paths.get(&self.agent).map(PathBuf::as_path),
             home,
             inbox
                 .as_ref()
@@ -92,9 +108,9 @@ impl LaunchPlan {
         }
         let home = core.db.profile_home(self.link.profile, &self.agent)?;
         let (cols, rows) = core.views.size;
-        let vt = Vt::new(cols, rows)?;
-        let stats = if self.host.is_some() {
-            Telemetry::new(SHELL.id, &self.root)
+        let vt = Vt::new(cols, rows, &core.views.settings, core.views.cell)?;
+        let stats = if self.host.is_some() || !core.views.settings.native_logs {
+            Telemetry::terminal_only(&self.root)
         } else if home.is_none() {
             Telemetry::new(&self.agent, &self.root)
         } else {
@@ -160,52 +176,48 @@ impl LaunchPlan {
 }
 
 impl Core {
-    pub(super) fn launch(
+    /// Branches, worktree requests and daemon clients cannot opt into the
+    /// desktop user's private launch arguments.
+    pub(super) fn launch_plain(&mut self, root: PathBuf, agent: String, link: Link) -> Result<i64> {
+        LaunchPlan::local(root, agent, link).start(self)
+    }
+
+    pub(super) fn start_desktop(
         &mut self,
         root: PathBuf,
         agent: String,
         existing: Option<i64>,
-        mut link: Link,
+        link: Link,
     ) -> Result<i64> {
-        let host = existing
-            .map(|id| hosts::for_session(&self.db, id))
-            .transpose()?
-            .flatten();
+        let mut plan = LaunchPlan::local(root, agent, link);
         if let Some(id) = existing {
-            link = self
+            plan.existing = Some(id);
+            plan.host = hosts::for_session(&self.db, id)?;
+            plan.link = self
                 .db
                 .sessions()?
                 .into_iter()
-                .find(|s| s.id == id && s.root == root && s.agent == agent)
+                .find(|s| s.id == id && s.root == plan.root && s.agent == plan.agent)
                 .context("会话已移除")?
                 .link;
             if self.live.contains_key(&id) {
                 self.views.select(Some(id));
                 return Ok(id);
             }
+        } else if !self.mobile.mode.headless()
+            && is_agent(&plan.agent)
+            && let Some(args) = self.views.settings.agent_args.get(&plan.agent)
+        {
+            plan.args.clone_from(args);
         }
-        LaunchPlan {
-            root,
-            agent,
-            existing,
-            link,
-            owner: None,
-            host,
-        }
-        .start(self)
+        plan.start(self)
     }
 
     pub(super) fn open_host(&mut self, id: i64, agent: String) -> Result<()> {
         let config = hosts::load(&self.db, id)?;
-        LaunchPlan {
-            root: config.root.clone(),
-            agent,
-            existing: None,
-            link: Link::default(),
-            owner: None,
-            host: Some(config),
-        }
-        .start(self)?;
+        let mut plan = LaunchPlan::local(config.root.clone(), agent, Link::default());
+        plan.host = Some(config);
+        plan.start(self)?;
         Ok(())
     }
 
@@ -232,6 +244,7 @@ impl Core {
             },
             owner: Some(job.owner),
             host: None,
+            args: Vec::new(),
         }
         .start(self)?;
         self.queue_prompt(id, job.prompt);

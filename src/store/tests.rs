@@ -4,6 +4,25 @@ use crate::session::{Link, Metrics, Quota};
 use chrono::Local;
 
 #[test]
+fn desktop_selection_survives_reopen_and_is_cleared_on_removal() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let file = dir.path().join("state.sqlite3");
+    let foreground = dir.path().join("main");
+    let job = dir.path().join("worker");
+    {
+        let db = Store::init(Connection::open(&file)?)?;
+        db.select_project(&foreground)?;
+        db.visit(&job)?;
+    }
+    let db = Store::init(Connection::open(&file)?)?;
+    db.remove_project(&job)?;
+    assert_eq!(db.selected_project()?, Some(foreground.clone()));
+    db.remove_project(&foreground)?;
+    assert_eq!(db.selected_project()?, None);
+    Ok(())
+}
+
+#[test]
 fn launcher_overrides_survive_reopen_and_reset_independently() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let file = dir.path().join("state.sqlite3");

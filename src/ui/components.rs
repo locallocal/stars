@@ -98,9 +98,13 @@ pub(super) trait UiText: Into<SharedString> {
     }
 }
 impl<T: Into<SharedString>> UiText for T {}
+pub(super) fn ui_px(base: f32) -> Pixels {
+    px(super::settings::ui_size(base))
+}
+
 pub(super) fn label(t: impl Into<SharedString>, color: u32, n: f32) -> Div {
     div()
-        .text_size(px(n))
+        .text_size(ui_px(n))
         .text_color(rgb(color))
         .whitespace_nowrap()
         .child(t.ui_text())
@@ -144,8 +148,8 @@ pub(super) fn deck_title(t: impl UiText) -> Div {
 
 pub(super) fn deck_text(t: impl UiText, color: u32) -> Div {
     div()
-        .text_size(px(12.))
-        .line_height(px(19.))
+        .text_size(ui_px(12.))
+        .line_height(ui_px(19.))
         .text_color(rgb(color))
         .child(t.ui_text())
 }

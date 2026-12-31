@@ -193,7 +193,8 @@ echo "DONE $input"
     cloud.target = serde_json::json!([launcher, "{root}", "{agent}"]).to_string();
     let cfg = Config::prepare(cloud)?;
     let (tx, rx) = mpsc::channel();
-    let pty = Pty::spawn_host(&cfg, "codex", (109, 26), move |ev| {
+    let dimensions = crate::pty::size((109, 26), Default::default());
+    let pty = Pty::spawn_host(&cfg, "codex", dimensions, move |ev| {
         let _ = tx.send(ev);
     })?;
     let mut text = String::new();

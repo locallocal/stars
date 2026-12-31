@@ -25,12 +25,13 @@ mod race;
 mod remote;
 mod runs;
 mod sessions;
+mod settings;
 
 use actions::Act;
 pub(crate) use application::run;
 use components::{
     MOD, MONO, UiText, col, deck_card, deck_overlay, deck_text, deck_title, dot, grow, icon, label,
-    mono, rgb, row, tag,
+    mono, rgb, row, tag, ui_px,
 };
 use dialog::{Dialog, Field};
 use inspector::InspectorTab;
@@ -55,7 +56,7 @@ use std::{
     sync::Arc,
 };
 
-actions!(stars, [Quit]);
+actions!(stars, [Quit, OpenSettings]);
 
 type Cx<'a> = Context<'a, Workspace>;
 type Position = (usize, usize);
@@ -99,6 +100,7 @@ fn compact(n: u64) -> String {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Deck {
+    Settings,
     Hosts,
     Extensions,
     Remote,
@@ -108,6 +110,7 @@ enum Deck {
     Issues,
 }
 struct Workspace {
+    settings: settings::State,
     library: sessions::State,
     dialog: dialog::State,
     inspector: inspector::State,

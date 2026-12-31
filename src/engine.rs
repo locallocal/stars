@@ -47,11 +47,19 @@ pub(crate) fn start_as(
     initial: Option<PathBuf>,
     mode: remote::Mode,
 ) -> (Sender, async_channel::Receiver<Update>) {
+    start_with_restore(initial, mode, true)
+}
+
+pub(crate) fn start_with_restore(
+    initial: Option<PathBuf>,
+    mode: remote::Mode,
+    restore_recent: bool,
+) -> (Sender, async_channel::Receiver<Update>) {
     let (ui, events) = async_channel::bounded(64);
     let (tx, rx) = mpsc::sync_channel(1024);
     let sender = tx.clone();
     thread::spawn(
-        move || match Core::open(sender, ui.clone(), mode, initial) {
+        move || match Core::open(sender, ui.clone(), mode, initial, restore_recent) {
             Ok(mut core) => core.run(rx),
             Err(e) => {
                 let _ = ui.send_blocking(Update::Unavailable(redact(&format!(
@@ -109,7 +117,13 @@ struct Live {
 }
 
 impl Core {
-    fn open(tx: Sender, ui: Ui, mode: remote::Mode, initial: Option<PathBuf>) -> Result<Self> {
+    fn open(
+        tx: Sender,
+        ui: Ui,
+        mode: remote::Mode,
+        initial: Option<PathBuf>,
+        restore_recent: bool,
+    ) -> Result<Self> {
         let db = Store::open().or_else(|e| {
             if mode.headless() {
                 return Err(e);
@@ -138,11 +152,11 @@ impl Core {
             host_root: None,
             quota_refresh: Instant::now(),
         };
-        let roots = core.db.roots()?;
+        let initial = project::startup_project(&core.db, mode, initial, restore_recent)?;
         core.library()?;
         core.detect()?;
         core.profiles()?;
-        if let Some(path) = initial.or_else(|| roots.into_iter().next()) {
+        if let Some(path) = initial {
             core.jobs.send(Scan::Read(path, true))?;
         }
         Ok(core)

@@ -85,37 +85,34 @@ impl Workspace {
             .child(
                 div()
                     .text_color(rgb(MAIN))
-                    .text_size(px(13.))
+                    .text_size(ui_px(13.))
                     .child(t.note.clone()),
             )
             .child(
                 div()
                     .text_color(rgb(SUB))
-                    .text_size(px(12.))
+                    .text_size(ui_px(12.))
                     .child(t.spec.prompt.clone()),
             );
         for k in &t.spec.after {
             if let Some(d) = r.task(k) {
-                gate = gate.child(
-                    div()
-                        .text_color(rgb(GREEN))
-                        .text_size(px(11.))
-                        .child(format!(
-                            "前置任务 {k} · {}",
-                            if d.note.is_empty() {
-                                "已完成"
-                            } else {
-                                &d.note
-                            }
-                        )),
-                );
+                gate = gate.child(div().text_color(rgb(GREEN)).text_size(ui_px(11.)).child(
+                    format!(
+                        "前置任务 {k} · {}",
+                        if d.note.is_empty() {
+                            "已完成"
+                        } else {
+                            &d.note
+                        }
+                    ),
+                ));
             }
         }
         if !t.instructions.is_empty() {
             gate = gate.child(
                 div()
                     .text_color(rgb(GOLD))
-                    .text_size(px(12.))
+                    .text_size(ui_px(12.))
                     .child(format!("补充指示 · {}", t.instructions)),
             );
         }
@@ -215,7 +212,7 @@ impl Workspace {
         if !t.note.is_empty() && !t.pending() {
             tile = tile.child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(ui_px(11.))
                     .text_color(rgb(if t.stage == Stage::Failed { RED } else { SUB }))
                     .child(if on || t.stage == Stage::Failed {
                         t.note.clone()
@@ -247,7 +244,7 @@ impl Workspace {
             let warning = "上次退出时仍有未完成任务。恢复调度会在原工作树重新启动中断的任务，请先核对已有改动。";
             list = list.child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(ui_px(12.))
                     .text_color(rgb(GOLD))
                     .child(warning),
             );

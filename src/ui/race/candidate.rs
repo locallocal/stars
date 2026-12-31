@@ -234,7 +234,7 @@ impl Workspace {
             .when(!review.problem.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(ui_px(11.))
                         .text_color(rgb(RED))
                         .child(cut(&review.problem, 110)),
                 )

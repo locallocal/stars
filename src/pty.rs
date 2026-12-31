@@ -2,7 +2,10 @@
 mod process;
 #[cfg(all(test, unix))]
 mod tests;
-use crate::agents::{executable, resolve, search_path};
+use crate::{
+    agents::{executable, resolve, search_path},
+    terminal_settings::CellSize,
+};
 use anyhow::{Context, Result, bail, ensure};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 #[cfg(unix)]
@@ -68,11 +71,19 @@ pub struct Pty {
     killer: Box<dyn portable_pty::ChildKiller + Send + Sync>,
 }
 
-fn size(cols: u16, rows: u16) -> PtySize {
+pub(crate) struct Launcher<'a> {
+    pub id: &'a str,
+    pub configured: Option<&'a Path>,
+    pub args: &'a [String],
+}
+
+pub(crate) fn size((cols, rows): (u16, u16), cell: CellSize) -> PtySize {
+    let (cols, rows) = (cols.max(1), rows.max(1));
     PtySize {
-        cols: cols.max(1),
-        rows: rows.max(1),
-        ..PtySize::default()
+        cols,
+        rows,
+        pixel_width: cols.saturating_mul(cell.width),
+        pixel_height: rows.saturating_mul(cell.height),
     }
 }
 
@@ -133,22 +144,25 @@ impl Pty {
     pub fn spawn_host(
         config: &crate::hosts::Config,
         agent: &str,
-        dimensions: (u16, u16),
+        dimensions: PtySize,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Self> {
         let (cmd, container) = crate::hosts::build(config, agent)?;
-        let mut session = Self::start(cmd, size(dimensions.0, dimensions.1), emit)?;
+        let mut session = Self::start(cmd, dimensions, emit)?;
         session.container = container;
         Ok(session)
     }
 
     pub fn spawn(
-        id: &str,
+        Launcher {
+            id,
+            configured,
+            args,
+        }: Launcher<'_>,
         cwd: &Path,
-        configured: Option<&Path>,
         profile_home: Option<&Path>,
         hook: Option<(&Path, i64, &Path)>,
-        dimensions: (u16, u16),
+        dimensions: PtySize,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Self> {
         let dirs = search_path();
@@ -175,6 +189,10 @@ impl Pty {
             let extension = program.extension().unwrap_or_default().to_string_lossy();
             if matches!(extension.to_ascii_lowercase().as_str(), "cmd" | "bat") {
                 ensure!(
+                    args.is_empty(),
+                    "批处理启动器不支持自定义参数，请选择独立可执行文件"
+                );
+                ensure!(
                     !program
                         .to_string_lossy()
                         .contains(['&', '|', '<', '>', '%', '^', '"', '\r', '\n']),
@@ -200,6 +218,9 @@ impl Pty {
         {
             cmd.arg("-l");
         }
+        // No shell expansion. Windows batch wrappers above reject custom
+        // arguments because cmd.exe would re-interpret them.
+        cmd.args(args);
         if let Some(home) = profile_home {
             isolate(&mut cmd, home)?;
         }
@@ -231,7 +252,7 @@ impl Pty {
             cmd.env("STARS_EVENT_SOCKET", path);
         }
         cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
-        Self::start(cmd, size(dimensions.0, dimensions.1), emit)
+        Self::start(cmd, dimensions, emit)
     }
 
     fn start(
@@ -353,8 +374,8 @@ impl Pty {
         })
     }
 
-    pub fn resize(&self, cols: u16, rows: u16) -> Result<()> {
-        self.master.resize(size(cols, rows))
+    pub fn resize(&self, dimensions: PtySize) -> Result<()> {
+        self.master.resize(dimensions)
     }
 
     pub fn ports(&self) -> Result<Vec<u16>> {

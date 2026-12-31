@@ -1,14 +1,144 @@
 //! Terminal painting and pointer events share the same cell geometry as the IME.
 use super::*;
+use crate::terminal_settings::{CellSize, CursorShape, TerminalSettings};
 use ghostty_vt::mouse::{Action as Pointer, Button};
 
+fn terminal_font(family: SharedString) -> Font {
+    // GPUI positions fixed-width glyphs by glyph index. A ligature that
+    // consumes multiple ASCII cells would move every following glyph left.
+    static FEATURES: std::sync::LazyLock<FontFeatures> = std::sync::LazyLock::new(|| {
+        FontFeatures(Arc::new(vec![("calt".into(), 0), ("liga".into(), 0)]))
+    });
+    Font {
+        features: FEATURES.clone(),
+        ..font(family)
+    }
+}
+
+impl CellSize {
+    fn measure(family: &SharedString, prefs: &TerminalSettings, cx: &Cx) -> Self {
+        let size = f32::from(prefs.font_size);
+        // Preserve the original 8x20 grid with the automatic 13px font.
+        if prefs.font_family.is_empty() && prefs.font_size == TerminalSettings::default().font_size
+        {
+            return Self::default();
+        }
+        let system = cx.text_system();
+        let id = system.resolve_font(&terminal_font(family.clone()));
+        // The picker also accepts proportional fonts. Leave enough room for
+        // wide ASCII letters so neighbouring cells remain legible.
+        let advance = ['0', 'M', 'W']
+            .into_iter()
+            .filter_map(|ch| system.advance(id, px(size), ch).ok())
+            .map(|width| f32::from(width.width))
+            .fold(0., f32::max);
+        let width = if advance.is_finite() && advance > 0. {
+            advance.round().clamp(size * 0.4, size)
+        } else {
+            (size * 0.615).round()
+        };
+        Self {
+            width: width as u16,
+            height: (1.5 * size).round() as u16,
+        }
+    }
+
+    pub(super) fn pixels(self) -> Size<Pixels> {
+        size(px(f32::from(self.width)), px(f32::from(self.height)))
+    }
+
+    pub(super) fn offset(self, x: usize, y: usize) -> Point<Pixels> {
+        point(
+            px(x as f32 * f32::from(self.width)),
+            px(y as f32 * f32::from(self.height)),
+        )
+    }
+
+    fn cursor(self, origin: Point<Pixels>, shape: CursorShape) -> Bounds<Pixels> {
+        let cell = self.pixels();
+        match shape {
+            CursorShape::Bar => Bounds::new(origin, size(px(2.), cell.height - px(2.))),
+            CursorShape::Block => Bounds::new(origin, cell),
+            CursorShape::Underline => Bounds::new(
+                origin + point(px(0.), cell.height - px(2.)),
+                size(cell.width, px(2.)),
+            ),
+        }
+    }
+}
+
+fn resolve_family(requested: &str, fonts: &[String]) -> SharedString {
+    if !requested.is_empty() && fonts.iter().any(|name| name == requested) {
+        return requested.to_owned().into();
+    }
+    [
+        "JetBrainsMono Nerd Font Mono",
+        "Hack Nerd Font Mono",
+        "MesloLGS NF",
+        "JetBrains Mono",
+        "Maple Mono NF CN",
+    ]
+    .into_iter()
+    .find(|name| fonts.iter().any(|available| available == *name))
+    .unwrap_or(MONO)
+    .into()
+}
+
 impl Workspace {
+    pub(in crate::ui) fn init_terminal_settings(&mut self, cx: &mut Cx) {
+        if self.settings.prefs.terminal == TerminalSettings::default() {
+            self.sync_terminal_style(cx);
+        } else {
+            self.apply_terminal_settings(cx);
+        }
+    }
+
+    pub(in crate::ui) fn apply_terminal_settings(&mut self, cx: &mut Cx) {
+        // A reset to defaults must reach the engine too.
+        self.sync_terminal_style(cx);
+        self.send(Cmd::TerminalSettings(
+            self.settings.prefs.terminal.clone(),
+            self.terminal.cell,
+        ));
+        cx.notify();
+    }
+
+    pub(in crate::ui) fn sync_terminal_style(&mut self, cx: &mut Cx) {
+        let prefs = &self.settings.prefs.terminal;
+        let font = resolve_family(&prefs.font_family, &self.settings.fonts);
+        let cell = CellSize::measure(&font, prefs, cx);
+        if self.terminal.cell != cell {
+            self.terminal.cell = cell;
+            self.terminal.last_size.set((0, 0));
+            self.terminal.selection = None;
+            self.terminal.selecting = false;
+            self.terminal.wheel = 0.;
+        }
+        self.terminal.font = font;
+    }
+
+    fn finish_selection(&mut self, cx: &mut Cx) {
+        if let Some((a, b)) = self.terminal.selection {
+            if a == b {
+                self.terminal.selection = None;
+            } else if self.settings.prefs.terminal.copy_on_select {
+                let selected = self.library.frame().copy(a, b);
+                if !selected.is_empty() {
+                    cx.write_to_clipboard(ClipboardItem::new_string(selected));
+                }
+            }
+        }
+    }
+
     fn position(&self, p: Point<Pixels>) -> Position {
         let offset = p - self.terminal.bounds.get().origin;
         let (cols, rows) = self.terminal.last_size.get();
+        let cell = self.terminal.cell;
         (
-            ((f32::from(offset.y) / LH) as usize).min(rows.saturating_sub(1) as usize),
-            ((f32::from(offset.x) / CW) as usize).min(cols.saturating_sub(1) as usize),
+            ((f32::from(offset.y) / f32::from(cell.height)) as usize)
+                .min(rows.saturating_sub(1) as usize),
+            ((f32::from(offset.x) / f32::from(cell.width)) as usize)
+                .min(cols.saturating_sub(1) as usize),
         )
     }
     fn canvas_for(&self, id: i64, active: bool) -> impl IntoElement + use<> {
@@ -32,15 +162,20 @@ impl Workspace {
         };
         let live = active && self.library.active().is_some_and(|s| s.pid.is_some());
         let measure = active || !self.panes.windows.contains_key(&id);
-        let term_font = self.terminal.font.clone();
+        let term_font = terminal_font(self.terminal.font.clone());
+        let cell = self.terminal.cell;
+        let width = f32::from(cell.width);
+        let height = f32::from(cell.height);
+        let font_size = px(f32::from(self.settings.prefs.terminal.font_size));
+        let cursor = self.settings.prefs.terminal.cursor;
         canvas(
             |_, _, _| (),
             move |area, _, window, cx| {
                 if active {
                     bounds.set(area);
                 }
-                let cols = (f32::from(area.size.width) / CW) as u16;
-                let rows = (f32::from(area.size.height) / LH) as u16;
+                let cols = (f32::from(area.size.width) / width) as u16;
+                let rows = (f32::from(area.size.height) / height) as u16;
                 if measure
                     && last.get() != (cols, rows)
                     && tx.try_send(Cmd::Size(id, cols, rows)).is_ok()
@@ -48,7 +183,10 @@ impl Workspace {
                     last.set((cols, rows));
                 }
                 let rect = |x, y, w| {
-                    Bounds::new(area.origin + cell(x, y), size(px(w as f32 * CW), px(LH)))
+                    Bounds::new(
+                        area.origin + cell.offset(x, y),
+                        size(px(w as f32 * width), px(height)),
+                    )
                 };
                 for (y, row) in frame.rows.iter().enumerate() {
                     for span in &row.spans {
@@ -71,7 +209,7 @@ impl Workspace {
                         if text.is_empty() {
                             continue;
                         }
-                        let mut face = font(term_font.clone());
+                        let mut face = term_font.clone();
                         if span.bold {
                             face.weight = FontWeight::BOLD;
                         }
@@ -93,20 +231,29 @@ impl Workspace {
                         };
                         let line = window.text_system().shape_line(
                             text.to_owned().into(),
-                            px(13.),
+                            font_size,
                             &[run],
-                            Some(px(CW)),
+                            Some(px(width)),
                         );
-                        let _ = line.paint(area.origin + cell(span.x, y), px(LH), window, cx);
+                        let _ = line.paint(
+                            area.origin + cell.offset(span.x, y),
+                            px(height),
+                            window,
+                            cx,
+                        );
                     }
                 }
                 if live && let Some((x, y)) = frame.cursor {
-                    let origin = area.origin + cell(x, y);
-                    window.paint_quad(fill(Bounds::new(origin, size(px(2.), px(18.))), rgb(GOLD)));
+                    let origin = area.origin + cell.offset(x, y);
+                    let mut color = rgb(GOLD);
+                    if cursor == CursorShape::Block {
+                        color.a = 0.48;
+                    }
+                    window.paint_quad(fill(cell.cursor(origin, cursor), color));
                     if !marked.is_empty() {
                         let run = TextRun {
                             len: marked.len(),
-                            font: font(term_font.clone()),
+                            font: term_font,
                             color: rgb(GOLD).into(),
                             background_color: None,
                             underline: None,
@@ -115,12 +262,12 @@ impl Workspace {
                         let line =
                             window
                                 .text_system()
-                                .shape_line(marked.into(), px(13.), &[run], None);
+                                .shape_line(marked.into(), font_size, &[run], None);
                         window.paint_quad(fill(
-                            Bounds::new(origin, size(line.width, px(20.))),
+                            Bounds::new(origin, size(line.width, px(height))),
                             rgb(RAISED),
                         ));
-                        let _ = line.paint(origin, px(LH), window, cx);
+                        let _ = line.paint(origin, px(height), window, cx);
                     }
                 }
             },
@@ -174,9 +321,7 @@ impl Workspace {
                 MouseButton::Left,
                 cx.listener(|w, e: &MouseUpEvent, _, cx| {
                     if w.terminal.selecting {
-                        if w.terminal.selection.is_some_and(|(a, b)| a == b) {
-                            w.terminal.selection = None;
-                        }
+                        w.finish_selection(cx);
                     } else if w.library.frame().mouse {
                         let (y, x) = w.position(e.position);
                         w.input(Input::Mouse(Pointer::Release, Button::Left, x, y));
@@ -186,7 +331,8 @@ impl Workspace {
                 }),
             )
             .on_scroll_wheel(cx.listener(|w, e: &ScrollWheelEvent, _, _| {
-                w.terminal.wheel -= f32::from(e.delta.pixel_delta(px(LH)).y) / LH;
+                let height = f32::from(w.terminal.cell.height);
+                w.terminal.wheel -= f32::from(e.delta.pixel_delta(px(height)).y) / height;
                 let delta = w.terminal.wheel.trunc().clamp(-50., 50.) as isize;
                 w.terminal.wheel -= delta as f32;
                 if delta == 0 {
@@ -228,3 +374,187 @@ impl Workspace {
 
 // The IME owns composition until commit. Pre-edit text is drawn locally and
 // never forwarded piecemeal to an interactive program (or copied into SQLite).
+
+#[cfg(test)]
+mod tests {
+    use super::{Act, Cmd, Frame, MONO, panes, resolve_family};
+    use crate::terminal_settings::{CellSize, CursorShape, TerminalSettings};
+    use crate::ui::tests::{act, fixture};
+    use crate::vt::{Row, Span};
+    use gpui::{Bounds, ClipboardItem, EntityInputHandler, TestAppContext, point, px, size};
+    use std::{collections::HashSet, sync::Arc};
+
+    #[test]
+    fn resolves_fallbacks_and_keeps_cursors_in_the_same_cell() {
+        let fonts = vec!["Custom Mono".to_owned(), "JetBrains Mono".to_owned()];
+        assert_eq!(resolve_family("", &fonts).as_ref(), "JetBrains Mono");
+        assert_eq!(
+            resolve_family("Custom Mono", &fonts).as_ref(),
+            "Custom Mono"
+        );
+        assert_eq!(resolve_family("Unknown", &[]).as_ref(), MONO);
+        let cell = CellSize {
+            width: 13,
+            height: 32,
+        };
+        let origin = cell.offset(4, 2);
+        assert_eq!(origin, point(px(52.), px(64.)));
+        assert_eq!(cell.cursor(origin, CursorShape::Bar).size.width, px(2.));
+        assert_eq!(cell.cursor(origin, CursorShape::Block).size, cell.pixels());
+        let underline = cell.cursor(origin, CursorShape::Underline);
+        assert_eq!(underline.bottom(), px(96.));
+        assert_eq!(underline.size, size(px(13.), px(2.)));
+    }
+
+    #[gpui::test]
+    fn detached_terminal_inherits_live_preferences_without_reconfiguring_ptys(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx, rx) = fixture(cx);
+        cx.update(|_, app| {
+            view.update(app, |w, cx| {
+                w.change_prefs(cx, |p| {
+                    p.terminal.font_size = 18;
+                    p.terminal.cursor = CursorShape::Block;
+                    p.ui_size = 16;
+                });
+                w.extensions.settings.follow_system = true;
+                w.extensions.settings.day_theme = Some(8);
+                w.extensions.settings.night_theme = Some(0);
+            })
+        });
+        assert_eq!(
+            rx.try_iter()
+                .filter(|c| matches!(c, Cmd::TerminalSettings(..)))
+                .count(),
+            1
+        );
+        act(&view, cx, Act::Pane(panes::Action::Detach));
+        let child = view.read_with(cx, |w, _| w.panes.windows[&7]);
+        cx.update(|_, app| {
+            child
+                .update(app, |w, _, _| {
+                    assert_eq!(w.settings.prefs.terminal.cursor, CursorShape::Block);
+                    assert_eq!(w.terminal.cell.height, 27);
+                    assert!(w.extensions.settings.follow_system);
+                    assert_eq!(w.extensions.settings.day_theme, Some(8));
+                    assert_eq!(crate::ui::settings::ui_size(14.), 16.);
+                })
+                .unwrap();
+        });
+        assert!(
+            !rx.try_iter()
+                .any(|c| matches!(c, Cmd::TerminalSettings(..)))
+        );
+        cx.update(|_, app| {
+            view.update(app, |w, cx| {
+                w.change_prefs(cx, |p| p.terminal.font_size = 20)
+            });
+            child
+                .update(app, |w, _, _| assert_eq!(w.terminal.cell.height, 30))
+                .unwrap();
+        });
+        assert_eq!(
+            rx.try_iter()
+                .filter(|c| matches!(c, Cmd::TerminalSettings(..)))
+                .count(),
+            1
+        );
+    }
+
+    #[gpui::test]
+    fn font_resize_updates_both_panes_selection_pointer_and_ime(cx: &mut TestAppContext) {
+        let (view, cx, rx) = fixture(cx);
+        cx.simulate_resize(size(px(1440.), px(900.)));
+        cx.update(|_, app| {
+            view.update(app, |w, cx| {
+                let mut other = w.library.items[0].clone();
+                other.id = 8;
+                other.pid = Some(557);
+                w.library.items.push(other);
+                cx.notify();
+            });
+        });
+        act(&view, cx, Act::Pane(panes::Action::Split(true)));
+        assert!(view.read_with(cx, |w, _| w.panes.multi() && w.library.current == Some(8)));
+        assert!(
+            !rx.try_iter()
+                .any(|c| matches!(c, Cmd::TerminalSettings(..)))
+        );
+        cx.update(|_, app| {
+            view.update(app, |w, cx| {
+                w.library.frames.insert(
+                    8,
+                    Arc::new(Frame {
+                        cursor: Some((4, 1)),
+                        rows: vec![Row {
+                            spans: vec![Span {
+                                text: "abcdef".into(),
+                                width: 6,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                );
+                w.terminal.selection = Some(((0, 1), (0, 3)));
+                w.settings.prefs.terminal.font_size = 24;
+                w.settings.prefs.terminal.cursor = CursorShape::Underline;
+                w.apply_terminal_settings(cx);
+                assert!(w.terminal.selection.is_none());
+            })
+        });
+        cx.run_until_parked();
+        let cell = view.read_with(cx, |w, _| w.terminal.cell);
+        assert_eq!(cell.height, 36);
+        let mut resized = HashSet::new();
+        let mut sent = 0;
+        for cmd in rx.try_iter() {
+            match cmd {
+                Cmd::TerminalSettings(prefs, size) => {
+                    assert_eq!(prefs.font_size, 24);
+                    assert_eq!(size, cell);
+                    sent += 1;
+                }
+                Cmd::Size(id, _, _) => {
+                    resized.insert(id);
+                }
+                Cmd::Input(..) | Cmd::Start(..) | Cmd::Close(..) => {
+                    panic!("font change affected PTY input or lifecycle")
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(sent, 1);
+        assert_eq!(resized, HashSet::from([7, 8]));
+        cx.update(|window, app| {
+            view.update(app, |w, cx| {
+                let area = w.terminal.bounds.get();
+                let origin = area.origin + cell.offset(4, 1);
+                assert_eq!(w.position(origin + point(px(1.), px(1.))), (1, 4));
+                let ime = w.bounds_for_range(0..0, area, window, cx).unwrap();
+                assert_eq!(ime, Bounds::new(origin, cell.pixels()));
+                cx.write_to_clipboard(ClipboardItem::new_string("untouched".into()));
+                w.terminal.selection = Some(((0, 3), (0, 1)));
+                w.finish_selection(cx);
+                assert_eq!(
+                    cx.read_from_clipboard().and_then(|i| i.text()).as_deref(),
+                    Some("untouched")
+                );
+                w.settings.prefs.terminal.copy_on_select = true;
+                w.finish_selection(cx);
+                assert_eq!(
+                    cx.read_from_clipboard().and_then(|i| i.text()).as_deref(),
+                    Some("bcd")
+                );
+                w.settings.prefs.terminal = TerminalSettings::default();
+                w.apply_terminal_settings(cx);
+                assert_eq!(w.terminal.cell, CellSize::default());
+            })
+        });
+        assert!(rx.try_iter().any(
+            |c| matches!(c, Cmd::TerminalSettings(prefs, _) if prefs == TerminalSettings::default())
+        ));
+    }
+}

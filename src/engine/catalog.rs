@@ -1,6 +1,6 @@
 //! Assemble desktop snapshots from persisted records and current live data.
 use super::{Core, Update};
-use crate::agents::{available, executable, is_agent, programs};
+use crate::agents::{available, executable, is_program, programs};
 use anyhow::{Result, ensure};
 use std::{collections::BTreeSet, path::PathBuf};
 
@@ -41,7 +41,7 @@ impl Core {
     }
 
     pub(super) fn configure(&self, id: &str, path: Option<PathBuf>) -> Result<()> {
-        ensure!(is_agent(id), "未知的 Agent");
+        ensure!(is_program(id), "未知的启动程序");
         if let Some(p) = &path {
             ensure!(executable(p), "所选文件无法执行，请检查路径与执行权限");
         }

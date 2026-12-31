@@ -1,5 +1,8 @@
 //! This module lives on the engine thread. No Ghostty handle crosses a thread.
-use crate::redaction::sensitive;
+use crate::{
+    redaction::sensitive,
+    terminal_settings::{CellSize, TerminalSettings},
+};
 use anyhow::Result;
 use ghostty_vt::{
     Event, RenderState, Terminal, TerminalOptions, key, mouse, paste,
@@ -97,6 +100,8 @@ pub struct Vt {
     cells: CellIterator,
     keyboard: key::Encoder,
     pointer: mouse::Encoder,
+    cell: CellSize,
+    scroll_on_input: bool,
 }
 
 fn color(c: RgbColor) -> u32 {
@@ -108,11 +113,11 @@ fn rgb(c: u32) -> RgbColor {
 }
 
 impl Vt {
-    pub fn new(cols: u16, rows: u16) -> Result<Self> {
+    pub fn new(cols: u16, rows: u16, settings: &TerminalSettings, cell: CellSize) -> Result<Self> {
         let mut terminal = Terminal::new(TerminalOptions {
             cols,
             rows,
-            ..Default::default()
+            max_scrollback: usize::from(settings.scrollback_mb) * 1_000_000,
         })?;
         let mut palette = Palette::default();
         for (slot, c) in palette.0.iter_mut().zip([
@@ -126,7 +131,7 @@ impl Vt {
         terminal.set_default_bg_color(Some(rgb(BG)))?;
         terminal.set_size_reports(true);
         terminal.set_xtversion(Some("Stars 0.3 Beta".into()));
-        terminal.resize(cols, rows, 8, 20)?;
+        terminal.resize(cols, rows, cell.width.into(), cell.height.into())?;
         Ok(Self {
             terminal,
             state: RenderState::new()?,
@@ -134,10 +139,18 @@ impl Vt {
             cells: CellIterator::new()?,
             keyboard: key::Encoder::new()?,
             pointer: mouse::Encoder::new()?,
+            cell,
+            scroll_on_input: settings.scroll_on_input,
         })
     }
-    pub fn resize(&mut self, cols: u16, rows: u16) -> Result<Vec<u8>> {
-        self.terminal.resize(cols, rows, 8, 20)?;
+    pub fn set_scroll_on_input(&mut self, enabled: bool) {
+        self.scroll_on_input = enabled;
+    }
+
+    pub fn resize(&mut self, cols: u16, rows: u16, cell: CellSize) -> Result<Vec<u8>> {
+        self.terminal
+            .resize(cols, rows, cell.width.into(), cell.height.into())?;
+        self.cell = cell;
         Ok(self.replies())
     }
     fn replies(&mut self) -> Vec<u8> {
@@ -173,21 +186,22 @@ impl Vt {
         match input {
             Input::Scroll(lines) => self.terminal.scroll_viewport(ScrollViewport::Delta(lines)),
             Input::Mouse(action, button, x, y) => {
+                let (width, height) = (u32::from(self.cell.width), u32::from(self.cell.height));
                 let mut event = mouse::Event::new()?;
                 event
                     .set_action(action)
                     .set_button(Some(button))
                     .set_position(mouse::Position {
-                        x: x as f32 * 8. + 4.,
-                        y: y as f32 * 20. + 10.,
+                        x: (x as f32 + 0.5) * width as f32,
+                        y: (y as f32 + 0.5) * height as f32,
                     });
                 self.pointer
                     .set_options_from_terminal(&self.terminal)
                     .set_size(mouse::EncoderSize {
-                        screen_width: self.terminal.cols()? as u32 * 8,
-                        screen_height: self.terminal.rows()? as u32 * 20,
-                        cell_width: 8,
-                        cell_height: 20,
+                        screen_width: self.terminal.cols()? as u32 * width,
+                        screen_height: self.terminal.rows()? as u32 * height,
+                        cell_width: width,
+                        cell_height: height,
                         padding_left: 0,
                         padding_right: 0,
                         padding_top: 0,
@@ -279,7 +293,7 @@ impl Vt {
                     .encode_to_vec(&event, &mut out)?;
             }
         }
-        if !out.is_empty() {
+        if self.scroll_on_input && !out.is_empty() {
             self.terminal.scroll_viewport(ScrollViewport::Bottom);
         }
         Ok(out)
@@ -404,7 +418,7 @@ mod tests {
     use super::*;
     #[test]
     fn real_vt_handles_color_cjk_queries_and_selection() -> Result<()> {
-        let mut vt = Vt::new(40, 8)?;
+        let mut vt = Vt::new(40, 8, &TerminalSettings::default(), CellSize::default())?;
         let reply = vt.feed("\x1b[31m中文abc\x1b[0m\x1b[6n".as_bytes());
         assert_eq!(reply, b"\x1b[1;8R");
         let f = vt.frame()?;
@@ -419,8 +433,57 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn pixel_queries_mouse_tracking_and_resize_share_the_grid() -> Result<()> {
+        let mut vt = Vt::new(40, 8, &TerminalSettings::default(), CellSize::default())?;
+        assert_eq!(vt.feed(b"\x1b[16t"), b"\x1b[6;20;8t");
+        let cell = CellSize {
+            width: 12,
+            height: 30,
+        };
+        vt.resize(40, 8, cell)?;
+        assert_eq!(
+            vt.feed(b"\x1b[16t\x1b[14t"),
+            b"\x1b[6;30;12t\x1b[4;240;480t"
+        );
+        vt.feed(b"\x1b[?1000h\x1b[?1006h");
+        let event = || Input::Mouse(mouse::Action::Press, mouse::Button::Left, 3, 2);
+        assert_eq!(vt.input(event())?, b"\x1b[<0;4;3M");
+        vt.feed(b"\x1b[?1016h");
+        assert_eq!(vt.input(event())?, b"\x1b[<0;42;75M");
+        Ok(())
+    }
+
+    #[test]
+    fn scrollback_and_scroll_on_input_are_independent() -> Result<()> {
+        let mut prefs = TerminalSettings {
+            scrollback_mb: 2,
+            scroll_on_input: false,
+            ..Default::default()
+        };
+        let mut vt = Vt::new(20, 3, &prefs, CellSize::default())?;
+        assert_eq!(vt.terminal.scrollback_max_bytes()?, Some(2_000_000));
+        let content = b"one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\n";
+        vt.feed(content);
+        vt.input(Input::Scroll(-2))?;
+        assert!(vt.frame()?.scrolled);
+        assert_eq!(vt.input(Input::Text("x".into()))?, b"x");
+        assert!(vt.frame()?.scrolled);
+        vt.set_scroll_on_input(true);
+        vt.input(Input::Paste("x".into()))?;
+        assert!(!vt.frame()?.scrolled);
+
+        prefs.scrollback_mb = 0;
+        let mut fresh = Vt::new(20, 3, &prefs, CellSize::default())?;
+        fresh.feed(content);
+        fresh.input(Input::Scroll(-2))?;
+        assert!(!fresh.frame()?.scrolled);
+        assert_eq!(vt.terminal.scrollback_max_bytes()?, Some(2_000_000));
+        Ok(())
+    }
+
+    #[test]
     fn respects_application_modes_and_ctrl_c() -> Result<()> {
-        let mut vt = Vt::new(60, 12)?;
+        let mut vt = Vt::new(60, 12, &TerminalSettings::default(), CellSize::default())?;
         let key = |name: &str, ctrl| Input::Key {
             name: name.into(),
             ctrl,
@@ -444,7 +507,7 @@ mod regression {
     use super::*;
     #[test]
     fn scrollback_survives_switch_and_resize() -> Result<()> {
-        let mut vt = Vt::new(25, 4)?;
+        let mut vt = Vt::new(25, 4, &TerminalSettings::default(), CellSize::default())?;
         for i in 1..=9 {
             vt.feed(format!("line {i}\r\n").as_bytes());
         }
@@ -454,7 +517,7 @@ mod regression {
         assert!(before.scrolled);
         assert!(before.copy((0, 0), (3, 23)).contains("line 4"));
         vt.input(Input::Scroll(1_000_000))?;
-        vt.resize(52, 10)?;
+        vt.resize(52, 10, CellSize::default())?;
         let after = vt.frame()?;
         assert!(!after.scrolled);
         assert!(after.copy((0, 0), (9, 51)).contains("line 9"));
@@ -462,7 +525,7 @@ mod regression {
     }
     #[test]
     fn wrapped_credentials_do_not_reach_copy_buffer() -> Result<()> {
-        let mut vt = Vt::new(18, 6)?;
+        let mut vt = Vt::new(18, 6, &TerminalSettings::default(), CellSize::default())?;
         vt.feed(b"API_KEY=sk-live-fictive01234567890\r\npublic");
         let text = vt.frame()?.copy((0, 0), (5, 17));
         assert!(!text.contains("fictive") && !text.contains("456789"));

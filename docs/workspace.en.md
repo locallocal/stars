@@ -2,9 +2,9 @@
 
 # Working in Stars
 
-This guide uses macOS shortcuts. If Stars opens in Chinese, choose **扩展 → 语言 → English** in the sidebar. Running sessions stay connected.
+This guide uses macOS shortcuts. If Stars opens in Chinese, press **⌘,** and choose **通用 → 界面语言 → English**. Running sessions stay connected.
 
-[Sessions](#sessions-and-worktrees) · [Agent setup](#connect-a-cli) · [Review](#chat-and-code-review) · [Automation](#use-the-stars-cli) · [Shortcuts](#macos-shortcuts) · [Data](#what-stars-reads-and-stores) · [Verification](#verification)
+[Settings](#desktop-settings) · [Sessions](#sessions-and-worktrees) · [Agent setup](#connect-a-cli) · [Review](#chat-and-code-review) · [Automation](#use-the-stars-cli) · [Shortcuts](#macos-shortcuts) · [Data](#what-stars-reads-and-stores) · [Verification](#verification)
 
 ## Sessions and worktrees
 
@@ -27,6 +27,21 @@ Use the sidebar close button to end a session. Stars checks for TCP listeners in
 - **Terminate and close** ends the affected processes. Unsaved process state is lost.
 
 After restarting Stars, previous sessions appear as sleeping entries. Open one to read its history if a compatible log exists. Restarting launches a new process in the original directory and starts a new usage counter. Each CLI handles its own conversation resumption. Closing an individual session removes its entry. [Removing a project](#local-data) leaves files, branches and worktrees on disk.
+
+## Desktop settings
+
+Use the sliders button in the top bar, **⌘,** on macOS or **Ctrl+,** on other desktops. Search by setting or agent name with **⌘F** or **Ctrl+F**. Arrow keys and Enter select a result. Esc closes the picker or search before returning to the workspace.
+
+![General settings in Stars with theme previews and separate interface and terminal fonts](images/settings.png)
+
+- **General** keeps a light and dark palette for system mode. Choose from 16 built-in themes and six languages. Interface and terminal fonts have separate size controls. Changes save locally. Resetting General preserves accounts, shortcuts, extension grants and CLI paths.
+- **Startup and quit** can restore the last project you selected and your sidebar layout. An explicit project takes priority. Historical sessions stay dormant until you start them. Port warnings and inconclusive process checks still require confirmation.
+- **Terminal and sessions** controls cursor shape, copying selections, scrolling on input and the default shell. The scrollback memory limit applies to new sessions.
+- **Agents and CLI** lets you choose a detected agent for the quick launcher and set a program path. Enter optional arguments as a JSON array such as `["--model","example"]`. These are plain arguments for new, manually launched local sessions only. Keep credentials out of preferences. Windows batch launchers require a standalone executable to use custom arguments.
+- **Accounts & quotas**, **Notifications** and **Keyboard shortcuts** manage profiles, budgets, in-app completion and approval alerts, optional system sound and 18 remappable commands. If two commands use the same key, you can swap them.
+- **Add-ons** opens the extension catalog and installed packages. **Privacy and security** lets you open the data directory, turn off automatic CLI log reading for new sessions, and review paired devices and extension access. **About Stars** includes the version, GitHub releases and a list of dependency licenses.
+
+Desktop preferences live in `preferences.json` in the Stars data directory. Themes, language and approved extensions share `extensions.json`. The local database stores program paths, account budgets and the last project you selected. If Stars cannot read a configuration file, it leaves the file intact. Repair the file and restart Stars to load it.
 
 ## Connect a CLI
 
@@ -159,6 +174,7 @@ These shortcuts apply in the main workspace. Dialogs, detached windows and the O
 
 | Keys | Action |
 | --- | --- |
+| **⌘,** / **⌘F** | Open Settings or search within Settings |
 | **⌘O** / **⌘N** / **⌘T** | Open a folder, choose an agent or start a shell |
 | **⌘.** | Cycle through running sessions |
 | **⌥Space** | Open the launcher. Use arrows and Enter, or press 1–9 or 0 to launch a preset |

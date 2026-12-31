@@ -1,5 +1,5 @@
 //! Desktop startup. The headless daemon never links the GPUI window code.
-use super::{Quit, Workspace, icons::Assets};
+use super::{OpenSettings, Quit, Workspace, icons::Assets, settings};
 use crate::engine;
 use gpui::{prelude::*, *};
 use std::{env, path::PathBuf};
@@ -36,7 +36,11 @@ fn window_size(available: Size<Pixels>, preference: Option<&str>) -> Size<Pixels
 }
 
 pub(crate) fn run() {
-    let (tx, events) = engine::start(initial_project());
+    let (tx, events) = if settings::restore_recent() {
+        engine::start(initial_project())
+    } else {
+        engine::start_with_restore(initial_project(), crate::remote::Mode::Desktop, false)
+    };
     Application::new().with_assets(Assets).run(move |cx| {
         let available = cx.primary_display().map_or_else(
             || size(px(1360.), px(840.)),
@@ -71,21 +75,34 @@ pub(crate) fn run() {
             }
         })
         .detach();
+        let quit = if cfg!(target_os = "macos") {
+            "cmd-q"
+        } else {
+            "ctrl-shift-q"
+        };
         cx.on_action(move |_: &Quit, cx| {
-            let _ = window.update(cx, |this, _, cx| this.request_close(None, cx));
+            let _ = window.update(cx, |this, _, cx| {
+                if !Keystroke::parse(quit).is_ok_and(|key| this.record_shortcut(&key, cx)) {
+                    this.request_close(None, cx);
+                }
+            });
         });
-        cx.bind_keys([KeyBinding::new(
-            if cfg!(target_os = "macos") {
-                "cmd-q"
-            } else {
-                "ctrl-shift-q"
-            },
-            Quit,
-            None,
-        )]);
+        cx.on_action(move |_: &OpenSettings, cx| {
+            let _ = window.update(cx, |this, win, cx| {
+                if this.dialog.active.is_none() {
+                    win.activate_window();
+                    this.apply(settings::open(), win, cx);
+                }
+            });
+        });
+        cx.bind_keys([KeyBinding::new(quit, Quit, None)]);
         cx.set_menus(vec![Menu {
             name: "Stars".into(),
-            items: vec![MenuItem::action("退出 Stars", Quit)],
+            items: vec![
+                MenuItem::action("设置…", OpenSettings),
+                MenuItem::separator(),
+                MenuItem::action("退出 Stars", Quit),
+            ],
         }]);
         cx.activate(true);
     });

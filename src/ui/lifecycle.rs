@@ -17,6 +17,7 @@ impl Workspace {
         cx: &mut Cx,
     ) -> Self {
         let mut this = Self::for_window(tx, window, cx);
+        this.init_terminal_settings(cx);
         this.event_task = Some(cx.spawn_in(window, async move |this, cx| {
             while let Ok(event) = events.recv().await {
                 if this
@@ -58,26 +59,21 @@ impl Workspace {
                 })
                 .unwrap_or(true)
         });
-        let available = cx.text_system().all_font_names();
-        let term_font = [
-            "JetBrainsMono Nerd Font Mono",
-            "Hack Nerd Font Mono",
-            "MesloLGS NF",
-            "JetBrains Mono",
-            "Maple Mono NF CN",
-        ]
-        .into_iter()
-        .find(|name| available.iter().any(|f| f == *name))
-        .unwrap_or(MONO)
-        .into();
-        Self {
+        settings::set_appearance(window);
+        cx.observe_window_appearance(window, |w, window, cx| {
+            settings::set_appearance(window);
+            if w.panes.parent.is_none() && w.extensions.settings.follow_system {
+                w.extensions.settings.apply();
+                cx.refresh_windows();
+            }
+        })
+        .detach();
+        let mut this = Self {
+            settings: settings::State::load(cx),
             library: Default::default(),
             dialog: Default::default(),
             inspector: Default::default(),
-            terminal: input::State {
-                font: term_font,
-                ..Default::default()
-            },
+            terminal: Default::default(),
             layout: Default::default(),
             launcher: Default::default(),
             event_task: None,
@@ -111,7 +107,9 @@ impl Workspace {
             busy: false,
             checking: false,
             health: vec![],
-        }
+        };
+        this.init_settings(cx);
+        this
     }
     pub(super) fn send(&mut self, cmd: Cmd) {
         use std::sync::mpsc::TrySendError;

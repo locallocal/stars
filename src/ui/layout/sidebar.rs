@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::settings::shortcuts::Binding;
 
 impl Workspace {
     pub(super) fn sidebar_panel(&self, wide: bool, width: f32, cx: &Cx) -> impl IntoElement {
@@ -186,7 +187,7 @@ impl Workspace {
                         .child(icon("plus", GOLD, 16.))
                         .child(label("新建会话", MAIN, 13.))
                         .child(grow())
-                        .child(mono(format!("{MOD}N"), SUB, 11.)),
+                        .child(mono(self.shortcut_label(Binding::New), SUB, 11.)),
                 )
                 .child(
                     row()
@@ -208,7 +209,7 @@ impl Workspace {
                         .child(icon("search", SUB, 15.))
                         .child(label("快速跳转", SUB, 13.))
                         .child(grow())
-                        .child(mono(format!("{MOD}K"), MUTED, 11.)),
+                        .child(mono(self.shortcut_label(Binding::Jump), MUTED, 11.)),
                 ),
         )
         .child(
@@ -244,7 +245,7 @@ impl Workspace {
                             12.,
                         ))
                         .child(grow())
-                        .child(tag(format!("{MOD}."))),
+                        .child(tag(self.shortcut_label(Binding::Cycle))),
                 ),
         )
     }
