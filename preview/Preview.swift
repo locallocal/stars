@@ -47,6 +47,8 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
     private var follow = NSButton()
     private var lastBounds: [Double]?
     private var linked = true
+    private var docked: Bool { config.docked == true }
+    private var activationObserver: NSObjectProtocol?
 
     init(config: Launch, origin: Origin, files: ProjectFiles) {
         self.config = config; self.origin = origin; self.files = files
@@ -92,7 +94,18 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
     func applicationDidFinishLaunching(_ notification: Notification) {
         menus()
         window.title = "Stars · 预览"
-        window.minSize = NSSize(width:405, height:320)
+        window.minSize = docked ? NSSize(width:300, height:110) : NSSize(width:405, height:320)
+        if docked {
+            window.styleMask.remove(.resizable)
+            window.isMovable = false
+            window.hasShadow = false
+            for button in [NSWindow.ButtonType.closeButton,.miniaturizeButton,.zoomButton] {
+                window.standardWindowButton(button)?.isHidden = true
+            }
+            activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+            ) { [weak self] _ in self?.syncVisibility() }
+        }
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
@@ -118,7 +131,7 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         address.setContentCompressionResistancePriority(.defaultLow, for:.horizontal)
         address.setContentHuggingPriority(.defaultLow, for:.horizontal)
         address.stringValue = origin.isLocalFile ? (config.target as NSString).lastPathComponent : displayURL(origin.first)
-        let toolbar = NSStackView(views: [back, forward, refresh, address, follow, design])
+        let toolbar = NSStackView(views: docked ? [back, forward, refresh, address, design] : [back, forward, refresh, address, follow, design])
         toolbar.orientation = .horizontal
         toolbar.spacing = 7
         toolbar.alignment = .centerY
@@ -134,7 +147,7 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         }
         NSLayoutConstraint.activate([
             toolbar.topAnchor.constraint(equalTo: content.topAnchor, constant:3),
-            toolbar.leadingAnchor.constraint(equalTo:content.leadingAnchor, constant:86),
+            toolbar.leadingAnchor.constraint(equalTo:content.leadingAnchor, constant:docked ? 9 : 86),
             toolbar.trailingAnchor.constraint(equalTo:content.trailingAnchor, constant:-12),
             toolbar.heightAnchor.constraint(equalToConstant:36),
             viewport.leadingAnchor.constraint(equalTo:content.leadingAnchor),
@@ -145,8 +158,10 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
             status.trailingAnchor.constraint(equalTo:content.trailingAnchor, constant:-12),
             status.centerYAnchor.constraint(equalTo:content.bottomAnchor, constant:-14)
         ])
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps:true)
+        if docked { syncVisibility() } else {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps:true)
+        }
         load()
         // EOF is also the crash watchdog. The pipe cannot be inherited by
         // other app sessions and never requires polling or a listening socket.
@@ -167,9 +182,27 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         return parts.string ?? "本机预览"
     }
 
+    private func syncVisibility() {
+        guard docked else { return }
+        let foreground = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        if let rect = lastBounds, rect[2] >= 300, rect[3] >= 110,
+           foreground == getppid() || foreground == getpid() {
+            window.level = .floating
+            window.orderFront(nil)
+        } else { window.orderOut(nil) }
+    }
+
     private func position(_ bounds: [Double]) {
         guard bounds.count == 4, bounds.allSatisfy(\.isFinite), let primary = NSScreen.screens.first else { return }
         lastBounds = bounds
+        if docked {
+            if bounds[2] >= 300, bounds[3] >= 110 {
+                let rect = NSRect(x:bounds[0], y:primary.frame.maxY-bounds[1]-bounds[3], width:bounds[2], height:bounds[3])
+                window.setFrame(rect.integral, display:true, animate:false)
+            }
+            syncVisibility()
+            return
+        }
         guard linked, bounds[2] > 1, bounds[3] > 1 else { return }
         let main = NSRect(x:bounds[0], y:primary.frame.maxY-bounds[1]-bounds[3], width:bounds[2],height:bounds[3])
         let screen = NSScreen.screens.max { a, b in
@@ -205,6 +238,7 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         NSApp.terminate(nil)
     }
     private func cleanup() {
+        if let observer = activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(observer); activationObserver = nil }
         playbackStatus?.invalidate()
         playbackStatus = nil
         player?.pause()
@@ -331,7 +365,21 @@ final class PreviewWindow: NSObject, NSApplicationDelegate, NSWindowDelegate, WK
         design.isEnabled = false
         status.stringValue = "正在加载…"
     }
+    private var captured = false
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if !captured, let path = config.screenshot {
+            captured = true
+            let options = WKSnapshotConfiguration()
+            options.afterScreenUpdates = true
+            webView.takeSnapshot(with: options) { image, _ in
+                if let data = image?.tiffRepresentation,
+                   let png = NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: path), options: .withoutOverwriting)
+                }
+                print("screenshot")
+                fflush(stdout)
+            }
+        }
         if let url = webView.url { address.stringValue = displayURL(url) }
         back.isEnabled = webView.canGoBack
         forward.isEnabled = webView.canGoForward

@@ -8,6 +8,8 @@ struct Launch: Decodable {
     let target: String
     let cache: String
     let scratch: String
+    let screenshot: String?
+    let docked: Bool?
     let bounds: [Double]?
 }
 

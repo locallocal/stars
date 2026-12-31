@@ -176,8 +176,9 @@ impl Workspace {
             return base
                 .items_center()
                 .pt(px(17.))
-                .gap(px(14.))
+                .gap(px(7.))
                 .child(icon("logo", GOLD, 22.))
+                .child(self.navigation(true, cx))
                 .child(self.glyph("open-folder", "folder", Act::Open, cx))
                 .child(self.glyph("agent", "plus", Act::New, cx))
                 .child(self.glyph("stars-obs", "activity", Act::Dashboard, cx))
@@ -199,6 +200,7 @@ impl Workspace {
                         .children(self.sessions.iter().map(|s| {
                             let p = preset(&s.agent);
                             self.button(("rail", s.id as usize), Act::Session(s.id), cx)
+                                .on_drag(panes::Tab(s.id), |t, _, _, cx| cx.new(|_| *t))
                                 .size(px(34.))
                                 .justify_center()
                                 .when(self.current == Some(s.id), |d| {
@@ -356,6 +358,7 @@ impl Workspace {
                                 },
                                 cx,
                             )
+                            .on_drag(panes::Tab(s.id), |t, _, _, cx| cx.new(|_| *t))
                             .flex_1()
                             .min_w_0()
                             .h_full()
@@ -469,6 +472,7 @@ impl Workspace {
                         )
                         .child(self.glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)),
                 )
+                .child(self.navigation(false, cx))
                 .child(
                     self.button("quick-search", Act::Modal(Dialog::Jump), cx)
                         .h(px(32.))
@@ -507,13 +511,13 @@ impl Workspace {
                 ),
         )
     }
-    fn viewport(&self, w: f32, h: f32, cx: &Cx) -> Div {
+    pub(super) fn viewport(&self, w: f32, h: f32, cx: &Cx) -> Div {
         let mut bar = row()
             .overflow_hidden()
             .h(px(44.))
             .flex_shrink_0()
-            .px(px(13.))
-            .gap(px(9.))
+            .px(px(if w < 480. { 6. } else { 12. }))
+            .gap(px(if w < 620. { 3. } else { 6. }))
             .border_b_1()
             .border_color(rgb(BORDER))
             .child(
@@ -524,7 +528,10 @@ impl Workspace {
                         d.bg(rgb(RAISED))
                     })
                     .child(icon("terminal", SUB, 14.))
-                    .child(label("Terminal", MAIN, 12.)),
+                    .when_some(self.current, |el, id| {
+                        el.on_drag(panes::Tab(id), |t, _, _, cx| cx.new(|_| *t))
+                    })
+                    .when(w > 510., |el| el.child(label("Terminal", MAIN, 12.))),
             );
         if let Some(s) = self.active() {
             let p = preset(&s.agent);
@@ -537,15 +544,17 @@ impl Workspace {
                             d.bg(rgb(RAISED))
                         })
                         .child(icon("chat", if self.is_chat() { BLUE } else { SUB }, 14.))
-                        .child(label("Chat", MAIN, 12.)),
+                        .on_drag(panes::Tab(s.id), |t, _, _, cx| cx.new(|_| *t))
+                        .when(w > 510., |el| el.child(label("Chat", MAIN, 12.))),
                 )
                 .when(w > 650., |d| {
-                    d.child(self.glyph("pair", "split", Act::Chat(Chat::Split), cx))
+                    d.child(self.glyph("pair", "pair", Act::Chat(Chat::Split), cx))
                 })
-                .when(w > 810., |d| {
-                    d.child(icon(p.id, p.color, 15.))
-                        .child(label(p.name, SUB, 12.).truncate())
-                });
+                .child(
+                    self.tab_handle(s.id, cx)
+                        .child(icon(p.id, p.color, 14.))
+                        .when(w > 510., |d| d.child(mono(format!("#{}", s.id), SUB, 11.))),
+                );
             if let Some(v) = s.metrics.context_pct
                 && w > 580.
             {
@@ -555,7 +564,28 @@ impl Workspace {
                     11.,
                 ));
             }
-            bar = bar.child(grow());
+            bar = bar
+                .child(grow())
+                .child(self.glyph(
+                    "pane-right",
+                    "split",
+                    Act::Pane(panes::Action::Split(false)),
+                    cx,
+                ))
+                .when(w > 330., |d| {
+                    d.child(self.glyph(
+                        "pane-down",
+                        "stack",
+                        Act::Pane(panes::Action::Split(true)),
+                        cx,
+                    ))
+                })
+                .when(w > 290., |d| {
+                    d.child(self.glyph("pane-pop", "open", Act::Pane(panes::Action::Detach), cx))
+                })
+                .when(self.panes.multi(), |d| {
+                    d.child(self.glyph("pane-zoom", "max", Act::Pane(panes::Action::Zoom), cx))
+                });
             if s.link.kind == "review" && s.link.parent.is_some() {
                 bar = bar.child(
                     self.button("return", Act::Chat(Chat::Return), cx)
@@ -569,7 +599,7 @@ impl Workspace {
                 ("review", "审查", "review"),
                 ("fork", "分叉", "branch"),
             ] {
-                if key == "fork" && w < 456. {
+                if w < 490. || (key == "fork" && w < 630.) {
                     continue;
                 }
                 bar = bar.child(
@@ -580,7 +610,7 @@ impl Workspace {
                             if key == "handoff" && warn { GOLD } else { SUB },
                             14.,
                         ))
-                        .when(w > 505., |d| {
+                        .when(w > 890., |d| {
                             d.child(label(
                                 title,
                                 if key == "handoff" && warn { GOLD } else { SUB },
@@ -606,7 +636,12 @@ impl Workspace {
             .when(w > 580., |d| {
                 d.child(self.glyph("search-center", "search", Act::Modal(Dialog::Jump), cx))
             })
-            .child(self.glyph("new-agent", "plus", Act::Modal(Dialog::Quick), cx));
+            .when(w > 325., |d| {
+                d.child(self.glyph("new-agent", "plus", Act::Modal(Dialog::Quick), cx))
+            })
+            .when(self.panes.multi(), |d| {
+                d.child(self.glyph("pane-close", "x", Act::Pane(panes::Action::Close), cx))
+            });
         let mut main = col()
             .flex_1()
             .min_w_0()
@@ -708,7 +743,9 @@ impl Render for Workspace {
         let b = window.bounds();
         let bounds =
             [b.origin.x, b.origin.y, b.size.width, b.size.height].map(|n| f32::from(n) as f64);
-        if self.host_bounds != Some(bounds) {
+        let satellite = self.panes.parent.is_some();
+        self.subscribe();
+        if !satellite && self.host_bounds != Some(bounds) {
             self.host_bounds = Some(bounds);
             self.send(Cmd::Position(bounds));
         }
@@ -716,6 +753,19 @@ impl Render for Workspace {
         let width = f32::from(viewport.width);
         let height = f32::from(viewport.height);
         self.compact = width < 1100.;
+        if self.run_preview.is_some()
+            && (self.deck != Some(Deck::Runs) || self.compact || !self.runs.show_surface())
+        {
+            self.close_run_preview();
+        }
+        if !satellite
+            && let Some(id) = self.current
+            && let Some(handle) = self.panes.windows.remove(&id)
+        {
+            cx.defer(move |cx| {
+                let _ = handle.update(cx, |_, win, _| win.remove_window());
+            });
+        }
         let wide = self.sidebar.unwrap_or(!self.compact);
         let sw = if !wide {
             56.
@@ -739,7 +789,17 @@ impl Render for Workspace {
         if width - sw - dw < 620. {
             self.chat_focus = true;
         }
-        let body = if self.obs.visible {
+        let body = if satellite {
+            div()
+                .min_h_0()
+                .w_full()
+                .flex_1()
+                .bg(rgb(CODE))
+                .p(px(11.))
+                .child(self.terminal(cx))
+        } else if let Some(deck) = self.deck {
+            self.deck_page(deck, cx)
+        } else if self.obs.visible {
             div()
                 .flex_1()
                 .min_h_0()
@@ -752,7 +812,11 @@ impl Render for Workspace {
                 .min_h_0()
                 .w_full()
                 .child(self.sidebar_panel(wide, sw, cx))
-                .child(self.viewport(width - sw - if overlay { 0. } else { dw }, height, cx));
+                .child(div().flex_1().min_w_0().h_full().child(self.tiling(
+                    width - sw - if overlay { 0. } else { dw },
+                    height - 44.,
+                    cx,
+                )));
             if drawer {
                 let right = self.inspector(dw, cx);
                 body = if overlay {
@@ -783,7 +847,15 @@ impl Render for Workspace {
             .line_height(px(18.))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            .on_drag_move(
+                cx.listener(|w, e: &DragMoveEvent<panes::Tab>, _, cx| w.handle_drag(e, cx)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|w, _, win, cx| w.drag_out(win, cx)),
+            )
             .on_mouse_move(cx.listener(move |w, e: &MouseMoveEvent, _, cx| {
+                w.adjust_divider(e, cx);
                 if w.dragging && e.dragging() {
                     w.drawer_width = (width - f32::from(e.position.x)).clamp(260., 480.);
                     cx.notify();
@@ -791,12 +863,17 @@ impl Render for Workspace {
             }))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|w, _, _, _| {
+                cx.listener(|w, _, _, cx| {
+                    w.end_drag(cx);
                     w.dragging = false;
                     w.selecting = false;
                 }),
             )
-            .child(self.header(width, cx))
+            .child(if satellite {
+                self.child_bar(cx).into_any_element()
+            } else {
+                self.header(width, cx).into_any_element()
+            })
             .child(body)
             .children(self.dialog.as_ref().map(|d| self.modal(d, cx)))
             .children(self.error.as_ref().map(|err| {

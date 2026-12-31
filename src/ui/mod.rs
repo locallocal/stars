@@ -1,7 +1,13 @@
+mod bots;
 mod chat;
+mod deck;
+mod issues;
 mod notes;
 mod observatory;
 mod panels;
+mod panes;
+mod race;
+mod runs;
 use crate::{
     ledger::{Bucket, Limits, Link, Profile},
     transcript::Message,
@@ -143,8 +149,22 @@ fn compact(n: u64) -> String {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Deck {
+    Runs,
+    Race,
+    Bots,
+    Issues,
+}
+#[derive(Clone)]
+enum Field {
+    Runs(runs::Action),
+    Bots(bots::Action),
+    Race(race::Action),
+}
 #[derive(Clone)]
 enum Dialog {
+    Field(String, Field),
     Note,
     Profiles,
     AddProfile,
@@ -168,6 +188,12 @@ enum Dialog {
 }
 #[derive(Clone)]
 enum Act {
+    Deck(Option<Deck>),
+    Runs(runs::Action),
+    Race(race::Action),
+    Bots(bots::Action),
+    Issues(issues::Action),
+    Pane(panes::Action),
     Note(notes::Action),
     Obs(observatory::Action),
     Dashboard,
@@ -216,6 +242,19 @@ struct Preview {
 }
 
 pub struct Workspace {
+    deck: Option<Deck>,
+    run_preview: Option<(i64, String)>,
+    run_bounds: Rc<Cell<Option<[f64; 4]>>>,
+    form: chat::Editor,
+    form_scroll: ScrollHandle,
+    runs: runs::State,
+    bots: bots::State,
+    race: race::State,
+    issues: issues::State,
+    panes: panes::State,
+    pinned: HashMap<i64, (Preview, UniformListScrollHandle)>,
+    disconnected: bool,
+    frames: HashMap<i64, Arc<Frame>>,
     notes: Vec<crate::notes::Note>,
     note_ui: notes::NoteUi,
     feeds: HashMap<i64, chat::Feed>,
@@ -269,7 +308,9 @@ pub struct Workspace {
 }
 impl Drop for Workspace {
     fn drop(&mut self) {
-        let _ = self.tx.try_send(Cmd::Shutdown);
+        if self.panes.parent.is_none() {
+            let _ = self.tx.try_send(Cmd::Shutdown);
+        }
     }
 }
 
@@ -287,8 +328,19 @@ impl Workspace {
         let handle = cx.weak_entity();
         window.on_window_should_close(cx, move |_, cx| {
             handle
-                .update(cx, |this, cx| this.request_close(None, cx))
-                .is_err()
+                .update(cx, |this, cx| {
+                    if this.disconnected {
+                        return true;
+                    }
+                    if this.panes.parent.is_some() {
+                        this.return_to_dock(cx);
+                        true
+                    } else {
+                        this.request_close(None, cx);
+                        false
+                    }
+                })
+                .unwrap_or(true)
         });
         cx.spawn_in(window, async move |this, cx| {
             while let Ok(event) = events.recv().await {
@@ -321,6 +373,19 @@ impl Workspace {
         .into();
         Self {
             term_font,
+            deck: None,
+            run_preview: None,
+            run_bounds: Default::default(),
+            form: Default::default(),
+            form_scroll: ScrollHandle::new(),
+            runs: Default::default(),
+            bots: Default::default(),
+            race: Default::default(),
+            issues: Default::default(),
+            panes: Default::default(),
+            pinned: Default::default(),
+            disconnected: false,
+            frames: Default::default(),
             feeds: Default::default(),
             split: false,
             chat_focus: true,
@@ -392,19 +457,52 @@ impl Workspace {
         self.sessions.iter().filter(|s| s.pid.is_some()).count()
     }
     fn switch(&mut self, id: Option<i64>) {
+        if self.panes.multi()
+            && let Some(old) = self.current
+            && let Some(p) = self.preview.take()
+        {
+            self.pinned.insert(old, (p, self.preview_scroll.clone()));
+        }
         self.preview = None;
         self.pending = None;
         self.select = None;
         self.marked.clear();
-        self.frame = Arc::default();
+        self.frame = id
+            .and_then(|i| self.frames.get(&i).cloned())
+            .unwrap_or_default();
+        self.panes.select(self.current, id);
         self.current = id;
+        self.pinned.retain(|id, _| self.panes.contains(*id));
+        self.restore_view();
         self.split = false;
         self.chat_focus = true;
         self.last_size.set((0, 0));
         self.send(Cmd::Select(id));
     }
-    fn update(&mut self, event: Update, window: &mut Window, _cx: &mut Cx) {
+    fn restore_view(&mut self) {
+        if let Some(id) = self.current
+            && self.preview.is_none()
+            && self
+                .active()
+                .is_some_and(|s| Some(&s.root) == self.root().as_ref())
+            && let Some((p, scroll)) = self.pinned.remove(&id)
+        {
+            self.preview = Some(p);
+            self.preview_scroll = scroll;
+        }
+    }
+    fn update(&mut self, event: Update, window: &mut Window, cx: &mut Cx) {
         match event {
+            Update::RunPreviewError(id, e) => {
+                if self.run_preview.as_ref().is_some_and(|p| p.0 == id) {
+                    self.close_run_preview();
+                    self.error = Some(e);
+                }
+            }
+            Update::Runs(e) => self.runs_event(e, cx),
+            Update::Bots(e) => self.bots_event(e, cx),
+            Update::Race(e) => self.race_event(e, cx),
+            Update::Issues(e) => self.issues_event(e),
             Update::Profiles(p, id) => {
                 self.profiles = p;
                 self.profile = id;
@@ -455,7 +553,12 @@ impl Workspace {
                 if !self.sessions.iter().any(|s| s.id == id) {
                     return;
                 }
-                if self.current == Some(id) {
+                if self.run_preview.as_ref().is_some_and(|p| p.0 == id)
+                    && self.deck == Some(Deck::Runs)
+                {
+                    self.feeds.entry(id).or_default().editor.append(&text);
+                    self.error = Some(format!("元素与截图已加入 #{id} 的 Chat 草稿"));
+                } else if self.current == Some(id) {
                     self.stage_feedback(text)
                 } else {
                     self.feeds.entry(id).or_default().editor.append(&text);
@@ -476,6 +579,10 @@ impl Workspace {
                     }
                 }
                 self.sessions = sessions;
+                self.sync_children(cx);
+                self.panes.retain(&self.sessions);
+                self.frames
+                    .retain(|k, _| self.sessions.iter().any(|s| s.id == *k));
                 self.feeds
                     .retain(|id, _| self.sessions.iter().any(|s| s.id == *id));
                 self.roots = roots;
@@ -521,6 +628,7 @@ impl Workspace {
                     }
                 }
                 self.project = Some(project);
+                self.restore_view();
                 self.rebuild_tree();
             }
             Update::Preview(root, path, diff, contents) => {
@@ -553,9 +661,17 @@ impl Workspace {
                 self.sessions.push(s);
                 self.feeds.entry(id).or_default().restart();
                 self.obs.visible = false;
+                self.deck = None;
                 self.switch(Some(id));
             }
             Update::Frame(id, f) => {
+                self.frames.insert(id, f.clone());
+                if let Some(handle) = self.panes.windows.get(&id) {
+                    let _ = handle.update(cx, |child, _, cx| {
+                        child.frame = f.clone();
+                        cx.notify();
+                    });
+                }
                 if self.current == Some(id) {
                     self.frame = f;
                 }
@@ -573,6 +689,7 @@ impl Workspace {
                     s.pid = None;
                     s.exit = Some(code);
                 }
+                self.sync_children(cx);
             }
             Update::Guard(target, ports, unknown) => {
                 self.checking = false;
@@ -599,6 +716,11 @@ impl Workspace {
                 }
                 self.health.push((cpu, mem));
             }
+            Update::Unavailable(e) => {
+                self.disconnected = true;
+                self.error = Some(e);
+                self.checking = false;
+            }
             Update::Error(e) => {
                 self.error = Some(e);
                 self.note_failed();
@@ -609,10 +731,19 @@ impl Workspace {
                 self.busy = false;
                 self.checking = false;
             }
-            Update::Quit => window.remove_window(),
+            Update::Quit => {
+                for (_, handle) in self.panes.windows.drain() {
+                    let _ = handle.update(cx, |_, w, _| w.remove_window());
+                }
+                window.remove_window();
+            }
         }
     }
     pub fn request_close(&mut self, target: Option<i64>, cx: &mut Cx) {
+        if self.disconnected && target.is_none() {
+            cx.quit();
+            return;
+        }
         if !self.checking {
             self.checking = true;
             self.send(Cmd::Check(target));
@@ -662,7 +793,36 @@ impl Workspace {
         use Act::*;
         self.error = None;
         self.focus.focus(window);
+        if matches!(
+            action,
+            Session(_)
+                | History(_)
+                | New
+                | Cycle
+                | Inspect(_)
+                | Panel(_)
+                | Tab(_)
+                | File(_, _)
+                | Dashboard
+                | Pane(_)
+                | Chat(_)
+        ) {
+            self.deck = None;
+        }
         match action {
+            Deck(d) => {
+                self.dialog = None;
+                self.deck = d;
+                self.obs.visible = false;
+            }
+            Runs(a) => self.runs_action(a, cx),
+            Race(a) => self.race_action(a, cx),
+            Bots(a) => {
+                self.dialog = None;
+                self.bots_action(a, cx);
+            }
+            Issues(a) => self.issues_action(a, cx),
+            Pane(a) => self.pane_action(a, window, cx),
             Note(a) => self.note_action(a, window, cx),
             Chat(a) => self.chat_action(a, window, cx),
             Obs(a) => self.obs_action(a, cx),
@@ -764,6 +924,7 @@ impl Workspace {
             }
             Session(id) => {
                 self.dialog = None;
+                self.reclaim(id, cx);
                 self.activate(id);
             }
             Close(target) => self.request_close(target, cx),
@@ -836,6 +997,15 @@ impl Workspace {
                 self.dialog = None;
             }
             Submit => match self.dialog.clone() {
+                Some(Dialog::Field(_, f)) => {
+                    let value = self.form.text.clone();
+                    self.dialog = None;
+                    match f {
+                        Field::Runs(a) => self.runs_field(a, value, cx),
+                        Field::Race(a) => self.race_field(a, value, cx),
+                        Field::Bots(a) => self.bots_field(a, value, cx),
+                    }
+                }
                 Some(Dialog::Note) => self.note_submit(cx),
                 Some(Dialog::AddProfile) => {
                     self.send(Cmd::AddProfile(self.query.clone()));

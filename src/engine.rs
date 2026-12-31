@@ -1,6 +1,11 @@
 //! A single writer owns session lifetimes, Ghostty and the SQLite connection.
 //! Git operations run on a serial worker so a large diff cannot stall keystrokes.
 use crate::{
+    bots, integrations as issues,
+    jobs::{self, Owner},
+    race, runs,
+};
+use crate::{
     collaboration::Inbox,
     ledger::{Bucket, Limits, Link, Profile},
     projects::{self, Snapshot},
@@ -10,7 +15,7 @@ use crate::{
     transcript::Message,
     vt::{Frame, Input, Vt},
 };
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::{BTreeSet, HashMap},
     path::PathBuf,
@@ -23,6 +28,19 @@ use std::{
 };
 
 pub enum Command {
+    Launch(jobs::Launch),
+    Cli(jobs::Cli),
+    Runs(runs::Request),
+    Bots(bots::Request),
+    Race(race::Request),
+    Issues(issues::Request),
+    Prepared(
+        PathBuf,
+        Option<String>,
+        String,
+        Option<mpsc::Sender<Result<String, String>>>,
+    ),
+    Visible(Vec<i64>),
     Inspect(PathBuf),
     Forget(PathBuf),
     Create(PathBuf, String),
@@ -41,13 +59,15 @@ pub enum Command {
     Dashboard,
     Notes(PathBuf, crate::notes::Request),
     Browser(PathBuf, String),
+    RunPreview(Option<(i64, String)>),
+    RunBounds([f64; 4]),
     Position([f64; 4]),
     HideBrowser,
     Symbols(Arc<Snapshot>, String, i64),
     Files(PathBuf, i64, Vec<PathBuf>),
     Select(Option<i64>),
     Input(i64, Input),
-    Size(u16, u16),
+    Size(i64, u16, u16),
     Check(Option<i64>),
     Close(Option<i64>),
     Stream(i64, u64, pty::Event),
@@ -57,6 +77,10 @@ pub enum Command {
 }
 
 pub enum Update {
+    Runs(runs::Event),
+    Bots(bots::Event),
+    Race(race::Event),
+    Issues(issues::Event),
     Library(Vec<PathBuf>, Vec<Session>),
     Detected(Vec<&'static str>, HashMap<String, PathBuf>),
     Project(Arc<Snapshot>, bool),
@@ -72,6 +96,7 @@ pub enum Update {
     Sent(i64, String),
     Address(PathBuf, Option<String>),
     Picked(PathBuf, String),
+    RunPreviewError(i64, String),
     Symbols(i64, String, Vec<String>),
     Frame(i64, Arc<Frame>),
     Metrics(i64, Metrics),
@@ -79,6 +104,7 @@ pub enum Update {
     Guard(Option<i64>, Vec<u16>, bool),
     Health(f32, f64),
     Error(String),
+    Unavailable(String),
     Quit,
 }
 
@@ -86,6 +112,9 @@ pub type Sender = SyncSender<Command>;
 type Ui = async_channel::Sender<Update>;
 
 struct Live {
+    owner: Option<Owner>,
+    size: (u16, u16),
+    initial: Option<(Instant, Instant, String)>,
     vt: Vt,
     pty: Pty,
     stats: Telemetry,
@@ -168,7 +197,12 @@ pub fn start(initial: Option<PathBuf>) -> (Sender, async_channel::Receiver<Updat
                 .ok();
                 Store::memory()
             })?;
+            let server = crate::cli::listen(sender.clone())?;
             let mut core = Core {
+                services: Services::start(sender.clone(), ui.clone()),
+                server,
+                visible: Default::default(),
+                changed: Default::default(),
                 db,
                 ui: ui.clone(),
                 tx: sender.clone(),
@@ -181,6 +215,7 @@ pub fn start(initial: Option<PathBuf>) -> (Sender, async_channel::Receiver<Updat
                 refresh: None,
                 refresh_inflight: false,
                 host: Default::default(),
+                run_host: crate::preview::Host::docked(),
                 host_root: None,
                 quota_refresh: Instant::now(),
             };
@@ -196,7 +231,12 @@ pub fn start(initial: Option<PathBuf>) -> (Sender, async_channel::Receiver<Updat
             let mut draw = Instant::now();
             loop {
                 // No spinning, even when many sessions are dormant.
-                let due = if core.dirty { draw.min(tick) } else { tick };
+                let mut due = if core.dirty { draw.min(tick) } else { tick };
+                for live in core.live.values() {
+                    if let Some((when, _, _)) = &live.initial {
+                        due = due.min(*when);
+                    }
+                }
                 match rx.recv_timeout(due.saturating_duration_since(Instant::now())) {
                     Ok(Command::Shutdown) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
                     Ok(cmd) => match core.handle(cmd) {
@@ -206,6 +246,7 @@ pub fn start(initial: Option<PathBuf>) -> (Sender, async_channel::Receiver<Updat
                     },
                     Err(mpsc::RecvTimeoutError::Timeout) => (),
                 }
+                core.flush_initial();
                 if core.dirty && Instant::now() >= draw {
                     core.dirty = false;
                     if let Err(e) = core.publish_frame() {
@@ -232,13 +273,48 @@ pub fn start(initial: Option<PathBuf>) -> (Sender, async_channel::Receiver<Updat
             Ok(())
         })();
         if let Err(e) = result {
-            let _ = ui.send_blocking(Update::Error(redact(&format!("后台初始化失败 · {e:#}"))));
+            let _ = ui.send_blocking(Update::Unavailable(redact(&format!(
+                "后台初始化失败 · {e:#}"
+            ))));
         }
     });
     (tx, events)
 }
 
+struct Services {
+    runs: mpsc::Sender<runs::Request>,
+    race: mpsc::Sender<race::Request>,
+    bots: mpsc::Sender<bots::Request>,
+    issues: mpsc::Sender<issues::Request>,
+}
+impl Services {
+    fn start(tx: Sender, ui: Ui) -> Self {
+        Self {
+            runs: runs::start(tx.clone(), ui.clone()),
+            bots: bots::start(tx.clone(), ui.clone()),
+            race: race::start(tx.clone(), ui.clone()),
+            issues: issues::start(tx, ui),
+        }
+    }
+    fn event(&self, owner: Owner, event: jobs::Event) {
+        match owner {
+            Owner::Run(key) => {
+                let _ = self.runs.send(runs::Request::Job(key, event));
+            }
+            Owner::Bot(key) => {
+                let _ = self.bots.send(bots::Request::Job(key, event));
+            }
+            Owner::Race(key) => {
+                let _ = self.race.send(race::Request::Job(key, event));
+            }
+        }
+    }
+}
 struct Core {
+    server: crate::cli::Server,
+    services: Services,
+    visible: BTreeSet<i64>,
+    changed: BTreeSet<i64>,
     db: Store,
     ui: Ui,
     tx: Sender,
@@ -251,6 +327,7 @@ struct Core {
     refresh: Option<PathBuf>,
     refresh_inflight: bool,
     host: crate::preview::Host,
+    run_host: crate::preview::Host,
     host_root: Option<PathBuf>,
     quota_refresh: Instant,
 }
@@ -319,7 +396,26 @@ impl Core {
     fn poll(&mut self) -> Result<()> {
         let mut changed = false;
         for (&id, l) in &mut self.live {
+            let bot = l.owner.filter(|owner| matches!(owner, Owner::Bot(_)));
+            let prior = bot.and_then(|_| {
+                l.messages
+                    .iter()
+                    .rev()
+                    .find(|m| m.role == "approval")
+                    .cloned()
+            });
             changed |= Self::sample(&self.db, &self.ui, id, l, None)?;
+            if let Some(owner) = bot {
+                let current = l.messages.iter().rev().find(|m| m.role == "approval");
+                if current != prior.as_ref() {
+                    let msg = current.cloned().unwrap_or_else(|| Message {
+                        role: "system".into(),
+                        title: "approval_resolved".into(),
+                        ..Default::default()
+                    });
+                    self.services.event(owner, jobs::Event::Message(msg));
+                }
+            }
         }
         if changed || self.quota_refresh.elapsed() > Duration::from_secs(30) {
             self.quota_refresh = Instant::now();
@@ -334,25 +430,62 @@ impl Core {
         Ok(())
     }
     fn publish_frame(&mut self) -> Result<()> {
-        if let Some(id) = self.active
-            && let Some(l) = self.live.get_mut(&id)
-        {
-            let f = l.vt.frame()?;
-            self.send(Update::Frame(id, Arc::new(f)));
+        for id in std::mem::take(&mut self.changed) {
+            if (self.active == Some(id) || self.visible.contains(&id))
+                && let Some(l) = self.live.get_mut(&id)
+            {
+                let f = l.vt.frame()?;
+                self.send(Update::Frame(id, Arc::new(f)));
+            }
         }
         Ok(())
     }
-    fn resize(&mut self) -> Result<()> {
-        if let Some(l) = self.active.and_then(|id| self.live.get_mut(&id)) {
-            let (cols, rows) = self.size;
-            let reply = l.vt.resize(cols, rows)?;
-            l.pty.resize(cols, rows)?;
-            if !reply.is_empty() {
-                l.pty.write(&reply)?;
+    fn mark(&mut self, id: i64) {
+        self.dirty = true;
+        self.changed.insert(id);
+    }
+    fn resize(&mut self, id: i64, cols: u16, rows: u16) -> Result<()> {
+        if let Some(l) = self.live.get_mut(&id) {
+            if l.size != (cols, rows) {
+                let reply = l.vt.resize(cols, rows)?;
+                l.pty.resize(cols, rows)?;
+                l.size = (cols, rows);
+                if !reply.is_empty() {
+                    l.pty.write(&reply)?;
+                }
             }
-            self.dirty = true;
+            self.mark(id);
         }
         Ok(())
+    }
+    fn flush_initial(&mut self) {
+        let now = Instant::now();
+        let ready: Vec<_> = self
+            .live
+            .iter_mut()
+            .filter_map(|(&id, l)| {
+                l.initial
+                    .take_if(|(at, deadline, text)| {
+                        if now < *at {
+                            return false;
+                        }
+                        if now < *deadline && l.pty.line_too_long(text.len() + 1) {
+                            *at = now + Duration::from_millis(200);
+                            return false;
+                        }
+                        true
+                    })
+                    .map(|(_, _, t)| (id, l.owner, t))
+            })
+            .collect();
+        for (id, owner, text) in ready {
+            if let Err(e) = self.handle(Command::Deliver(id, text, None)) {
+                if let Some(o) = owner {
+                    self.services.event(o, jobs::Event::Failed(e.to_string()));
+                }
+                self.error(e.to_string());
+            }
+        }
     }
     fn launch(
         &mut self,
@@ -360,6 +493,7 @@ impl Core {
         agent: String,
         existing: Option<i64>,
         mut link: Link,
+        owner: Option<Owner>,
     ) -> Result<i64> {
         if let Some(id) = existing {
             link = self
@@ -371,7 +505,7 @@ impl Core {
                 .link;
             if self.live.contains_key(&id) {
                 self.active = Some(id);
-                self.resize()?;
+                self.mark(id);
                 return Ok(id);
             }
         }
@@ -380,7 +514,7 @@ impl Core {
                 self.db
                     .sessions()?
                     .iter()
-                    .any(|s| s.id == parent && s.root == root),
+                    .any(|s| s.id == parent && (owner.is_some() || s.root == root)),
                 "父会话不可用"
             );
         }
@@ -419,7 +553,11 @@ impl Core {
             &root,
             paths.get(&agent).map(|p| p.as_path()),
             home.as_deref(),
-            inbox.as_ref().map(Inbox::path).as_deref(),
+            inbox
+                .as_ref()
+                .map(Inbox::path)
+                .as_deref()
+                .map(|path| (path, id, self.server.path.as_path())),
             (cols, rows),
             move |e| {
                 let _ = tx.send(Command::Stream(id, generation, e));
@@ -442,6 +580,9 @@ impl Core {
         self.live.insert(
             id,
             Live {
+                owner,
+                size: (cols, rows),
+                initial: None,
                 vt,
                 pty,
                 stats,
@@ -456,8 +597,12 @@ impl Core {
                 root: root.clone(),
             },
         );
+        if owner.is_some() {
+            self.library()?;
+            return Ok(id);
+        }
         self.active = Some(id);
-        self.dirty = true;
+        self.mark(id);
         self.send(Update::Started(Session {
             id,
             link,
@@ -492,8 +637,11 @@ impl Core {
                     let _ = self.ui.send_blocking(Update::Metrics(id, metrics));
                 }
                 let reply = l.vt.feed(&b);
-                if self.active == Some(id) {
+                if self.active == Some(id) || self.visible.contains(&id) {
+                    self.changed.insert(id);
                     self.dirty = true;
+                }
+                if self.active == Some(id) {
                     self.refresh = Some(l.root.clone());
                 }
                 if !reply.is_empty() {
@@ -512,13 +660,28 @@ impl Core {
                 }
             }
             pty::Event::Error(e) => {
-                l.outbox = None;
+                if l.outbox.take().is_some()
+                    && let Some(o) = l.owner
+                {
+                    self.services.event(o, jobs::Event::Failed(e.clone()));
+                }
                 self.error(e)
             }
             pty::Event::Exit(code) => {
                 let mut l = self.live.remove(&id).unwrap();
-                if self.active == Some(id) {
-                    self.refresh = Some(l.root.clone());
+                if let Some(o) = l.owner {
+                    if l.initial.is_some() {
+                        self.services.event(
+                            o,
+                            jobs::Event::Failed(format!("Agent 在接收任务前退出 · {code}")),
+                        );
+                    }
+                    self.services.event(o, jobs::Event::Exited(code));
+                }
+                if self.active == Some(id) || self.visible.contains(&id) {
+                    if self.active == Some(id) {
+                        self.refresh = Some(l.root.clone());
+                    }
                     self.send(Update::Frame(id, Arc::new(l.vt.frame()?)));
                 }
                 Self::sample(&self.db, &self.ui, id, &mut l, Some(code as i64))?;
@@ -528,9 +691,233 @@ impl Core {
         }
         Ok(())
     }
+    fn queue_prompt(&mut self, id: i64, prompt: String) {
+        if let Some(l) = self.live.get_mut(&id) {
+            let text = prompt
+                .chars()
+                .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
+                .map(|c| if c == '\t' { ' ' } else { c })
+                .collect();
+            let now = Instant::now();
+            l.initial = Some((
+                now + Duration::from_millis(850),
+                now + Duration::from_secs(12),
+                text,
+            ));
+        }
+    }
+    fn cli(&mut self, c: jobs::Cli) -> Result<()> {
+        let action = c.args.get(1).map(String::as_str);
+        if let Some(id) = c.session {
+            ensure!(self.live.contains_key(&id), "来源会话不可用");
+        }
+        match c.args.first().map(String::as_str) {
+            Some("run") => {
+                self.services
+                    .runs
+                    .send(runs::Request::Cli(c))
+                    .map_err(|_| anyhow::anyhow!("编排服务不可用"))?;
+            }
+            Some("bot" | "schedule") => {
+                ensure!(c.session.is_none(), "请在工作台或独立终端管理自动化");
+                self.services
+                    .bots
+                    .send(bots::Request::Cli(c))
+                    .map_err(|_| anyhow::anyhow!("星使服务不可用"))?;
+            }
+            Some("trigger") => {
+                ensure!(c.session.is_none(), "请在独立终端触发");
+                let kind = action.context("需要触发器名称")?;
+                ensure!(issues::KINDS.contains(&kind), "未知触发器");
+                self.services
+                    .bots
+                    .send(bots::Request::Trigger(
+                        kind.into(),
+                        issues::clean(&c.args[2..].join(" ")),
+                    ))
+                    .map_err(|_| anyhow::anyhow!("星使服务不可用"))?;
+                let _ = c.reply.send(Ok("事件已入队".into()));
+            }
+            Some("issues") => {
+                ensure!(c.session.is_none(), "请在独立终端查询");
+                self.services
+                    .issues
+                    .send(issues::Request::Cli(c))
+                    .map_err(|_| anyhow::anyhow!("集成服务不可用"))?;
+            }
+            Some("preview") if action == Some("open") => {
+                let target = c.args.get(2).context("缺少预览地址")?;
+                let shot = c.args.iter().any(|s| s == "--screenshot");
+                ensure!(
+                    c.session.is_none_or(|id| self.live[&id].root == c.cwd),
+                    "请选择当前工作树"
+                );
+                let ui = self.ui.clone();
+                let path = c.cwd.clone();
+                self.host.open_for_cli(
+                    &c.cwd,
+                    target,
+                    move |draft| {
+                        let _ = ui.send_blocking(Update::Picked(path.clone(), draft));
+                    },
+                    shot.then(|| c.reply.clone()),
+                )?;
+                self.host_root = Some(c.cwd.clone());
+                if !shot {
+                    let _ = c.reply.send(Ok("预览已打开".into()));
+                }
+            }
+            Some("worktree") if action == Some("create") => {
+                let slug = c.flag("--name").context("需要 --name")?.to_owned();
+                let agent = c.flag("--agent").map(str::to_owned);
+                let prompt = c.flag("--prompt").unwrap_or_default().to_owned();
+                ensure!(
+                    agent.is_some() || prompt.is_empty(),
+                    "--prompt 需要指定 --agent"
+                );
+                ensure!(
+                    agent
+                        .as_ref()
+                        .is_none_or(|a| pty::PRESETS[..10].iter().any(|p| p.id == a)),
+                    "未知 Agent"
+                );
+                if let Some(id) = c.session {
+                    ensure!(self.live[&id].root == c.cwd, "只能在当前工作树创建分支");
+                }
+                let tx = self.tx.clone();
+                thread::spawn(move || match projects::create_worktree(&c.cwd, &slug) {
+                    Ok(tree) => {
+                        let _ = tx.send(Command::Prepared(tree.path, agent, prompt, Some(c.reply)));
+                    }
+                    Err(e) => {
+                        let _ = c.reply.send(Err(redact(&format!("{e:#}"))));
+                    }
+                });
+            }
+            Some("status") => {
+                let mut rows = self
+                    .live
+                    .iter()
+                    .map(|(id, l)| {
+                        format!(
+                            "#{id}  {}  PID {}  {}",
+                            l.agent,
+                            l.pty.pid(),
+                            l.root.display()
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                rows.sort();
+                let _ = c.reply.send(Ok(format!(
+                    "Stars {} · {} running\n{}",
+                    env!("CARGO_PKG_VERSION"),
+                    rows.len(),
+                    rows.join("\n")
+                )));
+            }
+            _ => bail!("未知命令，请执行 stars --help"),
+        }
+        Ok(())
+    }
     fn handle(&mut self, cmd: Command) -> Result<bool> {
         use Command::*;
         match cmd {
+            Runs(r) => self
+                .services
+                .runs
+                .send(r)
+                .map_err(|_| anyhow::anyhow!("编排服务已停止"))?,
+            Bots(r) => self
+                .services
+                .bots
+                .send(r)
+                .map_err(|_| anyhow::anyhow!("星使服务已停止"))?,
+            Race(r) => self
+                .services
+                .race
+                .send(r)
+                .map_err(|_| anyhow::anyhow!("竞速服务已停止"))?,
+            Issues(r) => self
+                .services
+                .issues
+                .send(r)
+                .map_err(|_| anyhow::anyhow!("集成服务已停止"))?,
+            Launch(j) => {
+                let kind = match j.owner {
+                    Owner::Run(_) => "run",
+                    Owner::Bot(_) => "bot",
+                    Owner::Race(_) => "race",
+                };
+                let result = (|| -> Result<i64> {
+                    ensure!(
+                        j.agent != "shell" && pty::PRESETS.iter().any(|p| p.id == j.agent),
+                        "请选择 Agent"
+                    );
+                    ensure!(
+                        !j.prompt.trim().is_empty() && j.prompt.len() <= 131072,
+                        "任务为空或过长"
+                    );
+                    let id = self.launch(
+                        j.root,
+                        j.agent,
+                        None,
+                        Link {
+                            profile: j.profile,
+                            parent: j.parent,
+                            kind: kind.into(),
+                            chat: false,
+                        },
+                        Some(j.owner),
+                    )?;
+                    self.queue_prompt(id, j.prompt);
+                    Ok(id)
+                })();
+                self.services.event(
+                    j.owner,
+                    match result {
+                        Ok(id) => jobs::Event::Started(id),
+                        Err(e) => jobs::Event::Failed(redact(&format!("{e:#}"))),
+                    },
+                );
+            }
+            Cli(c) => {
+                let reply = c.reply.clone();
+                if let Err(e) = self.cli(c) {
+                    let _ = reply.send(Err(redact(&format!("{e:#}"))));
+                }
+            }
+            Prepared(path, agent, prompt, reply) => {
+                let result = (|| -> Result<String> {
+                    self.jobs.send(Scan::Read(path.clone(), true))?;
+                    if let Some(agent) = agent {
+                        let id = self.launch(
+                            path.clone(),
+                            agent,
+                            None,
+                            Link {
+                                profile: self.db.selected_profile(),
+                                ..Default::default()
+                            },
+                            None,
+                        )?;
+                        if !prompt.is_empty() {
+                            if reply.is_some() {
+                                self.queue_prompt(id, prompt)
+                            } else {
+                                self.send(Update::Seed(id, prompt))
+                            }
+                        }
+                        Ok(format!("{} · session #{id}", path.display()))
+                    } else {
+                        Ok(path.display().to_string())
+                    }
+                })();
+                if let Some(ch) = reply {
+                    let _ = ch.send(result.map_err(|e| redact(&format!("{e:#}"))));
+                } else {
+                    result?;
+                }
+            }
             Inspect(path) => self.jobs.send(Scan::Read(path, true))?,
             Inspected(s, select) => {
                 if select {
@@ -584,11 +971,11 @@ impl Core {
                 self.detect()?;
             }
             Start(root, agent, existing, link) => {
-                self.launch(root, agent, existing, link)?;
+                self.launch(root, agent, existing, link, None)?;
             }
             Branch(root, agent, link, text) => {
                 ensure!(link.parent.is_some() && agent != "shell", "请选择 Agent");
-                let id = self.launch(root, agent, None, link)?;
+                let id = self.launch(root, agent, None, link, None)?;
                 self.send(Update::Seed(id, text));
             }
             Profile(id) => {
@@ -630,6 +1017,9 @@ impl Core {
             }
             Hook(id, g, m) => {
                 if self.live.get(&id).is_some_and(|l| l.generation == g) {
+                    if let Some(o) = self.live[&id].owner {
+                        self.services.event(o, jobs::Event::Message(m.clone()));
+                    }
                     self.send(Update::Hook(id, m));
                 }
             }
@@ -639,6 +1029,7 @@ impl Core {
                     .get_mut(&id)
                     .ok_or_else(|| anyhow::anyhow!("会话未运行，草稿已保留"))?;
                 ensure!(l.agent != "shell", "不能将反馈发送到 Shell");
+                ensure!(l.initial.is_none(), "任务正在准备中，请等待首次投递");
                 ensure!(
                     !text.trim().is_empty()
                         && text.len() <= 128 * 1024
@@ -661,6 +1052,27 @@ impl Core {
                     crate::notes::handle(&self.db.0, request)?,
                 ));
             }
+            RunPreview(None) => self.run_host.close(),
+            RunPreview(Some((id, target))) => {
+                self.run_host.close();
+                self.run_host.position(0., 0., 0., 0.);
+                let ui = self.ui.clone();
+                let result = self
+                    .db
+                    .sessions()?
+                    .into_iter()
+                    .find(|s| s.id == id)
+                    .context("找不到工作树")
+                    .and_then(|s| {
+                        self.run_host.open(&s.root, &target, move |text| {
+                            let _ = ui.send_blocking(Update::Seed(id, text));
+                        })
+                    });
+                if let Err(e) = result {
+                    self.send(Update::RunPreviewError(id, redact(&format!("{e:#}"))));
+                }
+            }
+            RunBounds([x, y, w, h]) => self.run_host.position(x, y, w, h),
             Browser(root, target) => {
                 ensure!(self.db.roots()?.contains(&root), "请先打开项目");
                 let ui = self.ui.clone();
@@ -686,23 +1098,46 @@ impl Core {
             Files(root, id, files) => self.jobs.send(Scan::Files(root, id, files))?,
             Select(id) => {
                 self.active = id;
-                self.resize()?;
-            }
-            Size(cols, rows) => {
-                let size = (cols.clamp(10, 600), rows.clamp(2, 300));
-                if self.size != size {
-                    self.size = size;
-                    self.resize()?;
+                if let Some(id) = id {
+                    self.mark(id);
                 }
+            }
+            Visible(ids) => {
+                let next: BTreeSet<_> = ids.into_iter().collect();
+                self.changed.extend(next.difference(&self.visible).copied());
+                self.visible = next;
+                self.dirty |= !self.changed.is_empty();
+            }
+            Size(id, cols, rows) => {
+                let size = (cols.clamp(10, 600), rows.clamp(2, 300));
+                if self.active == Some(id) {
+                    self.size = size;
+                }
+                self.resize(id, size.0, size.1)?;
             }
             Stream(id, g, e) => self.stream(id, g, e)?,
             Input(id, input) => {
                 if let Some(l) = self.live.get_mut(&id) {
+                    if !matches!(
+                        input,
+                        crate::vt::Input::Scroll(_) | crate::vt::Input::Mouse(..)
+                    ) && l.initial.take().is_some()
+                    {
+                        if let Some(owner) = l.owner {
+                            self.services.event(
+                                owner,
+                                jobs::Event::Failed("手动接管，已停止自动输入任务".into()),
+                            );
+                        }
+                        let _ = self.ui.send_blocking(Update::Error(
+                            "会话已手动接管，已取消待发送的首条任务".into(),
+                        ));
+                    }
                     let bytes = l.vt.input(input)?;
                     if !bytes.is_empty() {
                         l.pty.write(&bytes)?;
                     }
-                    self.dirty = true;
+                    self.mark(id);
                 }
             }
             Check(target) => {
@@ -722,6 +1157,9 @@ impl Core {
                 if let Some(l) = self.live.get_mut(&id) {
                     Self::sample(&self.db, &self.ui, id, l, Some(-1))?;
                     l.pty.kill()?;
+                    if let Some(o) = l.owner {
+                        self.services.event(o, jobs::Event::Exited(130));
+                    }
                 }
                 self.live.remove(&id);
                 self.db.delete(id)?;
@@ -831,7 +1269,21 @@ read -r finish
                 ids.push(s.id);
             }
         }
-        tx.send(Command::Size(84, 12))?;
+        // Neither of the tiled sessions owns keyboard focus. Resizing one
+        // must not change its neighbour's terminal or restart either process.
+        tx.send(Command::Select(None))?;
+        tx.send(Command::Visible(vec![ids[0], ids[1]]))?;
+        tx.send(Command::Size(ids[0], 84, 12))?;
+        tx.send(Command::Size(ids[1], 96, 14))?;
+        let mut dimensions = std::collections::BTreeSet::new();
+        while dimensions.len() < 2 {
+            if let Update::Frame(id, f) = until(
+                &|e| matches!(e,Update::Frame(id,f) if (*id==ids[0] && f.rows.len()==12)|| (*id==ids[1] && f.rows.len()==14)),
+            )? {
+                dimensions.insert((id, f.rows.len()));
+            }
+        }
+        tx.send(Command::Visible(vec![]))?;
         for &id in &ids {
             tx.send(Command::Select(Some(id)))?;
             until(

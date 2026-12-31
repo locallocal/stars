@@ -18,7 +18,10 @@ impl Workspace {
         }
     }
     fn typed(&mut self, text: &str) {
-        if matches!(self.dialog, Some(Dialog::Note)) {
+        if matches!(self.dialog, Some(Dialog::Field(..))) {
+            self.form.insert(text);
+            self.form_scroll.scroll_to_bottom();
+        } else if matches!(self.dialog, Some(Dialog::Note)) {
             let count = 2000usize.saturating_sub(self.note_ui.draft.chars().count());
             self.note_ui.draft.extend(
                 text.chars()
@@ -39,7 +42,7 @@ impl Workspace {
             self.query
                 .extend(text.chars().filter(|c| !c.is_control()).take(remaining));
             self.index = 0;
-        } else if self.obs.visible {
+        } else if self.obs.visible || self.deck.is_some() {
             // Dashboard shortcuts are handled in key(), never forward text to a hidden PTY.
         } else if self.composing() {
             if let Some(id) = self.current {
@@ -79,9 +82,18 @@ impl Workspace {
             return;
         }
         if self.dialog.is_some() {
+            if matches!(self.dialog, Some(Dialog::Field(..))) && self.form.edit(key, cmd) {
+                cx.stop_propagation();
+                cx.notify();
+                return;
+            }
             match key {
                 "escape" => self.apply(Act::Dismiss, window, cx),
-                "enter" if m.shift && matches!(self.dialog, Some(Dialog::Note)) => self.typed("\n"),
+                "enter"
+                    if m.shift && matches!(self.dialog, Some(Dialog::Note | Dialog::Field(..))) =>
+                {
+                    self.typed("\n")
+                }
                 "enter" => self.apply(Act::Submit, window, cx),
                 "left" | "up" | "down" | "right" if matches!(self.dialog, Some(Dialog::Quick)) => {
                     self.index =
@@ -94,6 +106,12 @@ impl Workspace {
                 {
                     self.index = (digit.parse::<usize>().unwrap() + 9) % 10;
                     self.apply(Act::Submit, window, cx)
+                }
+                "c" | "x" if cmd && matches!(self.dialog, Some(Dialog::Field(..))) => {
+                    cx.write_to_clipboard(ClipboardItem::new_string(self.form.text.clone()));
+                    if key == "x" && self.form.all {
+                        self.form = Default::default();
+                    }
                 }
                 "backspace" if matches!(self.dialog, Some(Dialog::Note)) => {
                     self.note_ui.draft.pop();
@@ -122,6 +140,24 @@ impl Workspace {
             cx.notify();
             return;
         }
+        if self.panes.parent.is_some() && cmd && key == "w" {
+            self.pane_action(panes::Action::Dock, window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if self.panes.parent.is_some() && cmd && !matches!(key, "v" | "c") {
+            return;
+        }
+        if self.deck.is_some() {
+            match key {
+                "escape" | "m" if key == "escape" || cmd => self.apply(Act::Deck(None), window, cx),
+                "k" if cmd => self.apply(Act::Modal(Dialog::Jump), window, cx),
+                "." if cmd => self.apply(Act::Cycle, window, cx),
+                _ => return,
+            }
+            cx.stop_propagation();
+            return;
+        }
         if self.obs.visible {
             self.obs_key(key, cx);
             cx.stop_propagation();
@@ -135,6 +171,10 @@ impl Workspace {
                 "r" | "R" if m.shift => Some(Act::Modal(Dialog::Branch("review"))),
                 "o" | "O" if m.shift => Some(Act::Dashboard),
                 "o" => Some(Act::Open),
+                "m" => Some(Act::Deck(Some(Deck::Runs))),
+                "d" | "D" if m.shift => Some(Act::Pane(panes::Action::Split(m.alt))),
+                "w" | "W" if m.shift => Some(Act::Pane(panes::Action::Detach)),
+                "w" if self.panes.multi() => Some(Act::Pane(panes::Action::Close)),
                 "d" => Some(Act::ToggleDrawer),
                 "\\" => Some(Act::ToggleSide),
                 "n" => Some(Act::New),
@@ -273,22 +313,44 @@ impl Workspace {
             ((f32::from(offset.x) / CW) as usize).min(cols.saturating_sub(1) as usize),
         )
     }
-    pub(super) fn terminal(&self, cx: &Cx) -> impl IntoElement {
-        let frame = self.frame.clone();
+    fn canvas_for(&self, id: i64, active: bool) -> impl IntoElement + use<> {
+        let frame = if active {
+            self.frame.clone()
+        } else {
+            self.frames.get(&id).cloned().unwrap_or_default()
+        };
         let bounds = self.terminal_bounds.clone();
+        let last = if active {
+            self.last_size.clone()
+        } else {
+            self.panes.size_for(id)
+        };
         let tx = self.tx.clone();
-        let last = self.last_size.clone();
-        let selection = self.select.map(|(a, b)| (a.min(b), a.max(b)));
-        let marked = self.marked.clone();
-        let live = self.active().is_some_and(|s| s.pid.is_some());
+        let selection = if active {
+            self.select.map(|(a, b)| (a.min(b), a.max(b)))
+        } else {
+            None
+        };
+        let marked = if active {
+            self.marked.clone()
+        } else {
+            String::new()
+        };
+        let live = active && self.active().is_some_and(|s| s.pid.is_some());
+        let measure = active || !self.panes.windows.contains_key(&id);
         let term_font = self.term_font.clone();
-        let paint = canvas(
+        canvas(
             |_, _, _| (),
             move |area, _, window, cx| {
-                bounds.set(area);
+                if active {
+                    bounds.set(area);
+                }
                 let cols = (f32::from(area.size.width) / CW) as u16;
                 let rows = (f32::from(area.size.height) / LH) as u16;
-                if last.get() != (cols, rows) && tx.try_send(Cmd::Size(cols, rows)).is_ok() {
+                if measure
+                    && last.get() != (cols, rows)
+                    && tx.try_send(Cmd::Size(id, cols, rows)).is_ok()
+                {
                     last.set((cols, rows));
                 }
                 let rect = |x, y, w| {
@@ -367,7 +429,18 @@ impl Workspace {
                 }
             },
         )
-        .size_full();
+        .size_full()
+    }
+    pub(super) fn monitor(&self, id: i64, _cx: &Cx) -> AnyElement {
+        div()
+            .size_full()
+            .overflow_hidden()
+            .bg(rgb(CODE))
+            .child(self.canvas_for(id, false))
+            .into_any_element()
+    }
+    pub(super) fn terminal(&self, cx: &Cx) -> impl IntoElement + use<> {
+        let paint = self.canvas_for(self.current.unwrap_or_default(), true);
         div()
             .id("pty")
             .size_full()

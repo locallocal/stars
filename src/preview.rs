@@ -123,6 +123,10 @@ mod mac {
     };
 
     fn executable() -> Result<PathBuf> {
+        #[cfg(test)]
+        if let Some(path) = std::env::var_os("STARS_TEST_PREVIEW") {
+            return Ok(path.into());
+        }
         let main = env::current_exe()?;
         let dir = main.parent().context("无法定位 Stars")?;
         let bin = if dir.ends_with("Contents/MacOS") {
@@ -191,13 +195,31 @@ mod mac {
         current: Option<Instance>,
         cache: Option<PathBuf>,
         bounds: Option<[f64; 4]>,
+        docked: bool,
     }
     impl Host {
+        pub fn docked() -> Self {
+            Self {
+                docked: true,
+                current: None,
+                cache: None,
+                bounds: None,
+            }
+        }
         pub fn open(
             &mut self,
             root: &Path,
             target: &str,
             callback: impl Fn(String) + Send + 'static,
+        ) -> Result<()> {
+            self.open_for_cli(root, target, callback, None)
+        }
+        pub fn open_for_cli(
+            &mut self,
+            root: &Path,
+            target: &str,
+            callback: impl Fn(String) + Send + 'static,
+            screenshot: Option<std::sync::mpsc::Sender<Result<String, String>>>,
         ) -> Result<()> {
             let root = root.canonicalize().context("项目目录不可用")?;
             ensure!(root.is_dir(), "项目目录不可用");
@@ -212,7 +234,13 @@ mod mac {
             let scratch = tempfile::Builder::new()
                 .prefix("window-")
                 .tempdir_in(&cache)?;
-            let config = json!({"root": root, "target": source, "cache": cache, "scratch": scratch.path(), "bounds": self.bounds});
+            let shot = screenshot.as_ref().map(|_| {
+                cache.join(format!(
+                    "preview-{}.png",
+                    scratch.path().file_name().unwrap().to_string_lossy()
+                ))
+            });
+            let config = json!({"docked":self.docked,"screenshot":shot,"root": root, "target": source, "cache": cache, "scratch": scratch.path(), "bounds": self.bounds});
             let mut cmd = Command::new(bin);
             cmd.env_clear()
                 .current_dir("/")
@@ -242,6 +270,19 @@ mod mac {
             });
             thread::spawn(move || {
                 let mut input = BufReader::new(stdout);
+                let mut response = screenshot;
+                if let Some(sender) = response.take() {
+                    let (wait, rx) = std::sync::mpsc::channel();
+                    response = Some(wait);
+                    thread::spawn(move || {
+                        let _ = sender.send(
+                            rx.recv_timeout(std::time::Duration::from_secs(30))
+                                .unwrap_or_else(|_| {
+                                    Err("未能获取页面截图，请检查网页响应或文件格式".into())
+                                }),
+                        );
+                    });
+                }
                 loop {
                     let mut line = String::new();
                     if !matches!(input.by_ref().take(131_072).read_line(&mut line), Ok(n) if n > 0)
@@ -249,6 +290,16 @@ mod mac {
                         || !active.load(Ordering::Acquire)
                     {
                         break;
+                    }
+                    if line.trim() == "screenshot"
+                        && let Some(tx) = response.take()
+                        && let Some(path) = &shot
+                    {
+                        let _ = tx.send(if path.is_file() {
+                            Ok(path.display().to_string())
+                        } else {
+                            Err("截图失败".into())
+                        });
                     }
                     if let Some(prompt) = draft(&line, &cache) {
                         callback(prompt);
@@ -303,6 +354,46 @@ mod mac {
 
     #[cfg(test)]
     #[test]
+    #[ignore = "requires macOS WebKit XPC"]
+    fn docked_webkit_receives_bounds_and_returns_a_local_snapshot() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let root = root.path().canonicalize()?;
+        fs::write(
+            root.join("test.html"),
+            "<!doctype html><body style='background:#38bdf8'>Stars RC</body>",
+        )?;
+        let (sender, rx) = std::sync::mpsc::channel();
+        let mut host = Host::docked();
+        host.position(0., 0., 0., 0.);
+        host.open_for_cli(
+            &root,
+            "test.html",
+            |_| panic!("no element selected"),
+            Some(sender),
+        )?;
+        host.position(250., 150., 480., 260.);
+        let file = PathBuf::from(
+            rx.recv_timeout(std::time::Duration::from_secs(32))?
+                .map_err(anyhow::Error::msg)?,
+        );
+        ensure!(
+            file.starts_with(host.cache.as_ref().unwrap()),
+            "outside preview storage"
+        );
+        let bytes = fs::read(&file)?;
+        ensure!(
+            bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.len() > 200,
+            "invalid PNG"
+        );
+        let width = u32::from_be_bytes(bytes[16..20].try_into()?);
+        ensure!(width >= 480, "empty viewport");
+        host.position(0., 0., 0., 0.);
+        drop(host);
+        assert!(!file.exists());
+        Ok(())
+    }
+    #[cfg(test)]
+    #[test]
     fn swift_preview_checks_without_opening_a_window() -> Result<()> {
         let output = Command::new(executable()?).arg("--self-test").output()?;
         ensure!(
@@ -321,6 +412,7 @@ mod mac {
         let host = Host {
             current: None,
             cache: Some(cache.clone()),
+            docked: false,
             bounds: None,
         };
         let name = "4A2A9967-B08D-4984-8B1C-B7414D8EC032.png";
@@ -347,8 +439,20 @@ mod mac {
 pub struct Host;
 #[cfg(not(target_os = "macos"))]
 impl Host {
+    pub fn docked() -> Self {
+        Self
+    }
     pub fn open(&mut self, _: &Path, _: &str, _: impl Fn(String) + Send + 'static) -> Result<()> {
         anyhow::bail!("独立预览当前支持 macOS")
+    }
+    pub fn open_for_cli(
+        &mut self,
+        _: &Path,
+        _: &str,
+        _: impl Fn(String) + Send + 'static,
+        _: Option<std::sync::mpsc::Sender<Result<String, String>>>,
+    ) -> Result<()> {
+        anyhow::bail!("预览仅支持 macOS")
     }
     pub fn close(&mut self) {}
     pub fn position(&mut self, _: f64, _: f64, _: f64, _: f64) {}

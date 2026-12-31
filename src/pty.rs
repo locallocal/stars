@@ -236,7 +236,7 @@ impl Pty {
         cwd: &Path,
         configured: Option<&Path>,
         profile_home: Option<&Path>,
-        hook: Option<&Path>,
+        hook: Option<(&Path, i64, &Path)>,
         dimensions: (u16, u16),
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Self> {
@@ -294,12 +294,29 @@ impl Pty {
         }
         cmd.cwd(cwd);
         cmd.env("PWD", cwd);
+        let mut dirs = dirs;
+        if let Ok(exe) = env::current_exe() {
+            if let Some(parent) = exe.parent() {
+                dirs.insert(0, parent.to_path_buf());
+            }
+            cmd.env("STARS_CLI", exe);
+        }
         cmd.env("PATH", env::join_paths(dirs)?);
+        for key in crate::integrations::PRIVATE {
+            cmd.env_remove(key);
+        }
+        if let Some(port) = crate::recipe::port(cwd) {
+            cmd.env("PORT", port.to_string());
+        }
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
         cmd.env("TERM_PROGRAM", "Stars");
         cmd.env_remove("STARS_EVENT_SOCKET");
-        if let Some(path) = hook {
+        cmd.env_remove("STARS_SESSION_ID");
+        cmd.env_remove("STARS_CONTROL_SOCKET");
+        if let Some((path, session, socket)) = hook {
+            cmd.env("STARS_SESSION_ID", session.to_string());
+            cmd.env("STARS_CONTROL_SOCKET", socket);
             cmd.env("STARS_EVENT_SOCKET", path);
         }
         cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
@@ -385,7 +402,31 @@ impl Pty {
         })
     }
 
+    // Cooked mode buffers a single line. A long paste can fill the line
+    // discipline and discard Enter before a TUI has switched to raw mode.
+    pub fn line_too_long(&self, n: usize) -> bool {
+        #[cfg(unix)]
+        {
+            n >= if cfg!(target_os = "macos") {
+                1024
+            } else {
+                4096
+            } && self
+                .master
+                .get_termios()
+                .is_some_and(|t| t.local_flags.bits() & libc::ICANON != 0)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = n;
+            false
+        }
+    }
     pub fn deliver(&self, bytes: Vec<u8>, text: String) -> Result<()> {
+        ensure!(
+            !self.line_too_long(bytes.len()),
+            "终端尚未切换到交互模式，长提示可能被截断。请完成 CLI 初始化后重试"
+        );
         self.enqueue(InputPacket {
             bytes,
             confirmation: Some(text),

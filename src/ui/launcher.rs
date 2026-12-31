@@ -3,8 +3,22 @@ impl Workspace {
     pub(super) fn results(&self) -> Vec<(String, Act)> {
         let mut entries = vec![
             ("打开项目".into(), Act::Open),
+            ("Needs You · 待处理".into(), Act::Bots(bots::Action::Inbox)),
             ("新建会话".into(), Act::New),
             ("Observatory · 观星台".into(), Act::Dashboard),
+            (
+                "Constellation · 星阵编排".into(),
+                Act::Deck(Some(Deck::Runs)),
+            ),
+            ("Race · 多 Agent 竞速".into(), Act::Deck(Some(Deck::Race))),
+            ("@ Bots · 常驻星使".into(), Act::Deck(Some(Deck::Bots))),
+            (
+                "Issues · GitHub / Linear / Jira".into(),
+                Act::Deck(Some(Deck::Issues)),
+            ),
+            ("左右分屏".into(), Act::Pane(panes::Action::Split(false))),
+            ("上下分屏".into(), Act::Pane(panes::Action::Split(true))),
+            ("独立副窗".into(), Act::Pane(panes::Action::Detach)),
             ("账号与配额".into(), Act::Modal(Dialog::Profiles)),
             ("Browser · 网页预览".into(), Act::Panel("browser")),
             ("Prompts · 提示词".into(), Act::Panel("prompts")),
@@ -220,7 +234,7 @@ impl Workspace {
                 .child(panel),
         )
     }
-    fn field(&self, placeholder: &'static str) -> Div {
+    fn single_field(&self, placeholder: &'static str) -> Div {
         let text = format!("{}{}", self.query, self.marked);
         row()
             .h(px(39.))
@@ -242,6 +256,7 @@ impl Workspace {
             return self.note_dialog(cx);
         }
         let title = match dialog {
+            Dialog::Field(title, _) => title.as_str(),
             Dialog::Note => unreachable!(),
             Dialog::Profiles => "账号与配额",
             Dialog::AddProfile => "新建隔离账号",
@@ -257,7 +272,7 @@ impl Workspace {
             Dialog::Create => "新建 Git Worktree",
             Dialog::Jump => "快速跳转",
             Dialog::Programs => "配置 CLI 程序",
-            Dialog::Info => "Stars   ·   v0.3 Beta",
+            Dialog::Info => "Stars   ·   v0.6 RC",
             Dialog::Metrics => "当前会话遥测",
             Dialog::Remove(_) => "移除项目记录",
             Dialog::Confirm { ports, .. } if !ports.is_empty() => "检测到正在监听的服务",
@@ -281,7 +296,7 @@ impl Workspace {
                     .w_full()
                     .child(icon("logo", GOLD, 18.))
                     .gap(px(9.))
-                    .child(label(title, MAIN, 15.).font_weight(FontWeight::SEMIBOLD))
+                    .child(label(title.to_owned(), MAIN, 15.).font_weight(FontWeight::SEMIBOLD))
                     .child(grow())
                     .child(self.glyph("dismiss", "x", Act::Dismiss, cx)),
             );
@@ -303,12 +318,18 @@ impl Workspace {
         };
         match dialog {
             Dialog::Note=>unreachable!(),
+            Dialog::Field(..)=>{
+                let ed=&self.form;
+                let text=format!("{}{}▏{}",&ed.text[..ed.at],self.marked,&ed.text[ed.at..]);
+                body=body.child(div().id("form-text").track_scroll(&self.form_scroll).border_1().border_color(rgb(if ed.all{BLUE}else{GOLD})).rounded(px(7.)).p(px(12.)).bg(rgb(if ed.all{0x203854}else{CODE})).min_h(px(76.)).max_h(px(210.)).overflow_y_scroll().line_height(px(20.)).child(text))
+                .child(row().child(label("⇧ ↵ 换行    ⌘ A 全选    Esc 取消",MUTED,11.)).child(grow()).child(self.primary("field-ok","确认  ↵",Act::Submit,cx)));
+            }
             Dialog::Profiles=>body=body.child(self.profile_panel(cx)),
             Dialog::Branch(kind)=>body=body.child(self.branch_panel(kind,cx)),
             Dialog::Quick=>body=body.child(self.launch_ring(cx)),
-            Dialog::AddProfile=>body=body.child(self.field("账号别名，例如 Work")).child(paragraph("使用独立 HOME、配置和日志目录。请勿在此输入密钥。".into())).child(self.primary("add-p","创建并选用",Act::Submit,cx)),
-            Dialog::Address=>body=body.child(self.field("localhost:3000 或项目内路径")).child(paragraph("仅访问本机回环地址和项目内的预览文件。".into())).child(self.primary("browse","打开预览",Act::Submit,cx)),
-            Dialog::Budget(id)=>body=body.child(paragraph(format!("{} · 依次输入 5 小时及 7 天的 Token 上限，空格分隔，0 表示关闭。仅在 CLI 未上报配额时按每个 Agent 单独统计，顶栏以 * 标记。",self.profile_label(*id)))).child(self.field("50000 400000")).child(self.primary("save-cap","保存预算",Act::Submit,cx)),
+            Dialog::AddProfile=>body=body.child(self.single_field("账号别名，例如 Work")).child(paragraph("使用独立 HOME、配置和日志目录。请勿在此输入密钥。".into())).child(self.primary("add-p","创建并选用",Act::Submit,cx)),
+            Dialog::Address=>body=body.child(self.single_field("localhost:3000 或项目内路径")).child(paragraph("仅访问本机回环地址和项目内的预览文件。".into())).child(self.primary("browse","打开预览",Act::Submit,cx)),
+            Dialog::Budget(id)=>body=body.child(paragraph(format!("{} · 依次输入 5 小时及 7 天的 Token 上限，空格分隔，0 表示关闭。仅在 CLI 未上报配额时按每个 Agent 单独统计，顶栏以 * 标记。",self.profile_label(*id)))).child(self.single_field("50000 400000")).child(self.primary("save-cap","保存预算",Act::Submit,cx)),
             Dialog::Programs => {
                 body=body.child(paragraph("默认从系统路径查找。也可选择本机已安装、可信的 CLI 程序。更改只影响之后新开的会话。".into()));
                 for p in &PRESETS[..10] {
@@ -418,7 +439,7 @@ impl Workspace {
                     .child(paragraph(
                         "从当前 HEAD 创建独立目录，未提交的修改保留在原工作区。".into(),
                     ))
-                    .child(self.field("名称，例如 auth-refactor"))
+                    .child(self.single_field("名称，例如 auth-refactor"))
                     .child(mono(format!("wt/{}", cut(&self.query, 42)), GOLD, 12.))
                     .child(label("可用英文字母、数字、连字符和下划线", MUTED, 11.))
                     .child(
@@ -430,7 +451,7 @@ impl Workspace {
                     );
             }
             Dialog::Jump => {
-                body = body.child(self.field("搜索项目、命令、会话或文件…"));
+                body = body.child(self.single_field("搜索项目、命令、会话或文件…"));
                 let results = self.results();
                 if results.is_empty() {
                     body = body.child(label("没有匹配结果", SUB, 13.));
@@ -450,10 +471,10 @@ impl Workspace {
             }
             Dialog::Info => {
                 body=body.child(paragraph("Rust  ·  GPUI  ·  Ghostty VT".into()))
-                    .child(paragraph("会话直接启动本机 CLI。SQLite 保存本地项目、账号别名、批注与聚合用量。休眠记录重新启动进程，历史对话由各 CLI 管理。".into()));
+                    .child(paragraph("会话直接启动本机 CLI。SQLite 保存本地项目、批注、用量、编排任务、Bot 计划与工作摘要。休眠记录重新启动进程，历史对话由各 CLI 管理。".into()));
                 for (title, key) in [
                     ("Terminal ↔ Chat", "⇧J"),("阶段交接", "⇧H"),("跨 Agent 审查","⇧R"),
-                    ("新建会话", "N"),
+                    ("星阵编排","M"),("左右分屏","⇧D"),("上下分屏","⌥⇧D"),("移至独立窗口","⇧W"),("新建会话", "N"),
                     ("打开项目", "O"),
                     ("打开 Shell", "T"),
                     ("切换活跃会话", "."),
