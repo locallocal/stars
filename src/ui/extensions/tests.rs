@@ -35,7 +35,9 @@ fn switch_theme_language_and_keep_session_live(cx: &mut TestAppContext) {
     act(&view, cx, Act::Extensions(Action::Theme(8)));
     assert_eq!(themes::color(themes::CANVAS), 0xf4f6fa);
     assert!(view.read_with(cx, |w, _| {
-        w.active().is_some_and(|s| s.id == 7 && s.pid == Some(123))
+        w.library
+            .active()
+            .is_some_and(|s| s.id == 7 && s.pid == Some(123))
     }));
     assert!(!rx.try_iter().any(|c| matches!(
         c,
@@ -55,14 +57,20 @@ fn consent_panel_disable_and_remove(cx: &mut TestAppContext) {
     assert!(view.read_with(cx, |w, _| w.extensions.settings.installed.is_empty()));
     act(&view, cx, Act::Extensions(Action::Install(id.into())));
     act(&view, cx, Act::Extensions(Action::Confirm));
+    act(&view, cx, Act::Tab(crate::ui::InspectorTab::Diff));
     act(&view, cx, Act::Extensions(Action::Use(id.into())));
-    assert!(view.read_with(cx, |w, _| w.panel == "extensions"
+    assert!(view.read_with(cx, |w, _| w.inspector.tab
+        == crate::ui::InspectorTab::Extension
         && w.deck.is_none()
         && w.extensions.active_panel.as_deref() == Some(id)));
     act(&view, cx, Act::Deck(Some(Deck::Extensions)));
+    act(&view, cx, Act::ToggleDrawer);
     act(&view, cx, Act::Extensions(Action::Disable(id.into())));
-    assert!(view.read_with(cx, |w, _| w.panel.is_empty()
-        && w.extensions.settings.enabled(id).is_none()));
+    assert!(
+        view.read_with(cx, |w, _| w.inspector.tab == crate::ui::InspectorTab::Diff
+            && w.layout.drawer == Some(false)
+            && w.extensions.settings.enabled(id).is_none())
+    );
     act(&view, cx, Act::Extensions(Action::Remove(id.into())));
     act(&view, cx, Act::Extensions(Action::Confirm));
     assert!(view.read_with(cx, |w, _| w.extensions.settings.installed.is_empty()));

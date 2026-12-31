@@ -8,8 +8,8 @@ mod tests;
 
 use crate::{
     engine::{Sender, Update},
+    redaction::{redact, sensitive},
     store::Store,
-    telemetry::{redact, sensitive},
 };
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::{OptionalExtension, params};

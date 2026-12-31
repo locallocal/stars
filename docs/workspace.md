@@ -175,20 +175,29 @@ Stars 使用 SQLite WAL。默认数据库为 `~/Library/Application Support/dev.
 
 ## 源码索引
 
+桌面端和守护进程共用一个后台引擎。GPUI 将操作转换成 `Command`，引擎线程按顺序处理命令并发出 `Update`。主窗持有事件任务，在前台更新界面状态，再按会话 ID 把终端帧转给副窗。关闭副窗时，主窗接回对应会话，PTY 继续运行。
+
+添加工作台操作时，从 `ui/actions.rs` 和对应功能页开始。需要后台处理的操作在 `engine/protocol.rs` 定义消息，在 `engine/router.rs` 分发，并在 `ui/events.rs` 接收结果。共享数据类型独立于 GPUI 和 SQLite。任务调度与存储层可在无桌面配置下单独测试。
+
 | 源码 | 用途 |
 | --- | --- |
+| [main.rs](../src/main.rs)、[ui/application.rs](../src/ui/application.rs)、[ui/lifecycle.rs](../src/ui/lifecycle.rs) | 命令行分发、GPUI 启动与窗口生命周期 |
+| [agents.rs](../src/agents.rs)、[session.rs](../src/session.rs)、[ledger.rs](../src/ledger.rs)、[redaction.rs](../src/redaction.rs) | Agent 预设、程序路径、会话与用量类型、公共脱敏规则 |
+| [ui/mod.rs](../src/ui/mod.rs)、[ui/actions.rs](../src/ui/actions.rs)、[ui/events.rs](../src/ui/events.rs)、[ui/sessions.rs](../src/ui/sessions.rs) | 工作台状态、操作分发、后台事件与会话选择 |
+| [ui/components.rs](../src/ui/components.rs)、[ui/layout/](../src/ui/layout/)、[ui/panes/](../src/ui/panes/)、[ui/input/terminal.rs](../src/ui/input/terminal.rs) | 共享组件、响应式布局、分屏与副窗、终端渲染 |
+| [ui/dialog.rs](../src/ui/dialog.rs)、[ui/chat.rs](../src/ui/chat.rs)、[ui/inspector.rs](../src/ui/inspector.rs) | 弹窗状态、聊天草稿、文件树与差异预览 |
+| [engine.rs](../src/engine.rs)、[engine/protocol.rs](../src/engine/protocol.rs)、[engine/router.rs](../src/engine/router.rs)、[engine/reactor.rs](../src/engine/reactor.rs) | 引擎状态、命令与事件协议、路由与定时任务 |
+| [engine/lifecycle.rs](../src/engine/lifecycle.rs)、[engine/terminal.rs](../src/engine/terminal.rs)、[engine/delivery.rs](../src/engine/delivery.rs) | 会话进程、终端帧订阅、消息投递和回执 |
+| [pty.rs](../src/pty.rs)、[pty/process.rs](../src/pty/process.rs)、[vt.rs](../src/vt.rs) | PTY 输入输出、进程树、监听端口与 Ghostty VT 状态 |
+| [projects.rs](../src/projects.rs)、[engine/project.rs](../src/engine/project.rs) | 文件索引、Git 工作树、差异和后台扫描 |
+| [telemetry.rs](../src/telemetry.rs)、[telemetry/](../src/telemetry/)、[transcript.rs](../src/transcript.rs) | 终端信号、日志定位、增量读取、用量计算和 Chat 消息 |
+| [store.rs](../src/store.rs)、[store/schema.sql](../src/store/schema.sql)、[store/sessions.rs](../src/store/sessions.rs)、[store/profiles.rs](../src/store/profiles.rs)、[store/usage.rs](../src/store/usage.rs) | SQLite 表结构、会话关系、账号、配额与分钟用量 |
+| [runs/scheduler.rs](../src/runs/scheduler.rs)、[runs/state.rs](../src/runs/state.rs)、[bots/dispatch.rs](../src/bots/dispatch.rs)、[race/](../src/race/)、[integrations.rs](../src/integrations.rs) | 编排调度与状态转换、星使派发、竞速对比与任务来源 |
 | [`src/hosts.rs`](../src/hosts.rs)、[`src/cli/attach.rs`](../src/cli/attach.rs) | 主机舰队与远程终端 |
 | [`src/remote.rs`](../src/remote.rs)、[`mobile/`](../mobile/)、[`bridge/`](../bridge/) | 接管 API、伴侣应用和消息通道 |
 | [`src/extensions.rs`](../src/extensions.rs)、[`assets/extensions/`](../assets/extensions/) | 主题、词典、插件清单和适配器 |
-| [`src/main.rs`](../src/main.rs)、[`src/ui/`](../src/ui/) | GPUI 原生窗口、三栏布局、输入法、命令面板、文件预览 |
-| [`src/engine.rs`](../src/engine.rs) | 后台会话管理、事件通道、快照和独立 Git 工作线程 |
-| [`src/pty.rs`](../src/pty.rs)、[`src/vt.rs`](../src/vt.rs) | portable-pty 子进程、端口检查、Ghostty VT 状态与按键编码 |
-| [`src/projects.rs`](../src/projects.rs) | 文件索引、Git Worktree、Diff 和路径校验 |
-| [`src/telemetry.rs`](../src/telemetry.rs)、[`src/transcript.rs`](../src/transcript.rs) | OSC、日志解析、脱敏和 Chat 投影 |
-| [`src/ledger.rs`](../src/ledger.rs)、[`src/store.rs`](../src/store.rs) | SQLite、账号、会话关系、分钟用量和配额 |
 | [`src/collaboration.rs`](../src/collaboration.rs)、[`src/context.rs`](../src/context.rs)、[`src/notes.rs`](../src/notes.rs) | 交接包、事件、文件引用与行级批注 |
 | [`src/cli.rs`](../src/cli.rs)、[`src/jobs.rs`](../src/jobs.rs)、[`src/recipe.rs`](../src/recipe.rs) | 命令行、IPC、运行回执与初始化配方 |
-| [`src/runs.rs`](../src/runs.rs)、[`src/bots.rs`](../src/bots.rs)、[`src/race.rs`](../src/race.rs)、[`src/integrations.rs`](../src/integrations.rs) | 调度、星使、竞速与任务来源 |
 | [`src/preview.rs`](../src/preview.rs)、[`preview/`](../preview/)、[`build.rs`](../build.rs) | 独立 Swift AppKit / WebKit 助手、媒体预览及 Design Mode |
 
 ## 验证
@@ -199,6 +208,8 @@ Stars 使用 SQLite WAL。默认数据库为 `~/Library/Application Support/dev.
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+cargo build --locked --no-default-features
+cargo test --locked --no-default-features
 # 已安装 Codex 时，可另跑真实程序的本地版本查询
 cargo test --locked local_codex_version_in_terminal -- --ignored --nocapture
 # macOS 发布包内的真实离屏 WebKit 页面与截图测试

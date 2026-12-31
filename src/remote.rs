@@ -6,8 +6,8 @@ mod http;
 mod push;
 use crate::{
     engine::{self, Command, Sender, Update},
+    redaction::redact,
     store::Store,
-    telemetry::redact,
 };
 use anyhow::{Context, Result, bail, ensure};
 use rusqlite::params;

@@ -1,5 +1,5 @@
 //! Blocking project operations. Only send the resulting snapshots to the UI.
-use crate::telemetry::redact;
+use crate::redaction::redact;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
     collections::BTreeMap,

@@ -1,8 +1,11 @@
 //! Temporary, bounded review against the run's immutable starting commit.
 //! No patch or review message is persisted by this module.
-use super::*;
+use super::{Review, Run, Scheduler, Stage, safe};
 use crate::notes::{self, Anchor, DiffRows};
+use crate::{engine::Command, projects, redaction::redact};
+use anyhow::{Context, Result, ensure};
 use std::collections::BTreeSet;
+use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mark {
@@ -39,11 +42,8 @@ impl Run {
     pub(super) fn review(&self, key: &str) -> Result<Review> {
         let task = self.task(key).context("找不到 Worker")?;
         let tree = task.tree.as_deref().context("尚未创建工作树")?;
-        let check = projects::inspect(tree)?;
-        ensure!(
-            check.is_git && check.root == tree && check.branch == task.branch,
-            "工作树已被移动或切换分支"
-        );
+        let check = super::scheduler::attached_tree(tree, &task.branch)?
+            .context("工作树已被移动或切换分支")?;
         ensure!(
             matches!(self.base.len(), 40 | 64) && self.base.bytes().all(|b| b.is_ascii_hexdigit()),
             "无效基线"
@@ -58,6 +58,52 @@ impl Run {
             &self.base,
             "--",
         ]))?;
+        let Stats {
+            files,
+            added,
+            removed,
+        } = Stats::parse(&stats, &check.changes);
+        let mut review = Review {
+            run: self.id,
+            task: key.into(),
+            summary: format!(
+                "基线 {} · {} 个文件  +{added}  −{removed}",
+                &self.base[..7],
+                files.len()
+            ),
+            lines: Vec::new(),
+            marks: Vec::new(),
+        };
+        let session = task
+            .session
+            .filter(|_| !self.terminal() && task.stage == Stage::Running);
+        let mut clipped = files.len() > FILE_LIMIT || check.truncated;
+        for (path, untracked) in files.iter().take(FILE_LIMIT) {
+            if review.lines.len() >= LINE_LIMIT {
+                clipped = true;
+                break;
+            }
+            let body = patch(tree, &self.base, path, *untracked)
+                .unwrap_or_else(|e| redact(&format!("{path} · {e}")));
+            clipped |= review.append_file(path, &body, session);
+        }
+        if clipped {
+            review.summary.push_str(" · 已截断");
+        }
+        Ok(review)
+    }
+}
+
+const FILE_LIMIT: usize = 12;
+const LINE_LIMIT: usize = 150;
+
+struct Stats<'a> {
+    files: BTreeSet<(&'a str, bool)>,
+    added: usize,
+    removed: usize,
+}
+impl<'a> Stats<'a> {
+    fn parse(stats: &'a str, changes: &'a [projects::Change]) -> Self {
         let mut files = BTreeSet::new();
         let (mut added, mut removed) = (0usize, 0usize);
         for row in stats.split_terminator('\0') {
@@ -74,68 +120,52 @@ impl Run {
                 files.insert((path, false));
             }
         }
-        for f in check.changes.iter().filter(|f| f.status == "?") {
+        for f in changes.iter().filter(|f| f.status == "?") {
             added += f.added;
             removed += f.deleted;
             files.insert((&f.path, true));
         }
-        let mut lines = Vec::new();
-        let mut marks = Vec::new();
-        let mut clipped = files.len() > 12 || check.truncated;
-        for (path, untracked) in files.iter().take(12) {
-            if lines.len() >= 150 {
-                clipped = true;
-                break;
+        Self {
+            files,
+            added,
+            removed,
+        }
+    }
+}
+
+impl Review {
+    // Keep every visible line paired with its optional annotation target.
+    // Parse one extra line to detect truncation at the exact budget.
+    fn append_file(&mut self, path: &str, body: &str, session: Option<i64>) -> bool {
+        let batch = body
+            .lines()
+            .take(LINE_LIMIT + 1 - self.lines.len())
+            .map(|line| {
+                line.replace('\t', "    ")
+                    .chars()
+                    .take(240)
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>();
+        let anchors = DiffRows::parse(&batch);
+        for (line, row) in batch.into_iter().zip(anchors.unified) {
+            if self.lines.len() == LINE_LIMIT {
+                return true;
             }
-            let body = patch(tree, &self.base, path, *untracked)
-                .unwrap_or_else(|e| redact(&format!("{path} · {e}")));
-            let batch = body
-                .lines()
-                .take(151 - lines.len())
-                .map(|line| {
-                    line.replace('\t', "    ")
-                        .chars()
-                        .take(240)
-                        .collect::<String>()
+            let mark = row.changed().and_then(|anchor| {
+                Some(Mark {
+                    run: self.run,
+                    task: self.task.clone(),
+                    path: path.to_owned(),
+                    anchor,
+                    session: session?,
+                    sample: notes::excerpt(&line),
                 })
-                .collect::<Vec<_>>();
-            let anchors = DiffRows::parse(&batch);
-            for (line, row) in batch.into_iter().zip(anchors.unified) {
-                if lines.len() == 150 {
-                    clipped = true;
-                    break;
-                }
-                let mark = row.changed().and_then(|anchor| {
-                    Some(Mark {
-                        run: self.id,
-                        task: key.to_owned(),
-                        path: path.to_string(),
-                        anchor,
-                        session: task
-                            .session
-                            .filter(|_| !self.terminal() && task.stage == Stage::Running)?,
-                        sample: notes::excerpt(&line),
-                    })
-                });
-                lines.push(line);
-                marks.push(mark);
-            }
+            });
+            self.lines.push(line);
+            self.marks.push(mark);
         }
-        let mut summary = format!(
-            "基线 {} · {} 个文件  +{added}  −{removed}",
-            &self.base[..7],
-            files.len()
-        );
-        if clipped {
-            summary.push_str(" · 已截断");
-        }
-        Ok(Review {
-            run: self.id,
-            task: key.into(),
-            summary,
-            lines,
-            marks,
-        })
+        false
     }
 }
 

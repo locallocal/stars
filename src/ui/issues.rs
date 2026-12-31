@@ -64,12 +64,18 @@ impl Workspace {
     fn issue_agent(&self) -> Option<&'static str> {
         self.issues
             .agent
-            .filter(|s| self.available.contains(s))
-            .or_else(|| self.available.iter().copied().find(|s| *s != "shell"))
+            .filter(|s| self.launcher.available.contains(s))
+            .or_else(|| {
+                self.launcher
+                    .available
+                    .iter()
+                    .copied()
+                    .find(|s| *s != "shell")
+            })
     }
     pub(super) fn issues_action(&mut self, a: Action, cx: &mut Cx) {
         let Some(root) = self.root() else {
-            self.open(cx);
+            self.choose_path(actions::PathTarget::Project, cx);
             return;
         };
         match a {
@@ -90,7 +96,7 @@ impl Workspace {
                 if let Some(rows) = self.issue_cache.get(&(root.clone(), source))
                     && i < rows.len()
                 {
-                    self.dialog = None;
+                    self.dialog.active = None;
                     self.deck = Some(Deck::Issues);
                     self.obs.visible = false;
                     self.issues = State {
@@ -140,7 +146,7 @@ impl Workspace {
                     } else {
                         subject
                     };
-                    cx.write_to_clipboard(ClipboardItem::new_string(crate::telemetry::redact(
+                    cx.write_to_clipboard(ClipboardItem::new_string(crate::redaction::redact(
                         &draft,
                     )));
                 }
@@ -154,13 +160,14 @@ impl Workspace {
                 };
                 if matches!(a, Action::Draft) {
                     if !self
+                        .library
                         .active()
                         .is_some_and(|s| s.agent != "shell" && s.pid.is_some() && s.root == root)
                     {
                         self.error = Some("请先选择当前项目运行中的 Agent".into());
                         return;
                     }
-                    self.stage_feedback(item.prompt());
+                    self.stage_feedback(&item.prompt());
                     self.deck = None;
                 } else if self.busy {
                     self.error = Some("请等待上一个项目操作完成".into());
@@ -168,7 +175,7 @@ impl Workspace {
                     self.busy = true;
                     self.send(Cmd::Issues(Request::Create(root, agent.into(), item)));
                 } else {
-                    self.dialog = Some(Dialog::Programs)
+                    self.dialog.active = Some(Dialog::Programs)
                 }
             }
         }
@@ -230,7 +237,13 @@ impl Workspace {
                 );
             }
             let mut agents = row().gap(px(4.)).flex_wrap();
-            for id in self.available.iter().copied().filter(|a| *a != "shell") {
+            for id in self
+                .launcher
+                .available
+                .iter()
+                .copied()
+                .filter(|a| *a != "shell")
+            {
                 let p = preset(id);
                 agents = agents.child(
                     self.button(id, Act::Issues(Action::Agent(id)), cx)

@@ -98,7 +98,7 @@ impl State {
 
 impl Workspace {
     pub(super) fn extensions_field(&mut self, a: Action, value: String, cx: &mut Cx) {
-        self.dialog = None;
+        self.dialog.active = None;
         if matches!(a, Action::Import) {
             self.load_extensions(PathBuf::from(value.trim()), cx);
         }
@@ -123,7 +123,7 @@ impl Workspace {
                         state.page = Page::Market;
                         state.message = Some("已载入目录，尚未授权".ui_text().to_string());
                     }
-                    Err(e) => w.error = Some(crate::telemetry::redact(&format!("{e:#}"))),
+                    Err(e) => w.error = Some(crate::redaction::redact(&format!("{e:#}"))),
                 }
                 cx.notify();
             });
@@ -133,7 +133,7 @@ impl Workspace {
 
     pub(super) fn extensions_action(&mut self, a: Action, cx: &mut Cx) {
         if let Err(err) = self.extension_change(a, cx) {
-            self.error = Some(crate::telemetry::redact(&format!("{err:#}")));
+            self.error = Some(crate::redaction::redact(&format!("{err:#}")));
         }
         cx.notify();
     }
@@ -224,9 +224,8 @@ impl Workspace {
                     Content::Panel { .. } => {
                         self.extensions.active_panel = Some(id);
                         self.deck = None;
-                        self.dialog = None;
-                        self.panel = "extensions";
-                        self.drawer = Some(true);
+                        self.dialog.active = None;
+                        self.open_tab(InspectorTab::Extension);
                     }
                     Content::Adapter { .. } => return self.extension_change(Run(id), cx),
                     _ => {
@@ -296,7 +295,7 @@ impl Workspace {
                                         Ok(s) => w.extensions.output = Some(s),
                                         Err(e) => {
                                             w.error =
-                                                Some(crate::telemetry::redact(&format!("{e:#}")))
+                                                Some(crate::redaction::redact(&format!("{e:#}")))
                                         }
                                     }
                                 }

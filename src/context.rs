@@ -1,7 +1,7 @@
 //! Bounded, read-only @ references. Called on the project worker, never in render.
 use crate::{
     projects::{self, Snapshot},
-    telemetry,
+    redaction,
 };
 use anyhow::{Context, Result, ensure};
 use regex::Regex;
@@ -14,7 +14,7 @@ fn permitted(text: &str) -> bool {
     !text
         .chars()
         .any(|c| c.is_control() || matches!(c,'\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
-        && !telemetry::sensitive(text)
+        && !redaction::sensitive(text)
 }
 
 fn mention(path: &str) -> String {

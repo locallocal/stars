@@ -217,7 +217,7 @@ impl Invocation {
         let stdout = result.join().unwrap_or_default();
         let stderr = errors.join().unwrap_or_default();
         let text = if status.success() { stdout } else { stderr };
-        let text = crate::telemetry::redact(&String::from_utf8_lossy(&text));
+        let text = crate::redaction::redact(&String::from_utf8_lossy(&text));
         let filtered = text
             .lines()
             .take(200)

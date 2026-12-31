@@ -93,7 +93,7 @@ pub fn configure(root: &Path, args: &[String]) -> Result<String> {
         }
         None | Some("show") => {
             let ok = fs::read_to_string(trusted).ok() == Some(hash.clone());
-            let clean = crate::telemetry::redact(&body)
+            let clean = crate::redaction::redact(&body)
                 .chars()
                 .filter(|c| !c.is_control() || *c == '\n')
                 .collect::<String>();

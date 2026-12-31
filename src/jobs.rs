@@ -18,11 +18,22 @@ pub struct Launch {
     pub parent: Option<i64>,
 }
 
+/// A human answer is valid only for the original task and its live PTY.
+/// Keep the question for retry if the engine rejects it before writing.
+#[derive(Debug)]
+pub struct Reply {
+    pub owner: Owner,
+    pub session: i64,
+    pub question: String,
+    pub text: String,
+}
+
 #[derive(Debug, Clone)]
 pub enum Event {
-    Started(i64),                        // session id
-    Failed(String),                      // launch / delivery failed
-    Message(crate::transcript::Message), // hook title worker_done, heartbeat, question, plan etc; text = payload
+    ReplyRejected(String),
+    Started(i64),                     // session id
+    Failed(String),                   // launch / delivery failed
+    Message(crate::session::Message), // hook title worker_done, heartbeat, question, plan etc; text = payload
     Exited(u32),
 }
 

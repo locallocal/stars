@@ -4,7 +4,7 @@ use crate::{
     engine::{Command as Cmd, Sender, Update},
     jobs::Cli,
     projects,
-    telemetry::redact,
+    redaction::redact,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value as V, json};

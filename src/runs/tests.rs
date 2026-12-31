@@ -1,6 +1,14 @@
+use super::plan::validate_plan;
 use super::*;
-use crate::transcript::Message;
+use crate::session::Message;
+use crate::{
+    engine::Command,
+    jobs::{Launch, Owner},
+    projects,
+};
+use anyhow::{Context, bail};
 use jobs::Event as Job;
+use std::time::Duration;
 
 fn spec(json: &str) -> Dispatch {
     Dispatch {
@@ -75,6 +83,24 @@ fn gates_freeze_dispatch_keep_revisions_and_never_implicitly_approve() -> Result
 }
 
 #[test]
+fn heartbeat_cannot_complete_or_resume_a_worker() -> Result<()> {
+    let mut run = Run::new(1, spec(r#"[{"id":"a","prompt":"test"}]"#), "head".into())?;
+    run.tasks[0].stage = Stage::Starting;
+    run.job(0, Job::Started(33))?;
+    for body in [r#"{"progress":105}"#, "still working"] {
+        run.job(0, msg("heartbeat", body))?;
+        assert_eq!(run.tasks[0].stage, Stage::Running);
+        assert_eq!(run.tasks[0].percent, 99);
+    }
+    run.job(0, msg("question", "need input"))?;
+    run.job(0, msg("heartbeat", "10% reset"))?;
+    assert_eq!(run.tasks[0].stage, Stage::Question);
+    assert_eq!(run.tasks[0].note, "need input");
+    assert_eq!(run.tasks[0].percent, 99);
+    Ok(())
+}
+
+#[test]
 fn question_blocks_until_human_decision_and_preserves_pty() -> Result<()> {
     let mut r = Run::new(
         1,
@@ -82,6 +108,7 @@ fn question_blocks_until_human_decision_and_preserves_pty() -> Result<()> {
         "head".into(),
     )?;
     r.tasks[0].stage = Stage::Starting;
+    r.tasks[0].job = Some(17);
     r.job(0, Job::Started(33))?;
     r.job(0, msg("heartbeat", "47% API_KEY=secret"))?;
     assert_eq!(r.tasks[0].percent, 47);
@@ -96,8 +123,21 @@ fn question_blocks_until_human_decision_and_preserves_pty() -> Result<()> {
             "选 B".into(),
         ))?
         .unwrap();
-    assert_eq!(reply.0, 33);
-    assert!(reply.1.contains("选 B"));
+    assert_eq!(reply.session, 33);
+    assert_eq!(reply.owner, Owner::Run(17));
+    assert!(reply.text.contains("选 B"));
+    r.job(0, Job::ReplyRejected(reply.question))?;
+    assert_eq!(r.tasks[0].stage, Stage::Question);
+    assert_eq!(r.tasks[0].note, "选择 A 或 B");
+    assert!(!r.tasks[0].approved);
+    let retry = r
+        .control(Control::Decision(
+            "a".into(),
+            Decision::Approve,
+            String::new(),
+        ))?
+        .unwrap();
+    assert_eq!(retry.text, reply.text);
     r.job(0, msg("worker_done", "测试通过"))?;
     assert_eq!(r.next(), Some(1));
     assert!(r.prompt(&r.tasks[1]).contains("测试通过"));
@@ -308,5 +348,34 @@ fn malformed_dispatch_is_never_accepted_and_workers_cannot_grant_approvals() -> 
     s.event(owner, Job::Started(99))?;
     assert!(s.cli(&cli(&["run", "status", &key], Some(99))).is_ok());
     assert!(s.cli(&cli(&["run", "status", &key], Some(100))).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_full_command_queue_keeps_the_decision_open_for_retry() -> Result<()> {
+    let (tx, rx) = mpsc::sync_channel(1);
+    let scheduler = Scheduler::open(Store::memory()?, tx.clone())?;
+    let mut run = Run::new(
+        0,
+        spec(r#"[{"id":"test","prompt":"verify"}]"#),
+        "base".into(),
+    )?;
+    run.tasks[0].stage = Stage::Starting;
+    run.tasks[0].job = Some(17);
+    run.job(0, Job::Started(101))?;
+    run.job(0, msg("question", "选择 A 或 B"))?;
+    let id = scheduler.insert(run)?;
+    let answer = || Control::Decision("test".into(), Decision::Approve, "选 B".into());
+    tx.try_send(Command::Dashboard).unwrap();
+    assert!(scheduler.act(id, answer()).is_err());
+    let saved = scheduler.get(id)?;
+    assert_eq!(saved.tasks[0].stage, Stage::Question);
+    assert!(!saved.tasks[0].approved);
+    assert!(matches!(rx.try_recv()?, Command::Dashboard));
+    scheduler.act(id, answer())?;
+    assert!(
+        matches!(rx.try_recv()?,Command::Reply(r) if r.owner==Owner::Run(17) && r.session==101)
+    );
+    assert_eq!(scheduler.get(id)?.tasks[0].stage, Stage::Running);
     Ok(())
 }

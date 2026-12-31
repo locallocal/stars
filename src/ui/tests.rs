@@ -1,6 +1,9 @@
 //! Pure GPUI test platform, no desktop, model or account access.
-use super::{Act, Cmd, Dialog, Link, Message, Session, Snapshot, Update, Workspace, chat, notes};
-use crate::telemetry::Metrics;
+use super::{
+    Act, Cmd, Dialog, InspectorTab, Link, Message, Session, Snapshot, Update, Workspace, chat,
+    notes,
+};
+use crate::session::Metrics;
 use gpui::{Entity, px, size};
 use gpui::{TestAppContext, VisualTestContext};
 use std::{path::PathBuf, sync::Arc};
@@ -101,7 +104,7 @@ fn chat_and_review_are_bound_to_the_original_session(cx: &mut TestAppContext) {
     act(&view, cx, Act::Child("review", "claude"));
     assert!(recv.try_iter().any(|cmd|matches!(cmd,Cmd::Branch(_,agent,link,body) if agent=="claude"&&link.parent==Some(7)&&body.contains("独立审查"))));
     assert_eq!(
-        view.read_with(cx, |w, _| w.active().unwrap().pid),
+        view.read_with(cx, |w, _| w.library.active().unwrap().pid),
         Some(123)
     );
 }
@@ -123,14 +126,14 @@ fn dashboard_drawers_and_line_notes_route_input(cx: &mut TestAppContext) {
             act(&view, cx, Act::Modal(dialog));
             act(&view, cx, Act::Dismiss);
         }
-        for tab in ["browser", "prompts"] {
-            act(&view, cx, Act::Panel(tab));
+        for tab in [InspectorTab::Browser, InspectorTab::Prompts] {
+            act(&view, cx, Act::Tab(tab));
         }
     }
-    act(&view, cx, Act::Tab(true));
+    act(&view, cx, Act::Tab(InspectorTab::Diff));
     cx.update(|win, app| {
         view.update(app, |w, cx| {
-            w.pending = Some(("src/hello.rs".into(), true));
+            w.inspector.pending = Some(("src/hello.rs".into(), true));
             w.update(
                 Update::Preview(
                     "/test".into(),
@@ -150,7 +153,7 @@ fn dashboard_drawers_and_line_notes_route_input(cx: &mut TestAppContext) {
     act(&view, cx, Act::Note(notes::Action::New(2)));
     cx.simulate_input("补一个回归测试");
     assert_eq!(
-        view.read_with(cx, |w, _| w.note_ui.draft.clone()),
+        view.read_with(cx, |w, _| w.inspector.note_ui.draft.clone()),
         "补一个回归测试"
     );
     cx.simulate_keystrokes("enter");
@@ -217,7 +220,7 @@ fn review_return_and_design_selection_never_submit_implicitly(cx: &mut TestAppCo
     });
     cx.run_until_parked();
     view.read_with(cx, |w, _| {
-        assert_eq!(w.current, Some(7));
+        assert_eq!(w.library.current, Some(7));
         assert!(w.is_chat());
         let draft = &w.feed().unwrap().editor.text;
         assert!(draft.contains("发现一处边界错误") && draft.contains("#confirm"));
@@ -234,7 +237,7 @@ fn review_return_and_design_selection_never_submit_implicitly(cx: &mut TestAppCo
 fn handoff_and_shortcuts_with_realistic_dashboard_rows(cx: &mut TestAppContext) {
     use crate::{
         ledger::{Bucket, Limits, Profile},
-        telemetry::Quota,
+        session::Quota,
     };
     let (view, cx, recv) = fixture(cx);
     let now = chrono::Local::now();
@@ -296,7 +299,7 @@ fn handoff_and_shortcuts_with_realistic_dashboard_rows(cx: &mut TestAppContext) 
     };
     cx.simulate_keystrokes(key);
     assert!(view.read_with(cx, |w, _| matches!(
-        w.dialog,
+        w.dialog.active,
         Some(Dialog::Branch("handoff"))
     )));
     act(&view, cx, Act::Child("handoff", "codex"));
@@ -332,11 +335,11 @@ fn rc_decks_fields_and_shortcuts_do_not_type_into_hidden_terminals(cx: &mut Test
     cx.simulate_keystrokes("shift-enter");
     cx.simulate_input("审批");
     assert_eq!(
-        view.read_with(cx, |w, _| w.form.text.clone()),
+        view.read_with(cx, |w, _| w.dialog.form.text.clone()),
         "检查多行\n审批"
     );
     cx.simulate_keystrokes("enter");
-    assert!(view.read_with(cx, |w, _| w.dialog.is_none()));
+    assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
     cx.simulate_keystrokes("escape");
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-m"
@@ -353,10 +356,10 @@ fn split_rebind_detach_type_and_return_preserve_session(cx: &mut TestAppContext)
     cx.simulate_resize(size(px(1380.), px(850.)));
     cx.update(|_, app| {
         view.update(app, |w, cx| {
-            let mut b = w.sessions[0].clone();
+            let mut b = w.library.items[0].clone();
             b.id = 8;
             b.pid = Some(911);
-            w.sessions.push(b);
+            w.library.items.push(b);
             cx.notify();
         })
     });
@@ -366,19 +369,19 @@ fn split_rebind_detach_type_and_return_preserve_session(cx: &mut TestAppContext)
         "ctrl-shift-d"
     });
     cx.run_until_parked();
-    assert!(view.read_with(cx, |w, _| w.panes.multi() && w.current == Some(8)));
+    assert!(view.read_with(cx, |w, _| w.panes.multi() && w.library.current == Some(8)));
     assert!(
         rx.try_iter()
             .any(|cmd| matches!(cmd,Cmd::Visible(ids) if ids==vec![7,8]))
     );
     act(&view, cx, Act::Pane(Action::Split(true)));
-    assert!(view.read_with(cx, |w, _| w.current.is_none()));
+    assert!(view.read_with(cx, |w, _| w.library.current.is_none()));
     act(&view, cx, Act::Pane(Action::Close));
     act(&view, cx, Act::Session(8));
     act(&view, cx, Act::Pane(Action::Zoom));
     act(&view, cx, Act::Pane(Action::Detach));
     let handle = view.read_with(cx, |w, _| w.panes.windows[&8]);
-    assert_eq!(view.read_with(cx, |w, _| w.current), Some(7));
+    assert_eq!(view.read_with(cx, |w, _| w.library.current), Some(7));
     cx.update(|window, app| {
         view.update(app, |w, cx| {
             w.update(
@@ -397,8 +400,8 @@ fn split_rebind_detach_type_and_return_preserve_session(cx: &mut TestAppContext)
     cx.update(|_, app| {
         handle
             .update(app, |w, win, cx| {
-                assert_eq!(w.frame.cursor, Some((5, 1)));
-                assert_eq!(w.active().unwrap().pid, Some(911));
+                assert_eq!(w.library.frame().cursor, Some((5, 1)));
+                assert_eq!(w.library.active().unwrap().pid, Some(911));
                 w.input(crate::vt::Input::Text("side".into()));
                 w.apply(Act::Pane(Action::Dock), win, cx);
             })
@@ -453,7 +456,7 @@ fn imported_issue_stays_in_the_named_session_draft(cx: &mut TestAppContext) {
     cx.simulate_resize(size(px(760.), px(490.)));
     act(&view, cx, Act::Issues(Action::Draft));
     view.read_with(cx, |w, _| {
-        let text = &w.feeds[&7].editor.text;
+        let text = &w.library.feeds[&7].editor.text;
         assert!(text.contains("ST-109") && text.contains("输入中文后再按回车"));
         assert!(w.deck.is_none() && w.is_chat());
     });
@@ -471,11 +474,11 @@ fn split_retains_file_and_chat_when_focus_moves(cx: &mut TestAppContext) {
     act(&view, cx, Act::File("src/hello.rs".into(), true));
     cx.update(|win, app| {
         view.update(app, |w, cx| {
-            let mut second = w.sessions[0].clone();
+            let mut second = w.library.items[0].clone();
             second.id = 8;
             second.pid = Some(124);
             second.link.chat = true;
-            w.sessions.push(second);
+            w.library.items.push(second);
             w.update(
                 Update::Messages(
                     8,
@@ -502,16 +505,17 @@ fn split_retains_file_and_chat_when_focus_moves(cx: &mut TestAppContext) {
     });
     act(&view, cx, Act::Pane(Action::Split(false)));
     assert!(view.read_with(cx, |w, _| w.is_chat()
-        && w.preview.is_none()
-        && w.pinned.contains_key(&7)));
+        && w.inspector.preview.is_none()
+        && w.inspector.pinned.contains_key(&7)));
     act(&view, cx, Act::Session(7));
     assert!(view.read_with(cx, |w, _| {
-        w.preview
+        w.inspector
+            .preview
             .as_ref()
             .is_some_and(|v| v.diff && v.lines[2] == "+after")
     }));
     act(&view, cx, Act::Session(8));
-    assert!(view.read_with(cx, |w, _| w.is_chat() && w.preview.is_none()));
+    assert!(view.read_with(cx, |w, _| w.is_chat() && w.inspector.preview.is_none()));
 }
 
 #[gpui::test]
@@ -552,7 +556,7 @@ fn ga_jump_filters_hosts_sessions_bots_and_fuzzy_issues(cx: &mut TestAppContext)
     });
     act(&view, cx, Act::Modal(Dialog::Jump));
     cx.simulate_keystrokes("tab tab tab");
-    assert!(view.read_with(cx, |w, _| w.jump_filter == 3
+    assert!(view.read_with(cx, |w, _| w.dialog.jump_filter == 3
         && matches!(w.results().as_slice(), [(_, Act::Session(7))])));
     cx.simulate_keystrokes("escape");
     act(&view, cx, Act::Modal(Dialog::Jump));
@@ -577,4 +581,113 @@ fn ga_jump_filters_hosts_sessions_bots_and_fuzzy_issues(cx: &mut TestAppContext)
         rx.try_iter()
             .any(|r| matches!(r, Cmd::Remote(crate::remote::Request::Pair)))
     );
+}
+
+#[gpui::test]
+fn closing_the_selected_split_keeps_the_other_session_and_its_frame(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            let mut second = w.library.items[0].clone();
+            second.id = 8;
+            second.pid = Some(911);
+            w.library.items.push(second);
+            for id in [7, 8] {
+                w.update(
+                    Update::Frame(
+                        id,
+                        Arc::new(crate::vt::Frame {
+                            cursor: Some((id as usize, 1)),
+                            ..Default::default()
+                        }),
+                    ),
+                    window,
+                    cx,
+                );
+            }
+            assert_eq!(w.library.next_running(), Some(8));
+            w.apply(Act::Pane(super::panes::Action::Split(false)), window, cx);
+            assert!(w.panes.multi());
+            assert_eq!(w.library.frame().cursor, Some((8, 1)));
+            assert_eq!(w.library.next_running(), Some(7));
+            w.update(Update::Exited(7, 42), window, cx);
+            let mut session = w.library.items[0].clone();
+            session.exit = None;
+            w.library.feeds.entry(8).or_default();
+            w.update(
+                Update::Library(vec![session.root.clone()], vec![session]),
+                window,
+                cx,
+            );
+            assert!(!w.panes.multi() && w.panes.contains(7));
+            assert_eq!(w.library.current, Some(7));
+            assert_eq!(w.library.frame().cursor, Some((7, 1)));
+            assert_eq!(w.library.active().unwrap().exit, Some(42));
+            assert!(w.library.next_running().is_none());
+            assert!(!w.library.frames.contains_key(&8) && !w.library.feeds.contains_key(&8));
+        })
+    });
+    assert!(
+        !rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Start(..) | Cmd::Close(..)))
+    );
+}
+
+#[gpui::test]
+fn browser_selection_survives_project_changes_and_full_drafts(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            let source = PathBuf::from("/test");
+            let mut second = w.library.items[0].clone();
+            second.id = 8;
+            second.root = "/other".into();
+            w.library.items.push(second);
+            w.switch(Some(8));
+            w.update(Update::Picked(source, ".selector".into()), window, cx);
+            w.apply(Act::Chat(chat::Action::UseSelection), window, cx);
+            assert_eq!(w.inspector.picked.as_deref(), Some(".selector"));
+            assert!(
+                w.library
+                    .feeds
+                    .get(&8)
+                    .is_none_or(|f| f.editor.text.is_empty())
+            );
+            w.switch(Some(7));
+            w.library
+                .feeds
+                .get_mut(&7)
+                .unwrap()
+                .editor
+                .insert(&"x".repeat(128 * 1024));
+            w.apply(Act::Chat(chat::Action::UseSelection), window, cx);
+            assert_eq!(w.inspector.picked.as_deref(), Some(".selector"));
+            w.library.feeds.get_mut(&7).unwrap().editor = Default::default();
+            w.apply(Act::Chat(chat::Action::UseSelection), window, cx);
+            assert!(w.inspector.picked.is_none());
+            assert_eq!(w.library.feeds[&7].editor.text, ".selector");
+        })
+    });
+}
+
+#[gpui::test]
+fn queue_backpressure_only_releases_the_rejected_operation(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    cx.update(|_, app| {
+        view.update(app, |w, _| {
+            let (tx, _full) = std::sync::mpsc::sync_channel(0);
+            w.tx = tx;
+            w.inspector.pending = Some(("main.rs".into(), true));
+            w.library.feeds.get_mut(&7).unwrap().sending = true;
+            w.checking = true;
+            w.send(Cmd::Position([0.; 4]));
+            w.send(Cmd::Preview("/test".into(), "main.rs".into(), false));
+            assert!(w.inspector.pending.is_some() && w.library.feeds[&7].sending && w.checking);
+            w.send(Cmd::Preview("/test".into(), "main.rs".into(), true));
+            assert!(w.inspector.pending.is_none());
+            w.send(Cmd::Check(None));
+            w.send(Cmd::Deliver(7, "test".into(), None));
+            assert!(!w.checking && !w.library.feeds[&7].sending);
+        })
+    });
 }

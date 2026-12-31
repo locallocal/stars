@@ -209,17 +209,26 @@ Standard text and patch previews are limited to 512 KiB each. The file index lis
 
 ## Source map
 
+The desktop and daemon share one engine. GPUI sends a `Command` for each operation that needs the engine. The engine processes commands in order and sends back an `Update`. The main window owns the foreground task that applies those updates and forwards frames to detached windows by session ID. Closing a detached window returns its session to the workspace and leaves the PTY running.
+
+For a new workspace action, start in `ui/actions.rs` and the relevant feature view. Define any engine messages in `engine/protocol.rs`, route them in `engine/router.rs` and apply results in `ui/events.rs`. Shared data types are independent of GPUI and SQLite. The scheduler and storage tests also run with the desktop feature disabled.
+
 | Source | Responsibility |
 | --- | --- |
-| [main.rs](../src/main.rs), [ui](../src/ui/) | GPUI windows, layout, text input, command palette and file previews |
-| [engine.rs](../src/engine.rs) | Sessions, event channels, snapshots and background Git operations |
-| [pty.rs](../src/pty.rs), [vt.rs](../src/vt.rs) | PTY processes, port checks, Ghostty VT state and key encoding |
-| [projects.rs](../src/projects.rs) | File indexing, worktrees, diffs and path checks |
-| [telemetry.rs](../src/telemetry.rs), [transcript.rs](../src/transcript.rs) | Terminal signals, log parsing, redaction and Chat messages |
-| [ledger.rs](../src/ledger.rs), [store.rs](../src/store.rs) | SQLite, accounts, session links, minute buckets and quotas |
+| [main.rs](../src/main.rs), [ui/application.rs](../src/ui/application.rs), [ui/lifecycle.rs](../src/ui/lifecycle.rs) | CLI dispatch, GPUI startup and window lifetime |
+| [agents.rs](../src/agents.rs), [session.rs](../src/session.rs), [ledger.rs](../src/ledger.rs), [redaction.rs](../src/redaction.rs) | Agent presets, launch paths, session and usage types, shared redaction rules |
+| [ui/mod.rs](../src/ui/mod.rs), [ui/actions.rs](../src/ui/actions.rs), [ui/events.rs](../src/ui/events.rs), [ui/sessions.rs](../src/ui/sessions.rs) | Workspace state, user actions, engine updates and session selection |
+| [ui/components.rs](../src/ui/components.rs), [ui/layout/](../src/ui/layout/), [ui/panes/](../src/ui/panes/), [ui/input/terminal.rs](../src/ui/input/terminal.rs) | Shared controls, responsive columns, tiled and detached windows, terminal rendering |
+| [ui/dialog.rs](../src/ui/dialog.rs), [ui/chat.rs](../src/ui/chat.rs), [ui/inspector.rs](../src/ui/inspector.rs) | Dialog state, chat drafts, project files and diffs |
+| [engine.rs](../src/engine.rs), [engine/protocol.rs](../src/engine/protocol.rs), [engine/router.rs](../src/engine/router.rs), [engine/reactor.rs](../src/engine/reactor.rs) | Engine ownership, commands and updates, routing and timed work |
+| [engine/lifecycle.rs](../src/engine/lifecycle.rs), [engine/terminal.rs](../src/engine/terminal.rs), [engine/delivery.rs](../src/engine/delivery.rs) | Process generations, frame subscriptions, prompt delivery and receipts |
+| [pty.rs](../src/pty.rs), [pty/process.rs](../src/pty/process.rs), [vt.rs](../src/vt.rs) | PTY I/O, process trees, listening ports and Ghostty VT state |
+| [projects.rs](../src/projects.rs), [engine/project.rs](../src/engine/project.rs) | File indexing, worktrees, diffs and background scans |
+| [telemetry.rs](../src/telemetry.rs), [telemetry/](../src/telemetry/), [transcript.rs](../src/transcript.rs) | Terminal signals, log discovery, incremental reads, usage and Chat messages |
+| [store.rs](../src/store.rs), [store/schema.sql](../src/store/schema.sql), [store/sessions.rs](../src/store/sessions.rs), [store/profiles.rs](../src/store/profiles.rs), [store/usage.rs](../src/store/usage.rs) | SQLite schema, session links, accounts, quotas and minute buckets |
+| [runs/scheduler.rs](../src/runs/scheduler.rs), [runs/state.rs](../src/runs/state.rs), [bots/dispatch.rs](../src/bots/dispatch.rs), [race/](../src/race/), [integrations.rs](../src/integrations.rs) | Run scheduling and transitions, bot dispatch, candidate comparison and issue providers |
 | [collaboration.rs](../src/collaboration.rs), [context.rs](../src/context.rs), [notes.rs](../src/notes.rs) | Handoffs, local events, file references and line notes |
 | [cli.rs](../src/cli.rs), [jobs.rs](../src/jobs.rs), [recipe.rs](../src/recipe.rs) | CLI, local IPC, job events and worktree initialization |
-| [runs.rs](../src/runs.rs), [bots.rs](../src/bots.rs), [race.rs](../src/race.rs), [integrations.rs](../src/integrations.rs) | Scheduling, bots, comparisons and issue providers |
 | [hosts.rs](../src/hosts.rs), [attach.rs](../src/cli/attach.rs) | Host management and remote terminals |
 | [remote.rs](../src/remote.rs), [mobile](../mobile/), [bridge](../bridge/) | Remote API, companion apps and messaging bridges |
 | [extensions.rs](../src/extensions.rs), [extension assets](../assets/extensions/) | Themes, translations, manifests and adapters |
@@ -233,6 +242,8 @@ Run these checks from the source root. Some tests require loopback networking an
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
+cargo build --locked --no-default-features
+cargo test --locked --no-default-features
 ```
 
 For optional macOS checks, install Codex and [build the app](../README.md) first. The local app bundle uses an ad hoc signature. Developer ID signing and notarization are separate [release steps](release.md). GPUI compiles Metal shaders at runtime. You do not need to install the Ghostty application.

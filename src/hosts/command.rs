@@ -1,7 +1,7 @@
 //! Arguments cross the local PTY as argv. OpenSSH serializes the remote
 //! command through a login shell, so its grammar is fixed and data constrained.
 use super::*;
-use crate::pty::{PRESETS, executable};
+use crate::agents::{executable, is_program};
 use portable_pty::CommandBuilder;
 use sha2::{Digest, Sha256};
 use std::{env, io::Read, process::Command};
@@ -183,7 +183,7 @@ pub fn fingerprint(cfg: &Config) -> Result<String> {
 
 fn remote_command(cfg: &Config, agent: &str) -> Result<String> {
     validate_ssh(cfg)?;
-    ensure!(PRESETS.iter().any(|p| p.id == agent), "未知的终端程序");
+    ensure!(is_program(agent), "未知的终端程序");
     if cfg.kind == Kind::Starsd {
         return Ok(if cfg.session.bytes().all(|b| b.is_ascii_digit()) {
             format!("exec stars attach {}", cfg.session)
@@ -434,10 +434,7 @@ impl Drop for Container {
     }
 }
 pub(crate) fn build(cfg: &Config, agent: &str) -> Result<(CommandBuilder, Option<Container>)> {
-    ensure!(
-        PRESETS.iter().any(|p| p.id == agent),
-        "请选择内置 Agent 或 Shell"
-    );
+    ensure!(is_program(agent), "请选择内置 Agent 或 Shell");
     cfg.validate()?;
     let mut sandbox = None;
     let mut home = env::home_dir().context("无法定位用户主目录")?;

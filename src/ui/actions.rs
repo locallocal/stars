@@ -1,0 +1,295 @@
+//! User intents shared by keyboard shortcuts, menus and pointer handlers.
+use super::*;
+
+#[derive(Clone)]
+pub(super) enum Act {
+    Remote(crate::remote::Request),
+    JumpFilter,
+    Deck(Option<Deck>),
+    Hosts(hosts::Action),
+    Extensions(extensions::Action),
+    Runs(runs::Action),
+    Race(race::Action),
+    Bots(bots::Action),
+    Issues(issues::Action),
+    Pane(panes::Action),
+    Note(notes::Action),
+    Obs(observatory::Action),
+    Dashboard,
+    Chat(chat::Action),
+    Account(i64),
+    Tab(InspectorTab),
+    Browser(String),
+    HideBrowser,
+    Child(&'static str, &'static str),
+    History(i64),
+    Open,
+    Inspect(PathBuf),
+    Remove(PathBuf),
+    Refresh,
+    New,
+    Start(&'static str),
+    Session(i64),
+    Close(Option<i64>),
+    End(Option<i64>),
+    Keep(Option<i64>),
+    Cycle,
+    ToggleSide,
+    ToggleDrawer,
+    Modal(Dialog),
+    Dismiss,
+    Submit,
+    Acknowledge,
+    File(String, bool),
+    Directory(String),
+    Back,
+    Copy,
+    ScrollEnd,
+    Detect,
+    Pick(&'static str),
+    Reset(&'static str),
+    ConfirmPaste,
+}
+
+pub(super) enum PathTarget {
+    Project,
+    Program(&'static str),
+}
+
+impl Workspace {
+    pub(super) fn choose_path(&mut self, target: PathTarget, cx: &mut Cx) {
+        let program = matches!(target, PathTarget::Program(_));
+        let result = cx.prompt_for_paths(PathPromptOptions {
+            files: program,
+            directories: !program,
+            multiple: false,
+            prompt: Some(
+                if program {
+                    "选择可执行程序"
+                } else {
+                    "打开项目"
+                }
+                .into(),
+            ),
+        });
+        cx.spawn(async move |weak, cx| {
+            let result = result.await;
+            let _ = weak.update(cx, |w, cx| {
+                match result {
+                    Ok(Ok(Some(paths))) => {
+                        if let Some(path) = paths.into_iter().next() {
+                            match target {
+                                PathTarget::Project => {
+                                    w.busy = true;
+                                    w.send(Cmd::Inspect(path));
+                                }
+                                PathTarget::Program(id) => w.send(Cmd::Configure(id, Some(path))),
+                            }
+                        }
+                    }
+                    Ok(Err(e)) => w.error = Some(e.to_string()),
+                    _ => return,
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn start_agent(&mut self, agent: &str, cx: &mut Cx) {
+        self.dialog.active = None;
+        if let Some(root) = self.root() {
+            self.busy = true;
+            self.send(Cmd::Start(
+                root,
+                agent.into(),
+                None,
+                Link {
+                    profile: self.profile,
+                    ..Default::default()
+                },
+            ));
+        } else {
+            self.choose_path(PathTarget::Project, cx);
+        }
+    }
+    pub(super) fn apply(&mut self, action: Act, window: &mut Window, cx: &mut Cx) {
+        use Act::*;
+        self.error = None;
+        self.focus.focus(window);
+        if matches!(
+            action,
+            Session(_)
+                | History(_)
+                | New
+                | Cycle
+                | Inspect(_)
+                | Tab(_)
+                | File(_, _)
+                | Dashboard
+                | Pane(_)
+                | Chat(_)
+        ) {
+            self.deck = None;
+        }
+        match action {
+            Deck(d) => {
+                self.dialog.active = None;
+                self.deck = d;
+                self.obs.visible = false;
+            }
+            Hosts(a) => {
+                self.dialog.active = None;
+                self.hosts_action(a, cx);
+            }
+            Extensions(a) => self.extensions_action(a, cx),
+            Remote(r) => self.send(Cmd::Remote(r)),
+            JumpFilter => {
+                self.dialog.jump_filter = (self.dialog.jump_filter + 1) % launcher::FILTERS.len();
+                self.dialog.index = 0;
+            }
+            Runs(a) => self.runs_action(a, cx),
+            Race(a) => self.race_action(a, cx),
+            Bots(a) => {
+                self.dialog.active = None;
+                self.bots_action(a, cx);
+            }
+            Issues(a) => self.issues_action(a, cx),
+            Pane(a) => self.pane_action(a, window, cx),
+            Note(a) => self.note_action(a, window, cx),
+            Chat(a) => self.chat_action(a, window, cx),
+            Obs(a) => self.obs_action(a, cx),
+            Dashboard => {
+                self.dialog.active = None;
+                self.obs.visible = !self.obs.visible;
+                if self.obs.visible {
+                    self.last_report = std::time::Instant::now();
+                    self.send(Cmd::Dashboard);
+                }
+            }
+            Account(id) => {
+                self.profile = id;
+                self.send(Cmd::Profile(id));
+                self.dialog.active = None;
+            }
+            Tab(tab) => {
+                self.dialog.active = None;
+                self.open_tab(tab);
+            }
+            Browser(target) => {
+                if let Some(root) = self.root() {
+                    self.dialog.active = None;
+                    self.send(Cmd::Browser(root, target));
+                }
+            }
+            HideBrowser => self.send(Cmd::HideBrowser),
+            Child(kind, agent) => self.child_session(kind, agent),
+            History(id) => self.history(id),
+            Open => {
+                self.dialog.active = None;
+                self.choose_path(PathTarget::Project, cx);
+            }
+            Inspect(path) => {
+                self.dialog.active = None;
+                self.busy = true;
+                self.send(Cmd::Inspect(path));
+            }
+            Remove(root) => {
+                self.dialog.active = None;
+                self.send(Cmd::Forget(root));
+            }
+            Refresh => {
+                if let Some(root) = self.root() {
+                    self.busy = true;
+                    self.send(Cmd::Inspect(root));
+                    if let Some(p) = &self.inspector.preview {
+                        self.apply(File(p.path.clone(), p.diff), window, cx);
+                    }
+                }
+            }
+            New => {
+                self.dialog.active = None;
+                self.switch(None);
+                self.send(Cmd::Detect);
+            }
+            Pick(id) => self.choose_path(PathTarget::Program(id), cx),
+            Reset(id) => self.send(Cmd::Configure(id, None)),
+            Start(agent) => self.start_agent(agent, cx),
+            Session(id) => {
+                self.dialog.active = None;
+                self.reclaim(id, cx);
+                self.activate(id);
+            }
+            Close(target) => self.request_close(target, cx),
+            End(target) => {
+                self.dialog.active = None;
+                self.send(Cmd::Close(target));
+            }
+            Keep(target) => {
+                self.dialog.active = None;
+                if target.is_none() {
+                    window.minimize_window();
+                } else if target == self.library.current {
+                    self.switch(None);
+                }
+            }
+            Cycle => {
+                if let Some(id) = self.library.next_running() {
+                    self.activate(id);
+                } else {
+                    self.switch(None);
+                }
+            }
+            ToggleSide => {
+                self.layout.sidebar = Some(!self.layout.sidebar.unwrap_or(!self.layout.compact))
+            }
+            ToggleDrawer => {
+                self.layout.drawer = Some(!self.layout.drawer.unwrap_or(!self.layout.compact))
+            }
+            Modal(d) => self.open_dialog(d, cx),
+            Dismiss => {
+                self.marked.clear();
+                self.dialog.active = None;
+            }
+            Submit => self.submit_dialog(window, cx),
+            Acknowledge => (),
+            File(path, diff) => {
+                if let Some(root) = self.root() {
+                    self.inspector.pending = Some((path.clone(), diff));
+                    self.send(Cmd::Preview(root, path, diff));
+                }
+            }
+            Directory(path) => {
+                if !self.inspector.expanded.remove(&path) {
+                    self.inspector.expanded.insert(path);
+                }
+                self.rebuild_tree();
+            }
+            Back => {
+                self.inspector.preview = None;
+                self.inspector.pending = None;
+            }
+            Copy => {
+                let text = if let Some(p) = &self.inspector.preview {
+                    Some(p.lines.join("\n"))
+                } else {
+                    self.terminal
+                        .selection
+                        .take()
+                        .map(|(a, b)| self.library.frame().copy(a, b))
+                };
+                if let Some(t) = text {
+                    cx.write_to_clipboard(ClipboardItem::new_string(t));
+                }
+            }
+            ScrollEnd => self.input(Input::Scroll(1_000_000)),
+            Detect => self.send(Cmd::Detect),
+            ConfirmPaste => {
+                if let Some(Dialog::Paste(id, text)) = self.dialog.active.take() {
+                    self.send(Cmd::Input(id, Input::Paste(text)));
+                }
+            }
+        }
+        cx.notify();
+    }
+}

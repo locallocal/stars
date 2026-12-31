@@ -1,4 +1,4 @@
-use super::{Action, Control, Decision, Dispatch, Event, Request, Run, Stage};
+use super::{Action, Control, Decision, Dispatch, Event, Request, Review, Run, Stage, State};
 use crate::ui::{
     Act, Cmd, Deck, Update,
     tests::{act, fixture},
@@ -32,13 +32,23 @@ fn editor_submits_only_to_scheduler_and_uses_selected_project(cx: &mut TestAppCo
     );
 }
 
-#[gpui::test]
-fn two_monitors_pending_gate_and_human_takeover(cx: &mut TestAppContext) {
-    let (view, cx, recv) = fixture(cx);
-    let mut run=Run::new(14,Dispatch{
-        root:"/test".into(),goal:"Checkout · 税费检查".into(),profile:0,agent:"codex".into(),parallel:2,
-        plan:Some(r#"[{"id":"api","prompt":"接口"},{"id":"ui","agent":"claude","prompt":"界面"},{"id":"qa","after":["api","ui"],"prompt":"回归"}]"#.into()),
-    },"head".into()).unwrap();
+fn checkout_run(id: i64) -> Run {
+    let dispatch = Dispatch {
+        root: "/test".into(),
+        goal: "Checkout · 税费检查".into(),
+        profile: 0,
+        agent: "codex".into(),
+        parallel: 2,
+        plan: Some(
+            r#"[
+            {"id":"api","prompt":"接口"},
+            {"id":"ui","agent":"claude","prompt":"界面"},
+            {"id":"qa","after":["api","ui"],"prompt":"回归"}
+        ]"#
+            .into(),
+        ),
+    };
+    let mut run = Run::new(id, dispatch, "head".into()).unwrap();
     for (i, t) in run.tasks[..2].iter_mut().enumerate() {
         t.session = Some(7 + i as i64);
         t.stage = Stage::Running;
@@ -48,9 +58,44 @@ fn two_monitors_pending_gate_and_human_takeover(cx: &mut TestAppContext) {
     }
     run.tasks[0].stage = Stage::Question;
     run.tasks[0].note = "是否保留旧接口？".into();
+    run
+}
+
+#[test]
+fn changing_runs_clears_the_previous_workers_selection_and_review() {
+    let mut state = State::default();
+    state.replace_runs(vec![checkout_run(14)]);
+    state.select(14);
+    state.focus_task("api".into());
+    state.target = Some(7);
+    state.full = Some(7);
+    state.cancel = true;
+    state.review = Some(Review {
+        run: 14,
+        task: "api".into(),
+        summary: "接口".into(),
+        lines: vec![],
+        marks: vec![],
+    });
+    state.replace_runs(vec![checkout_run(15), checkout_run(14)]);
+    assert_eq!(state.current().unwrap().id, 14);
+    assert_eq!(state.visible(), vec![7]);
+    assert!(state.review.is_some());
+
+    state.replace_runs(vec![checkout_run(15)]);
+    assert_eq!(state.current().unwrap().id, 15);
+    assert_eq!(state.visible(), vec![7, 8]);
+    assert!(state.focus.is_none() && state.target.is_none());
+    assert!(state.review.is_none() && !state.cancel);
+}
+
+#[gpui::test]
+fn two_monitors_pending_gate_and_human_takeover(cx: &mut TestAppContext) {
+    let (view, cx, recv) = fixture(cx);
+    let run = checkout_run(14);
     cx.update(|win, app| {
         view.update(app, |w, cx| {
-            let mut second = w.sessions[0].clone();
+            let mut second = w.library.items[0].clone();
             second.id = 8;
             second.agent = "claude".into();
             w.update(Update::Started(second), win, cx);
@@ -94,8 +139,8 @@ fn two_monitors_pending_gate_and_human_takeover(cx: &mut TestAppContext) {
         })
     });
     view.read_with(cx, |w, _| {
-        assert!(w.feeds[&8].editor.text.contains("#submit"));
-        assert!(!w.feeds[&7].editor.text.contains("#submit"));
+        assert!(w.library.feeds[&8].editor.text.contains("#submit"));
+        assert!(!w.library.feeds[&7].editor.text.contains("#submit"));
         assert_eq!(w.deck, Some(Deck::Runs));
     });
     act(&view, cx, Act::Runs(Action::SurfaceTarget(7)));
@@ -146,14 +191,14 @@ fn two_monitors_pending_gate_and_human_takeover(cx: &mut TestAppContext) {
     assert!(recv.try_iter().any(|c| matches!(c, Cmd::RunPreview(None))));
     act(&view, cx, Act::Runs(Action::Open(8, "browser")));
     view.read_with(cx, |w, _| {
-        assert_eq!(w.current, Some(8));
-        assert_eq!(w.panel, "browser");
+        assert_eq!(w.library.current, Some(8));
+        assert_eq!(w.inspector.tab, crate::ui::InspectorTab::Browser);
         assert_eq!(w.deck, None);
     });
     act(&view, cx, Act::Deck(Some(Deck::Runs)));
     act(&view, cx, Act::Runs(Action::Open(7, "terminal")));
     view.read_with(cx, |w, _| {
-        assert_eq!(w.current, Some(7));
+        assert_eq!(w.library.current, Some(7));
         assert_eq!(w.deck, None);
         assert!(!w.is_chat());
     });

@@ -1,0 +1,484 @@
+//! Shared modal frame and content for workspace dialogs.
+use super::*;
+use crate::ui::launcher::FILTERS;
+
+fn paragraph(s: String) -> Div {
+    let s = crate::extensions::locale::translate(&s).unwrap_or(s);
+    div()
+        .text_color(rgb(SUB))
+        .line_height(px(21.))
+        .text_size(px(13.))
+        .child(s)
+}
+
+impl Workspace {
+    fn single_field(&self, placeholder: &'static str) -> Div {
+        let text = format!("{}{}", self.dialog.query, self.marked);
+        row()
+            .h(px(39.))
+            .flex_shrink_0()
+            .w_full()
+            .bg(rgb(CODE))
+            .rounded(px(7.))
+            .border_1()
+            .border_color(rgb(0x87602c))
+            .px(px(10.))
+            .when(text.is_empty(), |d| d.child(label(placeholder, MUTED, 13.)))
+            .when(!text.is_empty(), |d| {
+                d.child(mono(cut(&text, 48), MAIN, 13.))
+                    .child(div().h(px(16.)).w(px(1.)).bg(rgb(GOLD)))
+            })
+    }
+    pub(in crate::ui) fn modal(&self, dialog: &Dialog, cx: &Cx) -> AnyElement {
+        let title = dialog.title();
+        let mut body = col()
+            .id("modal-body")
+            .w(px(if matches!(dialog, Dialog::Jump) {
+                640.
+            } else {
+                460.
+            }))
+            .max_h(relative(0.88))
+            .overflow_y_scroll()
+            .p(px(19.))
+            .gap(px(12.))
+            .border_1()
+            .border_color(rgb(LINE))
+            .rounded(px(14.))
+            .bg(rgb(SURFACE))
+            .shadow_lg()
+            .child(
+                row()
+                    .w_full()
+                    .child(icon("logo", GOLD, 18.))
+                    .gap(px(9.))
+                    .child(
+                        label(
+                            crate::extensions::locale::translate(title)
+                                .unwrap_or_else(|| title.to_owned()),
+                            MAIN,
+                            15.,
+                        )
+                        .font_weight(FontWeight::SEMIBOLD),
+                    )
+                    .child(grow())
+                    .child(self.glyph("dismiss", "x", Act::Dismiss, cx)),
+            );
+        let cancel = || {
+            self.button("cancel", Act::Dismiss, cx)
+                .child(label("取消", SUB, 13.))
+        };
+        let danger = |id, title, act| {
+            self.button(id, act, cx)
+                .bg(rgb(0x371e28))
+                .child(label(title, RED, 12.))
+        };
+        match dialog {
+            Dialog::Note => return self.note_dialog(cx),
+            Dialog::Field(..) => body = self.text_field(body, cx),
+            Dialog::Profiles => body = body.child(self.profile_panel(cx)),
+            Dialog::Branch(kind) => body = body.child(self.branch_panel(kind, cx)),
+            Dialog::Quick => body = body.child(self.launch_ring(cx)),
+            Dialog::AddProfile => {
+                let hint = "使用独立 HOME、配置和日志目录。请勿在此输入密钥。";
+                body = body
+                    .child(self.single_field("账号别名，例如 Work"))
+                    .child(paragraph(hint.into()))
+                    .child(self.primary("add-p", "创建并选用", Act::Submit, cx));
+            }
+            Dialog::Address => {
+                body = body
+                    .child(self.single_field("localhost:3000 或项目内路径"))
+                    .child(paragraph("仅访问本机回环地址和项目内的预览文件。".into()))
+                    .child(self.primary("browse", "打开预览", Act::Submit, cx));
+            }
+            Dialog::Budget(id) => {
+                let hint = format!(
+                    "{} · 依次输入 5 小时及 7 天的 Token 上限，空格分隔，0 表示关闭。仅在 CLI 未上报配额时按每个 Agent 单独统计，顶栏以 * 标记。",
+                    self.profile_label(*id)
+                );
+                body = body
+                    .child(paragraph(hint))
+                    .child(self.single_field("50000 400000"))
+                    .child(self.primary("save-cap", "保存预算", Act::Submit, cx));
+            }
+            Dialog::Programs => body = self.programs_form(body, cx),
+            Dialog::Trees => body = self.tree_choices(body, cx),
+            Dialog::Create => {
+                body = body
+                    .child(paragraph(
+                        "从当前 HEAD 创建独立目录，未提交的修改保留在原工作区。".into(),
+                    ))
+                    .child(self.single_field("名称，例如 auth-refactor"))
+                    .child(mono(
+                        format!("wt/{}", cut(&self.dialog.query, 42)),
+                        GOLD,
+                        12.,
+                    ))
+                    .child(label("可用英文字母、数字、连字符和下划线", MUTED, 11.))
+                    .child(
+                        row()
+                            .justify_end()
+                            .gap(px(8.))
+                            .child(cancel())
+                            .child(self.primary("submit", "创建并打开", Act::Submit, cx)),
+                    );
+            }
+            Dialog::Jump => body = self.jump_choices(body, cx),
+            Dialog::Info => body = self.about_stars(body),
+            Dialog::Metrics => body = self.session_metrics(body, cx),
+            Dialog::Remove(root) => {
+                body = body
+                    .child(paragraph(format!(
+                        "将移除 {} 的本地项目和会话索引。磁盘文件、分支和工作树均保留。",
+                        name(root)
+                    )))
+                    .child(row().justify_end().child(cancel()).child(danger(
+                        "forget",
+                        "移除记录",
+                        Act::Remove(root.clone()),
+                    )));
+            }
+            Dialog::Confirm {
+                target,
+                ports,
+                unknown,
+            } => {
+                if !ports.is_empty() {
+                    body = body.child(
+                        mono(
+                            ports
+                                .iter()
+                                .map(|p| format!(":{p}"))
+                                .collect::<Vec<_>>()
+                                .join("   "),
+                            GOLD,
+                            15.,
+                        )
+                        .truncate(),
+                    );
+                }
+                if *unknown {
+                    body = body.child(paragraph("无法完全检查子进程的监听端口。".into()));
+                }
+                body = body
+                    .child(paragraph(if target.is_none() {
+                        format!(
+                            "退出会终止 {} 个会话及其子进程。可最小化窗口，让任务继续运行。",
+                            self.library.running()
+                        )
+                    } else {
+                        "终止后无法恢复进程。保留运行可在侧栏重新进入会话。".into()
+                    }))
+                    .child(self.primary("keep", "保持后台运行并隐藏", Act::Keep(*target), cx))
+                    .child(
+                        row()
+                            .justify_end()
+                            .gap(px(8.))
+                            .child(cancel())
+                            .child(danger("end", "终止并关闭", Act::End(*target))),
+                    );
+            }
+            Dialog::Paste(_, s) => {
+                body = body
+                    .child(paragraph(format!(
+                        "剪贴板含 {} 行，粘贴可能直接执行命令。",
+                        s.lines().count()
+                    )))
+                    .child(row().justify_end().child(cancel()).child(self.primary(
+                        "paste",
+                        "继续粘贴",
+                        Act::ConfirmPaste,
+                        cx,
+                    )));
+            }
+        }
+        div()
+            .id("scrim")
+            .absolute()
+            .inset_0()
+            .occlude()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(0x04060cc0))
+            .child(body)
+            .into_any_element()
+    }
+    fn text_field(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
+        let ed = &self.dialog.form;
+        let text = format!("{}{}▏{}", &ed.text[..ed.at], self.marked, &ed.text[ed.at..]);
+        body = body
+            .child(
+                div()
+                    .id("form-text")
+                    .track_scroll(&self.dialog.form_scroll)
+                    .border_1()
+                    .border_color(rgb(if ed.all { BLUE } else { GOLD }))
+                    .rounded(px(7.))
+                    .p(px(12.))
+                    .bg(rgb(if ed.all { 0x203854 } else { CODE }))
+                    .min_h(px(76.))
+                    .max_h(px(210.))
+                    .overflow_y_scroll()
+                    .line_height(px(20.))
+                    .child(text),
+            )
+            .child(
+                row()
+                    .child(label("⇧ ↵ 换行    ⌘ A 全选    Esc 取消", MUTED, 11.))
+                    .child(grow())
+                    .child(self.primary("field-ok", "确认  ↵", Act::Submit, cx)),
+            );
+
+        body
+    }
+    fn programs_form(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
+        body = body.child(paragraph(
+            "默认从系统路径查找。也可选择本机已安装、可信的 CLI 程序。更改只影响之后新开的会话。"
+                .into(),
+        ));
+        for p in AGENTS {
+            let path = self.launcher.launchers.get(p.id);
+            let ready = self.launcher.available.contains(&p.id);
+            body = body.child(
+                row()
+                    .gap(px(9.))
+                    .h(px(39.))
+                    .flex_shrink_0()
+                    .child(icon(p.id, p.color, 17.))
+                    .child(
+                        col()
+                            .min_w_0()
+                            .flex_1()
+                            .child(label(p.name, MAIN, 13.))
+                            .child(
+                                mono(
+                                    path.map_or_else(
+                                        || {
+                                            format!(
+                                                "{} · {}",
+                                                p.id,
+                                                if ready {
+                                                    "已检测到"
+                                                } else {
+                                                    "未检测到"
+                                                }
+                                            )
+                                        },
+                                        |v| v.to_string_lossy().into_owned(),
+                                    ),
+                                    if ready { SUB } else { MUTED },
+                                    11.,
+                                )
+                                .truncate(),
+                            ),
+                    )
+                    .when(path.is_some(), |d| {
+                        d.child(
+                            self.button(
+                                SharedString::from(format!("reset-{}", p.id)),
+                                Act::Reset(p.id),
+                                cx,
+                            )
+                            .child(label("重置", SUB, 12.)),
+                        )
+                    })
+                    .child(
+                        self.button(p.id, Act::Pick(p.id), cx)
+                            .bg(rgb(RAISED))
+                            .child(label("选择程序", BLUE, 12.)),
+                    ),
+            );
+        }
+        body = body.child(self.primary("done", "完成", Act::Dismiss, cx));
+
+        body
+    }
+    fn tree_choices(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
+        if let Some(p) = &self.project
+            && p.is_git
+        {
+            for (i, t) in p.worktrees.iter().enumerate() {
+                body = body.child(
+                    self.button(("wt", i), Act::Inspect(t.path.clone()), cx)
+                        .h(px(47.))
+                        .child(icon(
+                            "branch",
+                            if t.path == p.root { GOLD } else { SUB },
+                            15.,
+                        ))
+                        .child(
+                            col()
+                                .flex_1()
+                                .min_w_0()
+                                .child(label(t.branch.clone(), MAIN, 13.).truncate())
+                                .child(
+                                    label(t.path.to_string_lossy().into_owned(), MUTED, 11.)
+                                        .truncate(),
+                                ),
+                        )
+                        .when(t.path == p.root, |d| d.child(icon("check", GREEN, 14.))),
+                );
+            }
+            body = body.child(self.primary("create", "新建工作树", Act::Modal(Dialog::Create), cx));
+        } else {
+            body = body.child(paragraph(
+                "此目录没有 Git 工作树，请打开已提交过的 Git 仓库。".into(),
+            ));
+        }
+        body = body.child(
+            self.button("add-proj", Act::Open, cx)
+                .child(icon("folder", SUB, 14.))
+                .child("打开其他项目"),
+        );
+
+        body
+    }
+    fn jump_choices(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
+        body = body.child(self.single_field("搜索主机、项目、会话、星使、任务或命令…"));
+        let results = self.results();
+        if results.is_empty() {
+            body = body.child(label("没有匹配结果", SUB, 13.));
+        }
+        let mut list = col().gap(px(3.));
+        let count = results.len();
+        let offset = self
+            .dialog
+            .index
+            .saturating_sub(4)
+            .min(count.saturating_sub(9));
+        for (n, (name, act)) in results.into_iter().enumerate().skip(offset).take(9) {
+            list = list.child(
+                self.button(("result", n), act, cx)
+                    .when(n == self.dialog.index, |d| d.bg(rgb(RAISED)))
+                    .child(
+                        label(name, if n == self.dialog.index { GOLD } else { SUB }, 13.)
+                            .truncate(),
+                    ),
+            );
+        }
+        body = body.child(list).child(
+            row()
+                .gap(px(8.))
+                .child(
+                    self.button("jump-filter", Act::JumpFilter, cx)
+                        .child(tag("Tab"))
+                        .child(label(
+                            if self.dialog.query.starts_with('@') {
+                                "Bots"
+                            } else {
+                                FILTERS[self.dialog.jump_filter]
+                            },
+                            GOLD,
+                            12.,
+                        )),
+                )
+                .child(mono(count.to_string(), SUB, 11.))
+                .child(grow())
+                .child(mono("↵ Open    Esc Close    ↑↓ Move    @ Bots", SUB, 11.)),
+        );
+
+        body
+    }
+    fn about_stars(&self, mut body: Stateful<Div>) -> Stateful<Div> {
+        body=body.child(paragraph("Rust  ·  GPUI  ·  Ghostty VT".into()))
+                    .child(paragraph("会话直接启动本机 CLI。SQLite 保存本地项目、批注、用量、编排任务、Bot 计划与工作摘要。休眠记录重新启动进程，历史对话由各 CLI 管理。".into()));
+        for (title, key) in [
+            ("Terminal ↔ Chat", "⇧J"),
+            ("阶段交接", "⇧H"),
+            ("跨 Agent 审查", "⇧R"),
+            ("星阵编排", "M"),
+            ("左右分屏", "⇧D"),
+            ("上下分屏", "⌥⇧D"),
+            ("移至独立窗口", "⇧W"),
+            ("新建会话", "N"),
+            ("打开项目", "O"),
+            ("打开 Shell", "T"),
+            ("切换活跃会话", "."),
+            ("快速跳转", "K"),
+            ("项目侧栏", "\\"),
+            ("文件与变更", "D"),
+            ("关闭当前会话", "W"),
+        ] {
+            body = body.child(
+                row()
+                    .justify_between()
+                    .child(label(title, SUB, 13.))
+                    .child(tag(format!("{MOD}{key}"))),
+            );
+        }
+
+        body
+    }
+    fn session_metrics(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
+        if let Some(s) = self.library.active() {
+            let m = &s.metrics;
+            body = body
+                .child(
+                    row()
+                        .child(label(self.profile_label(s.link.profile), GOLD, 13.))
+                        .child(grow())
+                        .child(self.quota_strip()),
+                )
+                .child(
+                    self.button("switch-account", Act::Modal(Dialog::Profiles), cx)
+                        .child(label("设置新会话账号与预算", BLUE, 12.)),
+                );
+            if !m.effort.is_empty() {
+                body = body.child(label(format!("推理档位 · {}", m.effort), SUB, 12.));
+            }
+            body = body.child(
+                label(
+                    format!("{}   ·   {}", preset(&s.agent).name, m.model),
+                    MAIN,
+                    14.,
+                )
+                .truncate(),
+            );
+            for (k, v) in [
+                ("输入", m.input),
+                ("输出", m.output),
+                ("缓存读取", m.cache_read),
+                ("缓存写入", m.cache_write),
+                ("总计", m.tokens),
+            ] {
+                body = body.child(
+                    row()
+                        .justify_between()
+                        .child(label(k, SUB, 13.))
+                        .child(mono(
+                            if m.tokens == 0 {
+                                "—".into()
+                            } else {
+                                v.to_string()
+                            },
+                            MAIN,
+                            13.,
+                        )),
+                );
+            }
+            if let Some(ctx) = m.context_pct {
+                body = body.child(label(
+                    format!("上下文占用  {ctx:.1}%"),
+                    if ctx >= 80. { GOLD } else { SUB },
+                    13.,
+                ));
+            }
+            if let Some(code) = m.exit_code {
+                body = body.child(label(format!("上条命令退出码   {code}"), SUB, 12.));
+            }
+        }
+        body = body
+            .child(
+                self.button("go-dashboard", Act::Dashboard, cx)
+                    .bg(rgb(RAISED))
+                    .child(label("打开观星台", BLUE, 13.)),
+            )
+            .child(paragraph(
+                "配额来自 CLI 或标 * 的本地预算。未提供的数据以横线表示。".into(),
+            ));
+
+        body
+    }
+}

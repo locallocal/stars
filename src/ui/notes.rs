@@ -38,18 +38,19 @@ pub(super) enum Action {
 
 impl Workspace {
     pub(super) fn locate_note(&mut self) {
-        let Some((path, anchor)) = self.note_ui.jump.take() else {
+        let Some((path, anchor)) = self.inspector.note_ui.jump.take() else {
             return;
         };
-        let Some(p) = self.preview.as_ref().filter(|p| p.path == path) else {
+        let Some(p) = self.inspector.preview.as_ref().filter(|p| p.path == path) else {
             return;
         };
         if let Some(i) = p
             .diff_rows
             .as_ref()
-            .and_then(|r| r.locate(anchor, self.note_ui.split))
+            .and_then(|r| r.locate(anchor, self.inspector.note_ui.split))
         {
-            self.preview_scroll
+            self.inspector
+                .preview_scroll
                 .scroll_to_item(i, ScrollStrategy::Center);
         } else {
             self.error = Some("此行不在最新 Diff 中，可在批注历史查看原文".into());
@@ -57,16 +58,18 @@ impl Workspace {
     }
     pub(super) fn note_action(&mut self, action: Action, window: &mut Window, cx: &mut Cx) {
         let Some(root) = self.root() else { return };
-        let ui = &mut self.note_ui;
+        let ui = &mut self.inspector.note_ui;
         match action {
             Action::Split(split) => {
                 if ui.split != split {
                     ui.split = split;
-                    self.preview_scroll = UniformListScrollHandle::new();
+                    self.inspector.preview_scroll = UniformListScrollHandle::new();
                 }
             }
             Action::New(i) => {
-                let Some(p) = &self.preview else { return };
+                let Some(p) = &self.inspector.preview else {
+                    return;
+                };
                 let Some(anchor) = p
                     .diff_rows
                     .as_ref()
@@ -82,10 +85,15 @@ impl Workspace {
                 ui.editing = Some(key);
                 ui.confirm = false;
                 self.marked.clear();
-                self.dialog = Some(Dialog::Note);
+                self.dialog.active = Some(Dialog::Note);
             }
             Action::Edit(id) => {
-                let Some(n) = self.notes.iter().find(|n| n.root == root && n.id == id) else {
+                let Some(n) = self
+                    .inspector
+                    .notes
+                    .iter()
+                    .find(|n| n.root == root && n.id == id)
+                else {
                     return;
                 };
                 let key = (root, n.path.clone(), n.anchor, n.excerpt.clone(), Some(id));
@@ -95,7 +103,7 @@ impl Workspace {
                 ui.editing = Some(key);
                 ui.confirm = false;
                 self.marked.clear();
-                self.dialog = Some(Dialog::Note);
+                self.dialog.active = Some(Dialog::Note);
             }
             Action::Save => self.note_submit(cx),
             Action::Delete => {
@@ -110,7 +118,7 @@ impl Workspace {
                     return;
                 };
                 if r == root {
-                    self.dialog = None;
+                    self.dialog.active = None;
                     ui.draft.clear();
                     ui.excluded.remove(&id);
                     self.send(Cmd::Notes(root.clone(), Request::Delete(root, id)));
@@ -132,7 +140,12 @@ impl Workspace {
             }
             Action::Collapse => ui.collapsed = !ui.collapsed,
             Action::Locate(id) => {
-                if let Some(n) = self.notes.iter().find(|n| n.id == id && n.root == root) {
+                if let Some(n) = self
+                    .inspector
+                    .notes
+                    .iter()
+                    .find(|n| n.id == id && n.root == root)
+                {
                     let path = n.path.clone();
                     if self
                         .project
@@ -147,8 +160,8 @@ impl Workspace {
                 }
             }
             Action::Stage => {
-                if !self.sessions.iter().any(|s| {
-                    Some(s.id) == self.current
+                if !self.library.items.iter().any(|s| {
+                    Some(s.id) == self.library.current
                         && s.pid.is_some()
                         && s.root == root
                         && s.agent != "shell"
@@ -157,6 +170,7 @@ impl Workspace {
                     return;
                 };
                 let notes: Vec<_> = self
+                    .inspector
                     .notes
                     .iter()
                     .filter(|n| n.root == root && !n.resolved && !ui.excluded.contains(&n.id))
@@ -170,29 +184,30 @@ impl Workspace {
                     self.error = Some("反馈内容超过 32 KiB，请分批发送".into());
                     return;
                 }
-                self.stage_feedback(prompt);
+                self.stage_feedback(&prompt);
             }
         }
     }
     pub(super) fn note_payload(&self, id: i64, text: &str) -> Option<Request> {
         let session = self
-            .sessions
+            .library
+            .items
             .iter()
             .find(|s| s.id == id && s.pid.is_some() && s.agent != "shell")?;
-        crate::notes::receipt(&session.root, &self.notes, text)
+        crate::notes::receipt(&session.root, &self.inspector.notes, text)
     }
     pub(super) fn note_failed(&mut self) {
         // Never discard the edit buffer on a queue, validation or SQLite error.
-        self.note_ui.saving = None;
+        self.inspector.note_ui.saving = None;
     }
     pub(super) fn note_updated(&mut self) {
-        let ui = &mut self.note_ui;
+        let ui = &mut self.inspector.note_ui;
         let Some(pending) = &ui.saving else {
             return;
         };
         let (root, path, anchor, excerpt, id) = &pending.target;
         // A normal worktree refresh can arrive before the save completes.
-        let Some(saved) = self.notes.iter().find(|n| {
+        let Some(saved) = self.inspector.notes.iter().find(|n| {
             n.root == *root
                 && n.path == *path
                 && n.anchor == *anchor
@@ -206,8 +221,8 @@ impl Workspace {
             if crate::notes::sanitize(&ui.draft).ok().as_ref() == Some(&pending.body) {
                 ui.draft.clear();
                 ui.editing = None;
-                if matches!(self.dialog, Some(Dialog::Note)) {
-                    self.dialog = None;
+                if matches!(self.dialog.active, Some(Dialog::Note)) {
+                    self.dialog.active = None;
                     self.marked.clear();
                 }
             } else if let Some(target) = &mut ui.editing {
@@ -218,18 +233,18 @@ impl Workspace {
         ui.saving = None;
     }
     pub(super) fn note_submit(&mut self, cx: &mut Cx) {
-        let Some(target) = self.note_ui.editing.clone() else {
+        let Some(target) = self.inspector.note_ui.editing.clone() else {
             return;
         };
-        if self.note_ui.saving.is_some() {
+        if self.inspector.note_ui.saving.is_some() {
             return;
         }
         let (root, path, anchor, excerpt, id) = target.clone();
         if self.root().as_ref() != Some(&root) {
-            self.dialog = None;
+            self.dialog.active = None;
             return;
         }
-        let body = match crate::notes::sanitize(&self.note_ui.draft) {
+        let body = match crate::notes::sanitize(&self.inspector.note_ui.draft) {
             Ok(body) => body,
             Err(err) => {
                 self.error = Some(err.to_string());
@@ -252,30 +267,36 @@ impl Workspace {
             cx.notify();
             return;
         }
-        let after = self.notes.iter().map(|n| n.id).max().unwrap_or_default();
-        self.note_ui.saving = Some(Saving {
+        let after = self
+            .inspector
+            .notes
+            .iter()
+            .map(|n| n.id)
+            .max()
+            .unwrap_or_default();
+        self.inspector.note_ui.saving = Some(Saving {
             target,
             after,
             body,
         });
-        self.note_ui.collapsed = false;
-        self.note_ui.history = false;
-        self.note_ui.scroll = UniformListScrollHandle::new();
+        self.inspector.note_ui.collapsed = false;
+        self.inspector.note_ui.history = false;
+        self.inspector.note_ui.scroll = UniformListScrollHandle::new();
         cx.notify();
     }
 
     pub(super) fn note_dialog(&self, cx: &Cx) -> AnyElement {
-        let Some((_, path, anchor, excerpt, id)) = &self.note_ui.editing else {
+        let Some((_, path, anchor, excerpt, id)) = &self.inspector.note_ui.editing else {
             return div().into_any_element();
         };
         let edited = id.is_some();
-        let text = format!("{}{}", self.note_ui.draft, self.marked);
+        let text = format!("{}{}", self.inspector.note_ui.draft, self.marked);
         let mut buttons = row().w_full().gap(px(6.));
         if edited {
             buttons = buttons.child(
                 self.button("note-delete", Act::Note(Action::Delete), cx)
                     .child(label(
-                        if self.note_ui.confirm {
+                        if self.inspector.note_ui.confirm {
                             "确认删除"
                         } else {
                             "删除批注"
@@ -296,7 +317,7 @@ impl Workspace {
                     .bg(rgb(0x463519))
                     .child(
                         label(
-                            if self.note_ui.saving.is_some() {
+                            if self.inspector.note_ui.saving.is_some() {
                                 "正在保存…"
                             } else {
                                 "保存批注  ↵"
@@ -382,7 +403,7 @@ impl Workspace {
                     .child(label("仅保存至本机 · 发送前可编辑", MUTED, 11.))
                     .child(grow())
                     .child(mono(
-                        format!("{}/2000", self.note_ui.draft.chars().count()),
+                        format!("{}/2000", self.inspector.note_ui.draft.chars().count()),
                         SUB,
                         11.,
                     )),
@@ -416,7 +437,7 @@ impl Workspace {
                     .rounded(px(4.))
                     .border_1()
                     .border_color(rgb(LINE))
-                    .when(!self.note_ui.excluded.contains(&n.id), |d| {
+                    .when(!self.inspector.note_ui.excluded.contains(&n.id), |d| {
                         d.bg(rgb(0x47331a))
                             .border_color(rgb(0x80602c))
                             .child(icon("check", GOLD, 11.))
@@ -499,14 +520,19 @@ impl Workspace {
     }
 
     pub(super) fn review_list(&self, cx: &Cx) -> Div {
-        let ui = &self.note_ui;
-        let open = self.notes.iter().filter(|n| !n.resolved).count();
+        let ui = &self.inspector.note_ui;
+        let open = self.inspector.notes.iter().filter(|n| !n.resolved).count();
         let selected = self
+            .inspector
             .notes
             .iter()
             .filter(|n| !n.resolved && !ui.excluded.contains(&n.id))
             .count();
-        let count = if ui.history { self.notes.len() } else { open };
+        let count = if ui.history {
+            self.inspector.notes.len()
+        } else {
+            open
+        };
         let mut panel = col()
             .flex_shrink_0()
             .max_h(relative(0.52))
@@ -537,7 +563,7 @@ impl Workspace {
                                 if ui.history {
                                     "仅待解决".to_owned()
                                 } else {
-                                    format!("全部批注  {}", self.notes.len())
+                                    format!("全部批注  {}", self.inspector.notes.len())
                                 },
                                 SUB,
                                 11.,
@@ -555,9 +581,10 @@ impl Workspace {
                             "notes-list",
                             count,
                             cx.processor(|w, range: std::ops::Range<usize>, _, cx| {
-                                w.notes
+                                w.inspector
+                                    .notes
                                     .iter()
-                                    .filter(|n| w.note_ui.history || !n.resolved)
+                                    .filter(|n| w.inspector.note_ui.history || !n.resolved)
                                     .skip(range.start)
                                     .take(range.len())
                                     .map(|n| w.review_card(n, cx))

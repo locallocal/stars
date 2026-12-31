@@ -116,7 +116,7 @@ fn patch(root: &Path, commit: Option<(&str, &str)>) -> Result<Value> {
         ensure!(
             !message.trim().is_empty()
                 && message.len() <= 2048
-                && !crate::telemetry::sensitive(message),
+                && !crate::redaction::sensitive(message),
             "提交说明无效或含敏感信息"
         );
         let dir = PathBuf::from(cmd(&["rev-parse", "--absolute-git-dir"])?);

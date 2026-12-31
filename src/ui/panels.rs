@@ -1,6 +1,6 @@
 use super::chat::Action as Chat;
 use super::*;
-use crate::telemetry::Quota;
+use crate::session::Quota;
 
 pub(super) fn remaining(q: Quota) -> String {
     let t = q.resets_at - chrono::Local::now().timestamp();
@@ -50,7 +50,7 @@ impl Workspace {
             .map_or("默认".into(), |p| p.label.clone())
     }
     pub(super) fn quota_strip(&self) -> Div {
-        let l = self.active().and_then(|s| {
+        let l = self.library.active().and_then(|s| {
             self.limits
                 .iter()
                 .find(|l| l.profile == s.link.profile && l.agent == s.agent)
@@ -80,7 +80,10 @@ impl Workspace {
         bar
     }
     pub(super) fn profile_panel(&self, cx: &Cx) -> Div {
-        let mut list=col().gap(px(9.)).child(div().text_color(rgb(SUB)).text_size(px(12.)).child("选择后仅影响新会话。独立账号使用专属 HOME 和 CLI 配置目录，需要首次登录。已有会话保持原账号。"));
+        let hint = "选择后仅影响新会话。独立账号使用专属 HOME 和 CLI 配置目录，需要首次登录。已有会话保持原账号。";
+        let mut list = col()
+            .gap(px(9.))
+            .child(div().text_color(rgb(SUB)).text_size(px(12.)).child(hint));
         for p in &self.profiles {
             let chosen = self.profile == p.id;
             list = list.child(
@@ -133,7 +136,9 @@ impl Workspace {
         )
     }
     pub(super) fn branch_panel(&self, kind: &'static str, cx: &Cx) -> Div {
-        let Some(s) = self.active() else { return col() };
+        let Some(s) = self.library.active() else {
+            return col();
+        };
         let details = match kind {
             "review" => {
                 "向另一个 Agent 发起独立只读审查。完成后可在子会话将报告回传。只读要求写入提示词，实际权限由 CLI 控制。"
@@ -169,8 +174,8 @@ impl Workspace {
             );
         }
         let mut n = 0usize;
-        for p in &PRESETS[..10] {
-            if !self.available.contains(&p.id) {
+        for p in AGENTS {
+            if !self.launcher.available.contains(&p.id) {
                 continue;
             }
             n += 1;
@@ -191,8 +196,8 @@ impl Workspace {
         )
     }
     pub(super) fn launch_ring(&self, cx: &Cx) -> Div {
-        let selected = PRESETS[self.index.min(9)];
-        let ready = self.available.contains(&selected.id);
+        let selected = AGENTS[self.dialog.index.min(AGENTS.len() - 1)];
+        let ready = self.launcher.available.contains(&selected.id);
         let mut orbit = col()
             .relative()
             .w(px(420.))
@@ -240,14 +245,14 @@ impl Workspace {
                         )),
                     ),
             );
-        for (i, p) in PRESETS[..10].iter().enumerate() {
-            let ready = self.available.contains(&p.id);
+        for (i, p) in AGENTS.iter().enumerate() {
+            let ready = self.launcher.available.contains(&p.id);
             let action = if ready {
                 Act::Start(p.id)
             } else {
                 Act::Modal(Dialog::Programs)
             };
-            let angle = i as f32 * std::f32::consts::TAU / 10.;
+            let angle = i as f32 * std::f32::consts::TAU / AGENTS.len() as f32;
             orbit = orbit.child(
                 self.button(("quick", i), action, cx)
                     .absolute()
@@ -259,11 +264,15 @@ impl Workspace {
                     .px_0()
                     .justify_center()
                     .border_1()
-                    .border_color(rgb(if self.index == i { GOLD } else { LINE }))
-                    .bg(rgb(if self.index == i { 0x2c2216 } else { RAISED }))
+                    .border_color(rgb(if self.dialog.index == i { GOLD } else { LINE }))
+                    .bg(rgb(if self.dialog.index == i {
+                        0x2c2216
+                    } else {
+                        RAISED
+                    }))
                     .child(icon(
                         p.id,
-                        if ready || self.index == i {
+                        if ready || self.dialog.index == i {
                             p.color
                         } else {
                             MUTED
@@ -271,8 +280,12 @@ impl Workspace {
                         17.,
                     ))
                     .child(mono(
-                        ((i + 1) % 10).to_string(),
-                        if self.index == i { GOLD } else { SUB },
+                        if i < 10 {
+                            ((i + 1) % 10).to_string()
+                        } else {
+                            String::new()
+                        },
+                        if self.dialog.index == i { GOLD } else { SUB },
                         11.,
                     )),
             );
@@ -304,13 +317,60 @@ impl Workspace {
             )
     }
     pub(super) fn browser_panel(&self, cx: &Cx) -> Div {
-        let mut panel=col().id("browser-inspector").flex_1().min_h_0().overflow_y_scroll().p(px(14.)).gap(px(11.))
-            .child(row().gap(px(7.)).child(icon("browser",BLUE,15.)).child(label("预览与 Design Mode",MAIN,13.)))
-            .child(self.button("local-address",Act::Modal(Dialog::Address),cx).h(px(36.)).bg(rgb(CODE)).border_1().border_color(rgb(LINE))
-                .child(mono(if self.address.is_empty(){"输入 localhost 地址…".ui_text().to_string()}else{self.address.clone()},if self.address.is_empty(){MUTED}else{MAIN},11.).truncate()).child(grow()).child(icon("open",SUB,13.)))
-            .child(row().gap(px(7.)).child(self.button("show-host",if self.address.is_empty(){Act::Modal(Dialog::Address)}else{Act::Browser(self.address.clone())},cx).bg(rgb(RAISED)).flex_1().justify_center().child(label("打开浮窗",GOLD,12.))).child(self.button("close-host",Act::HideBrowser,cx).child(label("关闭浮窗",SUB,12.))))
-            .child(div().text_color(rgb(SUB)).text_size(px(12.)).child("在浮窗启用 Design，选择页面元素。确认后，选择器、结构、样式和截图路径将加入 Chat 草稿。"));
-        if let Some(text) = &self.picked {
+        let (address, color, action) = if self.inspector.address.is_empty() {
+            (
+                "输入 localhost 地址…".ui_text().to_string(),
+                MUTED,
+                Act::Modal(Dialog::Address),
+            )
+        } else {
+            (
+                self.inspector.address.clone(),
+                MAIN,
+                Act::Browser(self.inspector.address.clone()),
+            )
+        };
+        let field = self
+            .button("local-address", Act::Modal(Dialog::Address), cx)
+            .h(px(36.))
+            .bg(rgb(CODE))
+            .border_1()
+            .border_color(rgb(LINE))
+            .child(mono(address, color, 11.).truncate())
+            .child(grow())
+            .child(icon("open", SUB, 13.));
+        let controls = row()
+            .gap(px(7.))
+            .child(
+                self.button("show-host", action, cx)
+                    .bg(rgb(RAISED))
+                    .flex_1()
+                    .justify_center()
+                    .child(label("打开浮窗", GOLD, 12.)),
+            )
+            .child(self.button("close-host", Act::HideBrowser, cx).child(label(
+                "关闭浮窗",
+                SUB,
+                12.,
+            )));
+        let hint = "在浮窗启用 Design，选择页面元素。确认后，选择器、结构、样式和截图路径将加入 Chat 草稿。";
+        let mut panel = col()
+            .id("browser-inspector")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .p(px(14.))
+            .gap(px(11.))
+            .child(
+                row()
+                    .gap(px(7.))
+                    .child(icon("browser", BLUE, 15.))
+                    .child(label("预览与 Design Mode", MAIN, 13.)),
+            )
+            .child(field)
+            .child(controls)
+            .child(div().text_color(rgb(SUB)).text_size(px(12.)).child(hint));
+        if let Some(text) = &self.inspector.picked {
             panel = panel
                 .child(
                     div()

@@ -41,10 +41,7 @@ fn parse(args: &[String]) -> Result<Target> {
         );
     }
     let agent = fields.remove("--new").context("需提供 --new")?;
-    ensure!(
-        crate::pty::PRESETS.iter().any(|p| p.id == agent),
-        "未知 Agent"
-    );
+    ensure!(crate::agents::is_program(&agent), "未知 Agent");
     let root = PathBuf::from(fields.remove("--cwd").context("需提供 --cwd")?);
     ensure!(root.is_absolute() && root.is_dir(), "请指定项目绝对路径");
     let alias = fields.remove("--name");
