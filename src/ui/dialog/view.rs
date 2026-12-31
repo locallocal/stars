@@ -36,7 +36,12 @@ impl Workspace {
                     )
             })
     }
-    pub(in crate::ui) fn modal(&self, dialog: &Dialog, cx: &Cx) -> AnyElement {
+    pub(in crate::ui) fn modal(
+        &self,
+        dialog: &Dialog,
+        viewport: Size<Pixels>,
+        cx: &Cx,
+    ) -> AnyElement {
         let title = dialog.title();
         let mut body = col()
             .id("modal-body")
@@ -83,7 +88,7 @@ impl Workspace {
             Dialog::Field(..) => body = self.text_field(body, cx),
             Dialog::Profiles => body = body.child(self.profile_panel(cx)),
             Dialog::Branch(kind) => body = body.child(self.branch_panel(kind, cx)),
-            Dialog::Quick => body = body.child(self.launch_ring(cx)),
+            Dialog::Quick => return self.quick_launcher(viewport, cx),
             Dialog::AddProfile => {
                 let hint = "使用独立 HOME、配置和日志目录。请勿在此输入密钥。";
                 body = body

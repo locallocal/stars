@@ -1,0 +1,235 @@
+use crate::ui::{
+    AGENTS, Act, Cmd, Dialog, Snapshot, Update,
+    tests::{act, fixture},
+    typography,
+};
+use gpui::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, px, size};
+use std::{path::Path, sync::Arc};
+
+fn bounds(cx: &mut VisualTestContext, name: &'static str) -> Bounds<Pixels> {
+    cx.debug_bounds(name)
+        .unwrap_or_else(|| panic!("missing launcher control {name}"))
+}
+
+fn click(cx: &mut VisualTestContext, name: &'static str) {
+    let position = bounds(cx, name).center();
+    cx.simulate_click(position, Modifiers::none());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn orbit_controls_stay_reachable_across_themes_and_window_sizes(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    act(&view, cx, Act::Modal(Dialog::Quick));
+    for (width, height, theme, language, font) in [
+        (1360., 860., 0, 0, typography::DEFAULT_SIZE),
+        (720., 480., 8, 5, typography::MAX_SIZE),
+    ] {
+        let viewport = size(px(width), px(height));
+        cx.simulate_resize(viewport);
+        view.update(cx, |w, cx| {
+            w.extensions.settings.choose_theme(theme);
+            w.extensions.settings.choose_language(Some(language));
+            w.extensions.settings.apply();
+            w.change_prefs(cx, |p| p.ui_size = font);
+            cx.notify();
+        });
+        cx.run_until_parked();
+
+        let panel = bounds(cx, "quick-panel");
+        assert!(panel.is_contained_within(&Bounds::new(Default::default(), viewport)));
+        for name in [
+            "quick-search-field",
+            "quick-go",
+            "quick-caption",
+            "quick-close",
+            "quick-account",
+            "quick-tree",
+        ] {
+            assert!(bounds(cx, name).is_contained_within(&panel), "{name}");
+        }
+
+        // Hit-test the actual controls. A correctly positioned orbit can still
+        // be covered by a transparent layer or its neighbours' label boxes.
+        for (name, id) in [
+            ("quick-agent-agy", "agy"),
+            ("quick-agent-codex", "codex"),
+            ("quick-agent-claude", "claude"),
+            ("quick-agent-kimi", "kimi"),
+            ("quick-agent-grok", "grok"),
+            ("quick-agent-mcode", "mcode"),
+            ("quick-agent-zcode", "zcode"),
+            ("quick-agent-qoder", "qoder"),
+            ("quick-agent-traecli", "traecli"),
+            ("quick-agent-pi", "pi"),
+            ("quick-label-mcode", "mcode"),
+            ("quick-label-claude", "claude"),
+        ] {
+            let target = bounds(cx, name);
+            assert!(target.is_contained_within(&panel), "{name}");
+            cx.simulate_mouse_move(target.center(), None, Modifiers::none());
+            cx.run_until_parked();
+            assert_eq!(
+                view.read_with(cx, |w, _| AGENTS[w.dialog.index].id),
+                id,
+                "{name}"
+            );
+        }
+        // Keeping the pointer over Claude must not undo keyboard navigation.
+        cx.simulate_keystrokes("right");
+        assert_eq!(
+            view.read_with(cx, |w, _| AGENTS[w.dialog.index].id),
+            "codex"
+        );
+    }
+}
+
+#[gpui::test]
+fn search_blocks_filtered_clicks_until_cleared(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    act(&view, cx, Act::Modal(Dialog::Quick));
+    let codex = bounds(cx, "quick-agent-codex").center();
+    click(cx, "quick-search-field");
+    assert!(view.read_with(cx, |w, _| w.dialog.quick_search));
+    cx.simulate_input("claude");
+    cx.simulate_click(codex, Modifiers::none());
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.dialog.query, "claude");
+        assert_eq!(AGENTS[w.dialog.index].id, "claude");
+        assert!(matches!(w.dialog.active, Some(Dialog::Quick)));
+    });
+    cx.simulate_input("zzz");
+    click(cx, "quick-go");
+    assert!(view.read_with(cx, |w, _| matches!(w.dialog.active, Some(Dialog::Quick))));
+    click(cx, "quick-clear");
+    assert!(view.read_with(cx, |w, _| w.dialog.query.is_empty()));
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Input(..) | Cmd::Start(..)))
+    );
+    click(cx, "quick-agent-codex");
+    assert!(
+        rx.try_iter()
+            .any(|c| matches!(c, Cmd::Start(_, id, ..) if id == "codex"))
+    );
+}
+
+#[gpui::test]
+fn star_and_caption_launch_the_hovered_agent_once_with_the_active_profile(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    view.update(cx, |w, _| w.profile = 42);
+    for name in ["quick-go", "quick-caption"] {
+        act(&view, cx, Act::Modal(Dialog::Quick));
+        let claude = bounds(cx, "quick-agent-claude").center();
+        cx.simulate_mouse_move(claude, None, Modifiers::none());
+        click(cx, name);
+        assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
+        let mut starts = rx.try_iter().filter(|c| matches!(c, Cmd::Start(..)));
+        assert!(matches!(
+            starts.next(),
+            Some(Cmd::Start(root, id, None, link))
+                if root == Path::new("/test") && id == "claude" && link.profile == 42
+        ));
+        assert!(starts.next().is_none());
+    }
+}
+
+#[gpui::test]
+fn account_and_worktree_changes_keep_the_search_and_wait_for_the_new_checkout(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, rx) = fixture(cx);
+    act(&view, cx, Act::Modal(Dialog::Quick));
+    cx.simulate_input("cla");
+    click(cx, "quick-account");
+    act(&view, cx, Act::Account(12));
+    let tree_button = bounds(cx, "quick-tree").center();
+    click(cx, "quick-tree");
+    let root = Path::new("/test-wt-branch");
+    act(&view, cx, Act::Inspect(root.into()));
+    view.read_with(cx, |w, _| {
+        assert!(matches!(w.dialog.active, Some(Dialog::Quick)));
+        assert_eq!(w.dialog.query, "cla");
+        assert!(w.dialog.quick_search);
+        assert_eq!(AGENTS[w.dialog.index].id, "claude");
+    });
+    cx.simulate_click(tree_button, Modifiers::none());
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |w, _| w.launcher.loading_project
+        && matches!(w.dialog.active, Some(Dialog::Quick))));
+    cx.simulate_keystrokes("enter");
+    assert!(!rx.try_iter().any(|c| matches!(c, Cmd::Start(..))));
+    let project = Snapshot {
+        root: root.into(),
+        branch: "wt/branch".into(),
+        ..Default::default()
+    };
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            w.update(Update::Project(Arc::new(project), true), window, cx);
+            cx.notify();
+        })
+    });
+    cx.simulate_keystrokes("enter");
+    assert!(rx.try_iter().any(|c| matches!(c,
+        Cmd::Start(path, id, None, link) if path == root && id == "claude" && link.profile == 12)));
+}
+
+#[gpui::test]
+fn footer_buttons_follow_the_same_order_as_the_keyboard(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    act(&view, cx, Act::Modal(Dialog::Quick));
+    click(cx, "quick-next");
+    assert_eq!(view.read_with(cx, |w, _| AGENTS[w.dialog.index].id), "agy");
+    click(cx, "quick-previous");
+    assert_eq!(
+        view.read_with(cx, |w, _| AGENTS[w.dialog.index].id),
+        "codex"
+    );
+    click(cx, "quick-escape");
+    assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
+}
+
+#[gpui::test]
+fn outside_click_dismisses_without_forwarding_input(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    act(&view, cx, Act::Modal(Dialog::Quick));
+    let panel = bounds(cx, "quick-panel");
+    cx.simulate_click(
+        panel.origin - gpui::point(px(4.), px(4.)),
+        Modifiers::none(),
+    );
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Start(..) | Cmd::Input(..)))
+    );
+}
+
+#[gpui::test]
+fn unavailable_agents_and_footer_open_their_tools_without_starting_a_session(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, rx) = fixture(cx);
+    for (name, expected) in [
+        ("quick-label-kimi", Some(Dialog::Programs)),
+        ("quick-account", Some(Dialog::Profiles)),
+        ("quick-tree", Some(Dialog::Trees)),
+        ("quick-close", None),
+    ] {
+        act(&view, cx, Act::Modal(Dialog::Quick));
+        click(cx, name);
+        view.read_with(cx, |w, _| {
+            assert_eq!(
+                w.dialog.active.as_ref().map(std::mem::discriminant),
+                expected.as_ref().map(std::mem::discriminant),
+                "{name}"
+            );
+        });
+    }
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Input(..) | Cmd::Start(..)))
+    );
+}

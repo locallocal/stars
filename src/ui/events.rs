@@ -60,8 +60,14 @@ impl Workspace {
 
             Update::Library(roots, sessions) => self.sync_library(roots, sessions, cx),
             Update::Detected(list, paths) => {
+                let refresh_default = matches!(self.dialog.active, Some(Dialog::Quick))
+                    && !self.dialog.quick_search
+                    && self.dialog.index == self.quick_default();
                 self.launcher.available = list;
                 self.launcher.launchers = paths;
+                if refresh_default {
+                    self.dialog.index = self.quick_default();
+                }
             }
             Update::Project(project, select) => self.show_project(project, select),
             Update::Preview(root, path, diff, contents) => {
@@ -168,6 +174,7 @@ impl Workspace {
             return;
         }
         if select {
+            self.launcher.loading_project = false;
             self.busy = false;
             if changed {
                 if self.library.active().is_none_or(|s| s.root != project.root) {

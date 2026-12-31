@@ -13,6 +13,14 @@ This guide uses macOS shortcuts. If Stars opens in Chinese, press **⌘,** and c
 3. To let two agents edit the same repository independently, choose **Create isolated worktree** on the launch screen. Entering `feature_a` creates branch `wt/feature_a` at the current HEAD, checks it out in the sibling folder `<repo>-wt-feature_a`, and switches to that folder. Uncommitted changes stay in the original checkout. The repository needs at least one commit. Names accept 1–64 ASCII letters, digits, hyphens or underscores.
 4. Press **⌘D** to toggle the inspector. Select an entry in **Files** or **Diff** to preview it in the center. Diff includes staged, unstaged and untracked changes. Press **Esc** to return to the terminal or **⌘R** to refresh after an external edit.
 
+### Quick launch an agent
+
+Press **⌥Space** or click **+** on the session bar to open Star Launcher. Use the controls at the bottom to change accounts or switch worktrees. The launcher keeps your search and selection when you return.
+
+- Hover over an agent or use **←** and **→** to move along the arc. Click the star or press **Enter** to start. Clicking an agent’s icon or name starts it directly.
+- Type an agent name or CLI command to filter the arc. **⌘K** focuses the search field and **⌘Backspace** clears it. If nothing matches, the launch button is disabled.
+- Outside the search field, press **1–9** or **0** to start the corresponding agent. If Stars cannot find the CLI, it opens the program settings. Press **Esc** to go back or close the launcher.
+
 ### Select and copy code
 
 **Files** and **Diff** previews automatically highlight syntax for supported languages. If Stars can't identify the language, it displays plain text.
@@ -195,7 +203,7 @@ These shortcuts apply in the main workspace. Dialogs, detached windows and the O
 | **⌘,** / **⌘F** | Open Settings or search within Settings |
 | **⌘O** / **⌘N** / **⌘T** | Open a folder, choose an agent or start a shell |
 | **⌘.** | Cycle through running sessions |
-| **⌥Space** | Open the launcher. Use arrows and Enter, or press 1–9 or 0 to launch a preset |
+| **⌥Space** | [Quick launch an agent](#quick-launch-an-agent). Type to search or press a number to launch a preset |
 | **⌘K** | Search hosts, projects, sessions, bots, loaded issues, commands and files. Tab changes categories, arrows select and Enter opens. Prefix a query with `@` for bots only |
 | **⌘M** / **Esc** | Open orchestration or return from an active tool page |
 | **⌘⇧O** | Open Observatory |

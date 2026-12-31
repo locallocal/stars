@@ -1,4 +1,7 @@
 //! Dialog input, validation and submission to the owning tool.
+mod launcher;
+mod orbit;
+mod quick;
 mod view;
 use super::*;
 
@@ -7,6 +10,9 @@ pub(super) struct State {
     pub(super) jump_filter: usize,
     pub(super) query: String,
     pub(super) index: usize,
+    pub(super) quick_search: bool,
+    pub(super) quick_hovered: bool,
+    origin: Option<quick::Selection>,
     pub(super) active: Option<Dialog>,
     pub(super) form: chat::Editor,
     pub(super) form_scroll: ScrollHandle,
@@ -80,6 +86,7 @@ impl Dialog {
 
 impl Workspace {
     pub(super) fn open_dialog(&mut self, d: Dialog, cx: &mut Cx) {
+        self.save_launcher(&d);
         self.dialog.jump_filter = 0;
         self.dialog.query.clear();
         self.marked.clear();
@@ -98,18 +105,9 @@ impl Workspace {
             return;
         }
         if matches!(d, Dialog::Quick) {
-            self.dialog.index = AGENTS
-                .iter()
-                .position(|p| {
-                    p.id == self.settings.prefs.default_agent
-                        && self.launcher.available.contains(&p.id)
-                })
-                .or_else(|| {
-                    AGENTS
-                        .iter()
-                        .position(|p| self.launcher.available.contains(&p.id))
-                })
-                .unwrap_or(0);
+            self.dialog.quick_hovered = false;
+            self.reset_quick_search();
+            self.send(Cmd::Detect);
         }
         self.dialog.active = Some(d);
     }
@@ -143,24 +141,18 @@ impl Workspace {
                 self.apply(Browser(url), window, cx);
             }
             Some(Dialog::Quick) => {
-                let p = AGENTS[self.dialog.index.min(AGENTS.len() - 1)];
-                self.apply(
-                    if self.launcher.available.contains(&p.id) {
-                        Start(p.id)
-                    } else {
-                        Modal(Dialog::Programs)
-                    },
-                    window,
-                    cx,
-                );
+                if let Some(action) = self.quick_action(self.dialog.index) {
+                    self.apply(action, window, cx);
+                }
             }
             Some(Dialog::Create) => {
                 if self.dialog.query.is_empty() {
                     self.error = Some("请输入分支名".ui_text().to_string());
                 } else if let Some(path) = self.root() {
                     self.busy = true;
-                    self.dialog.active = None;
-                    self.send(Cmd::Create(path, self.dialog.query.clone()));
+                    let branch = std::mem::take(&mut self.dialog.query);
+                    self.dismiss_dialog();
+                    self.send(Cmd::Create(path, branch));
                 }
             }
             Some(Dialog::Jump) => {

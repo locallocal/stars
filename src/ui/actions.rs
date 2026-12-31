@@ -98,8 +98,8 @@ impl Workspace {
     }
 
     fn start_agent(&mut self, agent: &str, cx: &mut Cx) {
-        self.dialog.active = None;
         if let Some(root) = self.root() {
+            self.dialog.active = None;
             self.busy = true;
             self.send(Cmd::Start(
                 root,
@@ -111,8 +111,15 @@ impl Workspace {
                 },
             ));
         } else {
-            self.choose_path(PathTarget::Project, cx);
+            self.open_project_picker(cx);
         }
+    }
+
+    fn open_project_picker(&mut self, cx: &mut Cx) {
+        if !matches!(self.dialog.active, Some(Dialog::Quick)) {
+            self.dismiss_dialog();
+        }
+        self.choose_path(PathTarget::Project, cx);
     }
     pub(super) fn apply(&mut self, action: Act, window: &mut Window, cx: &mut Cx) {
         use Act::*;
@@ -178,7 +185,7 @@ impl Workspace {
             Account(id) => {
                 self.profile = id;
                 self.send(Cmd::Profile(id));
-                self.dialog.active = None;
+                self.dismiss_dialog();
             }
             Tab(tab) => {
                 self.dialog.active = None;
@@ -193,12 +200,9 @@ impl Workspace {
             HideBrowser => self.send(Cmd::HideBrowser),
             Child(kind, agent) => self.child_session(kind, agent),
             History(id) => self.history(id),
-            Open => {
-                self.dialog.active = None;
-                self.choose_path(PathTarget::Project, cx);
-            }
+            Open => self.open_project_picker(cx),
             Inspect(path) => {
-                self.dialog.active = None;
+                self.dismiss_dialog();
                 self.busy = true;
                 self.send(Cmd::Inspect(path));
             }
@@ -257,10 +261,7 @@ impl Workspace {
                 self.remember_layout();
             }
             Modal(d) => self.open_dialog(d, cx),
-            Dismiss => {
-                self.marked.clear();
-                self.dialog.active = None;
-            }
+            Dismiss => self.dismiss_dialog(),
             Submit => self.submit_dialog(window, cx),
             Acknowledge => (),
             File(path, diff) => {

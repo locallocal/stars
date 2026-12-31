@@ -1,5 +1,5 @@
 use super::*;
-use crate::ui::chat::Action as Chat;
+use crate::ui::{chat::Action as Chat, settings::shortcuts::Binding};
 
 impl Workspace {
     pub(in crate::ui) fn viewport(&self, w: f32, h: f32, cx: &Cx) -> Div {
@@ -139,7 +139,13 @@ impl Workspace {
                 d.child(self.glyph("search-center", "search", Act::Modal(Dialog::Jump), cx))
             })
             .when(w > 325., |d| {
-                d.child(self.glyph("new-agent", "plus", Act::Modal(Dialog::Quick), cx))
+                d.child(
+                    self.glyph("new-agent", "plus", Act::Modal(Dialog::Quick), cx)
+                        .tooltip(hint(
+                            "快速启动 Agent".ui_text(),
+                            Some(self.shortcut_label(Binding::Quick)),
+                        )),
+                )
             })
             .when(self.panes.multi(), |d| {
                 d.child(self.glyph("pane-close", "x", Act::Pane(panes::Action::Close), cx))
