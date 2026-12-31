@@ -21,7 +21,6 @@ pub(super) struct State {
 #[derive(Clone)]
 pub(super) enum Field {
     Settings(settings::pages::Action),
-    Hosts(hosts::Action),
     Extensions(extensions::Action),
     Runs(runs::Action),
     Bots(bots::Action),
@@ -120,7 +119,6 @@ impl Workspace {
                 self.dialog.active = None;
                 match f {
                     Field::Settings(a) => self.settings_field(a, value, cx),
-                    Field::Hosts(a) => self.hosts_field(a, value, cx),
                     Field::Extensions(a) => self.extensions_field(a, value, cx),
                     Field::Runs(a) => self.runs_field(a, value, cx),
                     Field::Race(a) => self.race_field(a, value, cx),

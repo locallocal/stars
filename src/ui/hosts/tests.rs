@@ -121,3 +121,252 @@ fn editor_uses_real_text_input_and_saves_without_connecting(cx: &mut TestAppCont
     }
     assert!(saved);
 }
+
+fn click(cx: &mut gpui::VisualTestContext, id: &'static str) {
+    let bounds = cx
+        .debug_bounds(id)
+        .unwrap_or_else(|| panic!("missing {id}"));
+    cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn inline_editor_binds_a_worktree_and_resumes_by_id_without_a_directory(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1480.), px(960.)));
+    let worktree = PathBuf::from("/other/test");
+    view.update(cx, |w, _| w.roots.push(worktree.clone()));
+    click(cx, "nav-hosts");
+    click(cx, "host-new");
+    cx.simulate_input(" 开发机 ");
+    click(cx, "host-new");
+    click(cx, "host-project");
+    cx.simulate_keystrokes("down escape");
+    assert_eq!(
+        view.read_with(cx, |w, _| w.hosts.draft.as_ref().unwrap().root.clone()),
+        PathBuf::from("/test")
+    );
+    click(cx, "host-project");
+    click(cx, "host-root-1");
+    click(cx, "host-text-Target");
+    cx.simulate_input("dev@runner");
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input("/srv/source");
+    click(cx, "host-kind-Starsd");
+    click(cx, "host-text-Session");
+    let with_directory = cx.debug_bounds("host-save").unwrap().top();
+    cx.simulate_input(" 42 ");
+    assert!(cx.debug_bounds("host-save").unwrap().top() + px(40.) < with_directory);
+    cx.simulate_keystrokes("tab");
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.hosts.input.focused(), Some(Edit::Name));
+        assert!(w.dialog.active.is_none());
+    });
+    cx.simulate_keystrokes("shift-tab");
+    assert_eq!(
+        view.read_with(cx, |w, _| w.hosts.input.focused()),
+        Some(Edit::Session)
+    );
+    click(cx, "host-save");
+    let mut saved = vec![];
+    for command in rx.try_iter() {
+        match command {
+            Cmd::Hosts(Request::Add(draft)) => saved.push(draft),
+            Cmd::Input(..) | Cmd::OpenHost(..) | Cmd::Hosts(Request::Watch(..)) => {
+                panic!("unexpected terminal or network request")
+            }
+            _ => (),
+        }
+    }
+    assert_eq!(
+        saved,
+        [super::Draft {
+            name: "开发机".into(),
+            target: "dev@runner".into(),
+            kind: Kind::Starsd,
+            root: worktree,
+            session: "42".into(),
+            ..Default::default()
+        }]
+    );
+}
+
+#[gpui::test]
+fn validation_selects_the_missing_field_and_keeps_the_draft_until_saved(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1360.), px(900.)));
+    act(&view, cx, Act::Hosts(Action::Select(None)));
+    view.update(cx, |w, cx| w.hosts_event(Event::Snapshot(fleet()), cx));
+    act(&view, cx, Act::Hosts(Action::New));
+    cx.simulate_input("WORKER-0");
+    for (field, value) in [
+        (Edit::Name, "开发机"),
+        (Edit::Target, "build-box"),
+        (Edit::Directory, "/srv/project"),
+    ] {
+        click(cx, "host-save");
+        view.read_with(cx, |w, _| {
+            assert_eq!(w.hosts.invalid.map(|(f, _)| f), Some(field));
+            assert_eq!(w.hosts.input.focused(), Some(field));
+        });
+        cx.simulate_keystrokes("secondary-a");
+        cx.simulate_input(value);
+    }
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Hosts(Request::Add(_))))
+    );
+    click(cx, "host-save");
+    assert!(
+        rx.try_iter()
+            .any(|c| matches!(c, Cmd::Hosts(Request::Add(_))))
+    );
+    view.update(cx, |w, cx| {
+        w.hosts_event(Event::Error("failure".into()), cx);
+        assert_eq!(w.hosts.draft.as_ref().unwrap().name, "开发机");
+        w.hosts_event(Event::Added(100), cx);
+        assert!(w.hosts.draft.is_none());
+        assert_eq!(w.hosts.selected, Some(100));
+    });
+}
+
+#[gpui::test]
+fn changing_environment_clears_incompatible_values_and_cancel_discards_only_the_copy(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1360.), px(950.)));
+    view.update(cx, |w, cx| w.hosts_event(Event::Snapshot(fleet()), cx));
+    act(&view, cx, Act::Hosts(Action::Select(Some(2))));
+    act(&view, cx, Act::Hosts(Action::Duplicate(2)));
+    click(cx, "host-kind-Docker");
+    click(cx, "host-network");
+    view.read_with(cx, |w, _| {
+        let d = w.hosts.draft.as_ref().unwrap();
+        assert!(d.network && d.session.is_empty() && d.directory.is_empty() && d.target.is_empty());
+    });
+    click(cx, "host-kind-Cloud");
+    view.read_with(cx, |w, _| {
+        let d = w.hosts.draft.as_ref().unwrap();
+        assert_eq!(d.kind, Kind::Cloud);
+        assert!(!d.network);
+    });
+    click(cx, "host-cancel");
+    view.read_with(cx, |w, _| {
+        assert!(w.hosts.draft.is_none());
+        assert_eq!(w.hosts.selected, Some(2));
+        assert_eq!(w.hosts.get(2).unwrap().session, "work-a");
+    });
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Hosts(Request::Add(_)) | Cmd::OpenHost(..)))
+    );
+}
+
+#[gpui::test]
+fn host_layout_keeps_long_paths_on_one_line_and_reflows_cards_across_themes(
+    cx: &mut TestAppContext,
+) {
+    use crate::{
+        extensions::{locale, themes},
+        ui::{Role, typography},
+    };
+    let (view, cx, _rx) = fixture(cx);
+    act(&view, cx, Act::Hosts(Action::Select(None)));
+    act(&view, cx, Act::Hosts(Action::New));
+    let long = PathBuf::from("/project/目录".repeat(40));
+    view.update(cx, |w, cx| {
+        w.roots.push(long.clone());
+        w.hosts_action(Action::Bind(long), cx);
+    });
+    for (index, (name, palette)) in themes::THEMES.into_iter().enumerate() {
+        let narrow = index % 2 == 1;
+        let (width, height) = if narrow { (720., 480.) } else { (1440., 900.) };
+        cx.simulate_resize(size(px(width), px(height)));
+        view.update(cx, |w, cx| {
+            themes::activate(palette);
+            locale::activate(index % locale::LANGUAGES.len(), Default::default());
+            typography::activate(if narrow { 19 } else { 13 }, "", &w.settings.fonts);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let [
+            page,
+            ssh,
+            docker,
+            cloud,
+            target_name,
+            project,
+            path,
+            target,
+            directory,
+            cancel,
+            save,
+        ] = [
+            "tool-content",
+            "host-kind-Ssh",
+            "host-kind-Docker",
+            "host-kind-Cloud",
+            "host-field-Name",
+            "host-project",
+            "host-project-path",
+            "host-field-Target",
+            "host-field-Directory",
+            "host-cancel",
+            "host-save",
+        ]
+        .map(|id| {
+            cx.debug_bounds(id)
+                .unwrap_or_else(|| panic!("missing {id}"))
+        });
+        assert_eq!(ssh.top() < docker.top(), narrow, "{name}");
+        assert!(docker.right() < cloud.left() && cloud.right() <= page.right());
+        assert_eq!(target_name.top() < project.top(), narrow, "{name}");
+        assert!(target_name.bottom() <= project.top() || target_name.right() < project.left());
+        assert!(
+            project.bottom() <= path.top() && path.bottom() < target.top(),
+            "{name}"
+        );
+        assert_eq!(path.size.height, Role::Code.line_height(), "{name}");
+        assert!(target.bottom() < directory.top() && directory.bottom() < cancel.top());
+        assert!(
+            cancel.right() < save.left() && save.right() <= page.right(),
+            "{name}"
+        );
+        assert!(
+            themes::contrast(themes::color(super::NAV_ACCENT), themes::color(super::CODE)) >= 4.5,
+            "{name}"
+        );
+    }
+}
+
+#[gpui::test]
+fn missing_projects_require_an_explicit_rebind_before_saving(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1380.), px(920.)));
+    act(&view, cx, Act::Hosts(Action::Select(None)));
+    view.update(cx, |w, _| {
+        w.project = None;
+        w.roots.clear();
+    });
+    click(cx, "host-new");
+    assert!(view.read_with(cx, |w, _| w.hosts.draft.is_none()
+        && w.hosts.notice.is_some()));
+    view.update(cx, |w, _| w.roots.push("/old".into()));
+    click(cx, "host-new");
+    cx.simulate_input("test");
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input("devbox");
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input("/srv/test");
+    view.update(cx, |w, _| w.roots = vec!["/next".into(), "/other".into()]);
+    click(cx, "host-save");
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Hosts(Request::Add(_))))
+    );
+    click(cx, "host-project");
+    cx.simulate_keystrokes("down enter");
+    click(cx, "host-save");
+    assert!(rx.try_iter().any(|c| matches!(c, Cmd::Hosts(Request::Add(d)) if d.root == std::path::Path::new("/other") && d.name == "test")));
+}

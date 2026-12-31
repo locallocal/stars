@@ -1,247 +1,291 @@
+//! The editor owns no separate form model. The same draft drives the visible
+//! fields, tab order, validation, copy-as-new and the eventual save request.
 use super::*;
 
-fn field_spec(d: &Draft, edit: Edit) -> (&'static str, &str, &'static str) {
-    match edit {
-        Edit::Name => ("目标名称", &d.name, "例如  开发机"),
-        Edit::Target => match d.kind {
-            Kind::Ssh | Kind::Starsd => {
-                ("SSH 目标", &d.target, "user@host  或  ~/.ssh/config 别名")
-            }
-            Kind::Docker => ("本地镜像", &d.target, "例如  devtools:stable"),
-            Kind::Cloud => ("启动参数", &d.target, "JSON 数组，首项是本机程序的绝对路径"),
+pub(super) fn control(id: impl Into<ElementId>, active: bool, invalid: bool) -> Stateful<Div> {
+    let border = if invalid {
+        RED
+    } else if active {
+        NAV_ACCENT
+    } else {
+        LINE
+    };
+    row()
+        .id(id)
+        .w_full()
+        .min_w_0()
+        .h((Role::Code.line_height() + px(14.)).max(px(40.)))
+        .flex_shrink_0()
+        .px(px(13.))
+        .gap(px(11.))
+        .bg(rgb(CODE))
+        .rounded(px(7.))
+        .border_1()
+        .border_color(rgb(border))
+        .when(!active && !invalid, |d| {
+            d.hover(|s| s.border_color(rgb(MUTED)))
+        })
+}
+
+fn header(width: f32) -> Div {
+    let show_art = px(width) >= Role::Body.width_for(42) + px(396.);
+    row()
+        .w_full()
+        .gap(px(18.))
+        .min_h(px(if show_art { 68. } else { 54. }))
+        .child(art::server_plus())
+        .child(
+            col()
+                .flex_1()
+                .min_w_0()
+                .gap(px(5.))
+                .child(label("添加主机目标", MAIN, Role::Page).truncate())
+                .child(label("为项目或工作树指定运行环境", SUB, Role::Body).whitespace_normal()),
+        )
+        .when(show_art, |d| d.child(art::illustration()))
+}
+
+fn field_spec(kind: Kind, field: Edit) -> (&'static str, &'static str, Option<&'static str>) {
+    match field {
+        Edit::Name => ("目标名称", "例如  开发机", None),
+        Edit::Target => match kind {
+            Kind::Ssh | Kind::Starsd => ("SSH 目标", "dev@build.example.com", Some("terminal")),
+            Kind::Docker => ("本地镜像", "例如  devtools:stable", Some("docker")),
+            Kind::Cloud => (
+                "启动参数",
+                "JSON 数组，首项是本机程序的绝对路径",
+                Some("code"),
+            ),
         },
-        Edit::Directory => ("远端目录", &d.directory, "例如  /srv/project"),
-        Edit::Session => ("会话名或 ID", &d.session, "例如  build-main  或  42"),
+        Edit::Directory => ("远端目录", "例如  /srv/project", Some("folder")),
+        Edit::Session => ("会话名或 ID", "例如  build-main  或  42", Some("terminal")),
     }
 }
 
+fn helper(text: impl UiText, color: u32) -> Div {
+    label(text, color, Role::Hint)
+        .w_full()
+        .min_w_0()
+        .whitespace_normal()
+}
+
 impl Workspace {
-    pub(in crate::ui) fn hosts_field(&mut self, a: Action, value: String, cx: &mut Cx) {
-        self.dialog.active = None;
-        if let (Some(d), Action::Edit(field)) = (&mut self.hosts.draft, a) {
-            let slot = match field {
-                Edit::Name => &mut d.name,
-                Edit::Target => &mut d.target,
-                Edit::Directory => &mut d.directory,
-                Edit::Session => &mut d.session,
-            };
-            *slot = value.trim().to_owned();
-        }
-        cx.notify();
-    }
-
-    pub(super) fn host_add_draft(&mut self) {
-        if let Some(root) = self.root().or_else(|| self.roots.first().cloned()) {
-            self.hosts.draft = Some(Draft {
-                root,
-                ..Default::default()
-            });
-        } else {
-            self.hosts.notice = Some(("请先打开一个项目或工作树".ui_text().to_string(), GOLD));
-        }
-    }
-
-    pub(super) fn host_copy_draft(&mut self, id: i64) {
-        if let Some(cfg) = self.hosts.get(id) {
-            let mut draft = cfg.draft();
-            draft.name = tr!("{0} 副本", draft.name);
-            self.hosts.draft = Some(draft);
-        }
-    }
-
-    pub(super) fn host_change_kind(&mut self, kind: Kind) {
-        if let Some(d) = &mut self.hosts.draft {
-            if d.kind != kind && !(d.kind.remote() && kind.remote()) {
-                d.target.clear();
-                d.directory.clear();
-            }
-            if kind != Kind::Starsd {
-                d.session.clear();
-            }
-            if kind != Kind::Docker {
-                d.network = false;
-            }
-            d.kind = kind;
-        }
-    }
-
-    pub(super) fn host_edit(&mut self, field: Edit) {
-        if let Some(d) = &self.hosts.draft {
-            let (title, value, _) = field_spec(d, field);
-            let text = value.to_owned();
-            self.field(&title.ui_text(), &text, Field::Hosts(Action::Edit(field)));
-        }
-    }
-
-    pub(super) fn host_save_draft(&mut self) {
-        if let Some(mut draft) = self.hosts.draft.clone() {
-            if reconnect(draft.kind, &draft.session) {
-                draft.directory.clear();
-            }
-            self.send(Cmd::Hosts(Request::Add(draft)));
-        }
-    }
-
-    fn host_kinds(&self, draft: &Draft, cx: &Cx) -> Div {
-        let mut kinds = row().flex_wrap().gap(px(6.));
-        for (i, k) in [Kind::Ssh, Kind::Starsd, Kind::Docker, Kind::Cloud]
-            .into_iter()
-            .enumerate()
-        {
-            let active = draft.kind == k;
-            kinds = kinds.child(
-                self.host_button(
-                    ("host-kind", i),
-                    Action::Kind(k),
-                    k.title(),
-                    if active { ink(k) } else { SUB },
-                    cx,
-                )
-                .when(active, |d| {
-                    d.bg(rgb(0x172a3a)).child(icon("check", ink(k), 13.))
-                }),
-            );
-        }
-        kinds
-    }
-
-    fn host_projects(&self, draft: &Draft, cx: &Cx) -> Div {
-        let mut project = row().flex_wrap().gap(px(5.));
-        let roots =
-            std::iter::once(&draft.root).chain(self.roots.iter().filter(|p| **p != draft.root));
-        for (i, root) in roots.enumerate() {
-            let active = root == &draft.root;
-            project = project.child(
-                self.host_button(
-                    ("host-root", i),
-                    Action::Bind(root.clone()),
-                    cut(&name(root), 22),
-                    if active { GOLD } else { SUB },
-                    cx,
-                )
-                .when(active, |d| d.child(icon("check", GOLD, 13.))),
-            );
-        }
-        project
-    }
-
-    fn host_inputs(&self, mut panel: Div, draft: &Draft, cx: &Cx) -> Div {
-        let mut fields = vec![Edit::Name, Edit::Target];
-        if draft.kind == Kind::Starsd {
-            fields.push(Edit::Session);
-        }
-        if draft.kind.remote() && !reconnect(draft.kind, &draft.session) {
-            fields.push(Edit::Directory);
-        }
-        for (i, field) in fields.into_iter().enumerate() {
-            let (title, value, hint) = field_spec(draft, field);
-            panel = panel.child(
-                self.button(("host-field", i), Act::Hosts(Action::Edit(field)), cx)
-                    .h(px(40.))
-                    .bg(rgb(CODE))
+    fn host_kinds(&self, draft: &Draft, compact: bool, cx: &Cx) -> Div {
+        let kinds = [Kind::Ssh, Kind::Starsd, Kind::Docker, Kind::Cloud];
+        let mut grid = col().gap(px(10.)).w_full();
+        for group in kinds.chunks(if compact { 2 } else { 4 }) {
+            let mut items = row().w_full().gap(px(12.));
+            for &kind in group {
+                let selected = kind == draft.kind;
+                let accent = if selected { NAV_ACCENT } else { MAIN };
+                let button = self
+                    .plain_button(
+                        ("host-kind", kind as usize),
+                        Act::Hosts(Action::Kind(kind)),
+                        cx,
+                    )
+                    .debug_selector(|| format!("host-kind-{kind:?}"))
+                    .relative()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .h(Role::Heading.line_height() + px(if compact { 60. } else { 76. }))
+                    .justify_center()
+                    .gap(px(8.))
+                    .rounded(px(9.))
                     .border_1()
-                    .border_color(rgb(BORDER))
+                    .border_color(rgb(if selected { NAV_ACCENT } else { LINE }))
+                    .bg(rgb(SIDE))
+                    .child(art::kind_icon(
+                        kind,
+                        selected,
+                        if compact { 25. } else { 30. },
+                    ))
                     .child(
-                        label(title, SUB, Role::Hint)
-                            .min_w(px(94.))
-                            .max_w(relative(0.4))
+                        label(kind.title(), accent, Role::Heading)
+                            .max_w_full()
                             .truncate(),
                     )
-                    .child(
-                        label(
-                            if value.is_empty() {
-                                hint.ui_text().to_string()
-                            } else {
-                                value.to_owned()
-                            },
-                            if value.is_empty() { MUTED } else { MAIN },
-                            if value.is_empty() {
-                                Role::Hint
-                            } else if matches!(field, Edit::Name) {
-                                Role::Body
-                            } else {
-                                Role::Code
-                            },
+                    .when(selected, |d| {
+                        d.child(
+                            row()
+                                .absolute()
+                                .right(px(9.))
+                                .top(px(9.))
+                                .size(px(18.))
+                                .justify_center()
+                                .rounded_full()
+                                .bg(rgb(NAV_ACCENT))
+                                .child(icon("check", CODE, 13.)),
                         )
-                        .flex_1()
-                        .min_w_0()
-                        .truncate(),
-                    )
-                    .child(icon("right", MUTED, 13.)),
-            );
+                    });
+                items = items.child(layout::Sidebar::interactive(button, selected));
+            }
+            grid = grid.child(items);
         }
-        panel
+        col()
+            .gap(px(14.))
+            .w_full()
+            .child(label("运行环境", MAIN, Role::Heading))
+            .child(grid)
+    }
+
+    fn host_field(&self, kind: Kind, field: Edit, cx: &Cx) -> Div {
+        let (title, placeholder, symbol) = field_spec(kind, field);
+        let focused = self.hosts.input.focused() == Some(field) && self.host_editor_active();
+        let invalid = self.hosts.invalid.filter(|(f, _)| *f == field);
+        let input = control(("host-field", field as usize), focused, invalid.is_some())
+            .debug_selector(|| format!("host-field-{field:?}"))
+            .cursor_text()
+            .on_click(cx.listener(move |w, _, win, cx| {
+                w.apply(Act::Hosts(Action::Edit(field)), win, cx);
+            }))
+            .when_some(symbol, |d, name| {
+                d.child(icon(name, if focused { NAV_ACCENT } else { SUB }, 17.))
+            })
+            .child(self.host_text_input(field, placeholder, cx));
+        col()
+            .min_w_0()
+            .gap(px(7.))
+            .child(label(title, MAIN, Role::Emphasis).truncate())
+            .child(input)
+            .when_some(invalid, |d, (_, msg)| d.child(helper(msg, RED)))
+            .when(
+                field == Edit::Target && kind.remote() && invalid.is_none(),
+                |d| d.child(helper("支持 user@host 或 ~/.ssh/config 中的别名", SUB)),
+            )
     }
 
     fn host_network(&self, draft: &Draft, cx: &Cx) -> Div {
-        let color = if draft.network { GOLD } else { GREEN };
+        let enabled = draft.network;
+        let color = if enabled { NAV_ACCENT } else { GREEN };
         row()
-            .gap(px(8.))
+            .w_full()
+            .gap(px(12.))
+            .child(icon("shield", color, 18.))
             .child(
-                self.host_button(
-                    "host-network",
-                    Action::Network,
-                    if draft.network {
-                        "允许联网"
-                    } else {
-                        "禁用网络"
-                    },
-                    color,
-                    cx,
-                )
-                .child(icon("shield", color, 14.)),
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(3.))
+                    .child(label(
+                        if enabled {
+                            "允许联网"
+                        } else {
+                            "禁用网络"
+                        },
+                        MAIN,
+                        Role::Emphasis,
+                    ))
+                    .child(helper("仅此容器，点击切换", SUB)),
             )
-            .child(label("仅此容器，点击切换", MUTED, Role::Hint).whitespace_normal())
+            .child(
+                self.pref_switch("host-network", enabled, Act::Hosts(Action::Network), cx)
+                    .debug_selector(|| "host-network".into()),
+            )
     }
 
-    pub(super) fn host_editor(&self, draft: &Draft, cx: &Cx) -> Div {
-        let panel = card()
+    fn host_configuration(&self, draft: &Draft, compact: bool, cx: &Cx) -> Div {
+        let first = self.host_field(draft.kind, Edit::Name, cx);
+        let project = self.host_project_field(draft, cx);
+        let identity = if compact {
+            col()
+                .gap(px(16.))
+                .child(first.w_full())
+                .child(project.w_full())
+        } else {
+            row()
+                .items_start()
+                .gap(px(20.))
+                .child(first.flex_1())
+                .child(project.flex_1())
+        };
+        let mut form = card()
+            .w_full()
+            .p(px(if compact { 16. } else { 22. }))
+            .border_color(rgb(LINE))
+            .gap(px(18.))
+            .child(identity.w_full())
+            .child(div().w_full().h(px(1.)).my(px(3.)).bg(rgb(LINE)))
+            .child(label("连接配置", MAIN, Role::Heading));
+        for &field in &input::fields(draft)[1..] {
+            form = form.child(self.host_field(draft.kind, field, cx).w_full());
+        }
+        match draft.kind {
+            Kind::Ssh => form,
+            Kind::Docker => form.child(self.host_network(draft, cx)),
+            Kind::Starsd => form,
+            Kind::Cloud => form
+                .child(label(tr!("示例  {0}", r#"["/opt/tools/sandbox", "--project", "{root}", "--cli", "{agent}"]"#),
+                    NAV_ACCENT, Role::Code).w_full().whitespace_normal())
+                .child(helper("启动器应安装在项目外。程序内容变化后需要重新添加目标。登录信息请交给服务商的原生登录流程。", SUB)),
+        }
+        .when(draft.kind != Kind::Ssh, |d| d.child(helper(info(draft.kind, draft.network), SUB)))
+    }
+
+    fn host_footer(&self, compact: bool, cx: &Cx) -> Div {
+        let hint = row()
+            .gap(px(9.))
+            .min_w_0()
+            .child(icon("shield", SUB, 19.))
             .child(
-                row()
-                    .gap(px(9.))
-                    .child(icon("folder", BLUE, 16.))
-                    .child(heading("绑定项目或 Worktree")),
-            )
-            .child(self.host_projects(draft, cx))
-            .child(label(draft.root.display().to_string(), SUB, Role::Code).whitespace_normal())
-            .child(label("运行环境", SUB, Role::Emphasis))
-            .child(self.host_kinds(draft, cx));
-        let mut panel = self.host_inputs(panel, draft, cx);
-        if draft.kind == Kind::Cloud {
-            let example = tr!(
-                "示例  {0}",
-                r#"["/opt/tools/sandbox", "--project", "{root}", "--cli", "{agent}"]"#
+                label("保存后仍需手动连接。", SUB, Role::Body)
+                    .flex_1()
+                    .min_w_0()
+                    .whitespace_normal(),
             );
-            let hint = "启动器应安装在项目外。程序内容变化后需要重新添加目标。登录信息请交给服务商的原生登录流程。";
-            panel = panel
-                .child(label(example, BLUE, Role::Code).whitespace_normal())
-                .child(label(hint, SUB, Role::Hint).whitespace_normal());
-        }
-        if draft.kind == Kind::Docker {
-            panel = panel.child(self.host_network(draft, cx));
-        }
-        panel = panel
-            .child(label(info(draft.kind, draft.network), SUB, Role::Hint).whitespace_normal());
-        col()
-            .gap(px(14.))
+        let actions = row()
+            .gap(px(12.))
             .flex_shrink_0()
+            .justify_end()
             .child(
-                row()
-                    .gap(px(9.))
-                    .child(label("添加运行目标", MAIN, Role::Page).truncate())
-                    .child(grow())
-                    .child(self.host_button("host-cancel", Action::Close, "取消", SUB, cx)),
+                self.plain_button("host-cancel", Act::Hosts(Action::Close), cx)
+                    .debug_selector(|| "host-cancel".into())
+                    .h(px(40.))
+                    .px(px(22.))
+                    .justify_center()
+                    .min_w(px(92.))
+                    .border_1()
+                    .border_color(rgb(LINE))
+                    .hover(|s| s.bg(rgb(RAISED)))
+                    .child(label("取消", MAIN, Role::Emphasis)),
             )
-            .child(panel)
             .child(
-                row()
-                    .gap(px(9.))
-                    .child(
-                        label("保存后仍需手动连接。", MUTED, Role::Hint)
-                            .whitespace_normal()
-                            .flex_1(),
-                    )
-                    .child(self.host_main("host-save", Action::Save, "保存目标", cx)),
-            )
+                self.host_main("host-save", Action::Save, "保存目标", cx)
+                    .debug_selector(|| "host-save".into())
+                    .h(px(40.))
+                    .px(px(22.))
+                    .justify_center()
+                    .min_w(px(124.)),
+            );
+        if compact {
+            col()
+                .w_full()
+                .gap(px(14.))
+                .child(hint.w_full())
+                .child(actions)
+        } else {
+            row()
+                .w_full()
+                .gap(px(14.))
+                .child(hint.flex_1())
+                .child(actions)
+        }
+    }
+
+    pub(super) fn host_editor(&self, draft: &Draft, width: f32, cx: &Cx) -> Div {
+        // Allow for long environment names at larger user-selected font sizes.
+        let compact = px(width) < Role::Heading.width_for(14) * 4. + px(108.);
+        col()
+            .w(px(width))
+            .flex_shrink_0()
+            .gap(px(if compact { 20. } else { 26. }))
+            .child(header(width))
+            .child(self.host_kinds(draft, compact, cx))
+            .child(self.host_configuration(draft, compact, cx))
+            .when_some(self.hosts.notice.as_ref(), |d, (message, tone)| {
+                d.child(helper(message.clone(), *tone))
+            })
+            .child(self.host_footer(compact, cx))
     }
 }

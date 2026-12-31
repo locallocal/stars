@@ -54,6 +54,8 @@ impl Workspace {
             self.dialog.index = 0;
         } else if self.deck == Some(Deck::Settings) {
             self.settings_text(text);
+        } else if self.host_editor_active() {
+            self.host_text(text);
         } else if self.obs.visible || self.deck.is_some() {
             // Dashboard shortcuts are handled in key(), never forward text to a hidden PTY.
         } else if self.composing() {
@@ -189,6 +191,17 @@ impl Workspace {
             )
         );
         if !self.on_workspace() && !sidebar_shortcut {
+            if self.host_editor_active() {
+                if self.host_input_key(k, cx) {
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
+                }
+                // Printable keys must reach the platform input method.
+                if key != "escape" {
+                    return;
+                }
+            }
             if self.obs.visible {
                 self.obs_key(key, cx);
             } else if key == "escape" {
@@ -410,6 +423,9 @@ impl EntityInputHandler for Workspace {
         _: &mut Window,
         cx: &mut Cx,
     ) {
+        if self.host_editor_active() && self.host_caret().is_none() {
+            return;
+        }
         self.marked = s.replace(['\n', '\r'], "");
         if matches!(self.dialog.active, Some(Dialog::Quick)) && !self.marked.is_empty() {
             self.dialog.quick_search = true;
@@ -423,6 +439,9 @@ impl EntityInputHandler for Workspace {
         _: &mut Window,
         _: &mut Cx,
     ) -> Option<Bounds<Pixels>> {
+        if self.host_editor_active() {
+            return self.host_caret();
+        }
         let (x, y) = self.library.frame().cursor.unwrap_or_default();
         let pos = if self.dialog.active.is_some() || self.deck == Some(Deck::Settings) {
             bounds.center()
