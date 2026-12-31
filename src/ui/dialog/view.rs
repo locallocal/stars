@@ -246,7 +246,7 @@ impl Workspace {
                     .gap(px(9.))
                     .h(px(39.))
                     .flex_shrink_0()
-                    .child(icon(p.id, p.color, 17.))
+                    .child(p.icon(17.))
                     .child(
                         col()
                             .min_w_0()

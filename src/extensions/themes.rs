@@ -313,6 +313,9 @@ thread_local! {static CURRENT: Cell<Palette>=const { Cell::new(THEMES[0].1) };}
 pub fn activate(palette: Palette) {
     CURRENT.set(palette);
 }
+pub fn is_light() -> bool {
+    CURRENT.get().light
+}
 #[inline]
 pub fn color(input: u32) -> u32 {
     CURRENT.get().resolve(input)

@@ -53,7 +53,7 @@ impl Workspace {
                 self.button(("run-agent", i), Act::Runs(Action::Agent(i)), cx)
                     .border_1()
                     .border_color(rgb(if on { a.color } else { LINE }))
-                    .child(icon(a.id, a.color, 14.))
+                    .child(a.icon(14.))
                     .child(label(a.name, if on { MAIN } else { SUB }, 12.))
                     .when(!self.launcher.available.contains(&a.id), |d| {
                         d.child(dot(MUTED))

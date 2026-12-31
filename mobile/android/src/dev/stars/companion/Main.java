@@ -58,10 +58,20 @@ public final class Main extends Activity {
                             mime = "text/javascript";
                             break;
                         case "icon.svg":
+                        case "agents/claude.svg":
+                        case "agents/grok.svg":
+                        case "agents/traecli.svg":
+                        case "agents/pi.svg":
                             mime = "image/svg+xml";
                             break;
                         case "icon-192.png":
                         case "icon-512.png":
+                        case "agents/agy.png":
+                        case "agents/codex.png":
+                        case "agents/kimi.png":
+                        case "agents/mcode.png":
+                        case "agents/zcode.png":
+                        case "agents/qoder.png":
                             mime = "image/png";
                             break;
                         case "manifest.webmanifest":

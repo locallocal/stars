@@ -58,6 +58,10 @@ main{display:grid;gap:15px}
 .label{letter-spacing:1px;line-height:19px;color:var(--sub);font-size:11px;font-weight:580;text-transform:uppercase}
 .tile{width:39px;height:39px;background:#192940;border:1px solid #284058;border-radius:12px;display:grid;place-items:center;color:var(--blue);flex:none}
 .tile.gold{color:var(--gold);background:#362a1c;border-color:#583c19}
+.agent-icon{display:block;flex:none;width:19px;height:19px;object-fit:contain}
+.agent-icon+svg{display:none}
+.tile:has(.agent-icon){background:var(--well);border-color:var(--edge)}
+.tile .agent-icon{width:26px;height:26px}
 .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .metrics .cell{padding:12px 14px;background:var(--well);border-radius:12px}
 .progress{display:grid;gap:7px}

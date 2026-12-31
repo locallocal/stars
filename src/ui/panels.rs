@@ -153,7 +153,7 @@ impl Workspace {
             .child(
                 row()
                     .gap(px(7.))
-                    .child(icon(preset(&s.agent).id, preset(&s.agent).color, 16.))
+                    .child(preset(&s.agent).icon(16.))
                     .child(label(
                         format!("{}  #{}", preset(&s.agent).name, s.id),
                         MAIN,
@@ -183,7 +183,7 @@ impl Workspace {
                 self.button(("child", n), Act::Child(kind, p.id), cx)
                     .bg(rgb(RAISED))
                     .h(px(37.))
-                    .child(icon(p.id, p.color, 16.))
+                    .child(p.icon(16.))
                     .child(label(p.name, MAIN, 13.))
                     .child(grow())
                     .when(s.agent == p.id, |d| d.child(label("独立新会话", SUB, 11.)))
@@ -220,7 +220,7 @@ impl Workspace {
                 col()
                     .items_center()
                     .gap(px(7.))
-                    .child(icon(selected.id, selected.color, 32.))
+                    .child(selected.icon(32.))
                     .child(label(selected.name, MAIN, 16.).font_weight(FontWeight::SEMIBOLD))
                     .child(
                         self.button(
@@ -270,15 +270,10 @@ impl Workspace {
                     } else {
                         RAISED
                     }))
-                    .child(icon(
-                        p.id,
-                        if ready || self.dialog.index == i {
-                            p.color
-                        } else {
-                            MUTED
-                        },
-                        17.,
-                    ))
+                    .child(
+                        p.icon(17.)
+                            .when(!ready && self.dialog.index != i, |logo| logo.opacity(0.55)),
+                    )
                     .child(mono(
                         if i < 10 {
                             ((i + 1) % 10).to_string()

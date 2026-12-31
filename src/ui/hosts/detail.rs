@@ -109,7 +109,7 @@ impl Workspace {
                     )
                     .bg(rgb(RAISED))
                     .h(px(34.))
-                    .child(icon(p.id, p.color, 15.))
+                    .child(p.icon(15.))
                     .child(label(p.name, MAIN, 12.)),
                 );
             }
@@ -164,7 +164,7 @@ impl Workspace {
             sessions = sessions.child(
                 self.button(("host-session", s.id as usize), Act::Session(s.id), cx)
                     .h(px(35.))
-                    .child(icon(p.id, p.color, 16.))
+                    .child(p.icon(16.))
                     .child(label(p.name, MAIN, 12.))
                     .child(label(name(&s.root), SUB, 12.).truncate())
                     .child(grow())

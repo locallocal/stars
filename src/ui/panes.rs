@@ -132,7 +132,7 @@ struct DragDivider {
     ratio: Rc<Cell<f32>>,
 }
 #[derive(Clone, Copy)]
-pub(super) struct Tab(pub i64);
+pub(super) struct Tab(pub i64, pub Preset);
 impl Render for Tab {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         row()
@@ -141,7 +141,7 @@ impl Render for Tab {
             .p(px(9.))
             .shadow_md()
             .rounded(px(9.))
-            .child(icon("terminal", BLUE, 14.))
+            .child(self.1.icon(14.))
             .child(mono(format!("#{}  ·  拖至边缘分屏", self.0), MAIN, 12.))
     }
 }
@@ -279,12 +279,12 @@ impl Workspace {
         }
         cx.notify();
     }
-    pub(super) fn tab_handle(&self, id: i64, _cx: &Cx) -> Stateful<Div> {
+    pub(super) fn tab_handle(&self, id: i64, agent: Preset) -> Stateful<Div> {
         row()
             .id(("tab-handle", id as usize))
             .gap(px(5.))
             .cursor_move()
-            .on_drag(Tab(id), |tab, _, _, cx| cx.new(|_| *tab))
+            .on_drag(Tab(id, agent), |tab, _, _, cx| cx.new(|_| *tab))
     }
     fn drop_tab(&mut self, id: i64, target: Option<i64>, cx: &mut Cx) {
         let edge = self

@@ -1,5 +1,7 @@
 //! Theme-aware GPUI primitives used by the workspace and its tool pages.
 use super::{Act, Cx, Workspace};
+use crate::agents::{Preset, icons::ICONS};
+use crate::extensions::themes;
 use crate::extensions::themes::{BORDER, CANVAS, GOLD, LINE, MAIN, RAISED, SUB, SURFACE};
 use gpui::{prelude::*, *};
 
@@ -34,6 +36,55 @@ pub(super) fn icon(name: &'static str, color: u32, n: f32) -> Svg {
         .flex_shrink_0()
         .text_color(rgb(color))
 }
+impl Preset {
+    /// GPUI's svg() paints an alpha mask. Only the two monochrome marks use it.
+    /// img() keeps the original gradients and brand colors across themes.
+    pub(super) fn icon(self, size: f32) -> Div {
+        let slot = div()
+            .size(px(size))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center();
+        let Some(mark) = ICONS.iter().find(|mark| mark.id == self.id) else {
+            return slot.child(icon("shell", self.color, size));
+        };
+        let ink = match self.id {
+            "grok" => Some(if themes::is_light() {
+                0x050505
+            } else {
+                0xfcfcfc
+            }),
+            "pi" => Some(if themes::is_light() {
+                0x111111
+            } else {
+                0xf6f6f6
+            }),
+            _ => None,
+        };
+        if let Some(color) = ink {
+            return slot.child(
+                svg()
+                    .path(mark.path)
+                    .size_full()
+                    .text_color(gpui::rgb(color)),
+            );
+        }
+
+        // The bright green TRAE symbol uses its dark launch tile on light surfaces.
+        let backdrop = self.id == "traecli" && themes::is_light();
+        let image = img(ImageSource::Resource(Resource::Embedded(mark.path.into())))
+            .object_fit(ObjectFit::Contain)
+            .size_full();
+        slot.when(backdrop, |tile| {
+            tile.bg(gpui::rgb(0x0a0b0d))
+                .rounded(px(size * 0.21))
+                .p(px(size * 0.10))
+        })
+        .child(image)
+    }
+}
+
 /// Owned strings are user or project data unless explicitly translated.
 pub(super) trait UiText: Into<SharedString> {
     fn ui_text(self) -> SharedString {

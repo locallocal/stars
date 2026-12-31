@@ -37,17 +37,13 @@ impl Workspace {
                         .children(self.library.items.iter().map(|s| {
                             let p = preset(&s.agent);
                             self.button(("rail", s.id as usize), Act::Session(s.id), cx)
-                                .on_drag(panes::Tab(s.id), |t, _, _, cx| cx.new(|_| *t))
+                                .on_drag(panes::Tab(s.id, p), |t, _, _, cx| cx.new(|_| *t))
                                 .size(px(34.))
                                 .justify_center()
                                 .when(self.library.current == Some(s.id), |d| {
                                     d.bg(rgb(RAISED)).border_1().border_color(rgb(GOLD))
                                 })
-                                .child(icon(
-                                    p.id,
-                                    if s.pid.is_some() { p.color } else { MUTED },
-                                    16.,
-                                ))
+                                .child(p.icon(16.).when(s.pid.is_none(), |logo| logo.opacity(0.55)))
                         })),
                 )
                 .child(
@@ -311,12 +307,12 @@ impl Workspace {
                     },
                     cx,
                 )
-                .on_drag(panes::Tab(s.id), |t, _, _, cx| cx.new(|_| *t))
+                .on_drag(panes::Tab(s.id, p), |t, _, _, cx| cx.new(|_| *t))
                 .flex_1()
                 .min_w_0()
                 .h_full()
                 .px(px(10.))
-                .child(icon(p.id, if live { p.color } else { MUTED }, 17.))
+                .child(p.icon(17.).when(!live, |logo| logo.opacity(0.55)))
                 .child(
                     col()
                         .gap(px(3.))

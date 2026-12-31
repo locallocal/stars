@@ -19,8 +19,10 @@ impl Workspace {
                         d.bg(rgb(RAISED))
                     })
                     .child(icon("terminal", SUB, 14.))
-                    .when_some(self.library.current, |el, id| {
-                        el.on_drag(panes::Tab(id), |t, _, _, cx| cx.new(|_| *t))
+                    .when_some(self.library.active(), |el, s| {
+                        el.on_drag(panes::Tab(s.id, preset(&s.agent)), |t, _, _, cx| {
+                            cx.new(|_| *t)
+                        })
                     })
                     .when(w > 510., |el| el.child(label("Terminal", MAIN, 12.))),
             );
@@ -35,15 +37,15 @@ impl Workspace {
                             d.bg(rgb(RAISED))
                         })
                         .child(icon("chat", if self.is_chat() { BLUE } else { SUB }, 14.))
-                        .on_drag(panes::Tab(s.id), |t, _, _, cx| cx.new(|_| *t))
+                        .on_drag(panes::Tab(s.id, p), |t, _, _, cx| cx.new(|_| *t))
                         .when(w > 510., |el| el.child(label("Chat", MAIN, 12.))),
                 )
                 .when(w > 650., |d| {
                     d.child(self.glyph("pair", "pair", Act::Chat(Chat::Split), cx))
                 })
                 .child(
-                    self.tab_handle(s.id, cx)
-                        .child(icon(p.id, p.color, 14.))
+                    self.tab_handle(s.id, p)
+                        .child(p.icon(14.))
                         .when(w > 510., |d| d.child(mono(format!("#{}", s.id), SUB, 11.))),
                 );
             if let Some(v) = s.metrics.context_pct

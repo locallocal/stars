@@ -1,4 +1,6 @@
 //! Presets and executable discovery for local and remote launchers.
+pub(crate) mod icons;
+
 #[cfg(unix)]
 use portable_pty::CommandBuilder;
 use std::{

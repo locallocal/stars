@@ -40,6 +40,8 @@ Stars launches each CLI you install in a separate pseudoterminal (PTY). The CLI 
 | ZCode | `zcode` | Qoder | `qoder` or `qodercli` |
 | TRAE CLI | `traecli` | Pi | `pi` |
 
+The desktop and mobile clients share the same [bundled agent icons](agent-icons.md).
+
 If a program shows **Not found** after launching from Finder, open **New session → Configure → Choose program** and select a trusted executable. This saves the path. Select the agent again to launch it. **Reset** restores automatic detection. Script-based CLIs also need their interpreter available in the launch environment.
 
 Stars checks the saved path first, then an absolute path in `STARS_BIN_<ID>` such as `STARS_BIN_CODEX=/opt/homebrew/bin/codex`, then the startup `PATH` and common installation directories. Clear a stale override before relying on automatic detection.

@@ -132,7 +132,7 @@ impl Workspace {
         let (name, color) = metric(t);
         let mut top = row()
             .gap(px(6.))
-            .child(icon(agent.id, agent.color, 15.))
+            .child(agent.icon(15.))
             .child(
                 mono(key.clone(), MAIN, 12.)
                     .max_w(relative(0.28))

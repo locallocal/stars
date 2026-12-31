@@ -35,6 +35,8 @@ Stars 通过独立 PTY 启动用户安装的可执行程序。登录、模型请
 | ZCode | `zcode` | Qoder | `qoder` 或 `qodercli` |
 | TRAE CLI | `traecli` | Pi | `pi` |
 
+桌面端和移动端共用一套内置图标，详见 [Agent 图标与官方来源](agent-icons.md)。
+
 从 Finder 启动时，如果出现「未检测到」，在新建会话页点「配置」→「选择程序」，选择可信的可执行文件。配置时只记录路径，再次点选 Agent 才会运行。点「重置」恢复自动检测。脚本型 CLI 还需要其解释器在启动环境中可用。
 
 程序查找顺序为保存的路径、`STARS_BIN_<大写程序名>` 环境变量、启动时的 PATH 和常用安装目录。环境变量应使用绝对路径。例如 `STARS_BIN_CODEX=/opt/homebrew/bin/codex`。Shell 使用系统默认程序。

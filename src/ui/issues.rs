@@ -248,7 +248,7 @@ impl Workspace {
                 agents = agents.child(
                     self.button(id, Act::Issues(Action::Agent(id)), cx)
                         .when(self.issue_agent() == Some(id), |d| d.bg(rgb(RAISED)))
-                        .child(icon(id, p.color, 14.))
+                        .child(p.icon(14.))
                         .child(label(p.name, MAIN, 11.)),
                 );
             }

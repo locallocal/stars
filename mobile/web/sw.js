@@ -1,6 +1,10 @@
 // Cache only known static resources. Never intercept API traffic or credentials.
-const cacheName = 'stars-companion-v2'
-const shell = ['./','./app.js','./style.css','./icon.svg','./icon-192.png','./icon-512.png','./manifest.webmanifest']
+const cacheName = 'stars-companion-v3'
+const shell = [
+ './','./app.js','./style.css','./icon.svg','./icon-192.png','./icon-512.png','./manifest.webmanifest',
+ './agents/agy.png','./agents/codex.png','./agents/claude.svg','./agents/kimi.png','./agents/grok.svg',
+ './agents/mcode.png','./agents/zcode.png','./agents/qoder.png','./agents/traecli.svg','./agents/pi.svg'
+]
 const known = new Set(shell.map(path => new URL(path, self.location).href))
 self.oninstall = e => e.waitUntil(caches.open(cacheName).then(cache=>cache.addAll(shell)).then(()=>self.skipWaiting()))
 self.onactivate = e => e.waitUntil((async()=>{
@@ -8,7 +12,7 @@ self.onactivate = e => e.waitUntil((async()=>{
   await self.clients.claim()
 })())
 self.onfetch = e => {
-  if (e.request.method !== 'GET' || !known.has(e.request.url)) return
+  if (e.request.method !== 'GET' || !known.has(e.request.url) || e.request.headers.has('Authorization')) return
   e.respondWith((async()=>{
     const cache=await caches.open(cacheName)
     try {
