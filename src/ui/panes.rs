@@ -253,7 +253,7 @@ impl Workspace {
             Action::Close => self.unpin(self.library.current),
             Action::Split(vertical) => {
                 if self.library.current.is_none() {
-                    self.dialog.active = Some(Dialog::Quick);
+                    self.open_dialog(Dialog::Quick, cx);
                     return;
                 }
                 let next = self

@@ -3,6 +3,7 @@ use super::*;
 use crate::ui::settings::shortcuts::Binding;
 #[derive(Default)]
 pub(super) struct State {
+    pub(super) loading_project: bool,
     pub(super) available: Vec<&'static str>,
     pub(super) launchers: std::collections::HashMap<String, PathBuf>,
 }

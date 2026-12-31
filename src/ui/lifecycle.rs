@@ -134,7 +134,13 @@ impl Workspace {
     }
     pub(super) fn send(&mut self, cmd: Cmd) {
         use std::sync::mpsc::TrySendError;
+        // A launcher reopened by the worktree picker must not start in the
+        // previous checkout while the selected directory is being inspected.
+        let switching = matches!(cmd, Cmd::Inspect(_) | Cmd::Create(..));
         let Err(error) = self.tx.try_send(cmd) else {
+            if switching {
+                self.launcher.loading_project = true;
+            }
             return;
         };
         // Backpressure on an unrelated command must not cancel a pending edit or preview.
@@ -174,6 +180,7 @@ impl Workspace {
     pub(super) fn operation_failed(&mut self, message: String) {
         self.error = Some(message);
         self.note_failed();
+        self.launcher.loading_project = false;
         self.busy = false;
         self.checking = false;
         self.inspector.pending = None;

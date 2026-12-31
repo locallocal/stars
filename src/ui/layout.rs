@@ -127,7 +127,12 @@ impl Render for Workspace {
                 d.child(self.resize_capture(width, cx))
             })
             .children(self.notification_overlay(cx))
-            .children(self.dialog.active.as_ref().map(|d| self.modal(d, cx)))
+            .children(
+                self.dialog
+                    .active
+                    .as_ref()
+                    .map(|d| self.modal(d, viewport, cx)),
+            )
             .children(self.error.as_ref().map(|err| {
                 self.button("error", Act::Acknowledge, cx)
                     .absolute()

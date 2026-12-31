@@ -35,6 +35,8 @@ impl Workspace {
                     .filter(|c| !c.is_control() || *c == '\n')
                     .take(count),
             )
+        } else if matches!(self.dialog.active, Some(Dialog::Quick)) {
+            self.quick_text(text);
         } else if matches!(
             self.dialog.active,
             Some(
@@ -95,9 +97,14 @@ impl Workspace {
             return;
         }
         if self.dialog.active.is_some() {
-            if matches!(self.dialog.active, Some(Dialog::Field(..)))
-                && self.dialog.form.edit(key, cmd)
-            {
+            let handled = match self.dialog.active {
+                Some(Dialog::Field(..)) => self.dialog.form.edit(key, cmd),
+                // Windows can report printable AltGr input as Ctrl+Alt.
+                Some(Dialog::Quick) if m.control && m.alt && k.key_char.is_some() => return,
+                Some(Dialog::Quick) => self.quick_key(k, window, cx),
+                _ => false,
+            };
+            if handled {
                 cx.stop_propagation();
                 cx.notify();
                 return;
@@ -111,29 +118,6 @@ impl Workspace {
                     self.typed("\n")
                 }
                 "enter" => self.apply(Act::Submit, window, cx),
-                "left" | "up" | "down" | "right"
-                    if matches!(self.dialog.active, Some(Dialog::Quick)) =>
-                {
-                    self.dialog.index = (self.dialog.index
-                        + if matches!(key, "left" | "up") {
-                            AGENTS.len() - 1
-                        } else {
-                            1
-                        })
-                        % AGENTS.len()
-                }
-                digit
-                    if matches!(self.dialog.active, Some(Dialog::Quick))
-                        && digit.len() == 1
-                        && digit.as_bytes()[0].is_ascii_digit() =>
-                {
-                    let digit = usize::from(digit.as_bytes()[0] - b'0');
-                    let index = if digit == 0 { 9 } else { digit - 1 };
-                    if index < AGENTS.len() {
-                        self.dialog.index = index;
-                        self.apply(Act::Submit, window, cx);
-                    }
-                }
                 "c" | "x" if cmd && matches!(self.dialog.active, Some(Dialog::Field(..))) => {
                     cx.write_to_clipboard(ClipboardItem::new_string(self.dialog.form.text.clone()));
                     if key == "x" && self.dialog.form.all {
@@ -427,6 +411,9 @@ impl EntityInputHandler for Workspace {
         cx: &mut Cx,
     ) {
         self.marked = s.replace(['\n', '\r'], "");
+        if matches!(self.dialog.active, Some(Dialog::Quick)) && !self.marked.is_empty() {
+            self.dialog.quick_search = true;
+        }
         cx.notify();
     }
     fn bounds_for_range(
