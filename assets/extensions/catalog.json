@@ -1,0 +1,10 @@
+[
+  {"id":"stars.change-dock","name":"Change Dock","version":"1.0.0","author":"Stars","description":"并排核查 Git 变更、增删行数和未解决的批注。","permissions":["workspace.read"],"content":{"kind":"panel","sections":["overview","changes","notes"]}},
+  {"id":"stars.sessions","name":"Agent Pulse","version":"1.0.0","author":"Stars","description":"查看活动会话、运行状态和用量。","permissions":["status.observe"],"content":{"kind":"panel","sections":["sessions","usage"]}},
+  {"id":"stars.languages","name":"Project Atlas","version":"1.0.0","author":"Stars","description":"按文件类型汇总当前项目的文件分布。","permissions":["workspace.read"],"content":{"kind":"panel","sections":["overview","file_types"]}},
+  {"id":"stars.history","name":"Git Timeline","version":"1.0.0","author":"Stars","description":"读取本地 Git 历史中最近十条提交摘要。","permissions":["workspace.read","terminal.execute"],"content":{"kind":"adapter","tool":"git_history"}},
+  {"id":"stars.ripgrep","name":"ripgrep · Rust","version":"1.0.0","author":"Stars","description":"用本地 ripgrep 列出 Rust 源文件。","permissions":["workspace.read","terminal.execute"],"content":{"kind":"adapter","tool":"rust_sources"}},
+  {"id":"stars.signal","name":"Signal","version":"1.0.0","author":"Stars","description":"发送一条仅包含固定文本的桌面通知。","permissions":["notifications.send"],"content":{"kind":"adapter","tool":"notify"}},
+  {"id":"stars.orchid","name":"Night Orchid","version":"1.0.0","author":"Stars","description":"紫色高对比度界面与纯色代码底。","permissions":[],"content":{"kind":"theme","colors":["#110E1F","#201736","#100A17","#F7F1FF","#ECABFF"]}},
+  {"id":"stars.fr-nav","name":"Français · Navigation","version":"1.0.0","author":"Stars","description":"法语导航示例，其余文案沿用英文。","permissions":[],"content":{"kind":"language","base":"en","messages":{"项目":"Projets","竞速":"Course","主题":"Thèmes","语言":"Langue","Files":"Fichiers","任务":"Tâches","星使":"Bots","插件市场":"Extensions","星阵编排":"Orchestration","观星台":"Observatoire"}}}
+]

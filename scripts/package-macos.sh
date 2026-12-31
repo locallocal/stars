@@ -17,7 +17,7 @@ esac
 target=${CARGO_TARGET_DIR:-target}
 if [[ -n ${CARGO_BUILD_TARGET:-} ]]; then target="$target/$CARGO_BUILD_TARGET"; fi
 binary="$target/$profile/stars"
-if [[ "$profile" == release || ! -x "$binary" || Cargo.toml -nt "$binary" || Cargo.lock -nt "$binary" || build.rs -nt "$binary" || -n $(find src preview -type f -newer "$binary" -print -quit 2>/dev/null) ]]; then
+if [[ "$profile" == release || ! -x "$binary" || Cargo.toml -nt "$binary" || Cargo.lock -nt "$binary" || build.rs -nt "$binary" || -n $(find src preview mobile/web assets -type f -newer "$binary" -print -quit 2>/dev/null) ]]; then
     if ! command -v cargo >/dev/null && [[ -x .local/cargo/bin/cargo ]]; then
         export CARGO_HOME="$PWD/.local/cargo" RUSTUP_HOME="$PWD/.local/rustup"
         export PATH="$CARGO_HOME/bin:$PATH"
@@ -62,6 +62,7 @@ app="$stage/Stars.app"
 plist="$app/Contents/Info.plist"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Helpers"
 install -m 755 "$binary" "$app/Contents/MacOS/Stars"
+ln -s ../MacOS/Stars "$app/Contents/Helpers/starsd"
 # Build the independent host from the same sources, including when packaging
 # a prebuilt debug binary from another machine or Cargo target directory.
 arch=$(lipo -archs "$binary")
@@ -69,6 +70,17 @@ arch=$(lipo -archs "$binary")
 helper="$app/Contents/Helpers/StarsPreview"
 xcrun --sdk macosx swiftc -swift-version 5 -target "$arch-apple-macosx13.0" -O \
     -module-cache-path "$stage/swift-modules" preview/*.swift -o "$helper"
+if [[ -n ${STARS_OTHER_ARCH_BINARY:-} ]]; then
+    other=$(lipo -archs "$STARS_OTHER_ARCH_BINARY")
+    [[ ( "$arch" == arm64 && "$other" == x86_64 ) || ( "$arch" == x86_64 && "$other" == arm64 ) ]] ||
+        { echo 'Expected two different Mac architectures.' >&2; exit 1; }
+    xcrun --sdk macosx swiftc -swift-version 5 -target "$other-apple-macosx13.0" -O \
+        -module-cache-path "$stage/swift-modules" preview/*.swift -o "$stage/preview-other"
+    lipo -create "$helper" "$stage/preview-other" -output "$stage/universal-preview"
+    mv "$stage/universal-preview" "$helper"
+    lipo -create "$binary" "$STARS_OTHER_ARCH_BINARY" -output "$app/Contents/MacOS/Stars"
+    for cpu in arm64 x86_64; do lipo "$app/Contents/MacOS/Stars" -verify_arch "$cpu"; done
+fi
 codesign --force --sign - --timestamp=none "$helper"
 codesign --verify --strict "$helper"
 cat > "$plist" <<PLIST

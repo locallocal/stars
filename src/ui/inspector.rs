@@ -192,7 +192,12 @@ impl Workspace {
             );
         }
         drawer = drawer.child(tabs.child(self.glyph("refresh", "reload", Act::Refresh, cx)));
-        if self.panel == "prompts" {
+        if let Some(extra) = self.extension_tabs(cx) {
+            drawer = drawer.child(extra);
+        }
+        if self.panel == "extensions" {
+            drawer = drawer.child(self.extension_panel(cx));
+        } else if self.panel == "prompts" {
             drawer = drawer.child(self.prompts(cx));
         } else if self.panel == "browser" {
             drawer = drawer.child(self.browser_panel(cx));

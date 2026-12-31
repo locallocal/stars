@@ -3,3 +3,8 @@
 /dist/
 .DS_Store
 *.sqlite*
+
+/bridge/node_modules/
+/bridge/.env*
+/bridge/.tokens/
+/.pnpm-store/

@@ -18,12 +18,18 @@ use std::{
     time::Duration,
 };
 
-pub const PRIVATE: [&str; 5] = [
+pub const PRIVATE: [&str; 11] = [
     "STARS_GITHUB_TOKEN",
     "STARS_LINEAR_KEY",
     "STARS_JIRA_TOKEN",
     "STARS_JIRA_EMAIL",
     "STARS_WEBHOOK_TOKEN",
+    "STARS_SLACK_BOT_TOKEN",
+    "STARS_SLACK_APP_TOKEN",
+    "STARS_FEISHU_APP_SECRET",
+    "STARS_WECOM_SECRET",
+    "STARS_BRIDGE_TOKEN",
+    "STARS_BRIDGE_CODE",
 ];
 pub const KINDS: [&str; 5] = [
     "github.pr",
@@ -44,7 +50,7 @@ pub struct Item {
     pub body: String,
     pub url: String,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
     Github,
     Linear,

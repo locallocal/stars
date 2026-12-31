@@ -120,6 +120,9 @@ impl Workspace {
                     self.query.clear();
                     self.index = 0;
                 }
+                "tab" if matches!(self.dialog, Some(Dialog::Jump)) => {
+                    self.apply(Act::JumpFilter, window, cx)
+                }
                 "down" | "up" if matches!(self.dialog, Some(Dialog::Jump)) => {
                     let n = self.results().len().max(1);
                     self.index = (self.index + if key == "up" { n - 1 } else { 1 }) % n;
@@ -359,7 +362,8 @@ impl Workspace {
                 for (y, row) in frame.rows.iter().enumerate() {
                     for span in &row.spans {
                         if span.bg != CODE {
-                            window.paint_quad(fill(rect(span.x, y, span.width), rgb(span.bg)));
+                            window
+                                .paint_quad(fill(rect(span.x, y, span.width), gpui::rgb(span.bg)));
                         }
                     }
                     if let Some(((a, b), (c, d))) = selection
@@ -386,7 +390,8 @@ impl Workspace {
                         let run = TextRun {
                             len: text.len(),
                             font: face,
-                            color: rgb(span.fg).into(),
+                            color: gpui::rgb(crate::extensions::themes::terminal(span.fg, span.bg))
+                                .into(),
                             background_color: None,
                             underline: span.underline.then(|| UnderlineStyle {
                                 color: None,

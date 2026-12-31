@@ -340,6 +340,11 @@ impl Workspace {
                 self.stage_feedback(report);
             }
             Send => {
+                if self.hosts.name(id).is_some() {
+                    self.error = Some("请在目标终端核对当前连接并直接输入".into());
+                    cx.notify();
+                    return;
+                }
                 if self
                     .active()
                     .is_none_or(|s| s.pid.is_none() || s.agent == "shell")
@@ -586,9 +591,9 @@ impl Workspace {
                             .child(label(preset(&s.agent).name, MAIN, 15.)),
                     )
                     .child(div().text_color(rgb(SUB)).child(if s.pid.is_some() {
-                        "等待原生日志。终端输出和提示会同步显示在下方。"
+                        "等待原生日志。终端输出和提示会同步显示在下方。".ui_text()
                     } else {
-                        "未找到可回看的对话，可重新启动进程。"
+                        "未找到可回看的对话，可重新启动进程。".ui_text()
                     })),
             );
         }
@@ -675,7 +680,7 @@ impl Workspace {
         }
         let empty = editor.text.is_empty() && self.marked.is_empty();
         let text = if empty {
-            "输入消息，@ 文件，@# 符号…".into()
+            "输入消息，@ 文件，@# 符号…".ui_text().to_string()
         } else {
             let (l, r) = editor.text.split_at(editor.at);
             format!(

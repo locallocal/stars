@@ -307,7 +307,7 @@ impl Workspace {
         let mut panel=col().id("browser-inspector").flex_1().min_h_0().overflow_y_scroll().p(px(14.)).gap(px(11.))
             .child(row().gap(px(7.)).child(icon("browser",BLUE,15.)).child(label("预览与 Design Mode",MAIN,13.)))
             .child(self.button("local-address",Act::Modal(Dialog::Address),cx).h(px(36.)).bg(rgb(CODE)).border_1().border_color(rgb(LINE))
-                .child(mono(if self.address.is_empty(){"输入 localhost 地址…".to_string()}else{self.address.clone()},if self.address.is_empty(){MUTED}else{MAIN},11.).truncate()).child(grow()).child(icon("open",SUB,13.)))
+                .child(mono(if self.address.is_empty(){"输入 localhost 地址…".ui_text().to_string()}else{self.address.clone()},if self.address.is_empty(){MUTED}else{MAIN},11.).truncate()).child(grow()).child(icon("open",SUB,13.)))
             .child(row().gap(px(7.)).child(self.button("show-host",if self.address.is_empty(){Act::Modal(Dialog::Address)}else{Act::Browser(self.address.clone())},cx).bg(rgb(RAISED)).flex_1().justify_center().child(label("打开浮窗",GOLD,12.))).child(self.button("close-host",Act::HideBrowser,cx).child(label("关闭浮窗",SUB,12.))))
             .child(div().text_color(rgb(SUB)).text_size(px(12.)).child("在浮窗启用 Design，选择页面元素。确认后，选择器、结构、样式和截图路径将加入 Chat 草稿。"));
         if let Some(text) = &self.picked {

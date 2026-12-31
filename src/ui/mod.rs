@@ -1,12 +1,15 @@
 mod bots;
 mod chat;
 mod deck;
+mod extensions;
+mod hosts;
 mod issues;
 mod notes;
 mod observatory;
 mod panels;
 mod panes;
 mod race;
+mod remote;
 mod runs;
 use crate::{
     ledger::{Bucket, Limits, Link, Profile},
@@ -37,20 +40,13 @@ use std::{
 };
 
 actions!(stars, [Quit]);
-const CANVAS: u32 = 0x0b0d14;
-const SIDE: u32 = 0x0e111b;
-const CODE: u32 = 0x0d1018;
-const SURFACE: u32 = 0x121622;
-const RAISED: u32 = 0x181e2e;
-const BORDER: u32 = 0x1e2436;
-const LINE: u32 = 0x2d3650;
-const MAIN: u32 = 0xeef2ff;
-const SUB: u32 = 0x94a3b8;
-const MUTED: u32 = 0x7d8ca6;
-const GOLD: u32 = 0xf5a623;
-const BLUE: u32 = 0x38bdf8;
-const GREEN: u32 = 0x34d399;
-const RED: u32 = 0xf87171;
+use crate::extensions::themes::{
+    BLUE, BORDER, CANVAS, CODE, GOLD, GREEN, LINE, MAIN, MUTED, RAISED, RED, SIDE, SUB, SURFACE,
+};
+
+fn rgb(value: u32) -> Rgba {
+    gpui::rgb(crate::extensions::themes::color(value))
+}
 const MONO: &str = if cfg!(target_os = "macos") {
     "Menlo"
 } else if cfg!(windows) {
@@ -82,15 +78,29 @@ fn icon(name: &'static str, color: u32, n: f32) -> Svg {
         .flex_shrink_0()
         .text_color(rgb(color))
 }
+/// Owned strings are user or project data unless explicitly translated.
+trait UiText: Into<SharedString> {
+    fn ui_text(self) -> SharedString {
+        let value = self.into();
+        if let ArcCow::Borrowed(key) = &*value
+            && let Some(text) = crate::extensions::locale::translate(key)
+        {
+            return text.into();
+        }
+        value
+    }
+}
+impl<T: Into<SharedString>> UiText for T {}
 fn label(t: impl Into<SharedString>, color: u32, n: f32) -> Div {
     div()
         .text_size(px(n))
         .text_color(rgb(color))
         .whitespace_nowrap()
-        .child(t.into())
+        .child(t.ui_text())
 }
 fn mono(t: impl Into<SharedString>, color: u32, n: f32) -> Div {
-    label(t, color, n).font_family(MONO)
+    let value: SharedString = t.into();
+    label(value, color, n).font_family(MONO)
 }
 fn dot(color: u32) -> Div {
     div()
@@ -100,7 +110,8 @@ fn dot(color: u32) -> Div {
         .bg(rgb(color))
 }
 fn tag(t: impl Into<SharedString>) -> Div {
-    mono(t, SUB, 10.)
+    label(t, SUB, 10.)
+        .font_family(MONO)
         .px(px(5.))
         .line_height(px(17.))
         .rounded(px(4.))
@@ -151,6 +162,9 @@ fn compact(n: u64) -> String {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Deck {
+    Hosts,
+    Extensions,
+    Remote,
     Runs,
     Race,
     Bots,
@@ -158,6 +172,8 @@ enum Deck {
 }
 #[derive(Clone)]
 enum Field {
+    Hosts(hosts::Action),
+    Extensions(extensions::Action),
     Runs(runs::Action),
     Bots(bots::Action),
     Race(race::Action),
@@ -188,7 +204,11 @@ enum Dialog {
 }
 #[derive(Clone)]
 enum Act {
+    Remote(crate::remote::Request),
+    JumpFilter,
     Deck(Option<Deck>),
+    Hosts(hosts::Action),
+    Extensions(extensions::Action),
     Runs(runs::Action),
     Race(race::Action),
     Bots(bots::Action),
@@ -243,6 +263,10 @@ struct Preview {
 
 pub struct Workspace {
     deck: Option<Deck>,
+    hosts: hosts::State,
+    extensions: extensions::State,
+    remote: crate::remote::Status,
+    jump_filter: usize,
     run_preview: Option<(i64, String)>,
     run_bounds: Rc<Cell<Option<[f64; 4]>>>,
     form: chat::Editor,
@@ -251,6 +275,7 @@ pub struct Workspace {
     bots: bots::State,
     race: race::State,
     issues: issues::State,
+    issue_cache: HashMap<(PathBuf, crate::integrations::Source), Vec<crate::integrations::Item>>,
     panes: panes::State,
     pinned: HashMap<i64, (Preview, UniformListScrollHandle)>,
     disconnected: bool,
@@ -374,6 +399,10 @@ impl Workspace {
         Self {
             term_font,
             deck: None,
+            hosts: Default::default(),
+            extensions: Default::default(),
+            remote: Default::default(),
+            jump_filter: 0,
             run_preview: None,
             run_bounds: Default::default(),
             form: Default::default(),
@@ -382,6 +411,7 @@ impl Workspace {
             bots: Default::default(),
             race: Default::default(),
             issues: Default::default(),
+            issue_cache: Default::default(),
             panes: Default::default(),
             pinned: Default::default(),
             disconnected: false,
@@ -499,6 +529,8 @@ impl Workspace {
                     self.error = Some(e);
                 }
             }
+            Update::Hosts(e) => self.hosts_event(e, cx),
+            Update::Remote(e) => self.remote = e,
             Update::Runs(e) => self.runs_event(e, cx),
             Update::Bots(e) => self.bots_event(e, cx),
             Update::Race(e) => self.race_event(e, cx),
@@ -815,6 +847,16 @@ impl Workspace {
                 self.deck = d;
                 self.obs.visible = false;
             }
+            Hosts(a) => {
+                self.dialog = None;
+                self.hosts_action(a, cx);
+            }
+            Extensions(a) => self.extensions_action(a, cx),
+            Remote(r) => self.send(Cmd::Remote(r)),
+            JumpFilter => {
+                self.jump_filter = (self.jump_filter + 1) % launcher::FILTERS.len();
+                self.index = 0;
+            }
             Runs(a) => self.runs_action(a, cx),
             Race(a) => self.race_action(a, cx),
             Bots(a) => {
@@ -968,6 +1010,7 @@ impl Workspace {
                 self.rebuild_tree();
             }
             Modal(d) => {
+                self.jump_filter = 0;
                 self.query.clear();
                 self.marked.clear();
                 self.index = 0;
@@ -1001,6 +1044,8 @@ impl Workspace {
                     let value = self.form.text.clone();
                     self.dialog = None;
                     match f {
+                        Field::Hosts(a) => self.hosts_field(a, value, cx),
+                        Field::Extensions(a) => self.extensions_field(a, value, cx),
                         Field::Runs(a) => self.runs_field(a, value, cx),
                         Field::Race(a) => self.race_field(a, value, cx),
                         Field::Bots(a) => self.bots_field(a, value, cx),

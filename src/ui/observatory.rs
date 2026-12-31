@@ -960,78 +960,6 @@ impl Workspace {
             .child(list)
     }
 
-    fn host(&self) -> Div {
-        let host = match std::env::consts::OS {
-            "macos" => "本机 Mac",
-            "windows" => "本机 Windows",
-            "linux" => "本机 Linux",
-            _ => "本地设备",
-        };
-        let roots: BTreeSet<_> = self
-            .sessions
-            .iter()
-            .filter(|s| s.pid.is_some())
-            .map(|s| s.root.as_path())
-            .collect();
-        let mut body = panel().flex_1().child(
-            row()
-                .gap(px(8.))
-                .child(icon("cpu", BLUE, 16.))
-                .child(heading(host))
-                .child(grow())
-                .child(dot(GREEN))
-                .child(label("在线", GREEN, 11.)),
-        );
-        let (cpu, mem) = self
-            .health
-            .last()
-            .map_or(("—".into(), "—".into()), |(cpu, mem)| {
-                (format!("{cpu:.1}%"), format!("{mem:.1} GB"))
-            });
-        let history = self.health.clone();
-        let graph = canvas(
-            |_, _, _| (),
-            move |a, _, window, _| {
-                if history.len() < 2 {
-                    return;
-                }
-                let mut path = PathBuilder::stroke(px(1.6));
-                for (i, (v, _)) in history.iter().enumerate() {
-                    let point = point(
-                        a.left() + a.size.width * (i as f32 / (history.len() - 1) as f32),
-                        a.bottom() - a.size.height * (v / 100.).clamp(0.03, 0.97),
-                    );
-                    if i == 0 {
-                        path.move_to(point)
-                    } else {
-                        path.line_to(point)
-                    }
-                }
-                if let Ok(p) = path.build() {
-                    window.paint_path(p, rgb(GREEN));
-                }
-            },
-        )
-        .flex_1()
-        .h(px(36.));
-        body = body.child(
-            row()
-                .gap(px(14.))
-                .child(mono(format!("CPU {cpu}"), MAIN, 13.))
-                .child(mono(format!("MEM {mem}"), SUB, 12.))
-                .child(graph),
-        );
-        body.child(label(
-            format!(
-                "{} 个活动目录  ·  {} 个运行中会话",
-                roots.len(),
-                self.running()
-            ),
-            SUB,
-            11.,
-        ))
-    }
-
     pub(super) fn observatory(&self, width: f32, _height: f32, cx: &Cx) -> AnyElement {
         let r = Report::new(&self.buckets, &self.obs, Local::now().date_naive());
         let narrow = width < 960.;
@@ -1113,8 +1041,8 @@ impl Workspace {
                 .flex_row()
                 .gap(px(14.))
                 .flex_shrink_0()
-                .child(self.host())
-                .child(ticket),
+                .child(self.fleet_strip(cx).flex_1().min_w_0())
+                .child(ticket.max_w(px(355.))),
         )
         .into_any_element()
     }

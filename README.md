@@ -1,10 +1,10 @@
-# Stars · v0.6 RC
+# Stars · v1.0 GA
 
-Stars 把本地 Shell 和多个 CLI Agent 放进同一个原生桌面窗口。可以在左栏切换会话，在中间操作终端，在右侧查看文件和 Git 变更。工作范围依据《Stars 功能设计文档》5.2 的前三个阶段，布局参考《Stars UI 设计文档》第 3、4 节和 [One](https://one.stormzhang.com/)。
+Stars 把本地 Shell 和多个 CLI Agent 放进同一个原生桌面窗口。可以在左栏切换会话，在中间操作终端，在右侧查看文件和 Git 变更。工作范围依据《Stars 功能设计文档》5.2 的四个阶段，布局参考《Stars UI 设计文档》第 3、4 节和 [One](https://one.stormzhang.com/)。
 
 ## 第一次打开
 
-当前发布包面向 Apple Silicon，构建目标为 macOS 13.0 及以上。双击 `dist/Stars.app`，或在项目根目录执行以下命令。
+当前通用本地包面向 Apple Silicon 与 Intel，构建目标为 macOS 13.0 及以上。双击 `dist/Stars.app`，或在项目根目录执行以下命令。
 
 ```sh
 open dist/Stars.app
@@ -24,7 +24,24 @@ open dist/Stars.app
 
 退出后重新打开，历史会话以休眠记录列出。有可用日志时，点击休眠记录可先回看对话。重新启动会在原目录创建新进程并开始新的用量计数。对话续接由相应 CLI 管理。单独关闭会话会移除该条索引。移除项目保留磁盘目录、Git 分支和工作树。
 
-## v0.6 RC 操作指南
+## v1.0 GA 新入口
+
+| 入口 | 功能 |
+| --- | --- |
+| [主机](docs/hosts.md) | 按项目或 Worktree 绑定 SSH、远程 starsd、临时 Docker 容器或云启动器，在观星台查看在线会话和资源 |
+| [接管](docs/remote.md) | 启用本机服务，生成一次性配对码，查看或撤销设备。无头主机可单独运行 starsd |
+| [伴侣](docs/companion.md) | 用 iOS、Android 或 PWA 查看动态、答复星使、处理决策、审阅暂存 Diff 后提交。支持可选 Web Push |
+| [消息桥接](docs/bridge.md) | 将企业微信、Slack 或飞书的指定会话与成员绑定到工作台，派发任务并审批 |
+| [扩展](docs/extensions.md) | 16 套主题、六语言即时切换、内置社区目录与本地导入。按权限安装主题、语言包、检视面板和工具适配器 |
+| ⌘K | 模糊查找主机、工作树、会话、Bot、当前项目已加载的 GitHub / Linear 工单和快捷操作。Tab 切换分类，@ 只搜索星使 |
+
+### 在本机试用伴侣
+
+启动桌面端，点「接管 → 开启服务 → 生成配对码」。在同一台电脑的浏览器打开 <http://127.0.0.1:7827/>，输入 8 位数字。手机连接需使用[私网 HTTPS 入口](docs/remote.md)。需要合盖后任务继续运行时，在另一台常开设备上启动 `stars daemon`，从「主机」连接该设备。接管只在显式启用后监听端口。
+
+[构建与验收](docs/release.md)列出了本地安装包、正式签名流程、Windows 和 Linux 构建方式及尚未完成实机验证的部分。
+
+## 工作台操作指南
 
 | 入口 | 可以做什么 |
 | --- | --- |
@@ -61,7 +78,7 @@ stars worktree create --name docs-review --agent codex --prompt '只读检查文
 stars preview open http://localhost:3000 --screenshot
 ```
 
-RC 使用同一用户、同一数据目录下的 Unix socket，只有一个桌面实例可拥有调度器。Stars 内的 Agent 会收到 `STARS_CLI`、`STARS_SESSION_ID`、`STARS_EVENT_SOCKET` 和 `STARS_CONTROL_SOCKET`。使用 `stars worker heartbeat '45% 已完成接口检查'`、`stars worker question '需要确认的问题'`、`stars worker done '核验结果'` 回报。自动化任务要求 CLI 允许该调用。终端写入成功不能证明模型已接受任务，首次登录、仓库信任和 CLI 自身的权限确认仍需人工处理。人工在首条自动输入前接管终端会取消本次自动输入。
+Unix 使用用户私有套接字，Windows 使用本机命名管道。一个数据目录由一个桌面实例或守护进程拥有调度器。Stars 内的 Agent 会收到 `STARS_CLI`、`STARS_SESSION_ID`、`STARS_EVENT_SOCKET` 和 `STARS_CONTROL_SOCKET`。使用 `stars worker heartbeat '45% 已完成接口检查'`、`stars worker question '需要确认的问题'`、`stars worker done '核验结果'` 回报。自动化任务要求 CLI 允许该调用。终端写入成功不能证明模型已接受任务，首次登录、仓库信任和 CLI 自身的权限确认仍需人工处理。人工在首条自动输入前接管终端会取消本次自动输入。
 
 ### stars.yaml 项目配方
 
@@ -84,7 +101,7 @@ setup:
 
 ### 运行与权限
 
-调度在桌面端运行时生效。退出后未完成的编排需检查状态再恢复。门禁在派发前生效，既有进程仍按本机账号权限执行。工作树、账号隔离和 CLI 来源标记无法约束同一系统用户下的恶意程序。请只为可信仓库和已核验的任务启用自动化。移动端审批与远程服务留在 v1.0 范围。
+调度在桌面端或守护进程运行时生效。退出后未完成的编排需检查状态再恢复。门禁在派发前生效，既有进程仍按本机账号权限执行。工作树、账号隔离和 CLI 来源标记无法约束同一系统用户下的恶意程序。请只为可信仓库和已核验的任务启用自动化。移动端审批见[接管说明](docs/remote.md)。
 
 
 ## 日常开发与审阅
@@ -147,7 +164,7 @@ Stars 通过独立 PTY 启动用户安装的可执行程序。登录、模型请
 | ⌘⇧W | 将运行中的终端拆至独立窗口 |
 | ⌘⇧O | 打开观星台 |
 | ⌥Space | 星轨快启器，方向键和回车或数字 1–0 启动 |
-| ⌘K | 搜索命令、会话、项目与文件，方向键选择，回车打开 |
+| ⌘K | 搜索主机、Bot、工单、命令、会话与文件，Tab 分类，回车打开 |
 | ⌘. | 切换到下一个运行中的会话 |
 | ⌘\ / ⌘D | 收起或展开左侧栏 / 右侧抽屉 |
 | ⌘R | 刷新文件、变更和当前预览 |
@@ -162,8 +179,8 @@ TUI 接管鼠标时可按住 Shift 拖选终端文字。若 Shell 主题使用�
 
 - **L1 终端信号**解析 OSC 133、633 和 9;4。状态取决于程序实际发出的信号。顶栏采用固定宽度的等宽数字槽位，同时显示系统 CPU 和内存用量。
 - **L2 本地日志**默认识别 Codex、Claude Code、Kimi Code 和 Pi 的原生会话文件，按偏移量增量读取。可用 `STARS_<大写程序名>_LOG_DIR` 指定含兼容 JSONL 的绝对目录。需要匹配工作目录、会话标识和支持的用量字段。其余预设默认使用 L1。缺失数据保留为空，金额仅来自日志中报告的费用。同类 CLI 在同一目录同时启动时，日志归属可能有歧义，建议使用不同工作树。
-- **可选本地事件**支持 Unix 数据报。每个 Agent 会话可从环境变量 `STARS_EVENT_SOCKET` 读取独立套接字路径。自有适配器可发送不超过 32 KiB 的 UTF-8 JSON，例如 `{"type":"tool_result","title":"Test","text":"通过","elapsed_ms":820}`。支持 tool、tool_start、tool_result、approval、diff 和 status。worker_done、heartbeat、question、waiting_user 还会进入对应任务的状态处理，完成事件可能启动下游任务。Stars 不修改第三方 CLI 的 Hook 配置。
-- **本地存储**使用 SQLite WAL。默认数据库为 `~/Library/Application Support/dev.Stars.Stars/stars.sqlite3`，支持通过 `STARS_DATA_DIR` 指定其他目录。保存项目、启动器路径、账号别名、会话关系、日志路径、预览地址、批注和聚合指标。移除项目会删除其本地会话、批注与用量索引，保留源文件、Worktree 和官方日志。终端滚动缓冲在内存中，Stars 不将终端输出或普通会话正文写入数据库。为支持恢复，RC 另行保留 Run 目标、任务说明、人工指示、最近 96 条脱敏汇报、竞速元数据与验证成绩、Bot 计划与任务摘要。SOUL.md 和 MEMORY.md 在本机单独存储。移除项目索引前应暂停相关计划，自动化记录单独管理。
+- **可选本地事件**支持 Unix 数据报和 Windows 命名管道。每个 Agent 会话可从环境变量 `STARS_EVENT_SOCKET` 读取独立套接字路径。自有适配器可发送不超过 32 KiB 的 UTF-8 JSON，例如 `{"type":"tool_result","title":"Test","text":"通过","elapsed_ms":820}`。支持 tool、tool_start、tool_result、approval、diff 和 status。worker_done、heartbeat、question、waiting_user 还会进入对应任务的状态处理，完成事件可能启动下游任务。Stars 不修改第三方 CLI 的 Hook 配置。
+- **本地存储**使用 SQLite WAL。默认数据库为 `~/Library/Application Support/dev.Stars.Stars/stars.sqlite3`，支持通过 `STARS_DATA_DIR` 指定其他目录。保存项目、主机绑定、配对令牌摘要、可选推送订阅、启动器路径、账号别名、会话关系、日志路径、预览地址、批注和聚合指标。移除项目会删除其本地会话、批注与用量索引，保留源文件、Worktree 和官方日志。终端滚动缓冲在内存中，Stars 不将终端输出或普通会话正文写入数据库。为支持恢复，另行保留 Run 目标、任务说明、人工指示、最近 96 条脱敏汇报、竞速元数据与验证成绩、Bot 计划与任务摘要。SOUL.md 和 MEMORY.md 在本机单独存储。移除项目索引前应暂停相关计划，自动化记录单独管理。
 - **预览保护**拒绝越界路径、软链接和已知敏感文件。单个文本文件和普通补丁的预览上限为 512 KiB，文件列表上限为 20,000 项。凭证脱敏覆盖常见 API 密钥、认证头、代理账密等模式，无法识别所有自定义秘密格式。请只运行可信程序。工作树隔离代码目录，进程仍使用当前用户权限。
 
 ## 从源码构建
@@ -180,6 +197,9 @@ codesign --verify --strict --verbose=2 dist/Stars.app
 
 | 源码 | 责任 |
 | --- | --- |
+| `src/hosts.rs`、`src/cli/attach.rs` | 主机舰队与远程终端 |
+| `src/remote.rs`、`mobile/`、`bridge/` | 接管 API、伴侣应用和消息通道 |
+| `src/extensions.rs`、`assets/extensions/` | 主题、词典、插件清单和适配器 |
 | `src/main.rs`、`src/ui/` | GPUI 原生窗口、三栏布局、输入法、命令面板、文件预览 |
 | `src/engine.rs` | 后台会话管理、事件通道、快照和独立 Git 工作线程 |
 | `src/pty.rs`、`src/vt.rs` | portable-pty 子进程、端口检查、Ghostty VT 状态与按键编码 |
@@ -211,6 +231,6 @@ STARS_TEST_PREVIEW="$PWD/dist/Stars.app/Contents/Helpers/StarsPreview" \
 cargo test --locked --offline -- --include-ignored
 ```
 
-本机 macOS arm64 共通过 92 项测试。覆盖旧库升级、十个 PTY、中文输入、窗格与副窗移交、DAG 与决策门禁、竞速采纳、计划与收件箱、授权配方、本地 Webhook、临时 Git 仓库及真实离屏 WebKit 截图。回环监听和 Unix socket 需要运行环境允许本机通信。Codex 只进行版本查询，多 Agent 任务使用本地替身。
+本机 macOS arm64 共通过 115 项测试。覆盖旧库升级、十个 PTY、中文输入、窗格与副窗移交、DAG 与决策门禁、竞速采纳、计划与收件箱、授权配方、本地 Webhook、临时 Git 仓库及真实离屏 WebKit 截图。回环监听和 Unix socket 需要运行环境允许本机通信。Codex 只进行版本查询，多 Agent 任务使用本地替身。
 
 GPUI 界面使用测试窗口，未在可见桌面逐项复核跨显示器拖动、窗口遮挡或鼠标悬停。第三方 API 使用离线样例验证，未通过真实模型、任务平台账号或远端 PR 写操作验收。Linux、Windows 和 120 Hz 性能尚未实机验证。

@@ -5,6 +5,7 @@ use crate::integrations::{Event, Item, Request, Source};
 pub(super) enum Action {
     Load(Source),
     Pick(usize),
+    Jump(Source, usize),
     Agent(&'static str),
     Create,
     Draft,
@@ -33,13 +34,30 @@ impl Default for State {
     }
 }
 impl Workspace {
+    pub(super) fn jump_issues(&self) -> Vec<(String, Act)> {
+        self.issue_cache
+            .iter()
+            .filter(|((root, _), _)| self.root().as_ref() == Some(root))
+            .flat_map(|((_, source), rows)| {
+                rows.iter().enumerate().map(move |(i, item)| {
+                    (
+                        format!("{} · {}  {}", source.name(), item.id, item.title),
+                        Act::Issues(Action::Jump(*source, i)),
+                    )
+                })
+            })
+            .collect()
+    }
     pub(super) fn issues_event(&mut self, Event(path, source, result): Event) {
         if self.issues.root.as_ref() != Some(&path) || source != self.issues.source {
             return;
         }
         self.issues.loading = false;
         match result {
-            Ok(rows) => self.issues.rows = rows,
+            Ok(rows) => {
+                self.issue_cache.insert((path, source), rows.clone());
+                self.issues.rows = rows;
+            }
             Err(e) => self.issues.error = Some(e),
         }
     }
@@ -67,6 +85,23 @@ impl Workspace {
                     ..Default::default()
                 };
                 self.send(Cmd::Issues(Request::Load(root, source)));
+            }
+            Action::Jump(source, i) => {
+                if let Some(rows) = self.issue_cache.get(&(root.clone(), source))
+                    && i < rows.len()
+                {
+                    self.dialog = None;
+                    self.deck = Some(Deck::Issues);
+                    self.obs.visible = false;
+                    self.issues = State {
+                        source,
+                        root: Some(root),
+                        rows: rows.clone(),
+                        selected: i,
+                        agent: self.issues.agent,
+                        ..Default::default()
+                    };
+                }
             }
             Action::Pick(i) => self.issues.selected = i,
             Action::Agent(id) => self.issues.agent = Some(id),

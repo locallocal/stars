@@ -460,7 +460,7 @@ impl Workspace {
             .as_ref()
             .filter(|p| p.is_git)
             .map(|p| format!("{}   ·   {}", name(&p.root), p.branch))
-            .unwrap_or_else(|| "打开 Git 仓库".to_owned());
+            .unwrap_or_else(|| "打开 Git 仓库".ui_text().to_string());
         let body = card_box()
             .w_full()
             .max_w(px(850.))
@@ -510,7 +510,7 @@ impl Workspace {
                             .text_color(rgb(if r.prompt.is_empty() { MUTED } else { MAIN }))
                             .line_height(px(21.))
                             .child(if r.prompt.is_empty() {
-                                "输入竞速任务与验收标准…".to_owned()
+                                "输入竞速任务与验收标准…".ui_text().to_string()
                             } else {
                                 cut(&r.prompt, 240)
                             }),
@@ -617,7 +617,7 @@ impl Workspace {
                             .child(
                                 mono(
                                     if self.race.check.is_empty() {
-                                        "设置测试命令，例如 cargo test".into()
+                                        "设置测试命令，例如 cargo test".ui_text().to_string()
                                     } else {
                                         self.race.check.clone()
                                     },
@@ -713,9 +713,9 @@ impl Workspace {
         if let Some(score) = &c.score {
             let stat = if score.total == 0 {
                 if score.ok {
-                    "命令成功".to_owned()
+                    "命令成功".ui_text().to_string()
                 } else {
-                    "命令失败".to_owned()
+                    "命令失败".ui_text().to_string()
                 }
             } else {
                 format!(

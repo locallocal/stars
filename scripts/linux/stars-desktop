@@ -1,0 +1,13 @@
+#!/bin/sh
+# GPUI probes WAYLAND_DISPLAY before DISPLAY. Do not alter the login session.
+set -eu
+backend=${STARS_DISPLAY_BACKEND:-auto}
+case "$backend" in
+    auto) [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] || { echo 'Stars requires an X11 or Wayland desktop.' >&2; exit 1; } ;;
+    wayland) : "${WAYLAND_DISPLAY:?Set WAYLAND_DISPLAY for this Wayland session}"; unset DISPLAY ;;
+    x11) : "${DISPLAY:?Set DISPLAY for this X11 session}"; unset WAYLAND_DISPLAY ;;
+    *) echo 'STARS_DISPLAY_BACKEND must be auto, x11 or wayland.' >&2; exit 2 ;;
+esac
+bin=$(CDPATH= cd "$(dirname "$0")" && pwd -P)
+cd "$HOME"
+exec "$bin/stars" "$@"

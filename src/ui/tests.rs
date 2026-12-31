@@ -309,7 +309,15 @@ fn rc_decks_fields_and_shortcuts_do_not_type_into_hidden_terminals(cx: &mut Test
     let (view, cx, rx) = fixture(cx);
     for (width, height) in [(1440., 860.), (760., 490.)] {
         cx.simulate_resize(size(px(width), px(height)));
-        for d in [Deck::Runs, Deck::Race, Deck::Bots, Deck::Issues] {
+        for d in [
+            Deck::Runs,
+            Deck::Race,
+            Deck::Bots,
+            Deck::Issues,
+            Deck::Hosts,
+            Deck::Remote,
+            Deck::Extensions,
+        ] {
             act(&view, cx, Act::Deck(Some(d)));
             cx.simulate_input("只在界面按键");
             assert!(
@@ -504,4 +512,69 @@ fn split_retains_file_and_chat_when_focus_moves(cx: &mut TestAppContext) {
     }));
     act(&view, cx, Act::Session(8));
     assert!(view.read_with(cx, |w, _| w.is_chat() && w.preview.is_none()));
+}
+
+#[gpui::test]
+fn ga_jump_filters_hosts_sessions_bots_and_fuzzy_issues(cx: &mut TestAppContext) {
+    use super::Deck;
+    use crate::integrations::{Item, Source};
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(880.), px(540.)));
+    cx.update(|_, app| {
+        view.update(app, |w, cx| {
+            for src in [Source::Linear, Source::Github] {
+                w.issue_cache.insert(
+                    ("/test".into(), src),
+                    vec![Item {
+                        id: "ENG-101".into(),
+                        title: "Restore checkout".into(),
+                        body: String::new(),
+                        url: String::new(),
+                    }],
+                );
+            }
+            w.bots_event(
+                crate::bots::Event::Snapshot(Box::new(crate::bots::Data {
+                    bots: vec![crate::bots::Bot {
+                        id: 3,
+                        name: "Reviewer".into(),
+                        root: "/test".into(),
+                        agent: "codex".into(),
+                        profile: 0,
+                        enabled: true,
+                        home: "/test".into(),
+                    }],
+                    ..Default::default()
+                })),
+                cx,
+            );
+        })
+    });
+    act(&view, cx, Act::Modal(Dialog::Jump));
+    cx.simulate_keystrokes("tab tab tab");
+    assert!(view.read_with(cx, |w, _| w.jump_filter == 3
+        && matches!(w.results().as_slice(), [(_, Act::Session(7))])));
+    cx.simulate_keystrokes("escape");
+    act(&view, cx, Act::Modal(Dialog::Jump));
+    cx.simulate_input("@rvwr");
+    assert!(view.read_with(cx, |w, _| matches!(
+        w.results().as_slice(),
+        [(_, Act::Bots(super::bots::Action::Run(3)))]
+    )));
+    cx.simulate_keystrokes("escape");
+    act(&view, cx, Act::Modal(Dialog::Jump));
+    cx.simulate_input("rschkt");
+    assert_eq!(view.read_with(cx, |w, _| w.results().len()), 2);
+    cx.simulate_keystrokes("down enter");
+    assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Issues));
+    act(&view, cx, Act::Deck(Some(Deck::Remote)));
+    assert!(!rx.try_iter().any(|r| matches!(
+        r,
+        Cmd::Input(..) | Cmd::Deliver(..) | Cmd::Remote(..) | Cmd::OpenHost(..)
+    )));
+    act(&view, cx, Act::Remote(crate::remote::Request::Pair));
+    assert!(
+        rx.try_iter()
+            .any(|r| matches!(r, Cmd::Remote(crate::remote::Request::Pair)))
+    );
 }
