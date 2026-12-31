@@ -286,7 +286,7 @@ impl Workspace {
             .h(px(HEADER))
             .w_full()
             .flex_shrink_0()
-            .bg(rgb(SIDE))
+            .bg(self.background_options().surface(SIDE))
             .border_b_1()
             .border_color(rgb(BORDER))
             .window_control_area(WindowControlArea::Drag)

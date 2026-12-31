@@ -103,7 +103,7 @@ impl Workspace {
             .w(px(width))
             .h_full()
             .flex_shrink_0()
-            .bg(rgb(SURFACE))
+            .bg(self.background_options().surface(SURFACE))
             .border_l_1()
             .border_color(rgb(BORDER));
         let count = self.project.as_ref().map_or(0, |p| p.changes.len());

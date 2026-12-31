@@ -245,7 +245,6 @@ impl Workspace {
         let mut page = col()
             .id("runs-page")
             .size_full()
-            .bg(rgb(CANVAS))
             .overflow_y_scroll()
             .p(px(14.))
             .gap(px(10.))

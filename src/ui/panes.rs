@@ -154,7 +154,7 @@ type SizeCache = RefCell<HashMap<i64, Rc<Cell<(u16, u16)>>>>;
 pub(super) struct State {
     root: Tree,
     pub parent: Option<WeakEntity<Workspace>>,
-    pub windows: HashMap<i64, WindowHandle<Workspace>>,
+    pub windows: HashMap<i64, background::Handle>,
     visible: Vec<i64>,
     sizes: SizeCache,
     zoom: bool,

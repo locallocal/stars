@@ -16,6 +16,10 @@ pub(super) enum Activity {
 }
 
 impl Workspace {
+    pub(in crate::ui) fn system_reduced_motion(&self) -> bool {
+        self.layout.motion.reduced
+    }
+
     pub(super) fn session_status(&self, s: &Session) -> (Activity, SharedString) {
         use Activity::*;
         if s.pid.is_none() && s.metrics.transcript.is_some() && s.exit.unwrap_or(0) == 0 {

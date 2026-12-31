@@ -66,6 +66,10 @@ Use the gear icon at the top right, **⌘,** on macOS or **Ctrl+,** on other des
 
 Open [General → Interface language](images/languages.png) to choose 简体中文, Français, English, 日本語, 한국어 or Deutsch. Each entry shows a flag and the language’s own name. Search by name or code (such as `fr` or `de`), move with ↑ and ↓, then press Enter to switch or Esc to cancel. **System** picks the first supported language in your system preferences and falls back to English. Changes apply immediately. Sessions keep running, and terminal output, code and drafts stay as written.
 
+In **General → Background effects**, select one preview to apply it across the workspace. Choose from Dot grid, Meteors, Twinkling stars, Rainy night, Orbits, Fireflies, Bokeh and Aurora. The default is **Twinkling stars** at 25% intensity. Colors adapt to your theme, and the effects stay clear of terminal text and diffs.
+
+Drag the intensity slider from 0% to 100%. Turn on **Reduce motion** to keep a still background, or switch off **Background effects** to hide it without losing your selection.
+
 Use **General → Fonts** to adjust text throughout the interface. Body text defaults to 13 px with an 18 px line height. Page titles, section headings, hints and captions start at 20, 15, 12 and 11 px. They scale with the body text. Stars uses Inter when installed and otherwise uses the system font. Code, shortcuts and live counters use a fixed-width font. The terminal has an independent font and size, defaulting to 13 px with a 20 px line height.
 
 Desktop preferences live in `preferences.json` in the Stars data directory. Themes, language and approved extensions share `extensions.json`. The local database stores program paths, account budgets and the last project you selected. If Stars cannot read a configuration file, it leaves the file intact. Repair the file and restart Stars to load it.

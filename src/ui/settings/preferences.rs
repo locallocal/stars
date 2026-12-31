@@ -19,6 +19,7 @@ struct Layout {
 pub(in crate::ui) struct Preferences {
     pub ui_font: String,
     pub ui_size: u8,
+    pub background: background::Options,
     pub terminal: crate::terminal_settings::TerminalSettings,
     pub default_agent: String,
     pub notifications: notifications::Notifications,
@@ -33,6 +34,7 @@ impl Default for Preferences {
         Self {
             ui_font: String::new(),
             ui_size: typography::DEFAULT_SIZE,
+            background: Default::default(),
             terminal: Default::default(),
             default_agent: "codex".into(),
             notifications: Default::default(),
@@ -56,6 +58,7 @@ impl Preferences {
         if !crate::agents::is_agent(&self.default_agent) {
             self.default_agent = Self::default().default_agent;
         }
+        self.background.intensity = self.background.intensity.min(100);
         self.terminal.normalize();
         self.layout.sidebar_width = layout::Panel::Sidebar.normalize(self.layout.sidebar_width);
         self.layout.drawer_width = layout::Panel::Drawer.normalize(self.layout.drawer_width);
@@ -223,10 +226,11 @@ mod tests {
         assert_eq!(Preferences::load(&file).unwrap(), prefs);
         std::fs::write(
             &file,
-            br#"{"ui_size":255,"default_agent":"../invalid","terminal":{"font_size":0}}"#,
+            br#"{"ui_size":255,"background":{"intensity":255},"default_agent":"../invalid","terminal":{"font_size":0}}"#,
         )
         .unwrap();
         let p = Preferences::load(&file).unwrap();
+        assert_eq!(p.background.intensity, 100);
         assert_eq!(
             (p.ui_size, p.default_agent.as_str(), p.terminal.font_size),
             (19, "codex", 10)

@@ -86,7 +86,7 @@ impl Workspace {
                 ..Default::default()
             },
             move |win, cx| {
-                cx.new(move |cx| {
+                let workspace = cx.new(|cx| {
                     let mut ws = Workspace::for_window(tx, win, cx);
                     ws.panes.parent = Some(parent);
                     // The live workspace is authoritative, including unsaved
@@ -99,11 +99,12 @@ impl Workspace {
                     ws.library.current = Some(id);
                     ws.library.frames.insert(id, frame);
                     ws
-                })
+                });
+                cx.new(|cx| background::Desktop::new(workspace, win, cx))
             },
         ) {
             Ok(handle) => {
-                self.panes.windows.insert(id, handle);
+                self.panes.windows.insert(id, background::Handle(handle));
                 self.unpin(Some(id));
             }
             Err(e) => self.error = Some(e.to_string()),
@@ -122,7 +123,7 @@ impl Workspace {
             .pl(px(83.))
             .pr(px(12.))
             .gap(px(10.))
-            .bg(rgb(SIDE))
+            .bg(self.background_options().surface(SIDE))
             .window_control_area(WindowControlArea::Drag)
             .child(
                 self.tab_handle(id, p)

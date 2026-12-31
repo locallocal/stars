@@ -5,6 +5,7 @@ use crate::extensions::{
     locale::LANGUAGES,
     themes::{self, THEMES},
 };
+mod effects;
 mod general;
 pub(super) mod notifications;
 pub(super) mod pages;
@@ -59,6 +60,9 @@ impl Page {
                     "配色主题",
                     "跟随系统",
                     "界面语言",
+                    "背景效果",
+                    "效果强度",
+                    "减少动态效果",
                     "字体",
                     "界面字体",
                     "终端字体",
@@ -66,7 +70,7 @@ impl Page {
                     "启动与退出",
                     "启动时恢复上次工作区",
                     "有会话运行时，退出前确认",
-                    "theme language font appearance",
+                    "theme language font appearance background effects motion",
                 ],
             ),
             Self::Terminal => (
@@ -151,6 +155,9 @@ impl Page {
             || (self == Self::Agents && AGENTS.iter().any(|a| contains(a.id) || contains(a.name)))
             || (self == Self::General
                 && (THEMES.iter().any(|(name, _)| contains(name))
+                    || background::Kind::ALL
+                        .iter()
+                        .any(|kind| contains(kind.label()))
                     || LANGUAGES.iter().any(|language| language.matches(query))))
     }
 }
@@ -183,6 +190,7 @@ pub(super) struct State {
     menu: Option<Picker>,
     resetting: bool,
     child: Option<Deck>,
+    effects: effects::Slider,
     pages: pages::State,
     shortcuts: shortcuts::State,
     notifications: notifications::State,
@@ -229,6 +237,7 @@ impl State {
             menu: None,
             resetting: false,
             child: None,
+            effects: Default::default(),
             pages: Default::default(),
             shortcuts: Default::default(),
             notifications: Default::default(),
@@ -248,6 +257,7 @@ impl State {
         self.search_index = 0;
         self.resetting = false;
         self.shortcuts = Default::default();
+        self.effects.clear();
         self.pages = Default::default();
     }
 }
@@ -261,6 +271,9 @@ pub(super) enum Action {
     ConfirmReset,
     Mode(Option<bool>),
     Select(usize),
+    ToggleBackground,
+    BackgroundKind(background::Kind),
+    ReduceMotion,
     Size { terminal: bool, delta: i8 },
     Restore,
     ConfirmQuit,
@@ -327,6 +340,7 @@ impl Workspace {
 
     pub(super) fn settings_action(&mut self, action: Action, cx: &mut Cx) {
         use self::Action::*;
+        self.settings.effects.clear();
         if !matches!(action, Select(_)) {
             self.settings.menu = None;
         }
@@ -365,6 +379,7 @@ impl Workspace {
                     self.change_prefs(cx, |p| {
                         let d = Preferences::default();
                         p.ui_font = d.ui_font;
+                        p.background = d.background;
                         p.ui_size = d.ui_size;
                         p.terminal.font_family = d.terminal.font_family;
                         p.terminal.font_size = d.terminal.font_size;
@@ -382,6 +397,13 @@ impl Workspace {
                 }
             }),
             Select(i) => self.select_preference(i, cx),
+            ToggleBackground => {
+                self.change_prefs(cx, |p| p.background.enabled = !p.background.enabled)
+            }
+            BackgroundKind(kind) => self.change_prefs(cx, |p| p.background.kind = kind),
+            ReduceMotion => self.change_prefs(cx, |p| {
+                p.background.reduced_motion = !p.background.reduced_motion
+            }),
             Size { terminal, delta } => self.change_prefs(cx, |p| {
                 let n = if terminal {
                     &mut p.terminal.font_size
@@ -428,6 +450,11 @@ impl Workspace {
             return;
         }
         let key = k.key.as_str();
+        if !cmd && self.background_intensity_key(key, cx) {
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         if self.showing_extensions() && !self.settings.searching && self.extension_key(key, cmd, cx)
         {
             cx.stop_propagation();

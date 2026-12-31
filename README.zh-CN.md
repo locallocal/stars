@@ -88,7 +88,7 @@ Stars 提供[十款 CLI 预设](docs/workspace.md#接入-cli)。登录、模型�
 | [任务](docs/integrations.md) · [星使](docs/bots.md) | 从 GitHub、Linear、Jira 工单、PR 评论或 CI 失败记录发起任务，也能让星使定期执行。 |
 | [主机](docs/hosts.md) · [远程接管](docs/remote.md) | 连接 SSH 主机或容器。需要在笔记本合盖后继续工作时，可在另一台常开主机运行 `stars daemon`。 |
 | [伴侣](docs/companion.md) · [消息桥接](docs/bridge.md) | 配对设备，或通过 Slack、飞书和企业微信派发任务、处理审批。 |
-| [扩展](docs/extensions.md) | 在「设置 → 扩展」搜索插件市场、查看权限。在「设置 → 通用」选择 16 套内置主题和 6 种界面语言。 |
+| [扩展](docs/extensions.md) | 在「设置 → 扩展」搜索插件市场、查看权限。[设置 → 通用](docs/workspace.md#桌面设置)提供 16 套内置主题、8 种可关闭的背景效果和 6 种界面语言。 |
 
 ## 构建与测试
 

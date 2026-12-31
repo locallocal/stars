@@ -99,7 +99,7 @@ impl Workspace {
             .h(px(50.))
             .flex_shrink_0()
             .gap(px(8.))
-            .bg(rgb(SIDE))
+            .bg(self.background_options().surface(SIDE))
             .child(self.glyph("back-race", "back", Act::Race(Action::Back), cx))
             .child(icon("grid", GOLD, 16.))
             .child(label("Race · 竞速", MAIN, Role::Page))
@@ -121,7 +121,6 @@ impl Workspace {
             .size_full()
             .min_h_0()
             .flex_1()
-            .bg(rgb(CANVAS))
             .child(self.race_header(cx))
             .child(self.race_history(cx));
         if let Some(text) = &r.notice {

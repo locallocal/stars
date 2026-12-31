@@ -225,7 +225,6 @@ impl Workspace {
         let mut page = col()
             .id("observatory-page")
             .size_full()
-            .bg(rgb(CANVAS))
             .overflow_y_scroll()
             .p(px(if narrow { 14. } else { 22. }))
             .gap(px(14.))

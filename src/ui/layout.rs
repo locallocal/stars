@@ -88,7 +88,6 @@ impl Render for Workspace {
         col()
             .relative()
             .size_full()
-            .bg(rgb(CANVAS))
             .text_color(rgb(MAIN))
             .typography(Role::Body)
             .track_focus(&self.focus)
@@ -99,6 +98,9 @@ impl Render for Workspace {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|w, _, win, cx| {
+                    if w.finish_background_intensity(cx) {
+                        return;
+                    }
                     w.end_preview_drag();
                     if w.layout.resize.is_some() {
                         w.finish_resize(cx);
@@ -108,12 +110,16 @@ impl Render for Workspace {
                 }),
             )
             .on_mouse_move(cx.listener(|w, e: &MouseMoveEvent, window, cx| {
+                w.drag_background_intensity(e, cx);
                 w.adjust_divider(e, cx);
                 w.drag_preview(e, window, cx);
             }))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|w, _, _, cx| {
+                    if w.finish_background_intensity(cx) {
+                        return;
+                    }
                     w.end_drag(cx);
                     w.end_preview_drag();
                     w.finish_resize(cx);
@@ -226,6 +232,7 @@ impl Workspace {
                         .top_0()
                         .h_full()
                         .occlude()
+                        .bg(rgb(SURFACE))
                         .child(right),
                 )
             } else {

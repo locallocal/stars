@@ -26,7 +26,7 @@ impl Workspace {
                 .w(px(width))
                 .h_full()
                 .flex_shrink_0()
-                .bg(rgb(SIDE))
+                .bg(self.background_options().surface(SIDE))
                 .border_r_1()
                 .border_color(rgb(BORDER));
             return base.child(
@@ -157,7 +157,7 @@ impl Workspace {
             )
             .child(fitted_label(tr!("{0} 个运行中", active), SUB, Role::Number));
         sidebar
-            .frame(false)
+            .frame(false, self.background_options())
             .child(
                 sidebar.brand("工作区").child(
                     self.nav_glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)

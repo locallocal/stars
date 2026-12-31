@@ -1,5 +1,5 @@
 //! Desktop startup. The headless daemon never links the GPUI window code.
-use super::{OpenSettings, Quit, UiText, Workspace, icons::Assets, settings};
+use super::{OpenSettings, Quit, UiText, Workspace, background, icons::Assets, settings};
 use crate::engine;
 use gpui::{prelude::*, *};
 use std::{env, path::PathBuf};
@@ -66,9 +66,13 @@ pub(crate) fn run() {
                     }),
                     ..Default::default()
                 },
-                |window, cx| cx.new(|cx| Workspace::new(tx, events, window, cx)),
+                |window, cx| {
+                    let workspace = cx.new(|cx| Workspace::new(tx, events, window, cx));
+                    cx.new(|cx| background::Desktop::new(workspace, window, cx))
+                },
             )
             .expect("无法打开 Stars");
+        let window = background::Handle(window);
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
                 cx.quit();
