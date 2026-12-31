@@ -17,9 +17,13 @@ impl Workspace {
                     .bg(rgb(0x30251b))
                     .h(px(40.))
                     .child(dot(GOLD))
-                    .child(label(format!("{needs} 条请求等待处理"), GOLD, 13.))
+                    .child(label(
+                        format!("{needs} 条请求等待处理"),
+                        GOLD,
+                        Role::Emphasis,
+                    ))
                     .child(grow())
-                    .child(label("查看收件箱", GOLD, 12.))
+                    .child(label("查看收件箱", GOLD, Role::Body))
                     .child(icon("right", GOLD, 15.)),
             );
         }
@@ -41,17 +45,17 @@ impl Workspace {
             return view.child(
                 self.button("bot-open", Act::Open, cx)
                     .child(icon("folder", GOLD, 16.))
-                    .child(label("打开本地项目", GOLD, 13.)),
+                    .child(label("打开本地项目", GOLD, Role::Emphasis)),
             );
         };
         view = view.child(
             row()
                 .gap(px(7.))
                 .child(icon("folder", BLUE, 15.))
-                .child(mono(root.display().to_string(), SUB, 11.).truncate())
+                .child(label(root.display().to_string(), SUB, Role::Code).truncate())
                 .child(grow())
                 .child(icon("profile", SUB, 14.))
-                .child(label(self.profile_label(self.profile), SUB, 12.)),
+                .child(label(self.profile_label(self.profile), SUB, Role::Hint)),
         );
         let mut choices = row().gap(px(7.)).flex_wrap();
         for p in AGENTS {
@@ -67,12 +71,15 @@ impl Workspace {
                     .rounded(px(7.))
                     .bg(rgb(RAISED))
                     .child(p.icon(16.))
-                    .child(label(p.name, if ready { MAIN } else { MUTED }, 12.))
+                    .child(label(p.name, if ready { MAIN } else { MUTED }, Role::Body))
                     .child(if ready { dot(GREEN) } else { dot(LINE) }),
             );
         }
-        view.child(choices)
-            .child(label("灰色表示未检测到程序，点击可配置路径。", MUTED, 11.))
+        view.child(choices).child(label(
+            "灰色表示未检测到程序，点击可配置路径。",
+            MUTED,
+            Role::Hint,
+        ))
     }
 
     fn bot_controls(&self, b: &Bot, active: Option<&Record>, cx: &Cx) -> Div {
@@ -90,7 +97,7 @@ impl Workspace {
                 actions = actions.child(
                     self.button(("bot-live", id), Act::Session(session), cx)
                         .child(icon("terminal", BLUE, 14.))
-                        .child(label("打开会话", BLUE, 12.)),
+                        .child(label("打开会话", BLUE, Role::Body)),
                 );
             }
         }
@@ -182,20 +189,20 @@ impl Workspace {
                                 label(
                                     format!("{}  ·  {}", agent.name, self.profile_label(b.profile)),
                                     SUB,
-                                    11.,
+                                    Role::Caption,
                                 )
                                 .truncate(),
                             ),
                     )
                     .child(grow())
-                    .child(mono(format!("#{id}"), MUTED, 11.))
+                    .child(label(format!("#{id}"), MUTED, Role::Key))
                     .child(pill(status, ink)),
             )
             .child(
                 row()
                     .gap(px(6.))
                     .child(icon("folder", MUTED, 14.))
-                    .child(mono(b.root.display().to_string(), SUB, 11.).truncate()),
+                    .child(label(b.root.display().to_string(), SUB, Role::Code).truncate()),
             );
         if let Some(job) = latest {
             card = card.child(
@@ -207,7 +214,7 @@ impl Workspace {
                             line(&job.goal, 90)
                         ),
                         SUB,
-                        12.,
+                        Role::Hint,
                     )
                     .truncate(),
                 ),

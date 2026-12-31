@@ -235,7 +235,7 @@ func confirmSelection(_ body: String, image: NSImage, window: NSWindow, cache: S
     text.isAutomaticQuoteSubstitutionEnabled = false
     text.isAutomaticDashSubstitutionEnabled = false
     text.textContainerInset = NSSize(width: 8, height: 8)
-    text.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+    text.font = .monospacedSystemFont(ofSize: 12.5, weight: .regular)
     text.isVerticallyResizable = true
     text.autoresizingMask = [.width]
     text.textContainer?.widthTracksTextView = true

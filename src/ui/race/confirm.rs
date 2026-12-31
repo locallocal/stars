@@ -153,16 +153,15 @@ impl Workspace {
                 .gap(px(15.))
                 .border_color(rgb(0x785832))
                 .child(
-                    row().gap(px(9.)).child(icon("shield", GOLD, 16.)).child(
-                        label(pending.title.clone(), MAIN, 15.)
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD),
-                    ),
+                    row()
+                        .gap(px(9.))
+                        .child(icon("shield", GOLD, 16.))
+                        .child(label(pending.title.clone(), MAIN, Role::Heading).truncate()),
                 )
                 .child(
                     div()
                         .text_color(rgb(SUB))
-                        .line_height(px(22.))
+                        .typography(Role::Body)
                         .child(pending.description.clone()),
                 )
                 .child(
@@ -171,15 +170,12 @@ impl Workspace {
                         .gap(px(7.))
                         .child(
                             self.button("race-cancel", Act::Race(Action::Cancel), cx)
-                                .child(label("取消", SUB, 13.)),
+                                .child(label("取消", SUB, Role::Body)),
                         )
                         .child(
                             self.button("race-adopt", Act::Race(Action::Confirm), cx)
                                 .bg(rgb(0x463619))
-                                .child(
-                                    label(pending.submit, GOLD, 13.)
-                                        .font_weight(FontWeight::SEMIBOLD),
-                                ),
+                                .child(label(pending.submit, GOLD, Role::Emphasis)),
                         ),
                 ),
         )

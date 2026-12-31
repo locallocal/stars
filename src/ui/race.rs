@@ -65,7 +65,7 @@ impl Workspace {
                 self.button("race-new", Act::Race(Action::Select(None)), cx)
                     .when(r.board.is_none(), |b| b.bg(rgb(0x39291c)))
                     .child(icon("plus", GOLD, 14.))
-                    .child(label("新建竞速", GOLD, 12.)),
+                    .child(label("新建竞速", GOLD, Role::Emphasis)),
             );
         for s in &r.recent {
             let active = r.board.as_ref().is_some_and(|b| b.summary.id == s.id);
@@ -76,15 +76,15 @@ impl Workspace {
                     cx,
                 )
                 .when(active, |d| d.bg(rgb(RAISED)))
-                .child(mono(
+                .child(label(
                     format!("#{}", s.id),
                     if active { GOLD } else { SUB },
-                    11.,
+                    Role::Key,
                 ))
                 .child(label(
                     cut(&name(&s.root), 22),
                     if active { MAIN } else { SUB },
-                    12.,
+                    Role::Body,
                 ))
                 .when(s.winner.is_some(), |b| b.child(icon("check", GREEN, 12.))),
             );
@@ -102,13 +102,15 @@ impl Workspace {
             .bg(rgb(SIDE))
             .child(self.glyph("back-race", "back", Act::Race(Action::Back), cx))
             .child(icon("grid", GOLD, 16.))
-            .child(label("Race · 竞速", MAIN, 15.).font_weight(FontWeight::SEMIBOLD))
+            .child(label("Race · 竞速", MAIN, Role::Page))
             .child(grow())
-            .when(self.race.loading, |d| d.child(label("处理中…", BLUE, 12.)))
+            .when(self.race.loading, |d| {
+                d.child(label("处理中…", BLUE, Role::Badge))
+            })
             .child(
                 self.button("race-refresh", Act::Race(Action::Refresh), cx)
                     .child(icon("reload", SUB, 13.))
-                    .child(label("刷新", SUB, 12.)),
+                    .child(label("刷新", SUB, Role::Body)),
             )
     }
 
@@ -133,7 +135,7 @@ impl Workspace {
                     .child(
                         div()
                             .flex_1()
-                            .text_size(ui_px(12.))
+                            .typography(Role::Hint)
                             .text_color(rgb(MAIN))
                             .child(text.clone()),
                     )

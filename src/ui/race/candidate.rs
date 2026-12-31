@@ -17,20 +17,21 @@ fn race_diff_line(text: &str) -> Div {
         (CODE, 0xc9d5e9)
     };
     row()
-        .h(px(20.))
+        .h(Role::Code.line_height() + px(1.))
         .min_w_full()
         .px(px(10.))
         .bg(rgb(bg))
-        .child(mono(text.to_owned(), fg, 12.).flex_shrink_0())
+        .child(label(text.to_owned(), fg, Role::Code).flex_shrink_0())
 }
 
 fn race_score(c: &Card, checking: bool) -> Div {
     let review = &c.review;
     let mut stats = row()
+        .flex_wrap()
         .gap(px(7.))
-        .child(label(format!("{} 文件", review.files), SUB, 11.))
-        .child(mono(format!("+{}", review.added), GREEN, 11.))
-        .child(mono(format!("−{}", review.deleted), RED, 11.))
+        .child(label(format!("{} 文件", review.files), SUB, Role::Caption))
+        .child(label(format!("+{}", review.added), GREEN, Role::Number))
+        .child(label(format!("−{}", review.deleted), RED, Role::Number))
         .child(grow());
     if let Some(score) = &c.score {
         let stat = if score.total == 0 {
@@ -47,7 +48,15 @@ fn race_score(c: &Card, checking: bool) -> Div {
                 100. * score.passed as f64 / score.total as f64
             )
         };
-        stats = stats.child(mono(stat, if score.ok { GREEN } else { RED }, 11.));
+        stats = stats.child(label(
+            stat,
+            if score.ok { GREEN } else { RED },
+            if score.total == 0 {
+                Role::Badge
+            } else {
+                Role::Number
+            },
+        ));
     } else {
         stats = stats.child(label(
             if checking {
@@ -56,7 +65,7 @@ fn race_score(c: &Card, checking: bool) -> Div {
                 "未测试"
             },
             MUTED,
-            11.,
+            Role::Badge,
         ));
     }
     stats
@@ -83,7 +92,7 @@ fn race_diff(c: &Card, cx: &Cx) -> Div {
                 "无法显示差异"
             },
             MUTED,
-            12.,
+            Role::Hint,
         ));
     } else {
         let eid = e.id;
@@ -122,11 +131,11 @@ impl Workspace {
         let mut head = row()
             .gap(px(8.))
             .child(agent.icon(17.))
-            .child(deck_title(agent.name))
+            .child(deck_title(agent.name).truncate())
             .child(grow())
             .when(selected, |d| {
                 d.child(icon("check", GREEN, 14.))
-                    .child(label("已采纳", GREEN, 12.))
+                    .child(label("已采纳", GREEN, Role::Badge))
             });
         if !e.removed {
             if let Some(id) = e
@@ -137,7 +146,7 @@ impl Workspace {
                     self.button(("r-session", key), Act::Race(Action::Session(id)), cx)
                         .h(px(24.))
                         .px(px(6.))
-                        .child(label(format!("#{id}"), BLUE, 11.))
+                        .child(label(format!("#{id}"), BLUE, Role::Key))
                         .child(icon("open", BLUE, 12.)),
                 );
             }
@@ -185,7 +194,11 @@ impl Workspace {
                     .child(label(
                         mode.name(),
                         if mode == Method::Merge { GOLD } else { SUB },
-                        12.,
+                        if mode == Method::Merge {
+                            Role::Emphasis
+                        } else {
+                            Role::Body
+                        },
                     )),
                 );
             }
@@ -201,7 +214,7 @@ impl Workspace {
                     "刷新后可审阅并采纳"
                 },
                 MUTED,
-                11.,
+                Role::Hint,
             ));
         }
         bottom
@@ -221,20 +234,27 @@ impl Workspace {
                 row()
                     .gap(px(6.))
                     .child(dot(if e.active { BLUE } else { MUTED }))
-                    .child(label(e.state.clone(), SUB, 11.).truncate())
+                    .child(label(e.state.clone(), SUB, Role::Badge).truncate())
                     .child(grow())
-                    .child(mono(e.branch.clone(), MUTED, 10.5).truncate()),
+                    .child(label(e.branch.clone(), MUTED, Role::Code).truncate()),
             )
             .child(race_score(c, b.checking))
             .when_some(c.score.as_ref(), |d, s| {
                 d.when(!s.detail.is_empty(), |d| {
-                    d.child(label(s.detail.clone(), if s.ok { SUB } else { RED }, 11.).truncate())
+                    d.child(
+                        label(
+                            s.detail.clone(),
+                            if s.ok { SUB } else { RED },
+                            Role::Caption,
+                        )
+                        .truncate(),
+                    )
                 })
             })
             .when(!review.problem.is_empty(), |d| {
                 d.child(
                     div()
-                        .text_size(ui_px(11.))
+                        .typography(Role::Hint)
                         .text_color(rgb(RED))
                         .child(cut(&review.problem, 110)),
                 )

@@ -26,15 +26,17 @@ mod remote;
 mod runs;
 mod sessions;
 mod settings;
+mod typography;
 
 use actions::Act;
 pub(crate) use application::run;
 use components::{
-    MOD, MONO, UiText, col, deck_card, deck_overlay, deck_text, deck_title, dot, grow, icon, label,
-    mono, rgb, row, tag, ui_px,
+    MOD, UiText, col, deck_card, deck_overlay, deck_text, deck_title, dot, grow, icon, keycap,
+    label, rgb, row, tag,
 };
 use dialog::{Dialog, Field};
 use inspector::InspectorTab;
+use typography::{Role, Typography};
 
 use crate::{
     agents::{AGENTS, Preset, SHELL, programs},

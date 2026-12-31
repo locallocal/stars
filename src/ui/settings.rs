@@ -17,12 +17,6 @@ use preferences::Preferences;
 pub(super) use preferences::restore_recent;
 use view::{section, setting_row};
 
-thread_local! {
-    static UI_SIZE: Cell<u8> = const {Cell::new(14)};
-}
-pub(super) fn ui_size(base: f32) -> f32 {
-    (base + f32::from(UI_SIZE.get()) - 14.).max(9.)
-}
 pub(super) fn set_appearance(window: &Window) {
     themes::set_system_light(matches!(
         window.appearance(),

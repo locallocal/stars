@@ -39,12 +39,12 @@ impl Workspace {
                     .gap(px(8.))
                     .child(dot(tone(j)))
                     .child(title(format!("@{}", j.name)))
-                    .child(label(j.source.clone(), SUB, 12.).truncate())
+                    .child(label(j.source.clone(), SUB, Role::Caption).truncate())
                     .child(grow())
-                    .child(mono(
+                    .child(label(
                         format!("#{id}   {}", schedule::time(j.started)),
                         MUTED,
-                        11.,
+                        Role::Key,
                     ))
                     .child(pill(j.label(), tone(j))),
             )
@@ -76,13 +76,13 @@ impl Workspace {
                                 "打开会话"
                             },
                             BLUE,
-                            12.,
+                            Role::Body,
                         )),
                 );
             } else if s.metrics.transcript.is_some() {
                 actions = actions.child(
                     self.button(("job-history", id), Act::History(session), cx)
-                        .child(label("历史对话", BLUE, 12.)),
+                        .child(label("历史对话", BLUE, Role::Body)),
                 );
             }
         }

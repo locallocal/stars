@@ -16,7 +16,7 @@ impl Workspace {
             .border_color(rgb(BORDER))
             .overflow_x_scroll()
             .child(self.glyph("back-extensions", "back", Act::Extensions(Action::Back), cx))
-            .child(label("扩展", MAIN, 15.).font_weight(FontWeight::SEMIBOLD))
+            .child(label("扩展", MAIN, Role::Page))
             .child(grow());
         for (i, (tab, title)) in [
             (Page::Themes, "主题"),
@@ -35,7 +35,7 @@ impl Workspace {
                     cx,
                 )
                 .when(selected, |d| d.bg(rgb(RAISED)))
-                .child(label(title, if selected { GOLD } else { SUB }, 12.)),
+                .child(label(title, if selected { GOLD } else { SUB }, Role::Body)),
             );
         }
         let mut content = col()
@@ -47,12 +47,12 @@ impl Workspace {
             .p(px(18.))
             .gap(px(14.));
         if state.working {
-            content = content.child(label("处理中…", BLUE, 13.));
+            content = content.child(label("处理中…", BLUE, Role::Badge));
         }
         if let Some(note) = &state.message {
             content = content.child(
                 self.button("extensions-message", Act::Extensions(Action::Dismiss), cx)
-                    .child(label(note.clone(), BLUE, 12.).truncate())
+                    .child(label(note.clone(), BLUE, Role::Hint).truncate())
                     .child(icon("x", BLUE, 14.)),
             );
         }
@@ -64,22 +64,29 @@ impl Workspace {
                 .px(px(12.))
                 .gap(px(3.));
             for line in output.lines() {
-                list = list.child(mono(line.to_owned(), MAIN, 12.).truncate());
+                list = list.child(label(line.to_owned(), MAIN, Role::Code).truncate());
             }
-            content =
-                content.child(
-                    col()
-                        .w_full()
-                        .max_w(px(940.))
-                        .flex_shrink_0()
-                        .bg(rgb(CODE))
-                        .rounded(px(10.))
-                        .p(px(10.))
-                        .child(row().child(label("输出", SUB, 12.)).child(grow()).child(
-                            self.glyph("close-output", "x", Act::Extensions(Action::Dismiss), cx),
-                        ))
-                        .child(list),
-                );
+            content = content.child(
+                col()
+                    .w_full()
+                    .max_w(px(940.))
+                    .flex_shrink_0()
+                    .bg(rgb(CODE))
+                    .rounded(px(10.))
+                    .p(px(10.))
+                    .child(
+                        row()
+                            .child(label("输出", SUB, Role::Emphasis))
+                            .child(grow())
+                            .child(self.glyph(
+                                "close-output",
+                                "x",
+                                Act::Extensions(Action::Dismiss),
+                                cx,
+                            )),
+                    )
+                    .child(list),
+            );
         }
         let body = match state.page {
             Page::Themes => self.theme_tiles(cx),
@@ -104,10 +111,10 @@ impl Workspace {
 fn heading(title: &'static str, summary: &'static str) -> Div {
     col()
         .gap(px(5.))
-        .child(label(title, MAIN, 18.).font_weight(FontWeight::SEMIBOLD))
+        .child(label(title, MAIN, Role::Heading))
         .child(
             div()
-                .text_size(ui_px(12.))
+                .typography(Role::Hint)
                 .text_color(rgb(SUB))
                 .child(summary.ui_text()),
         )
@@ -118,8 +125,7 @@ fn body() -> Div {
 fn description(t: impl UiText) -> Div {
     div()
         .text_color(rgb(SUB))
-        .text_size(ui_px(12.))
-        .line_height(px(19.))
+        .typography(Role::Hint)
         .child(t.ui_text())
 }
 fn marker(selected: bool) -> Div {
@@ -152,10 +158,12 @@ impl Workspace {
                     .child(
                         row()
                             .gap(px(6.))
-                            .child(mono("Aa", MAIN, 14.).text_color(gpui::rgb(colors[7])))
+                            .child(
+                                label("Aa", MAIN, Role::Emphasis).text_color(gpui::rgb(colors[7])),
+                            )
                             .child(grow())
                             .child(
-                                mono(format!("{:.1}∶1", palette.minimum()), SUB, 10.)
+                                label(format!("{:.1}∶1", palette.minimum()), SUB, Role::Number)
                                     .text_color(gpui::rgb(colors[8])),
                             ),
                     );
@@ -190,7 +198,7 @@ impl Workspace {
                 tiles = tiles.child(
                     self.button(("theme-choice", i), Act::Extensions(Action::Theme(i)), cx)
                         .w(px(208.))
-                        .h(px(132.))
+                        .h((Role::Body.line_height() + px(110.)).max(px(132.)))
                         .p(px(8.))
                         .flex_col()
                         .items_start()
@@ -205,11 +213,11 @@ impl Workspace {
                                 .w_full()
                                 .gap(px(6.))
                                 .child(marker(selected))
-                                .child(label(*name, MAIN, 12.).truncate()),
+                                .child(label(*name, MAIN, Role::Body).truncate()),
                         ),
                 );
             }
-            body = body.child(label(group, SUB, 12.)).child(tiles);
+            body = body.child(label(group, SUB, Role::Emphasis)).child(tiles);
         }
         body
     }
@@ -233,9 +241,9 @@ impl Workspace {
                 .border_1()
                 .border_color(rgb(if active { GOLD } else { BORDER }))
                 .child(marker(active))
-                .child(label(*name, MAIN, 15.))
+                .child(label(*name, MAIN, Role::Emphasis).truncate())
                 .child(grow())
-                .child(tag(*code)),
+                .child(keycap(*code)),
             );
         }
         body()
@@ -265,11 +273,11 @@ impl Workspace {
                             self.button("browse-extensions", Act::Extensions(Action::Browse), cx)
                                 .bg(rgb(RAISED))
                                 .child(icon("folder", BLUE, 14.))
-                                .child(label("导入社区目录", BLUE, 12.)),
+                                .child(label("导入社区目录", BLUE, Role::Body)),
                         )
                         .child(
                             self.button("path-extensions", Act::Extensions(Action::Import), cx)
-                                .child(label("输入路径", SUB, 12.)),
+                                .child(label("输入路径", SUB, Role::Body)),
                         ),
                 );
         }
@@ -291,7 +299,7 @@ impl Workspace {
                     cx,
                 )
                 .child(icon("plus", GOLD, 14.))
-                .child(label("浏览插件市场", GOLD, 13.)),
+                .child(label("浏览插件市场", GOLD, Role::Emphasis)),
             );
         }
         for (index, p) in entries.into_iter().enumerate() {
@@ -303,7 +311,7 @@ impl Workspace {
             let button = |key: &'static str, name: &'static str, action: Action, color| {
                 self.button((key, index), Act::Extensions(action), cx)
                     .bg(rgb(RAISED))
-                    .child(label(name, color, 12.))
+                    .child(label(name, color, Role::Body))
             };
             if !active || changed {
                 let title = if record.is_none() {
@@ -342,10 +350,10 @@ impl Workspace {
             }
             let mut permissions = row().gap(px(6.)).flex_wrap().child(tag(p.kind()));
             if p.permissions.is_empty() {
-                permissions = permissions.child(label("无需额外权限", MUTED, 11.));
+                permissions = permissions.child(label("无需额外权限", MUTED, Role::Hint));
             }
             for grant in &p.permissions {
-                permissions = permissions.child(label(grant.name(), GOLD, 11.));
+                permissions = permissions.child(label(grant.name(), GOLD, Role::Badge));
             }
             let symbol = match p.content {
                 Content::Panel { .. } => "grid",
@@ -374,21 +382,19 @@ impl Workspace {
                             .w_full()
                             .flex_wrap()
                             .child(icon(symbol, BLUE, 17.))
-                            .child(
-                                label(p.name.clone(), MAIN, 14.)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .truncate(),
-                            )
+                            .child(label(p.name.clone(), MAIN, Role::Heading).truncate())
                             .child(tag(if bundled { "内置" } else { "社区" }))
-                            .when(installed && !active, |d| d.child(label("已停用", SUB, 11.)))
+                            .when(installed && !active, |d| {
+                                d.child(label("已停用", SUB, Role::Badge))
+                            })
                             .child(grow())
                             .child(controls),
                     )
                     .child(
-                        mono(
+                        label(
                             format!("{}  ·  v{}  ·  {}", p.id, p.version, p.author),
                             SUB,
-                            11.,
+                            Role::Caption,
                         )
                         .truncate(),
                     )
@@ -420,17 +426,17 @@ impl Workspace {
                 row()
                     .gap(px(9.))
                     .child(icon("shield", color, 16.))
-                    .child(label(title, MAIN, 16.).font_weight(FontWeight::SEMIBOLD)),
+                    .child(label(title, MAIN, Role::Heading)),
             );
         match approval {
             Approval::Install(p, digest) => {
                 content = content
-                    .child(label(p.name.clone(), MAIN, 14.).truncate())
+                    .child(label(p.name.clone(), MAIN, Role::Emphasis).truncate())
                     .child(
-                        mono(
+                        label(
                             format!("{}  ·  v{}  ·  {}", p.id, p.version, p.author),
                             SUB,
-                            12.,
+                            Role::Caption,
                         )
                         .truncate(),
                     )
@@ -441,43 +447,46 @@ impl Workspace {
                             "社区清单，作者身份未经验证"
                         },
                         BLUE,
-                        12.,
+                        Role::Hint,
                     ))
-                    .child(mono(format!("SHA-256   {}…", &digest[..20]), MUTED, 11.))
+                    .child(label(
+                        format!("SHA-256   {}…", &digest[..20]),
+                        MUTED,
+                        Role::Code,
+                    ))
                     .child(row().gap(px(7.)).child(tag(p.kind())).child(label(
                         "所需权限",
                         MAIN,
-                        13.,
+                        Role::Emphasis,
                     )));
                 if p.permissions.is_empty() {
-                    content = content.child(label("无需额外权限", SUB, 12.));
+                    content = content.child(label("无需额外权限", SUB, Role::Hint));
                 }
                 for grant in &p.permissions {
                     content = content.child(
                         row()
                             .gap(px(7.))
                             .child(icon("check", GOLD, 14.))
-                            .child(label(grant.name(), MAIN, 13.)),
+                            .child(label(grant.name(), MAIN, Role::Body)),
                     );
                 }
                 content = content.child(description("仅启用声明的功能。命令和通知需要另行确认。"));
             }
             Approval::Remove(id) => {
                 content = content
-                    .child(mono(id.clone(), MAIN, 13.))
+                    .child(label(id.clone(), MAIN, Role::Code))
                     .child(description("撤销授权并移除本地安装副本。"));
             }
             Approval::Run(id, invocation) => {
                 content = content
-                    .child(mono(id.clone(), MAIN, 13.))
+                    .child(label(id.clone(), MAIN, Role::Code))
                     .child(description("请核对工作目录、可执行文件和参数。"))
                     .child(
                         div()
                             .p(px(10.))
                             .bg(rgb(CODE))
                             .text_color(rgb(MAIN))
-                            .text_size(ui_px(12.))
-                            .font_family(MONO)
+                            .typography(Role::Code)
                             .child(invocation.display()),
                     );
             }
@@ -488,12 +497,12 @@ impl Workspace {
                 .justify_end()
                 .child(
                     self.button("ext-cancel", Act::Extensions(Action::Cancel), cx)
-                        .child(label("取消", SUB, 13.)),
+                        .child(label("取消", SUB, Role::Body)),
                 )
                 .child(
                     self.button("ext-approve", Act::Extensions(Action::Confirm), cx)
                         .bg(rgb(RAISED))
-                        .child(label(submit, color, 13.).font_weight(FontWeight::SEMIBOLD)),
+                        .child(label(submit, color, Role::Emphasis)),
                 ),
         );
         div()

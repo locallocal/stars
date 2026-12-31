@@ -6,7 +6,7 @@ fn swatch(color: u32, title: &str) -> Div {
     row()
         .gap(px(5.))
         .child(div().size(px(7.)).rounded(px(2.)).bg(rgb(color)))
-        .child(label(title.to_owned(), SUB, 11.))
+        .child(label(title.to_owned(), SUB, Role::Caption))
 }
 
 struct ChartRange {
@@ -40,10 +40,11 @@ fn usage_summary(s: &Stats, metric: Metric) -> Div {
     };
     row()
         .gap(px(11.))
-        .child(mono(total, MAIN, 21.).font_weight(FontWeight::MEDIUM))
+        .flex_wrap()
+        .child(label(total, MAIN, Role::Metric))
         .child(grow())
         .child(
-            label(format!("缓存命中 {}", s.hit()), GREEN, 11.)
+            label(format!("缓存命中 {}", s.hit()), GREEN, Role::Badge)
                 .px(px(8.))
                 .py(px(3.))
                 .rounded(px(5.))
@@ -95,10 +96,14 @@ impl Workspace {
             let on = self.obs.metric == metric;
             head = head.child(
                 self.button(("obs-metric", k), Act::Obs(Action::Metric(metric)), cx)
-                    .h(px(24.))
+                    .h(Role::Body.line_height() + px(6.))
                     .px(px(8.))
                     .when(on, |d| d.bg(rgb(0x293347)))
-                    .child(label(metric.title(), if on { MAIN } else { SUB }, 11.)),
+                    .child(label(
+                        metric.title(),
+                        if on { MAIN } else { SUB },
+                        if on { Role::Emphasis } else { Role::Body },
+                    )),
             );
         }
         head
@@ -107,7 +112,10 @@ impl Workspace {
     fn usage_range(&self, r: &Report, dates: &ChartRange, cx: &Cx) -> Div {
         let ChartRange { left, right, .. } = *dates;
         let range = format!("{} – {}", left.format("%m/%d"), right.format("%m/%d"));
-        let mut nav = row().gap(px(5.)).child(label(range, SUB, 11.));
+        let mut nav = row()
+            .gap(px(5.))
+            .flex_wrap()
+            .child(label(range, SUB, Role::Number));
         if left > r.start {
             nav = nav.child(self.glyph("older", "back", Act::Obs(Action::Page(1)), cx));
         }
@@ -151,7 +159,7 @@ impl Workspace {
             String::new()
         };
         self.button(("usage-day", i as usize), Act::Obs(Action::Day(day)), cx)
-            .h(px(138.))
+            .h(px(116.) + Role::Key.line_height())
             .flex_col()
             .justify_end()
             .px_0()
@@ -162,18 +170,20 @@ impl Workspace {
             .when(active, |d| d.bg(rgb(0x2d354a)))
             .child(bar)
             .child(
-                mono(tick, if active { GOLD } else { MUTED }, 10.)
-                    .line_height(px(18.))
-                    .h(px(18.)),
+                label(tick, if active { GOLD } else { MUTED }, Role::Key)
+                    .h(Role::Key.line_height())
+                    .flex_none(),
             )
     }
 
     fn usage_chart(&self, r: &Report, dates: &ChartRange, cx: &Cx) -> Div {
         let peak = dates.peak;
+        let baseline = Role::Key.line_height() + px(3.);
+        let height = baseline + px(112.) + Role::Key.line_height() * 0.5;
         let mut graph = row()
             .relative()
             .w_full()
-            .h(px(139.))
+            .h(height)
             .items_end()
             .px(px(2.))
             .gap(px(2.));
@@ -183,7 +193,7 @@ impl Workspace {
                     .absolute()
                     .left_0()
                     .right_0()
-                    .bottom(px(21. + i as f32 * 28.))
+                    .bottom(baseline + px(i as f32 * 28.))
                     .h(px(1.))
                     .bg(rgb(BORDER)),
             );
@@ -206,12 +216,15 @@ impl Workspace {
                     .right_0()
                     .top(px(41.))
                     .justify_center()
-                    .child(label(hint, SUB, 12.).bg(rgb(SURFACE)).px(px(10.))),
+                    .child(label(hint, SUB, Role::Hint).bg(rgb(SURFACE)).px(px(10.))),
             );
         }
-        let mut chart = row().gap(px(7.)).h(px(139.)).w_full();
+        let mut chart = row().gap(px(7.)).h(height).w_full();
         if peak > 0. {
-            let mut axis = col().h(px(139.)).pb(px(15.)).justify_between();
+            let mut axis = col()
+                .h(height)
+                .pb(baseline - Role::Key.line_height() * 0.5)
+                .justify_between();
             for i in (0..=4).rev() {
                 let value = peak * i as f64 / 4.;
                 let tick = match self.obs.metric {
@@ -219,7 +232,11 @@ impl Workspace {
                     Metric::Sessions if value.fract() > 0. => String::new(),
                     _ => number(value.round() as u64),
                 };
-                axis = axis.child(mono(tick, MUTED, 9.).line_height(px(12.)).text_right());
+                axis = axis.child(
+                    label(tick, MUTED, Role::Key)
+                        .h(Role::Key.line_height())
+                        .text_right(),
+                );
             }
             chart = chart.child(axis.flex_shrink_0());
         }
@@ -231,6 +248,7 @@ impl Workspace {
         let dates = ChartRange::new(r, &self.obs);
         let bottom = row()
             .gap(px(8.))
+            .flex_wrap()
             .child(
                 label(
                     format!(
@@ -241,44 +259,48 @@ impl Workspace {
                         number(s.write)
                     ),
                     SUB,
-                    11.,
+                    Role::Caption,
                 )
-                .truncate(),
+                .whitespace_normal(),
             )
             .child(grow())
-            .child(mono(s.cost(), MAIN, 12.));
+            .child(label(s.cost(), MAIN, Role::Number).flex_none());
         panel()
-            .flex_1()
+            .debug_selector(|| "observatory-usage".into())
             .min_w_0()
             .child(self.usage_title(cx))
             .child(usage_summary(s, self.obs.metric))
-            .child(self.usage_range(r, &dates, cx).h(px(22.)))
+            .child(self.usage_range(r, &dates, cx).min_h(px(27.)))
             .child(self.usage_chart(r, &dates, cx))
             .child(bottom)
-            .child(label(
-                if s.missing_cost && s.usd.is_some() {
-                    "* 费用仅含已上报部分 · 点选日期查看模型明细"
-                } else {
-                    "点选柱条或上方热力图，查看当日模型明细"
-                },
-                MUTED,
-                11.,
-            ))
+            .child(
+                label(
+                    if s.missing_cost && s.usd.is_some() {
+                        "* 费用仅含已上报部分 · 点选日期查看模型明细"
+                    } else {
+                        "点选柱条或上方热力图，查看当日模型明细"
+                    },
+                    MUTED,
+                    Role::Caption,
+                )
+                .whitespace_normal(),
+            )
     }
 
     pub(super) fn day_detail(&self, r: &Report, day: NaiveDate, cx: &Cx) -> Div {
         let mut title = row()
             .gap(px(10.))
+            .flex_wrap()
             .child(icon("grid", BLUE, 15.))
             .child(deck_title(format!("{}  ·  模型明细", day)));
         if let Some(s) = r.days.get(&day) {
             title = title.child(label(
                 format!("{} 次会话 · {} Token", s.sessions(), s.tokens()),
                 SUB,
-                12.,
+                Role::Hint,
             ));
         }
-        let mut card = panel().child(title.child(grow()).child(self.glyph(
+        let card = panel().child(title.child(grow()).child(self.glyph(
             "detail-x",
             "x",
             Act::Obs(Action::Day(day)),
@@ -290,35 +312,67 @@ impl Workspace {
             } else {
                 "当日无匹配的会话"
             };
-            return card.child(label(text, SUB, 12.));
+            return card.child(label(text, SUB, Role::Hint));
         }
-        let line = |name: String, values: [String; 5], color| {
+        // Keep exact amounts in the detail view. Allow the entire table to
+        // scroll as a unit when either the amounts or the UI font are large.
+        let mut columns = [8; 5];
+        let rows = r
+            .models
+            .iter()
+            .map(|(name, stats)| {
+                let values = [
+                    stats.input.to_string(),
+                    stats.output.to_string(),
+                    stats.read.to_string(),
+                    stats.write.to_string(),
+                    stats.cost(),
+                ];
+                for (width, value) in columns.iter_mut().zip(&values) {
+                    *width = (*width).max(value.len());
+                }
+                (name.clone(), values)
+            })
+            .collect::<Vec<_>>();
+        let widths = columns.map(|n| Role::Number.width_for(n));
+        let name_width = Role::Body.width_for(16);
+        let table_width = widths.iter().fold(name_width, |sum, w| sum + *w + px(10.));
+        let line = |name: String, values: [String; 5], heading| {
+            let (ink, title, amount) = if heading {
+                (MUTED, Role::Badge, Role::Badge)
+            } else {
+                (MAIN, Role::Body, Role::Number)
+            };
             let mut body = row()
+                .min_w(table_width)
+                .when(heading, |d| d.debug_selector(|| "obs-model-columns".into()))
                 .gap(px(10.))
-                .child(label(name, color, 12.).min_w_0().truncate().flex_1());
-            for value in values {
-                body = body.child(mono(value, color, 11.).w(px(82.)).text_right().truncate());
+                .child(
+                    label(name, ink, title)
+                        .flex_1()
+                        .min_w(name_width)
+                        .truncate(),
+                );
+            for (value, width) in values.into_iter().zip(widths) {
+                body = body.child(label(value, ink, amount).w(width).flex_none().text_right());
             }
             body
         };
-        card = card.child(line(
-            "模型 / Agent".into(),
-            ["输入", "输出", "缓存读", "缓存写", "费用"].map(String::from),
-            MUTED,
-        ));
-        for (name, s) in &r.models {
-            card = card.child(line(
-                name.clone(),
-                [
-                    s.input.to_string(),
-                    s.output.to_string(),
-                    s.read.to_string(),
-                    s.write.to_string(),
-                    s.cost(),
-                ],
-                MAIN,
+        let mut table = col()
+            .id("obs-model-table")
+            .debug_selector(|| "obs-model-viewport".into())
+            .w_full()
+            .min_w_0()
+            .overflow_x_scroll()
+            .gap(px(10.))
+            .child(line(
+                "模型 / Agent".into(),
+                ["输入", "输出", "缓存读", "缓存写", "费用"].map(String::from),
+                true,
             ));
+        for (name, values) in rows {
+            table = table.child(line(name, values, false));
         }
-        card
+        card.child(table)
     }
 }

@@ -54,7 +54,7 @@ impl Workspace {
                     .border_1()
                     .border_color(rgb(if on { a.color } else { LINE }))
                     .child(a.icon(14.))
-                    .child(label(a.name, if on { MAIN } else { SUB }, 12.))
+                    .child(label(a.name, if on { MAIN } else { SUB }, Role::Body))
                     .when(!self.launcher.available.contains(&a.id), |d| {
                         d.child(dot(MUTED))
                     }),
@@ -64,14 +64,18 @@ impl Workspace {
     }
 
     fn run_parallel_controls(&self, cx: &Cx) -> Div {
-        let mut controls = row().gap(px(5.)).child(small("并发上限"));
+        let mut controls = row().flex_wrap().gap(px(5.)).child(small("并发上限"));
         for n in 1usize..=5 {
             let on = n == self.runs.slots.unwrap_or(3);
             controls = controls.child(
                 self.button(("run-cap", n), Act::Runs(Action::Slots(n)), cx)
-                    .h(px(25.))
+                    .h((Role::Number.line_height() + px(4.)).max(px(25.)))
                     .when(on, |b| b.bg(rgb(LINE)))
-                    .child(mono(n.to_string(), if on { GOLD } else { SUB }, 12.)),
+                    .child(label(
+                        n.to_string(),
+                        if on { GOLD } else { SUB },
+                        Role::Number,
+                    )),
             );
         }
         controls.child(grow()).child(
@@ -79,18 +83,15 @@ impl Workspace {
                 .h(px(33.))
                 .bg(rgb(0x493722))
                 .child(icon("logo", GOLD, 14.))
-                .child(
-                    label(
-                        if self.runs.plan.is_empty() {
-                            "启动协调器"
-                        } else {
-                            "按任务图执行"
-                        },
-                        GOLD,
-                        13.,
-                    )
-                    .font_weight(FontWeight::SEMIBOLD),
-                ),
+                .child(label(
+                    if self.runs.plan.is_empty() {
+                        "启动协调器"
+                    } else {
+                        "按任务图执行"
+                    },
+                    GOLD,
+                    Role::Emphasis,
+                )),
         )
     }
 
@@ -102,18 +103,18 @@ impl Workspace {
         if self.runs.plan.is_empty() {
             plan = plan.child(
                 self.button("run-template", Act::Runs(Action::Template), cx)
-                    .child(label("填入只读示例", BLUE, 12.)),
+                    .child(label("填入只读示例", BLUE, Role::Body)),
             );
         } else {
             plan = plan.child(
                 self.button("run-clear", Act::Runs(Action::Clear), cx)
-                    .child(label("改为自动拆解", BLUE, 12.)),
+                    .child(label("改为自动拆解", BLUE, Role::Body)),
             );
         }
         plan.child(
             self.button("run-plan", Act::Runs(Action::EditPlan), cx)
                 .bg(rgb(RAISED))
-                .child(label("编辑 JSON", MAIN, 12.)),
+                .child(label("编辑 JSON", MAIN, Role::Body)),
         )
     }
 
@@ -155,7 +156,7 @@ impl Workspace {
                             } else {
                                 MAIN
                             },
-                            13.,
+                            Role::Body,
                         )
                         .truncate(),
                     ),
@@ -180,8 +181,7 @@ impl Workspace {
                     .p(px(10.))
                     .rounded(px(6.))
                     .bg(rgb(CODE))
-                    .font_family(MONO)
-                    .text_size(ui_px(12.))
+                    .typography(Role::Code)
                     .text_color(rgb(SUB))
                     .child(self.runs.plan.clone()),
             );

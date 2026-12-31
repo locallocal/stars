@@ -143,3 +143,93 @@ fn launch_seeds_affect_coverage_but_never_duplicate_model_rows() {
     assert_eq!(report.peak(day, day, Metric::Cost), 0.25);
     assert_eq!(report.period.cost(), "$0.25*");
 }
+
+#[gpui::test]
+fn telemetry_reserves_numbers_and_scales_cards_without_overlap(cx: &mut TestAppContext) {
+    use crate::{ledger::Limits, session::Quota};
+    use gpui::{px, size};
+
+    let (view, cx, _rx) = fixture(cx);
+    let today = chrono::Local::now().date_naive();
+    act(&view, cx, Act::Dashboard);
+    view.update(cx, |w, cx| {
+        w.limits = vec![Limits {
+            agent: "codex".into(),
+            five: Some(Quota {
+                used_pct: 99.9,
+                resets_at: 0,
+            }),
+            week: Some(Quota {
+                used_pct: 45.1,
+                resets_at: 0,
+            }),
+            ..Default::default()
+        }];
+        w.buckets = vec![
+            Bucket {
+                run: 42,
+                day: today.to_string(),
+                agent: "codex".into(),
+                input: 1_234_567_890,
+                read: 98_765_432,
+                cost: Some(12_345.67),
+                model: "large-model".into(),
+                ..Default::default()
+            },
+            Bucket {
+                day: today.to_string(),
+                run: 43,
+                agent: "kimi".into(),
+                ..Default::default()
+            },
+        ];
+        w.obs.day = Some(today);
+        cx.notify();
+    });
+    for (width, font) in [
+        (720., 19),
+        (960., 13),
+        (1260., 13),
+        (1400., 19),
+        (1500., 11),
+    ] {
+        cx.simulate_resize(size(px(width), px(1300.)));
+        view.update(cx, |w, cx| {
+            w.library.items[0].metrics = Default::default();
+            w.health.clear();
+            w.change_prefs(cx, |p| p.ui_size = font);
+        });
+        cx.run_until_parked();
+        let calendar = cx.debug_bounds("observatory-calendar").unwrap();
+        assert!(calendar.size.width >= px(570.), "{calendar:?}");
+        let chart = cx.debug_bounds("observatory-usage").unwrap();
+        let quota = cx.debug_bounds("observatory-quotas").unwrap();
+        assert!(
+            chart.size.height >= px(240.) && quota.size.height >= px(240.),
+            "{chart:?}, {quota:?}"
+        );
+        assert!(chart.bottom() <= quota.top() || chart.right() <= quota.left());
+        assert!(quota.right() <= px(width));
+        if width == 720. {
+            let columns = cx.debug_bounds("obs-model-columns").unwrap();
+            let viewport = cx.debug_bounds("obs-model-viewport").unwrap();
+            assert!(columns.size.width > viewport.size.width && viewport.right() <= px(width));
+        }
+        let pill = cx.debug_bounds("telemetry-pill").unwrap();
+        let tools = cx.debug_bounds("telemetry-tools").unwrap();
+        assert!(
+            pill.right() <= tools.left() && tools.right() <= px(width),
+            "{pill:?}, {tools:?}"
+        );
+        view.update(cx, |w, cx| {
+            let metrics = &mut w.library.items[0].metrics;
+            metrics.tps = Some(1024.8);
+            metrics.cost_usd = Some(12345.67);
+            metrics.tokens = 998_750_000;
+            w.health = vec![(99., 255.5)];
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.debug_bounds("telemetry-pill"), Some(pill));
+    }
+}

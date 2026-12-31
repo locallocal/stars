@@ -185,8 +185,11 @@ func markdown(_ source: String) -> String {
     <!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src stars-local: data:">
     <style>
     :root{color-scheme:dark}body{max-width:820px;margin:30px auto;padding:0 7%;background:#0d1018;color:#dce4f5;
-    font:15px/1.8 -apple-system,BlinkMacSystemFont,sans-serif;overflow-wrap:anywhere}h1,h2,h3{line-height:1.4;color:#eef2ff}
-    h1,h2{border-bottom:1px solid #283146;padding-bottom:.35em}code,pre{font:13px/1.6 Menlo,monospace;background:#181e2e;border-radius:5px}
+    font:13px/18px Inter,-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;overflow-wrap:anywhere}
+    h1,h2,h3{font-weight:600;color:#eef2ff}h1{font-size:20px;line-height:26px}
+    h2{font-size:15px;line-height:20px}h3{font-size:13px;line-height:18px}
+    h1,h2{border-bottom:1px solid #283146;padding-bottom:.35em}
+    code,pre{font:12.5px/19px "JetBrains Mono","Maple Mono NF CN","SF Mono",Menlo,monospace;background:#181e2e;border-radius:5px}
     pre{padding:14px;overflow:auto}code{padding:2px 5px;color:#f5c67b}a{color:#38bdf8}img{max-width:100%}
     blockquote{border-left:3px solid #38bdf8;color:#a1aec5;margin:0;padding-left:14px}
     li{margin-left:1.2em}hr{border:0;border-top:1px solid #2d3650}

@@ -21,15 +21,14 @@ impl Workspace {
             let identity = row()
                 .min_w_0()
                 .gap(px(7.))
-                .child(
-                    label(agent.name, MAIN, 13.)
-                        .font_weight(FontWeight::MEDIUM)
-                        .truncate(),
-                )
+                .child(label(agent.name, MAIN, Role::Emphasis).truncate())
                 .when(favorite == agent.id, |r| r.child(tag("默认")));
             let summary = self
                 .button(("prefs-cli", i), more(Action::Expand(agent.id)), cx)
-                .h(px(58.))
+                .h(
+                    (Role::Emphasis.line_height() + Role::Code.line_height() + px(17.))
+                        .max(px(58.)),
+                )
                 .w_full()
                 .px(px(14.))
                 .gap(px(10.))
@@ -40,7 +39,7 @@ impl Workspace {
                         .flex_1()
                         .gap(px(3.))
                         .child(identity)
-                        .child(mono(details, MUTED, 11.).truncate()),
+                        .child(label(details, MUTED, Role::Code).truncate()),
                 )
                 .child(dot(if found { GREEN } else { MUTED }))
                 .when(width >= 355., |r| {
@@ -51,7 +50,7 @@ impl Workspace {
                             "未检测到"
                         },
                         if found { GREEN } else { MUTED },
-                        11.,
+                        Role::Badge,
                     ))
                 })
                 .child(icon(if active { "down" } else { "right" }, SUB, 14.));
@@ -117,8 +116,8 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .mt(px(4.))
-                    .child(label("启动参数", MAIN, 13.))
-                    .child(label(description, MUTED, 11.).truncate())
+                    .child(label("启动参数", MAIN, Role::Body))
+                    .child(label(description, MUTED, Role::Hint).truncate())
                     .child(grow())
                     .child(self.pref_button(
                         "prefs-cli-args",

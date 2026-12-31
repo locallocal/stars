@@ -124,23 +124,32 @@ impl Workspace {
             .gap(px(10.))
             .bg(rgb(SIDE))
             .window_control_area(WindowControlArea::Drag)
-            .child(self.tab_handle(id, p).child(p.icon(15.)).child(label(
-                format!("{}  #{id}", p.name),
-                MAIN,
-                12.,
-            )))
-            .child(mono(
-                active
-                    .and_then(|s| s.pid)
-                    .map_or_else(|| "进程已退出".to_string(), |pid| format!("PID {pid}")),
-                SUB,
-                10.,
-            ))
+            .child(
+                self.tab_handle(id, p)
+                    .min_w_0()
+                    .child(p.icon(15.))
+                    .child(label(format!("{}  #{id}", p.name), MAIN, Role::Emphasis).truncate()),
+            )
+            .child(
+                label(
+                    active
+                        .and_then(|s| s.pid)
+                        .map_or_else(|| "进程已退出".to_string(), |pid| format!("PID {pid}")),
+                    SUB,
+                    if active.is_some_and(|s| s.pid.is_some()) {
+                        Role::Number
+                    } else {
+                        Role::Caption
+                    },
+                )
+                .min_w_0()
+                .truncate(),
+            )
             .child(grow())
             .child(
                 self.button("reattach", Act::Pane(Action::Dock), cx)
                     .child(icon("back", BLUE, 14.))
-                    .child(label("移回主窗", BLUE, 12.)),
+                    .child(label("移回主窗", BLUE, Role::Body)),
             )
     }
 }

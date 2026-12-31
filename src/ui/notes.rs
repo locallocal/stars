@@ -36,6 +36,15 @@ pub(super) enum Action {
     Stage,
 }
 
+// The virtual list, card and buttons share a single row pitch. Keep all
+// three click targets usable at both ends of the text size control.
+fn review_line_height() -> Pixels {
+    (Role::Code.line_height() + px(7.)).max(px(24.))
+}
+fn review_card_height() -> Pixels {
+    review_line_height() * 3. + px(11.)
+}
+
 impl Workspace {
     pub(super) fn locate_note(&mut self) {
         let Some((path, anchor)) = self.inspector.note_ui.jump.take() else {
@@ -302,31 +311,29 @@ impl Workspace {
                             "删除批注"
                         },
                         RED,
-                        12.,
+                        Role::Body,
                     )),
             );
         }
         buttons = buttons
             .child(grow())
-            .child(
-                self.button("note-cancel", Act::Dismiss, cx)
-                    .child(label("取消", SUB, 12.)),
-            )
+            .child(self.button("note-cancel", Act::Dismiss, cx).child(label(
+                "取消",
+                SUB,
+                Role::Body,
+            )))
             .child(
                 self.button("note-save", Act::Note(Action::Save), cx)
                     .bg(rgb(0x463519))
-                    .child(
-                        label(
-                            if self.inspector.note_ui.saving.is_some() {
-                                "正在保存…"
-                            } else {
-                                "保存批注  ↵"
-                            },
-                            GOLD,
-                            12.,
-                        )
-                        .font_weight(FontWeight::SEMIBOLD),
-                    ),
+                    .child(label(
+                        if self.inspector.note_ui.saving.is_some() {
+                            "正在保存…"
+                        } else {
+                            "保存批注  ↵"
+                        },
+                        GOLD,
+                        Role::Emphasis,
+                    )),
             );
         let body = col()
             .w(px(498.))
@@ -342,25 +349,22 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .child(icon("diff", GOLD, 16.))
-                    .child(
-                        label(
-                            if edited {
-                                "编辑批注"
-                            } else {
-                                "添加批注"
-                            },
-                            MAIN,
-                            15.,
-                        )
-                        .font_weight(FontWeight::SEMIBOLD),
-                    )
+                    .child(label(
+                        if edited {
+                            "编辑批注"
+                        } else {
+                            "添加批注"
+                        },
+                        MAIN,
+                        Role::Heading,
+                    ))
                     .child(grow())
                     .child(self.glyph("note-close", "x", Act::Dismiss, cx)),
             )
             .child(
                 row()
                     .gap(px(6.))
-                    .child(mono(path.clone(), SUB, 12.).truncate().flex_1())
+                    .child(label(path.clone(), SUB, Role::Code).truncate().flex_1())
                     .child(tag(format!(
                         "{}行 {}",
                         if anchor.old { "原" } else { "新" },
@@ -368,10 +372,10 @@ impl Workspace {
                     ))),
             )
             .child(
-                mono(
+                label(
                     format!("{} {}", if anchor.old { "−" } else { "+" }, excerpt),
                     if anchor.old { RED } else { GREEN },
-                    12.,
+                    Role::Code,
                 )
                 .bg(rgb(CODE))
                 .rounded(px(6.))
@@ -389,8 +393,7 @@ impl Workspace {
                     .border_1()
                     .border_color(rgb(0x996829))
                     .bg(rgb(CODE))
-                    .text_size(ui_px(13.))
-                    .line_height(ui_px(20.))
+                    .typography(Role::Body)
                     .text_color(rgb(if text.is_empty() { MUTED } else { MAIN }))
                     .child(if text.is_empty() {
                         "描述问题及期望的修改…".to_string()
@@ -400,16 +403,16 @@ impl Workspace {
             )
             .child(
                 row()
-                    .child(label("仅保存至本机 · 发送前可编辑", MUTED, 11.))
+                    .child(label("仅保存至本机 · 发送前可编辑", MUTED, Role::Hint))
                     .child(grow())
-                    .child(mono(
+                    .child(label(
                         format!("{}/2000", self.inspector.note_ui.draft.chars().count()),
                         SUB,
-                        11.,
+                        Role::Number,
                     )),
             )
             .when_some(self.error.clone(), |d, e| {
-                d.child(label(e, RED, 12.).truncate())
+                d.child(label(e, RED, Role::Hint).truncate())
             })
             .child(buttons);
         div()
@@ -431,33 +434,38 @@ impl Workspace {
         if !n.resolved {
             header = header.child(
                 self.button(("check-note", id), Act::Note(Action::Select(n.id)), cx)
-                    .size(px(15.))
+                    .size(review_line_height())
                     .px_0()
                     .justify_center()
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(rgb(LINE))
-                    .when(!self.inspector.note_ui.excluded.contains(&n.id), |d| {
-                        d.bg(rgb(0x47331a))
-                            .border_color(rgb(0x80602c))
-                            .child(icon("check", GOLD, 11.))
-                    }),
+                    .child(
+                        row()
+                            .size(px(15.))
+                            .justify_center()
+                            .rounded(px(4.))
+                            .border_1()
+                            .border_color(rgb(LINE))
+                            .when(!self.inspector.note_ui.excluded.contains(&n.id), |d| {
+                                d.bg(rgb(0x47331a))
+                                    .border_color(rgb(0x80602c))
+                                    .child(icon("check", GOLD, 11.))
+                            }),
+                    ),
             );
         } else {
             header = header.child(icon("check", GREEN, 13.));
         }
         header = header.child(
             self.button(("goto-note", id), Act::Note(Action::Locate(n.id)), cx)
-                .h(px(22.))
+                .h(review_line_height())
                 .px(px(3.))
                 .flex_1()
                 .min_w_0()
                 .flex_shrink()
-                .child(mono(n.path.clone(), SUB, 11.).flex_1().truncate())
-                .child(mono(
+                .child(label(n.path.clone(), SUB, Role::Code).flex_1().truncate())
+                .child(label(
                     format!("{}{}", if n.anchor.old { "−" } else { "+" }, n.anchor.line),
                     if n.anchor.old { RED } else { GREEN },
-                    11.,
+                    Role::Number,
                 )),
         );
         let status = if n.automatic {
@@ -470,7 +478,7 @@ impl Workspace {
             "待处理"
         };
         col()
-            .h(px(89.))
+            .h(review_card_height())
             .w_full()
             .px(px(12.))
             .py(px(4.))
@@ -479,14 +487,14 @@ impl Workspace {
             .child(header)
             .child(
                 self.button(("body-note", id), Act::Note(Action::Edit(n.id)), cx)
-                    .h(px(27.))
+                    .h(review_line_height())
                     .w_full()
                     .px_0()
                     .child(
                         label(
                             n.body.replace('\n', " "),
                             if n.resolved { SUB } else { MAIN },
-                            12.,
+                            Role::Body,
                         )
                         .truncate(),
                     ),
@@ -494,13 +502,17 @@ impl Workspace {
             .child(
                 row()
                     .gap(px(3.))
-                    .child(label(status, if n.resolved { GREEN } else { MUTED }, 10.))
+                    .child(
+                        label(status, if n.resolved { GREEN } else { MUTED }, Role::Badge)
+                            .min_w_0()
+                            .truncate(),
+                    )
                     .child(grow())
                     .child(
                         self.button(("edit-note", id), Act::Note(Action::Edit(n.id)), cx)
-                            .h(px(23.))
+                            .h(review_line_height())
                             .px(px(6.))
-                            .child(label("编辑", SUB, 11.)),
+                            .child(label("编辑", SUB, Role::Hint)),
                     )
                     .child(
                         self.button(
@@ -508,12 +520,12 @@ impl Workspace {
                             Act::Note(Action::Resolve(n.id, !n.resolved)),
                             cx,
                         )
-                        .h(px(23.))
+                        .h(review_line_height())
                         .px(px(6.))
                         .child(label(
                             if n.resolved { "重开" } else { "解决" },
                             if n.resolved { SUB } else { GREEN },
-                            11.,
+                            Role::Hint,
                         )),
                     ),
             )
@@ -540,40 +552,49 @@ impl Workspace {
             .border_color(rgb(LINE))
             .child(
                 row()
-                    .h(px(34.))
+                    .h(review_line_height() + px(8.))
                     .flex_shrink_0()
                     .px(px(7.))
                     .child(
                         self.button("show-notes", Act::Note(Action::Collapse), cx)
+                            .flex_shrink()
+                            .min_w_0()
                             .px(px(6.))
-                            .h(px(25.))
+                            .h(review_line_height())
                             .child(icon(
                                 if ui.collapsed { "right" } else { "down" },
                                 MUTED,
                                 12.,
                             ))
-                            .child(label(format!("待解决  {open}"), GOLD, 12.)),
+                            .child(
+                                label(format!("待解决  {open}"), GOLD, Role::Emphasis).truncate(),
+                            ),
                     )
                     .child(grow())
                     .child(
                         self.button("note-history", Act::Note(Action::History), cx)
-                            .h(px(25.))
+                            .flex_shrink()
+                            .min_w_0()
+                            .h(review_line_height())
                             .px(px(6.))
-                            .child(label(
-                                if ui.history {
-                                    "仅待解决".to_owned()
-                                } else {
-                                    format!("全部批注  {}", self.inspector.notes.len())
-                                },
-                                SUB,
-                                11.,
-                            )),
+                            .child(
+                                label(
+                                    if ui.history {
+                                        "仅待解决".to_owned()
+                                    } else {
+                                        format!("全部批注  {}", self.inspector.notes.len())
+                                    },
+                                    SUB,
+                                    Role::Hint,
+                                )
+                                .truncate(),
+                            ),
                     ),
             );
         if !ui.collapsed && count > 0 {
             panel = panel.child(
                 div()
-                    .h(px((count.min(3) * 89) as f32))
+                    .h(review_card_height() * count.min(3) as f32)
                     .min_h_0()
                     .overflow_hidden()
                     .child(
@@ -605,15 +626,79 @@ impl Workspace {
                             .border_1()
                             .border_color(rgb(0x674924))
                             .child(icon("open", GOLD, 13.))
-                            .child(label(
-                                format!("发送给 Agent 修复  ·  {selected}"),
-                                GOLD,
-                                12.,
-                            )),
+                            .child(
+                                label(
+                                    format!("发送给 Agent 修复  ·  {selected}"),
+                                    GOLD,
+                                    Role::Emphasis,
+                                )
+                                .truncate(),
+                            ),
                     ),
                 );
             }
         }
         panel
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Act, Action, Anchor, Dialog, InspectorTab, Role};
+    use crate::ui::tests::{act, fixture};
+    use gpui::{TestAppContext, point, px, size};
+
+    #[gpui::test]
+    fn diff_hit_targets_follow_the_ui_size_in_both_modes(cx: &mut TestAppContext) {
+        let (view, cx, _rx) = fixture(cx);
+        cx.simulate_resize(size(px(1280.), px(790.)));
+        act(&view, cx, Act::Tab(InspectorTab::Diff));
+        cx.update(|_, app| {
+            view.update(app, |w, cx| {
+                let path = "src/hello.rs".to_owned();
+                w.inspector.pending = Some((path.clone(), true));
+                assert!(
+                    w.inspector
+                        .accept_preview(path, true, "@@ -41 +72 @@\n-old\n+new")
+                );
+                cx.notify();
+            })
+        });
+        for font_size in [11, 19] {
+            cx.update(|_, app| {
+                view.update(app, |w, cx| w.change_prefs(cx, |p| p.ui_size = font_size))
+            });
+            for split in [false, true] {
+                act(&view, cx, Act::Note(Action::Split(split)));
+                let (bounds, height) = view.read_with(cx, |w, _| {
+                    assert_eq!(Role::Body.size(), px(f32::from(font_size)));
+                    let list = w.inspector.preview_scroll.0.borrow();
+                    let height =
+                        list.last_item_size.unwrap().contents.height / if split { 2. } else { 3. };
+                    assert!(height >= Role::Code.line_height());
+                    (list.base_handle.bounds(), height)
+                });
+                // The addition is row 3 in Unified, row 2 on the right in Split.
+                let x = if split {
+                    bounds.center().x
+                } else {
+                    bounds.left()
+                };
+                let y = bounds.top() + height * if split { 1.5 } else { 2.5 };
+                cx.simulate_click(point(x + px(12.), y), Default::default());
+                cx.run_until_parked();
+                view.read_with(cx, |w, _| {
+                    assert!(matches!(w.dialog.active, Some(Dialog::Note)));
+                    assert_eq!(
+                        w.inspector.note_ui.editing.as_ref().unwrap().2,
+                        Anchor {
+                            old: false,
+                            line: 72
+                        }
+                    );
+                });
+                act(&view, cx, Act::Dismiss);
+            }
+        }
     }
 }

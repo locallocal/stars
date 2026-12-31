@@ -28,18 +28,15 @@ impl Workspace {
             self.button(("gate-approve", i), Act::Runs(approve), cx)
                 .bg(rgb(0x493722))
                 .child(icon("check", GOLD, 13.))
-                .child(
-                    label(
-                        if answer {
-                            "答复并继续"
-                        } else {
-                            "批准继续"
-                        },
-                        GOLD,
-                        12.,
-                    )
-                    .font_weight(FontWeight::SEMIBOLD),
-                ),
+                .child(label(
+                    if answer {
+                        "答复并继续"
+                    } else {
+                        "批准继续"
+                    },
+                    GOLD,
+                    Role::Emphasis,
+                )),
         );
         if t.stage != Stage::Rejected {
             actions = actions.child(
@@ -50,7 +47,7 @@ impl Workspace {
                 )
                 .border_1()
                 .border_color(rgb(0x684537))
-                .child(label("驳回并挂起", RED, 12.)),
+                .child(label("驳回并挂起", RED, Role::Body)),
             );
         }
         actions.child(
@@ -59,7 +56,7 @@ impl Workspace {
                 Act::Runs(Action::Field(r.id, action(Decision::Revise))),
                 cx,
             )
-            .child(label("补充指示", GOLD, 12.)),
+            .child(label("补充指示", GOLD, Role::Body)),
         )
     }
 
@@ -77,42 +74,45 @@ impl Workspace {
                 row()
                     .gap(px(7.))
                     .child(icon("shield", GOLD, 16.))
-                    .child(label("Decision Gate", GOLD, 13.).font_weight(FontWeight::SEMIBOLD))
-                    .child(mono(key.clone(), MAIN, 12.).truncate())
+                    .child(label("Decision Gate", GOLD, Role::Heading))
+                    .child(label(key.clone(), MAIN, Role::Code).truncate())
                     .child(grow())
-                    .child(label(metric(t).0, GOLD, 11.)),
+                    .child(label(metric(t).0, GOLD, Role::Badge)),
             )
             .child(
                 div()
                     .text_color(rgb(MAIN))
-                    .text_size(ui_px(13.))
+                    .typography(Role::Body)
                     .child(t.note.clone()),
             )
             .child(
                 div()
                     .text_color(rgb(SUB))
-                    .text_size(ui_px(12.))
+                    .typography(Role::Hint)
                     .child(t.spec.prompt.clone()),
             );
         for k in &t.spec.after {
             if let Some(d) = r.task(k) {
-                gate = gate.child(div().text_color(rgb(GREEN)).text_size(ui_px(11.)).child(
-                    format!(
-                        "前置任务 {k} · {}",
-                        if d.note.is_empty() {
-                            "已完成"
-                        } else {
-                            &d.note
-                        }
-                    ),
-                ));
+                gate = gate.child(
+                    div()
+                        .text_color(rgb(GREEN))
+                        .typography(Role::Caption)
+                        .child(format!(
+                            "前置任务 {k} · {}",
+                            if d.note.is_empty() {
+                                "已完成"
+                            } else {
+                                &d.note
+                            }
+                        )),
+                );
             }
         }
         if !t.instructions.is_empty() {
             gate = gate.child(
                 div()
                     .text_color(rgb(GOLD))
-                    .text_size(ui_px(12.))
+                    .typography(Role::Hint)
                     .child(format!("补充指示 · {}", t.instructions)),
             );
         }
@@ -120,7 +120,9 @@ impl Workspace {
     }
 
     fn run_task_button(&self, id: (&'static str, usize), action: Action, cx: &Cx) -> Stateful<Div> {
-        self.button(id, Act::Runs(action), cx).h(px(23.)).px(px(5.))
+        self.button(id, Act::Runs(action), cx)
+            .h((Role::Body.line_height() + px(4.)).max(px(23.)))
+            .px(px(5.))
     }
 
     fn run_task_header(&self, r: &Run, t: &Task, i: usize, cx: &Cx) -> Div {
@@ -128,23 +130,24 @@ impl Workspace {
         let agent = preset(&t.spec.agent);
         let (name, color) = metric(t);
         let mut top = row()
+            .flex_wrap()
             .gap(px(6.))
             .child(agent.icon(15.))
             .child(
-                mono(key.clone(), MAIN, 12.)
+                label(key.clone(), MAIN, Role::Code)
                     .max_w(relative(0.28))
                     .truncate(),
             )
             .child(small(agent.name))
             .child(grow())
             .child(dot(color))
-            .child(label(name, color, 11.))
-            .child(mono(format!("{}%", t.percent), color, 11.));
+            .child(label(name, color, Role::Badge))
+            .child(label(format!("{}%", t.percent), color, Role::Number));
         if t.tree.is_some() {
             top = top.child(
                 self.run_task_button(("review-task", i), Action::Inspect(r.id, key.clone()), cx)
                     .child(icon("diff", BLUE, 13.))
-                    .child(label("变更", BLUE, 11.)),
+                    .child(label("变更", BLUE, Role::Body)),
             );
         }
         if !r.terminal() {
@@ -157,7 +160,7 @@ impl Workspace {
                         Action::Field(r.id, Control::Plan(String::new())),
                         cx,
                     )
-                    .child(label("提交任务图", GOLD, 11.)),
+                    .child(label("提交任务图", GOLD, Role::Emphasis)),
                 );
             } else if t.stage == Stage::Running {
                 top = top.child(
@@ -166,7 +169,7 @@ impl Workspace {
                         Action::Field(r.id, Control::Complete(key.clone(), String::new())),
                         cx,
                     )
-                    .child(label("人工验收", GOLD, 11.)),
+                    .child(label("人工验收", GOLD, Role::Emphasis)),
                 );
             }
             if matches!(t.stage, Stage::Failed | Stage::Interrupted) && t.session.is_none() {
@@ -176,7 +179,7 @@ impl Workspace {
                         Action::Signal(r.id, Control::Retry(key.clone())),
                         cx,
                     )
-                    .child(label("重试", GOLD, 11.)),
+                    .child(label("重试", GOLD, Role::Body)),
                 );
             }
         }
@@ -212,7 +215,7 @@ impl Workspace {
         if !t.note.is_empty() && !t.pending() {
             tile = tile.child(
                 div()
-                    .text_size(ui_px(11.))
+                    .typography(Role::Hint)
                     .text_color(rgb(if t.stage == Stage::Failed { RED } else { SUB }))
                     .child(if on || t.stage == Stage::Failed {
                         t.note.clone()
@@ -244,7 +247,7 @@ impl Workspace {
             let warning = "上次退出时仍有未完成任务。恢复调度会在原工作树重新启动中断的任务，请先核对已有改动。";
             list = list.child(
                 div()
-                    .text_size(ui_px(12.))
+                    .typography(Role::Hint)
                     .text_color(rgb(GOLD))
                     .child(warning),
             );
@@ -263,7 +266,7 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .child(icon("runs", BLUE, 16.))
-                    .child(deck_title("Coordinator"))
+                    .child(deck_title("Coordinator").truncate())
                     .child(grow())
                     .child(tag(format!("{count}/{} 已完成", r.tasks.len()))),
             )

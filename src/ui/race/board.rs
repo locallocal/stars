@@ -16,7 +16,7 @@ impl Workspace {
                     .bg(rgb(CODE))
                     .child(icon("terminal", SUB, 14.))
                     .child(
-                        mono(
+                        label(
                             if self.race.check.is_empty() {
                                 "设置测试命令，例如 cargo test".ui_text().to_string()
                             } else {
@@ -27,7 +27,11 @@ impl Workspace {
                             } else {
                                 MAIN
                             },
-                            12.,
+                            if self.race.check.is_empty() {
+                                Role::Hint
+                            } else {
+                                Role::Code
+                            },
                         )
                         .truncate(),
                     ),
@@ -43,7 +47,7 @@ impl Workspace {
                             "并行测试"
                         },
                         BLUE,
-                        12.,
+                        Role::Emphasis,
                     )),
             )
     }
@@ -76,20 +80,20 @@ impl Workspace {
             .child(
                 row()
                     .gap(px(8.))
-                    .h(px(27.))
+                    .h((Role::Heading.line_height() + px(4.)).max(px(27.)))
                     .flex_shrink_0()
-                    .child(mono(format!("Race #{}", s.id), GOLD, 13.))
-                    .child(label(name(&s.root), MAIN, 13.).truncate())
+                    .child(label(format!("Race #{}", s.id), GOLD, Role::Heading))
+                    .child(label(name(&s.root), MAIN, Role::Emphasis).truncate())
                     .child(icon("branch", MUTED, 13.))
-                    .child(mono(s.branch.clone(), SUB, 12.).truncate())
-                    .child(tag(cut(&s.base, 9)))
+                    .child(label(s.branch.clone(), SUB, Role::Code).truncate())
+                    .child(keycap(cut(&s.base, 9)))
                     .child(grow())
                     .when(!s.outcome.is_empty(), |d| {
-                        d.child(label(s.outcome.clone(), GREEN, 11.).truncate())
+                        d.child(label(s.outcome.clone(), GREEN, Role::Badge).truncate())
                     })
                     .child(
                         self.button("clean-race", Act::Race(Action::Cleanup), cx)
-                            .child(label("清理工作树", SUB, 12.)),
+                            .child(label("清理工作树", SUB, Role::Body)),
                     ),
             )
             .child(self.race_checks(b.checking, cx));
@@ -106,7 +110,7 @@ impl Workspace {
                     label(
                         "相对发起时 HEAD · 包含未提交与未跟踪文件 · 点击刷新获取最新差异",
                         MUTED,
-                        11.,
+                        Role::Caption,
                     )
                     .truncate(),
                 ),

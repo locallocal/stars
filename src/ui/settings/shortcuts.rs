@@ -274,10 +274,10 @@ impl Workspace {
             .min_h(px(43.))
             .border_b_1()
             .border_color(rgb(LINE))
-            .child(label(title, MAIN, 13.).flex_1().min_w_0().truncate());
+            .child(label(title, MAIN, Role::Body).flex_1().min_w_0().truncate());
         if recording {
             line = line
-                .child(label("按下组合键…", GOLD, 12.))
+                .child(label("按下组合键…", GOLD, Role::Hint))
                 .child(self.pref_button("key-cancel", "取消", act(Action::Cancel), cx));
         } else {
             if changed {
@@ -289,15 +289,11 @@ impl Workspace {
                 ));
             }
             line = line.child(
-                self.pref_button(
-                    ("key-record", id as usize),
-                    self.shortcut_label(id),
-                    act(Action::Record(id)),
-                    cx,
-                )
-                .min_w(px(if width < 540. { 76. } else { 104. }))
-                .justify_center()
-                .border_color(rgb(if changed { BLUE } else { BORDER })),
+                self.pref_control(("key-record", id as usize), act(Action::Record(id)), cx)
+                    .child(label(self.shortcut_label(id), MAIN, Role::Key))
+                    .min_w(px(if width < 540. { 76. } else { 104. }))
+                    .justify_center()
+                    .border_color(rgb(if changed { BLUE } else { BORDER })),
             );
         }
         let mut item = col().flex_shrink_0().child(line);
@@ -375,12 +371,12 @@ impl Workspace {
         }
         content
             .child(section("保留按键").mt(px(24.)).mb(px(8.)))
-            .child(setting_row("打开设置", "在主窗口中使用").child(tag(format!("{MOD},"))))
+            .child(setting_row("打开设置", "在主窗口中使用").child(keycap(format!("{MOD},"))))
             .child(
                 setting_row("复制或中断", "有选区时复制，无选区时发送中断信号")
-                    .child(tag("Ctrl C")),
+                    .child(keycap("Ctrl C")),
             )
-            .child(setting_row("返回", "关闭弹窗、退出预览或取消录制").child(tag("Esc")))
+            .child(setting_row("返回", "关闭弹窗、退出预览或取消录制").child(keycap("Esc")))
     }
 }
 

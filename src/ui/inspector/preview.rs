@@ -2,10 +2,20 @@
 use super::*;
 use crate::ui::notes::Action as Review;
 
+// All members of a virtualized list must agree about row height. The
+// split container and both halves share the same hit target as unified mode.
+fn source_row_height() -> Pixels {
+    (Role::Code.line_height() + px(3.)).max(px(21.))
+}
+
+fn gutter_width() -> Pixels {
+    Role::Key.width_for(5) + px(8.)
+}
+
 impl Workspace {
     pub(in crate::ui) fn preview_panel(&self, p: &Preview, cx: &Cx) -> Div {
         let mut header = row()
-            .h(px(40.))
+            .h((Role::Body.line_height() + px(16.)).max(px(40.)))
             .flex_shrink_0()
             .gap(px(6.))
             .px(px(9.))
@@ -14,7 +24,7 @@ impl Workspace {
             .child(self.glyph("return", "back", Act::Back, cx))
             .child(icon(if p.diff { "diff" } else { "files" }, GOLD, 14.))
             .child(
-                mono(p.path.clone(), MAIN, 12.)
+                label(p.path.clone(), MAIN, Role::Code)
                     .flex_1()
                     .min_w_0()
                     .truncate(),
@@ -25,11 +35,15 @@ impl Workspace {
                 let active = self.inspector.note_ui.split == split;
                 modes = modes.child(
                     self.button(title, Act::Note(Review::Split(split)), cx)
-                        .h(px(23.))
+                        .h(Role::Body.line_height() + px(8.))
                         .px(px(7.))
                         .rounded(px(5.))
                         .when(active, |b| b.bg(rgb(LINE)))
-                        .child(label(title, if active { MAIN } else { SUB }, 11.)),
+                        .child(label(
+                            title,
+                            if active { MAIN } else { SUB },
+                            if active { Role::Emphasis } else { Role::Body },
+                        )),
                 );
             }
             header = header.child(modes);
@@ -46,11 +60,11 @@ impl Workspace {
             .filter(|_| split)
             .map_or(p.lines.len(), |rows| rows.split.len());
         if count == 0 {
-            return panel.child(label("空文件", MUTED, 12.).p(px(16.)));
+            return panel.child(label("空文件", MUTED, Role::Hint).p(px(16.)));
         }
         if p.diff {
             let mut hints = row()
-                .h(px(26.))
+                .h(Role::Hint.line_height() + px(10.))
                 .w_full()
                 .flex_shrink_0()
                 .bg(rgb(SIDE))
@@ -58,13 +72,23 @@ impl Workspace {
                 .border_color(rgb(BORDER));
             if split {
                 for (title, c) in [("−   HEAD", RED), ("+   工作区", GREEN)] {
-                    hints = hints.child(mono(title, c, 11.).flex_1().pl(px(14.)));
+                    hints = hints.child(label(title, c, Role::Badge).flex_1().pl(px(14.)));
                 }
             } else {
                 hints = hints
-                    .child(label("原行     新行", MUTED, 11.).pl(px(12.)))
+                    .children(["原行", "新行"].map(|name| {
+                        label(name, MUTED, Role::Caption)
+                            .w(gutter_width())
+                            .text_right()
+                            .pr(px(4.))
+                    }))
                     .child(grow())
-                    .child(label("点击变更行添加批注", SUB, 11.).pr(px(12.)));
+                    .child(
+                        label("点击变更行添加批注", SUB, Role::Hint)
+                            .min_w_0()
+                            .truncate()
+                            .pr(px(12.)),
+                    );
             }
             panel = panel.child(hints);
         }
@@ -86,7 +110,7 @@ impl Workspace {
                                 {
                                     return w.diff_line(p, j, None, cx).w_full().overflow_hidden();
                                 }
-                                let mut line = row().h(px(21.)).w_full();
+                                let mut line = row().h(source_row_height()).w_full();
                                 for (old, index) in [(true, left), (false, right)] {
                                     let mut half = div()
                                         .flex_1()
@@ -105,15 +129,15 @@ impl Workspace {
                         }
                         row()
                             .bg(rgb(CODE))
-                            .h(px(20.))
+                            .h(source_row_height())
                             .min_w_full()
                             .child(
-                                mono(format!("{:>5}", i + 1), MUTED, 11.)
+                                label(format!("{:>5}", i + 1), MUTED, Role::Key)
                                     .px(px(12.))
                                     .flex_shrink_0(),
                             )
                             .child(
-                                mono(p.lines[i].clone(), 0xc9d5e9, 12.5)
+                                label(p.lines[i].clone(), 0xc9d5e9, Role::Code)
                                     .pr(px(18.))
                                     .flex_shrink_0(),
                             )
@@ -154,14 +178,18 @@ impl Workspace {
         for (old, line) in [(true, meta.old), (false, meta.new)] {
             if left.is_none_or(|l| old == l) {
                 gutter = gutter.child(
-                    mono(line.map_or(String::new(), |l| l.to_string()), MUTED, 10.5)
-                        .w(px(40.))
-                        .text_right()
-                        .pr(px(4.)),
+                    label(
+                        line.map_or(String::new(), |l| l.to_string()),
+                        MUTED,
+                        Role::Key,
+                    )
+                    .min_w(gutter_width())
+                    .text_right()
+                    .pr(px(4.)),
                 );
             }
         }
-        let mut item = row().h(px(21.)).bg(rgb(bg));
+        let mut item = row().h(source_row_height()).bg(rgb(bg));
         if let Some(anchor) = changed {
             let noted = self
                 .inspector
@@ -191,7 +219,9 @@ impl Workspace {
         } else {
             gutter = gutter.child(div().w(px(17.)));
         }
-        let code = mono(text.clone(), fg, 12.5).pr(px(18.)).flex_shrink_0();
+        let code = label(text.clone(), fg, Role::Code)
+            .pr(px(18.))
+            .flex_shrink_0();
         item = item.child(gutter);
         if let Some(old) = left {
             item.w_full().child(

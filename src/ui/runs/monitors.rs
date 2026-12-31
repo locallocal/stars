@@ -50,7 +50,7 @@ impl Workspace {
             Act::Runs(Action::SurfaceAddress(session)),
             cx,
         )
-        .h(px(25.))
+        .h((Role::Code.line_height() + px(4.)).max(px(25.)))
         .px(px(7.))
         .bg(rgb(CODE))
         .border_1()
@@ -58,10 +58,10 @@ impl Workspace {
         .flex_1()
         .min_w_0()
         .child(
-            mono(
+            label(
                 target.unwrap_or_else(|| "打开页面".into()),
                 if open { MAIN } else { GOLD },
-                11.,
+                if open { Role::Code } else { Role::Body },
             )
             .min_w_0()
             .flex_1()
@@ -92,7 +92,7 @@ impl Workspace {
             .gap(px(6.))
             .flex_shrink_0()
             .child(icon("browser", BLUE, 14.))
-            .child(label("Live Preview", MAIN, 12.).font_weight(FontWeight::SEMIBOLD));
+            .child(label("Live Preview", MAIN, Role::Heading).truncate());
         if let Some(&(session, task)) = choices.get(index) {
             let key = cut(&task.spec.id, 10);
             if choices.len() > 1 {
@@ -103,11 +103,12 @@ impl Workspace {
                         Act::Runs(Action::SurfaceTarget(next)),
                         cx,
                     )
-                    .h(px(24.))
+                    .h((Role::Code.line_height() + px(4.)).max(px(24.)))
                     .px(px(6.))
                     .gap(px(4.))
                     .bg(rgb(RAISED))
-                    .child(mono(key, BLUE, 11.))
+                    .max_w(relative(0.34))
+                    .child(label(key, BLUE, Role::Code).truncate())
                     .child(icon("right", BLUE, 11.)),
                 );
             } else {
@@ -135,7 +136,7 @@ impl Workspace {
         let top = row()
             .gap(px(6.))
             .child(a.icon(16.))
-            .child(mono(t.spec.id.clone(), MAIN, 12.).truncate())
+            .child(label(t.spec.id.clone(), MAIN, Role::Code).truncate())
             .child(grow())
             .child(
                 self.button(
@@ -147,10 +148,10 @@ impl Workspace {
                     }),
                     cx,
                 )
-                .h(px(25.))
+                .h((Role::Body.line_height() + px(4.)).max(px(25.)))
                 .px(px(5.))
                 .child(icon("browser", BLUE, 13.))
-                .child(label("预览", BLUE, 11.)),
+                .child(label("预览", BLUE, Role::Body)),
             )
             .child(
                 self.button(
@@ -159,8 +160,8 @@ impl Workspace {
                     cx,
                 )
                 .bg(rgb(LINE))
-                .h(px(25.))
-                .child(label("接管", MAIN, 12.)),
+                .h((Role::Body.line_height() + px(4.)).max(px(25.)))
+                .child(label("接管", MAIN, Role::Emphasis)),
             )
             .child(
                 self.button(("run-max", i), Act::Runs(Action::Enlarge(id)), cx)
@@ -205,9 +206,9 @@ impl Workspace {
             row()
                 .gap(px(6.))
                 .child(icon("branch", SUB, 12.))
-                .child(mono(t.branch.clone(), SUB, 10.).truncate())
+                .child(label(t.branch.clone(), SUB, Role::Code).truncate())
                 .child(grow())
-                .child(mono(format!("#{id} · {}", a.name), MUTED, 10.)),
+                .child(label(format!("#{id} · {}", a.name), MUTED, Role::Key)),
         )
     }
 

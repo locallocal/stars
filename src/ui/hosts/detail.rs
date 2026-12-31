@@ -13,15 +13,11 @@ impl Workspace {
                     config.map_or(GOLD, |c| ink(c.kind)),
                     20.,
                 ))
-                .child(
-                    label(title, MAIN, 18.)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .truncate(),
-                )
+                .child(label(title, MAIN, Role::Page).truncate())
                 .child(tag(config.map_or("Local", |c| c.kind.title())))
                 .child(grow())
                 .child(dot(tone))
-                .child(label(status, tone, 12.))
+                .child(label(status, tone, Role::Badge))
                 .child(self.glyph("host-refresh", "reload", Act::Hosts(Action::Refresh), cx)),
         );
         if let Some(cfg) = config {
@@ -36,15 +32,14 @@ impl Workspace {
 
     fn host_config(&self, cfg: &Config, cx: &Cx) -> Div {
         let mut details = card()
-            .child(label("绑定工作目录", MUTED, 11.))
-            .child(deck_text(cfg.root.display().to_string(), MAIN))
-            .child(label("目标", MUTED, 11.))
-            .child(deck_text(cfg.target.clone(), MAIN));
+            .child(label("绑定工作目录", MUTED, Role::Caption))
+            .child(label(cfg.root.display().to_string(), MAIN, Role::Code).whitespace_normal())
+            .child(label("目标", MUTED, Role::Caption))
+            .child(label(cfg.target.clone(), MAIN, Role::Code).whitespace_normal());
         if !cfg.directory.is_empty() {
-            details = details.child(deck_text(
-                format!("{}  {}", "远端目录".ui_text(), cfg.directory),
-                SUB,
-            ));
+            details = details
+                .child(label("远端目录", MUTED, Role::Caption))
+                .child(label(cfg.directory.clone(), SUB, Role::Code).whitespace_normal());
         }
         if cfg.kind == Kind::Starsd {
             details = details.child(deck_text(
@@ -90,7 +85,7 @@ impl Workspace {
             } else {
                 "在此环境启动"
             }))
-            .child(deck_text(info(cfg.kind, cfg.network), SUB));
+            .child(label(info(cfg.kind, cfg.network), SUB, Role::Hint).whitespace_normal());
         if reconnect {
             start = start.child(self.host_main(
                 "starsd-resume",
@@ -110,7 +105,7 @@ impl Workspace {
                     .bg(rgb(RAISED))
                     .h(px(34.))
                     .child(p.icon(15.))
-                    .child(label(p.name, MAIN, 12.)),
+                    .child(label(p.name, MAIN, Role::Body)),
                 );
             }
             start = start.child(options).child(deck_text(
@@ -127,25 +122,29 @@ impl Workspace {
             .child(self.host_metrics(None));
         if let Some(root) = self.root() {
             local = local
-                .child(deck_text(root.display().to_string(), SUB))
+                .child(label(root.display().to_string(), SUB, Role::Code).whitespace_normal())
                 .child(
                     self.button("host-local", Act::New, cx)
                         .bg(rgb(RAISED))
                         .child(icon("terminal", GOLD, 14.))
-                        .child(label("本机启动器", GOLD, 12.)),
+                        .child(label("本机启动器", GOLD, Role::Emphasis)),
                 );
         } else {
             local = local.child(
                 self.button("host-local-open", Act::Open, cx)
                     .bg(rgb(RAISED))
                     .child(icon("folder", GOLD, 14.))
-                    .child(label("打开本地项目", GOLD, 12.)),
+                    .child(label("打开本地项目", GOLD, Role::Emphasis)),
             );
         }
-        view.child(local)
-                .child(card().child(heading("在其他环境工作"))
-                    .child(deck_text("用 SSH 登录开发机，连接可持续运行的 starsd 会话，或将工作树带入临时 Docker 容器和自定义云沙箱。",SUB))
-                    .child(deck_text("每个运行目标只绑定一个项目或工作树。默认启动和自动化保持本机运行。",MUTED)))
+        let options = "用 SSH 登录开发机，连接可持续运行的 starsd 会话，或将工作树带入临时 Docker 容器和自定义云沙箱。";
+        let scope = "每个运行目标只绑定一个项目或工作树。默认启动和自动化保持本机运行。";
+        view.child(local).child(
+            card()
+                .child(heading("在其他环境工作"))
+                .child(deck_text(options, SUB))
+                .child(label(scope, MUTED, Role::Hint).whitespace_normal()),
+        )
     }
 
     fn host_sessions(&self, id: Option<i64>, cx: &Cx) -> Div {
@@ -157,7 +156,7 @@ impl Workspace {
                 .child(tag(active.len().to_string())),
         );
         if active.is_empty() {
-            sessions = sessions.child(deck_text("暂无活动终端", MUTED));
+            sessions = sessions.child(label("暂无活动终端", MUTED, Role::Hint));
         }
         for s in active {
             let p = preset(&s.agent);
@@ -165,10 +164,10 @@ impl Workspace {
                 self.button(("host-session", s.id as usize), Act::Session(s.id), cx)
                     .h(px(35.))
                     .child(p.icon(16.))
-                    .child(label(p.name, MAIN, 12.))
-                    .child(label(name(&s.root), SUB, 12.).truncate())
+                    .child(label(p.name, MAIN, Role::Body))
+                    .child(label(name(&s.root), SUB, Role::Hint).truncate())
                     .child(grow())
-                    .child(tag(format!("#{}", s.id)))
+                    .child(keycap(format!("#{}", s.id)))
                     .child(icon("right", MUTED, 13.)),
             );
         }
@@ -208,10 +207,10 @@ impl Workspace {
                 cfg.kind.title().ui_text(),
                 cfg.name
             )))
-            .child(deck_text(cfg.root.display().to_string(), SUB))
-            .child(deck_text(cfg.target.clone(), MAIN));
+            .child(label(cfg.root.display().to_string(), SUB, Role::Code).whitespace_normal())
+            .child(label(cfg.target.clone(), MAIN, Role::Code).whitespace_normal());
         if !cfg.directory.is_empty() {
-            body = body.child(deck_text(cfg.directory.clone(), SUB));
+            body = body.child(label(cfg.directory.clone(), SUB, Role::Code).whitespace_normal());
         }
         if cfg.kind == Kind::Starsd {
             body = body.child(deck_text(
@@ -225,7 +224,7 @@ impl Workspace {
                 .max_w(relative(0.94))
                 .max_h(relative(0.9))
                 .gap(px(16.))
-                .child(label(title, MAIN, 16.).font_weight(FontWeight::SEMIBOLD))
+                .child(label(title, MAIN, Role::Heading))
                 .child(
                     div()
                         .id("host-confirm-body")

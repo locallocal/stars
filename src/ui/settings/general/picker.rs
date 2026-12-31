@@ -9,6 +9,13 @@ fn swatches(i: usize) -> Div {
     )
 }
 impl Workspace {
+    fn default_ui_font(&self) -> String {
+        match typography::auto_ui(&self.settings.fonts) {
+            ".SystemUIFont" => "系统默认".ui_text().to_string(),
+            family => format!("{} · {family}", "自动".ui_text()),
+        }
+    }
+
     fn selected_item(&self, kind: MenuKind) -> (String, Option<usize>) {
         let s = &self.extensions.settings;
         match kind {
@@ -45,7 +52,7 @@ impl Workspace {
                         if terminal {
                             format!("{} · {}", "自动".ui_text(), self.terminal.font)
                         } else {
-                            "系统默认".ui_text().to_string()
+                            self.default_ui_font()
                         },
                         Some(0),
                     )
@@ -78,11 +85,11 @@ impl Workspace {
             }
             MenuKind::UiFont | MenuKind::TerminalFont => {
                 let default = if kind == MenuKind::UiFont {
-                    "系统默认"
+                    self.default_ui_font()
                 } else {
-                    "自动"
+                    "自动".ui_text().to_string()
                 };
-                push(0, &default.ui_text());
+                push(0, &default);
                 for (i, name) in self.settings.fonts.iter().enumerate() {
                     push(i + 1, name);
                 }
@@ -126,7 +133,7 @@ impl Workspace {
                 index.filter(|_| matches!(kind, MenuKind::Theme(_)) && width > 322.),
                 |d, i| d.child(swatches(i)),
             )
-            .child(label(value, MAIN, 13.).flex_1().truncate())
+            .child(label(value, MAIN, Role::Body).flex_1().truncate())
             .child(icon("down", SUB, 14.))
             .on_click(cx.listener(move |w, _, _, cx| {
                 cx.stop_propagation();
@@ -219,9 +226,10 @@ impl Workspace {
                     .border_color(rgb(BORDER))
                     .child(icon("search", SUB, 15.))
                     .child(if empty {
-                        label("搜索字体", SUB, 13.)
+                        label("搜索字体", SUB, Role::Body)
                     } else {
-                        label(format!("{}{}│", menu.filter, self.marked), MAIN, 13.).truncate()
+                        label(format!("{}{}│", menu.filter, self.marked), MAIN, Role::Body)
+                            .truncate()
                     }),
             );
         }
@@ -231,7 +239,7 @@ impl Workspace {
             .max_h(px(278.))
             .track_scroll(&menu.scroll)
             .when(items.is_empty(), |d| {
-                d.child(label("没有匹配结果", MUTED, 13.).m(px(10.)))
+                d.child(label("没有匹配结果", MUTED, Role::Hint).m(px(10.)))
             })
             .children(items.into_iter().enumerate().map(|(n, (i, text))| {
                 self.button(("option", i), act(Action::Select(i)), cx)
@@ -241,7 +249,7 @@ impl Workspace {
                     .when(matches!(menu.kind, MenuKind::Theme(_)), |d| {
                         d.child(swatches(i))
                     })
-                    .child(label(text, MAIN, 13.).truncate().flex_1())
+                    .child(label(text, MAIN, Role::Body).truncate().flex_1())
                     .when(Some(i) == active, |d| d.child(icon("check", GOLD, 15.)))
             }));
         div()

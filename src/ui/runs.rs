@@ -167,7 +167,7 @@ fn right_column(panel: Div, compact: bool) -> Div {
 }
 
 fn small(s: impl Into<SharedString>) -> Div {
-    label(s, SUB, 11.).truncate()
+    label(s, SUB, Role::Hint).truncate()
 }
 
 fn clock(ts: i64) -> String {
@@ -181,28 +181,28 @@ impl Workspace {
         let mut top = row()
             .gap(px(9.))
             .child(icon("grid", GOLD, 18.))
-            .child(deck_title("星阵编排"))
+            .child(label("星阵编排", MAIN, Role::Page))
             .child(tag(format!("{} Runs", self.runs.list.len())))
             .child(grow());
         if !self.runs.list.is_empty() {
             if self.runs.editing {
                 top = top.child(
                     self.button("run-browse", Act::Runs(Action::Browse), cx)
-                        .child(small("返回当前 Run")),
+                        .child(label("返回当前 Run", SUB, Role::Body)),
                 );
             } else {
                 top = top
                     .child(
                         self.button("run-list", Act::Runs(Action::ToggleList), cx)
                             .bg(rgb(RAISED))
-                            .child(small("切换 Run"))
+                            .child(label("切换 Run", SUB, Role::Body))
                             .child(icon("down", SUB, 12.)),
                     )
                     .child(
                         self.button("run-new", Act::Runs(Action::New), cx)
                             .bg(rgb(RAISED))
                             .child(icon("plus", GOLD, 13.))
-                            .child(label("新建", GOLD, 12.)),
+                            .child(label("新建", GOLD, Role::Emphasis)),
                     );
             }
         }
@@ -227,10 +227,15 @@ impl Workspace {
                 self.button(("run-pick", i), Act::Runs(Action::Select(r.id)), cx)
                     .when(selected, |d| d.bg(rgb(LINE)))
                     .child(dot(c))
-                    .child(mono(format!("#{}", r.id), MAIN, 12.))
-                    .child(small(r.goal.clone()).flex_1().min_w_0())
-                    .child(label(name, c, 11.))
-                    .child(mono(clock(r.updated), MUTED, 10.)),
+                    .child(label(format!("#{}", r.id), MAIN, Role::Key))
+                    .child(
+                        label(r.goal.clone(), MAIN, Role::Body)
+                            .flex_1()
+                            .min_w_0()
+                            .truncate(),
+                    )
+                    .child(label(name, c, Role::Badge))
+                    .child(label(clock(r.updated), MUTED, Role::Key)),
             );
         }
         list

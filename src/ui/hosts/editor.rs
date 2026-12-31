@@ -141,16 +141,27 @@ impl Workspace {
                     .bg(rgb(CODE))
                     .border_1()
                     .border_color(rgb(BORDER))
-                    .child(label(title, SUB, 12.).w(px(94.)))
                     .child(
-                        mono(
+                        label(title, SUB, Role::Hint)
+                            .min_w(px(94.))
+                            .max_w(relative(0.4))
+                            .truncate(),
+                    )
+                    .child(
+                        label(
                             if value.is_empty() {
                                 hint.ui_text().to_string()
                             } else {
                                 value.to_owned()
                             },
                             if value.is_empty() { MUTED } else { MAIN },
-                            12.,
+                            if value.is_empty() {
+                                Role::Hint
+                            } else if matches!(field, Edit::Name) {
+                                Role::Body
+                            } else {
+                                Role::Code
+                            },
                         )
                         .flex_1()
                         .min_w_0()
@@ -180,7 +191,7 @@ impl Workspace {
                 )
                 .child(icon("shield", color, 14.)),
             )
-            .child(deck_text("仅此容器，点击切换", MUTED))
+            .child(label("仅此容器，点击切换", MUTED, Role::Hint).whitespace_normal())
     }
 
     pub(super) fn host_editor(&self, draft: &Draft, cx: &Cx) -> Div {
@@ -192,8 +203,8 @@ impl Workspace {
                     .child(heading("绑定项目或 Worktree")),
             )
             .child(self.host_projects(draft, cx))
-            .child(deck_text(draft.root.display().to_string(), SUB))
-            .child(label("运行环境", SUB, 12.))
+            .child(label(draft.root.display().to_string(), SUB, Role::Code).whitespace_normal())
+            .child(label("运行环境", SUB, Role::Emphasis))
             .child(self.host_kinds(draft, cx));
         let mut panel = self.host_inputs(panel, draft, cx);
         if draft.kind == Kind::Cloud {
@@ -201,20 +212,21 @@ impl Workspace {
                 r#"示例  ["/opt/tools/sandbox", "--project", "{root}", "--cli", "{agent}"]"#;
             let hint = "启动器应安装在项目外。程序内容变化后需要重新添加目标。登录信息请交给服务商的原生登录流程。";
             panel = panel
-                .child(deck_text(example, BLUE))
-                .child(deck_text(hint, SUB));
+                .child(label(example, BLUE, Role::Code).whitespace_normal())
+                .child(label(hint, SUB, Role::Hint).whitespace_normal());
         }
         if draft.kind == Kind::Docker {
             panel = panel.child(self.host_network(draft, cx));
         }
-        panel = panel.child(deck_text(info(draft.kind, draft.network), SUB));
+        panel = panel
+            .child(label(info(draft.kind, draft.network), SUB, Role::Hint).whitespace_normal());
         col()
             .gap(px(14.))
             .flex_shrink_0()
             .child(
                 row()
                     .gap(px(9.))
-                    .child(heading("添加运行目标"))
+                    .child(label("添加运行目标", MAIN, Role::Page).truncate())
                     .child(grow())
                     .child(self.host_button("host-cancel", Action::Close, "取消", SUB, cx)),
             )
@@ -222,7 +234,11 @@ impl Workspace {
             .child(
                 row()
                     .gap(px(9.))
-                    .child(deck_text("保存后仍需手动连接。", MUTED).flex_1())
+                    .child(
+                        label("保存后仍需手动连接。", MUTED, Role::Hint)
+                            .whitespace_normal()
+                            .flex_1(),
+                    )
                     .child(self.host_main("host-save", Action::Save, "保存目标", cx)),
             )
     }

@@ -11,31 +11,29 @@ impl Workspace {
             .border_r_1()
             .border_color(rgb(BORDER));
         if !wide {
-            return base
-                .items_center()
-                .pt(px(17.))
-                .gap(px(7.))
-                .child(icon("logo", GOLD, 22.))
-                .child(self.navigation(true, cx))
-                .child(self.glyph("open-folder", "folder", Act::Open, cx))
-                .child(self.glyph("agent", "plus", Act::New, cx))
-                .child(self.glyph("stars-obs", "activity", Act::Dashboard, cx))
-                .child(self.glyph(
-                    "stars-accounts",
-                    "profile",
-                    Act::Modal(Dialog::Profiles),
-                    cx,
-                ))
-                .child(self.glyph("jump", "search", Act::Modal(Dialog::Jump), cx))
-                .child(self.glyph("diff-rail", "diff", Act::Tab(InspectorTab::Diff), cx))
-                .child(
-                    col()
-                        .id("rail")
-                        .flex_1()
-                        .min_h_0()
-                        .overflow_y_scroll()
-                        .gap(px(8.))
-                        .children(self.library.items.iter().map(|s| {
+            return base.child(
+                col()
+                    .id("compact-nav")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .items_center()
+                    .pt(px(17.))
+                    .gap(px(7.))
+                    .child(icon("logo", GOLD, 22.))
+                    .child(self.navigation(true, cx))
+                    .child(self.glyph("open-folder", "folder", Act::Open, cx))
+                    .child(self.glyph("agent", "plus", Act::New, cx))
+                    .child(self.glyph("stars-obs", "activity", Act::Dashboard, cx))
+                    .child(self.glyph(
+                        "stars-accounts",
+                        "profile",
+                        Act::Modal(Dialog::Profiles),
+                        cx,
+                    ))
+                    .child(self.glyph("jump", "search", Act::Modal(Dialog::Jump), cx))
+                    .child(self.glyph("diff-rail", "diff", Act::Tab(InspectorTab::Diff), cx))
+                    .child(col().flex_shrink_0().gap(px(8.)).children(
+                        self.library.items.iter().map(|s| {
                             let p = preset(&s.agent);
                             self.button(("rail", s.id as usize), Act::Session(s.id), cx)
                                 .on_drag(panes::Tab(s.id, p), |t, _, _, cx| cx.new(|_| *t))
@@ -45,12 +43,14 @@ impl Workspace {
                                     d.bg(rgb(RAISED)).border_1().border_color(rgb(GOLD))
                                 })
                                 .child(p.icon(16.).when(s.pid.is_none(), |logo| logo.opacity(0.55)))
-                        })),
-                )
-                .child(
-                    self.glyph("run-rail", "activity", Act::Cycle, cx)
-                        .mb(px(12.)),
-                );
+                        }),
+                    ))
+                    .child(grow())
+                    .child(
+                        self.glyph("run-rail", "activity", Act::Cycle, cx)
+                            .mb(px(12.)),
+                    ),
+            );
         }
         let now = self.project.as_ref();
         let mut list = col()
@@ -72,15 +72,14 @@ impl Workspace {
                 .child(icon(if active { "down" } else { "right" }, MUTED, 12.))
                 .child(icon("folder", if active { GOLD } else { SUB }, 15.))
                 .child(
-                    label(name(root), if active { MAIN } else { SUB }, 13.)
-                        .font_weight(FontWeight::MEDIUM)
+                    label(name(root), if active { MAIN } else { SUB }, Role::Emphasis)
                         .truncate()
                         .flex_1(),
                 );
             if let Some(p) = now.filter(|p| active && p.is_git) {
                 title = title
-                    .child(mono(format!("+{}", p.added), GREEN, 10.))
-                    .child(mono(format!("−{}", p.deleted), RED, 10.));
+                    .child(label(format!("+{}", p.added), GREEN, Role::Number))
+                    .child(label(format!("−{}", p.deleted), RED, Role::Number));
             }
             list = list.child(
                 row()
@@ -117,7 +116,7 @@ impl Workspace {
                     .ml(px(18.))
                     .gap(px(8.))
                     .child(icon("diff", SUB, 14.))
-                    .child(label("Files & Diff", SUB, 12.))
+                    .child(label("Files & Diff", SUB, Role::Body))
                     .child(grow())
                     .child(tag(p.changes.len().to_string())),
                 );
@@ -126,7 +125,7 @@ impl Workspace {
                         self.button("wt-quick", Act::Modal(Dialog::Create), cx)
                             .ml(px(18.))
                             .child(icon("branch", MUTED, 14.))
-                            .child(label("新建工作树", SUB, 12.))
+                            .child(label("新建工作树", SUB, Role::Body).truncate())
                             .child(grow())
                             .child(icon("plus", MUTED, 12.)),
                     );
@@ -153,7 +152,7 @@ impl Workspace {
             list = list.child(
                 self.button("add-directory", Act::Open, cx)
                     .child(icon("folder", SUB, 15.))
-                    .child(label("打开本地目录", SUB, 13.)),
+                    .child(label("打开本地目录", SUB, Role::Body)),
             );
         }
         base.child(
@@ -163,15 +162,11 @@ impl Workspace {
                 .flex_shrink_0()
                 .gap(px(11.))
                 .child(icon("logo", GOLD, 30.))
-                .child(
-                    col()
-                        .child(
-                            label("Stars", MAIN, 20.)
-                                .line_height(px(26.))
-                                .font_weight(FontWeight::BOLD),
-                        )
-                        .child(label("Every agent in orbit", MUTED, 11.)),
-                ),
+                .child(col().child(label("Stars", MAIN, Role::Page)).child(label(
+                    "Every agent in orbit",
+                    MUTED,
+                    Role::Caption,
+                ))),
         )
         .child(
             col()
@@ -185,9 +180,9 @@ impl Workspace {
                         .bg(rgb(0x202738))
                         .h(px(34.))
                         .child(icon("plus", GOLD, 16.))
-                        .child(label("新建会话", MAIN, 13.))
+                        .child(label("新建会话", MAIN, Role::Emphasis).truncate())
                         .child(grow())
-                        .child(mono(self.shortcut_label(Binding::New), SUB, 11.)),
+                        .child(label(self.shortcut_label(Binding::New), SUB, Role::Key)),
                 )
                 .child(
                     row()
@@ -196,9 +191,17 @@ impl Workspace {
                             self.button("observatory", Act::Dashboard, cx)
                                 .flex_1()
                                 .child(icon("activity", BLUE, 16.))
-                                .child(label("观星台", MAIN, 13.))
+                                .child(label("观星台", MAIN, Role::Body).truncate())
                                 .child(grow())
-                                .child(mono("Observatory", MUTED, 10.)),
+                                .when(
+                                    "观星台".ui_text().as_ref() != "Observatory"
+                                        && Role::Body.size() <= px(16.),
+                                    |d| {
+                                        d.child(
+                                            label("Observatory", MUTED, Role::Caption).truncate(),
+                                        )
+                                    },
+                                ),
                         )
                         .child(self.glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)),
                 )
@@ -207,9 +210,9 @@ impl Workspace {
                     self.button("quick-search", Act::Modal(Dialog::Jump), cx)
                         .h(px(32.))
                         .child(icon("search", SUB, 15.))
-                        .child(label("快速跳转", SUB, 13.))
+                        .child(label("快速跳转", SUB, Role::Body).truncate())
                         .child(grow())
-                        .child(mono(self.shortcut_label(Binding::Jump), MUTED, 11.)),
+                        .child(label(self.shortcut_label(Binding::Jump), MUTED, Role::Key)),
                 ),
         )
         .child(
@@ -218,8 +221,8 @@ impl Workspace {
                 .flex_shrink_0()
                 .px(px(16.))
                 .gap(px(7.))
-                .child(label("项目", SUB, 12.))
-                .child(mono(self.roots.len().to_string(), MUTED, 11.))
+                .child(label("项目", SUB, Role::Emphasis))
+                .child(label(self.roots.len().to_string(), MUTED, Role::Number))
                 .child(grow())
                 .child(self.glyph("open", "plus", Act::Open, cx)),
         )
@@ -239,13 +242,13 @@ impl Workspace {
                         } else {
                             MUTED
                         }))
-                        .child(mono(
+                        .child(label(
                             format!("{} {}", self.library.running(), "Running".ui_text()),
                             SUB,
-                            12.,
+                            Role::Number,
                         ))
                         .child(grow())
-                        .child(tag(self.shortcut_label(Binding::Cycle))),
+                        .child(keycap(self.shortcut_label(Binding::Cycle))),
                 ),
         )
     }
@@ -294,7 +297,7 @@ impl Workspace {
             .ml(px(depth.min(3) as f32 * 9.))
             .rounded(px(8.))
             .border_1()
-            .h(px(54.))
+            .h((Role::Body.line_height() + Role::Caption.line_height() + px(14.)).max(px(54.)))
             .flex_shrink_0()
             .border_color(rgb(if selected { 0x855e29 } else { BORDER }))
             .bg(rgb(if selected { 0x211e1d } else { SURFACE }))
@@ -322,10 +325,17 @@ impl Workspace {
                         .child(
                             row()
                                 .gap(px(7.))
-                                .child(label(p.name, if live { MAIN } else { SUB }, 13.).truncate())
-                                .child(mono(format!("#{}", s.id), MUTED, 10.))
+                                .child(
+                                    label(
+                                        p.name,
+                                        if live { MAIN } else { SUB },
+                                        if selected { Role::Emphasis } else { Role::Body },
+                                    )
+                                    .truncate(),
+                                )
+                                .child(label(format!("#{}", s.id), MUTED, Role::Key))
                                 .when_some(self.hosts.name(s.id), |row, host| {
-                                    row.child(label(cut(host, 14), BLUE, 10.).truncate())
+                                    row.child(label(cut(host, 14), BLUE, Role::Caption).truncate())
                                 }),
                         )
                         .child(
@@ -333,7 +343,7 @@ impl Workspace {
                                 .gap(px(6.))
                                 .child(dot(color))
                                 .when(!relation.is_empty(), |d| {
-                                    d.child(label(relation, GOLD, 10.))
+                                    d.child(label(relation, GOLD, Role::Caption))
                                 })
                                 .child(
                                     label(
@@ -348,7 +358,7 @@ impl Workspace {
                                             state
                                         },
                                         SUB,
-                                        11.,
+                                        Role::Caption,
                                     )
                                     .truncate(),
                                 ),

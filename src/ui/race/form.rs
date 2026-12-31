@@ -58,14 +58,14 @@ impl Workspace {
                     Act::Race(Action::Toggle(p.id.into())),
                     cx,
                 )
-                .w(px(150.))
+                .w((Role::Body.width_for(12) + px(54.)).max(px(150.)))
                 .h(px(44.))
                 .rounded(px(8.))
                 .border_1()
                 .border_color(rgb(if selected { 0x866327 } else { LINE }))
                 .bg(rgb(if selected { 0x2e241b } else { CODE }))
                 .child(p.icon(15.).when(!ready, |logo| logo.opacity(0.55)))
-                .child(label(p.name, tint, 12.).flex_1().truncate())
+                .child(label(p.name, tint, Role::Body).flex_1().truncate())
                 .when(selected, |d| d.child(icon("check", GOLD, 14.)))
                 .when(!ready, |d| d.child(icon("open", MUTED, 12.))),
             );
@@ -91,7 +91,7 @@ impl Workspace {
                     .min_w_0()
                     .flex_1()
                     .text_color(rgb(if r.prompt.is_empty() { MUTED } else { MAIN }))
-                    .line_height(px(21.))
+                    .typography(Role::Body)
                     .child(if r.prompt.is_empty() {
                         "输入竞速任务与验收标准…".ui_text().to_string()
                     } else {
@@ -118,25 +118,20 @@ impl Workspace {
                 row()
                     .gap(px(10.))
                     .child(icon("branch", BLUE, 16.))
-                    .child(
-                        label(target, MAIN, 15.)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .flex_1(),
-                    )
+                    .child(label(target, MAIN, Role::Heading).truncate().flex_1())
                     .child(self.button("race-root", Act::Open, cx).child(label(
                         "选择项目",
                         BLUE,
-                        12.,
+                        Role::Body,
                     ))),
             )
             .child(
                 label(
                     "同一任务从相同提交出发，每个 Agent 使用独立分支和工作目录。",
                     SUB,
-                    12.,
+                    Role::Hint,
                 )
-                .truncate(),
+                .whitespace_normal(),
             )
             .child(self.race_prompt_button(cx))
             .child(
@@ -144,26 +139,26 @@ impl Workspace {
                     .child(label(
                         format!("选择 2–5 个 Agent   ·   已选 {}", r.selected.len()),
                         MAIN,
-                        13.,
+                        Role::Emphasis,
                     ))
                     .child(grow())
                     .child(
                         self.button("race-programs", Act::Modal(Dialog::Programs), cx)
-                            .child(label("配置 CLI", SUB, 12.)),
+                            .child(label("配置 CLI", SUB, Role::Body)),
                     ),
             )
             .child(self.race_agents(cx))
             .child(
                 row()
                     .gap(px(8.))
-                    .child(label("灰色选项尚未检测到 CLI", MUTED, 11.))
+                    .child(label("灰色选项尚未检测到 CLI", MUTED, Role::Hint))
                     .child(grow())
                     .child(
                         self.button("race-submit", Act::Race(Action::Create), cx)
                             .h(px(36.))
                             .px(px(16.))
                             .bg(rgb(0x49341c))
-                            .child(label("开始竞速", GOLD, 13.).font_weight(FontWeight::SEMIBOLD))
+                            .child(label("开始竞速", GOLD, Role::Emphasis))
                             .child(icon("right", GOLD, 14.)),
                     ),
             );
