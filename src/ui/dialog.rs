@@ -113,6 +113,10 @@ impl Workspace {
 
     pub(super) fn submit_dialog(&mut self, window: &mut Window, cx: &mut Cx) {
         use Act::*;
+        if self.bot_editor_open() {
+            self.submit_bot_creation();
+            return;
+        }
         match self.dialog.active.clone() {
             Some(Dialog::Field(_, f)) => {
                 let value = self.dialog.form.text.clone();

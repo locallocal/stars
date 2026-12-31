@@ -1,8 +1,8 @@
 use super::*;
 
 impl Workspace {
-    fn bot_context(&self, id: &i64) -> String {
-        self.bots.data.bot(*id).map_or_else(
+    fn bot_context(&self, id: i64) -> String {
+        self.bots.data.bot(id).map_or_else(
             || format!("#{id}"),
             |b| {
                 format!(
@@ -16,18 +16,35 @@ impl Workspace {
         )
     }
 
-    fn bot_group_context(&self, id: &i64, goal: &str) -> String {
+    fn bot_group_context(&self, id: i64, goal: &str) -> String {
         self.bots
             .data
             .crews
             .iter()
-            .find(|c| c.id == *id)
+            .find(|c| c.id == id)
             .and_then(|c| c.targets(&self.bots.data.bots, goal).ok())
             .map(|(bots, _)| {
                 bots.iter()
-                    .map(|b| self.bot_context(&b.id))
+                    .map(|b| self.bot_context(b.id))
                     .collect::<Vec<_>>()
                     .join("\n")
+            })
+            .unwrap_or_default()
+    }
+
+    fn bot_plan_context(&self, id: i64) -> String {
+        self.bots
+            .data
+            .plans
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| {
+                format!(
+                    "{}\n{}\n\n{}",
+                    self.bot_context(p.bot),
+                    automation::rule_summary(&p.rule),
+                    p.goal
+                )
             })
             .unwrap_or_default()
     }
@@ -36,11 +53,11 @@ impl Workspace {
         match change {
             Change::Run(id, goal) => (
                 "派发任务",
-                format!("{}\n\n{}", self.bot_context(id), goal),
+                format!("{}\n\n{}", self.bot_context(*id), goal),
                 "启动并发送",
             ),
             Change::Group(id, goal) => {
-                let members = self.bot_group_context(id, goal);
+                let members = self.bot_group_context(*id, goal);
                 (
                     "派发联合任务",
                     tr!(
@@ -75,9 +92,15 @@ impl Workspace {
                 "启用自动化",
                 tr!(
                     "{0}\n{1}  {2}\n\n{3}\n\n触发后将自动启动 Agent 并发送指令。",
-                    self.bot_context(bot),
-                    rule,
-                    filter,
+                    self.bot_context(*bot),
+                    automation::rule_summary(rule),
+                    if !rule.starts_with("event:") {
+                        String::new()
+                    } else if filter.is_empty() {
+                        "匹配此类型的所有事件".ui_text().to_string()
+                    } else {
+                        tr!("事件包含「{0}」", filter)
+                    },
                     goal
                 ),
                 "启用计划",
@@ -86,7 +109,7 @@ impl Workspace {
                 "归档星使",
                 tr!(
                     "{0}\n将移除该星使的计划，保留认知文件和执行记录。",
-                    self.bot_context(id)
+                    self.bot_context(*id)
                 ),
                 "归档",
             ),
@@ -95,28 +118,22 @@ impl Workspace {
                 tr!("群组 #{0} 将解散，成员和执行记录保留。", id),
                 "解散",
             ),
-            Change::Fire(id) => {
-                let details = self
-                    .bots
-                    .data
-                    .plans
-                    .iter()
-                    .find(|p| p.id == *id)
-                    .map(|p| format!("{}\n\n{}", self.bot_context(&p.bot), p.goal))
-                    .unwrap_or_default();
-                (
-                    "立即运行一次",
-                    tr!(
-                        "独立执行计划 #{0}，不会改变原定触发时间。\n{1}",
-                        id,
-                        details
-                    ),
-                    "立即派发",
-                )
-            }
+            Change::Fire(id) => (
+                "立即运行一次",
+                tr!(
+                    "独立执行计划 #{0}，不会改变原定触发时间。\n{1}",
+                    id,
+                    self.bot_plan_context(*id)
+                ),
+                "立即派发",
+            ),
             Change::Remove(id) => (
                 "移除计划",
-                tr!("将停止并移除计划 #{0}，不影响已派发任务。", id),
+                format!(
+                    "{}\n{}",
+                    tr!("将停止并移除计划 #{0}，不影响已派发任务。", id),
+                    self.bot_plan_context(*id)
+                ),
                 "移除",
             ),
             _ => ("确认操作", String::new(), "确认"),
@@ -125,27 +142,122 @@ impl Workspace {
 
     pub(super) fn bot_confirm(&self, change: &Change, cx: &Cx) -> Stateful<Div> {
         let (heading, body, accept) = self.bot_confirmation(change);
-        deck_overlay("bot-confirmation").child(
-            card()
-                .w(px(470.))
-                .max_w(relative(0.94))
-                .max_h(relative(0.9))
-                .gap(px(16.))
-                .child(title(heading))
-                .child(
-                    div()
-                        .id("bot-confirm-body")
-                        .overflow_y_scroll()
-                        .max_h(px(280.))
-                        .child(deck_text(body, SUB)),
-                )
-                .child(
-                    row()
-                        .gap(px(8.))
-                        .child(grow())
-                        .child(self.bot_btn("bot-cancel", Action::Cancel, "取消", SUB, cx))
-                        .child(self.bot_main("bot-confirm", Action::Confirm, accept, cx)),
-                ),
-        )
+        let destructive = matches!(
+            change,
+            Change::Archive(_) | Change::Disband(_) | Change::Remove(_)
+        );
+        let accent = if destructive { RED } else { NAV_ACCENT };
+        let confirm = if destructive {
+            self.bot_btn("bot-confirm", Action::Confirm, accept, RED, cx)
+                .bg(tint(RED, 0.09))
+                .border_color(tint(RED, 0.42))
+        } else {
+            self.bot_main("bot-confirm", Action::Confirm, accept, cx)
+        };
+        deck_overlay("bot-confirmation")
+            .bg(black().opacity(if themes::is_light() { 0.25 } else { 0.52 }))
+            .child(
+                card()
+                    .debug_selector(|| "bot-confirm-panel".into())
+                    .w(px(520.))
+                    .max_w(relative(0.94))
+                    .max_h(relative(0.9))
+                    .p(px(20.))
+                    .border_color(rgb(LINE))
+                    .shadow_lg()
+                    .gap(px(14.))
+                    .child(
+                        row()
+                            .flex_none()
+                            .gap(px(10.))
+                            .child(
+                                row()
+                                    .size(px(32.))
+                                    .flex_none()
+                                    .justify_center()
+                                    .rounded(px(9.))
+                                    .bg(tint(accent, 0.11))
+                                    .child(icon(
+                                        if destructive { "info" } else { "shield" },
+                                        accent,
+                                        18.,
+                                    )),
+                            )
+                            .child(title(heading).flex_1())
+                            .child(self.nav_glyph(
+                                "bot-confirm-close",
+                                "x",
+                                Act::Bots(Action::Cancel),
+                                cx,
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("bot-confirm-body")
+                            .debug_selector(|| "bot-confirm-body".into())
+                            .min_h_0()
+                            .p(px(13.))
+                            .rounded(px(8.))
+                            .bg(rgb(CODE))
+                            .overflow_y_scroll()
+                            .max_h(px(340.))
+                            .child(deck_text(body, MAIN)),
+                    )
+                    .child(
+                        row()
+                            .flex_none()
+                            .flex_wrap()
+                            .gap(px(8.))
+                            .justify_end()
+                            .child(
+                                self.bot_btn("bot-cancel", Action::Cancel, "取消", SUB, cx)
+                                    .debug_selector(|| "bot-cancel".into()),
+                            )
+                            .child(confirm.debug_selector(|| "bot-confirm".into())),
+                    ),
+            )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Act, Action, Change, Cmd, Request};
+    use crate::ui::tests::{act, fixture};
+    use gpui::{Modifiers, TestAppContext, px, size};
+
+    #[gpui::test]
+    fn long_schedule_confirmation_keeps_actions_visible_and_cancellable(cx: &mut TestAppContext) {
+        let (view, cx, commands) = fixture(cx);
+        cx.simulate_resize(size(px(720.), px(510.)));
+        view.update(cx, |w, cx| w.change_prefs(cx, |p| p.ui_size = 19));
+        act(&view, cx, Act::Bots(Action::Schedule));
+        let schedule = Change::Schedule {
+            bot: 42,
+            goal: "Check the latest build.\n".repeat(90),
+            rule: "event:github.ci".into(),
+            filter: "org/repo".into(),
+        };
+        act(&view, cx, Act::Bots(Action::Ask(schedule.clone())));
+        // A repeated Enter from the instruction field must not enable the plan.
+        cx.simulate_keystrokes("enter");
+        assert!(view.read_with(cx, |w, _| w.bot_confirming()));
+        cx.simulate_keystrokes("escape");
+        assert!(view.read_with(cx, |w, _| w.bots.pending.is_none()));
+        act(&view, cx, Act::Bots(Action::Ask(schedule)));
+        let panel = cx.debug_bounds("bot-confirm-panel").unwrap();
+        let body = cx.debug_bounds("bot-confirm-body").unwrap();
+        let cancel = cx.debug_bounds("bot-cancel").unwrap();
+        let confirm = cx.debug_bounds("bot-confirm").unwrap();
+        assert!(panel.right() <= px(720.) && panel.bottom() <= px(510.));
+        assert!(body.size.height > px(0.) && body.bottom() <= cancel.top());
+        assert!(panel.contains(&cancel.center()) && panel.contains(&confirm.center()));
+        cx.simulate_click(cancel.center(), Modifiers::none());
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |w, _| w.bots.pending.is_none()));
+        assert!(
+            !commands
+                .try_iter()
+                .any(|cmd| matches!(cmd, Cmd::Bots(Request::Change(_))))
+        );
     }
 }

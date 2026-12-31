@@ -1,83 +1,136 @@
 use super::*;
 
+fn trigger_heading(symbol: &'static str, text: &'static str) -> Div {
+    row()
+        .gap(px(7.))
+        .child(icon(symbol, SUB, 15.))
+        .child(label(text, MAIN, Role::Emphasis).whitespace_normal())
+}
+
+pub(super) fn rule_summary(rule: &str) -> String {
+    let label = schedule::label(rule);
+    if label == rule {
+        rule.to_owned()
+    } else {
+        format!("{}  ·  {rule}", schedule_title(label))
+    }
+}
+
 impl Workspace {
     pub(super) fn bots_schedules(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
         let state = &self.bots;
-        if state.count() == 0 {
-            body = body.child(info(
-                "clock",
-                "还没有自动任务",
-                "先新建一位星使，再选择定时或事件触发。",
-            ));
-        } else {
-            body = body.child(self.bot_create_schedule(cx));
-            for plan in &state.data.plans {
-                body = body.child(self.bot_schedule_card(plan, cx));
+        let Some(target) = state.target() else {
+            return body.child(
+                info(
+                    "clock",
+                    "还没有自动任务",
+                    "先新建一位星使，再选择定时或事件触发。",
+                )
+                .child(self.bot_main(
+                    "schedule-add-bot",
+                    Action::New,
+                    "新建星使",
+                    cx,
+                )),
+            );
+        };
+        body = body.child(self.bot_create_schedule(target, cx));
+        for plan in &state.data.plans {
+            if let Some(bot) = state.data.bot(plan.bot) {
+                body = body.child(self.bot_schedule_card(plan, bot, cx));
             }
         }
         body
     }
 
     fn schedule_targets(&self, target: &Bot, cx: &Cx) -> Div {
-        let mut bots = row().flex_wrap().gap(px(5.));
+        let mut bots = row().flex_wrap().gap(px(8.));
         for b in &self.bots.data.bots {
-            bots = bots.child(
-                self.bot_btn(
-                    ("schedule-bot", b.id as usize),
-                    Action::Target(b.id),
-                    format!("@{}", b.name),
-                    if b.id == target.id { GOLD } else { SUB },
-                    cx,
-                )
-                .when(b.id == target.id, |d| d.bg(rgb(0x36291e))),
-            );
+            bots = bots.child(self.bot_member_button(
+                ("schedule-bot", b.id as usize),
+                b,
+                Action::Target(b.id),
+                b.id == target.id,
+                cx,
+            ));
         }
-        bots
+        col().gap(px(10.)).child(bots).child(
+            row()
+                .gap(px(7.))
+                .child(icon("folder", MUTED, 15.))
+                .child(fitted_label(
+                    target.root.display().to_string(),
+                    SUB,
+                    Role::Code,
+                ))
+                .child(icon("profile", MUTED, 15.))
+                .child(
+                    label(self.profile_label(target.profile), SUB, Role::Hint)
+                        .max_w(relative(0.36))
+                        .truncate(),
+                )
+                .when(!target.enabled, |d| d.child(pill("星使已暂停", MUTED))),
+        )
     }
 
     fn schedule_option(
         &self,
         key: &'static str,
         title: &'static str,
-        rule: String,
+        action: Action,
+        active: bool,
         cx: &Cx,
     ) -> Stateful<Div> {
-        let active = self.bots.selected_rule() == rule;
-        self.bot_btn(
-            key,
-            Action::Rule(rule),
-            title,
-            if active { BLUE } else { SUB },
-            cx,
-        )
-        .when(active, |d| d.bg(rgb(0x123043)))
+        let button = self
+            .plain_button(key, Act::Bots(action), cx)
+            .debug_selector(move || format!("bot-rule-{key}"))
+            .h(button_height())
+            .border_1()
+            .border_color(rgb(if active { NAV_ACCENT } else { BORDER }))
+            .bg(rgb(RAISED))
+            .child(label(
+                title,
+                if active { NAV_ACCENT } else { SUB },
+                Role::Body,
+            ));
+        layout::Sidebar::interactive(button, active)
     }
 
     fn schedule_rules(&self, cx: &Cx) -> Div {
+        let current = self.bots.selected_rule();
+        let rrule = current.starts_with("RRULE:");
+        let custom = !rrule
+            && !current.starts_with("event:")
+            && !schedule::PRESETS
+                .iter()
+                .any(|(_, _, rule)| *rule == current);
         row()
             .flex_wrap()
-            .gap(px(5.))
-            .children(
-                schedule::PRESETS
-                    .into_iter()
-                    .map(|(key, title, rule)| self.schedule_option(key, title, rule.into(), cx)),
-            )
-            .child(self.bot_btn("schedule-cron", Action::Cron, "自定义 Cron", MAIN, cx))
-            .child(self.bot_btn("schedule-rrule", Action::Rrule, "RRULE", MAIN, cx))
+            .gap(px(7.))
+            .children(schedule::PRESETS.into_iter().map(|(key, title, rule)| {
+                self.schedule_option(key, title, Action::Rule(rule.into()), current == rule, cx)
+            }))
+            .child(self.schedule_option("schedule-cron", "自定义 Cron", Action::Cron, custom, cx))
+            .child(self.schedule_option("schedule-rrule", "RRULE", Action::Rrule, rrule, cx))
     }
 
     fn schedule_events(&self, cx: &Cx) -> Div {
-        row().flex_wrap().gap(px(5.)).children(
-            schedule::TRIGGERS.into_iter().map(|(kind, title)| {
-                self.schedule_option(kind, title, format!("event:{kind}"), cx)
-            }),
-        )
+        let selected = self.bots.selected_rule().strip_prefix("event:");
+        row()
+            .flex_wrap()
+            .gap(px(7.))
+            .children(schedule::TRIGGERS.into_iter().map(|(kind, title)| {
+                self.schedule_option(
+                    kind,
+                    title,
+                    Action::Rule(format!("event:{kind}")),
+                    selected == Some(kind),
+                    cx,
+                )
+            }))
     }
 
-    fn bot_create_schedule(&self, cx: &Cx) -> Div {
-        let Some(target) = self.bots.target() else {
-            return card();
-        };
+    fn bot_create_schedule(&self, target: &Bot, cx: &Cx) -> Div {
         let current = self.bots.selected_rule();
         let event = current.starts_with("event:");
         let filter = if event {
@@ -86,68 +139,70 @@ impl Workspace {
             String::new()
         };
         let mut panel = card()
-            .child(title("新建自动化"))
-            .child(self.schedule_targets(target, cx))
             .child(
-                label(
-                    format!(
-                        "{}  ·  {}",
-                        preset(&target.agent).name,
-                        target.root.display()
-                    ),
-                    SUB,
-                    Role::Code,
-                )
-                .truncate(),
+                row()
+                    .gap(px(9.))
+                    .child(icon("clock", NAV_ACCENT, 17.))
+                    .child(title("新建自动化")),
             )
-            .child(label("按时间  ·  系统时区", SUB, Role::Emphasis))
+            .child(self.schedule_targets(target, cx))
+            .child(div().h(px(1.)).bg(rgb(BORDER)))
+            .child(trigger_heading("clock", "按时间  ·  系统时区"))
             .child(self.schedule_rules(cx))
-            .child(label("按事件  ·  由本地入口触发", SUB, Role::Emphasis))
+            .child(trigger_heading("activity", "按事件  ·  由本地入口触发"))
             .child(self.schedule_events(cx));
         if event {
             panel = panel.child(
                 row()
                     .gap(px(8.))
                     .child(self.bot_btn("schedule-match", Action::Filter, "事件筛选词", BLUE, cx))
-                    .child(
-                        label(
-                            if filter.is_empty() {
-                                "匹配此类型的所有事件".ui_text()
-                            } else {
-                                filter.clone().into()
-                            },
-                            SUB,
-                            Role::Hint,
-                        )
-                        .truncate(),
-                    ),
+                    .child(fitted_label(
+                        if filter.is_empty() {
+                            "匹配此类型的所有事件".ui_text()
+                        } else {
+                            filter.clone().into()
+                        },
+                        SUB,
+                        Role::Hint,
+                    )),
             );
         }
         panel
             .child(
                 row()
-                    .gap(px(8.))
-                    .child(icon("clock", BLUE, 15.))
-                    .child(label(current.to_owned(), MAIN, Role::Code).truncate())
-                    .child(grow())
-                    .child(self.bot_main(
-                        "schedule-goal",
-                        Action::Goal(target.id, current.into(), filter),
-                        "填写指令",
-                        cx,
-                    )),
+                    .gap(px(12.))
+                    .p(px(10.))
+                    .rounded(px(8.))
+                    .bg(rgb(CODE))
+                    .child(icon(
+                        if event { "activity" } else { "clock" },
+                        NAV_ACCENT,
+                        16.,
+                    ))
+                    .child(
+                        label(rule_summary(current), MAIN, Role::Code)
+                            .flex_1()
+                            .min_w_0()
+                            .whitespace_normal(),
+                    )
+                    .child(
+                        self.bot_main(
+                            "schedule-goal",
+                            Action::Goal(target.id, current.into(), filter),
+                            "填写指令",
+                            cx,
+                        )
+                        .debug_selector(|| "schedule-goal".into()),
+                    ),
             )
             .child(deck_text(
                 "仅在 Stars 打开且星使启用时触发。离线期间错过的任务不会补发。",
-                MUTED,
+                SUB,
             ))
     }
 
-    fn bot_schedule_card(&self, p: &Plan, cx: &Cx) -> Div {
+    fn bot_schedule_card(&self, p: &Plan, bot: &Bot, cx: &Cx) -> Div {
         let id = p.id as usize;
-        let Some(bot) = self.bots.data.bot(p.bot) else {
-            return card();
-        };
         let enabled = p.enabled && bot.enabled;
         let status = if !p.enabled {
             "已停用".ui_text().to_string()
@@ -163,15 +218,26 @@ impl Workspace {
             .child(
                 row()
                     .gap(px(9.))
-                    .child(icon("clock", if enabled { GREEN } else { MUTED }, 16.))
-                    .child(title(format!(
-                        "@{}  ·  {}",
-                        bot.name,
-                        schedule_title(schedule::label(&p.rule))
-                    )))
-                    .child(grow())
-                    .child(label(format!("#{id}"), MUTED, Role::Key))
+                    .child(preset(&bot.agent).icon(19.))
+                    .child(title(format!("@{}", bot.name)).flex_1())
+                    .child(label(format!("#{id}"), MUTED, Role::Key).flex_none())
                     .child(pill(status, if enabled { GREEN } else { MUTED })),
+            )
+            .child(
+                trigger_heading(
+                    if p.rule.starts_with("event:") {
+                        "activity"
+                    } else {
+                        "clock"
+                    },
+                    "计划",
+                )
+                .child(
+                    label(schedule_title(schedule::label(&p.rule)), SUB, Role::Code)
+                        .flex_1()
+                        .min_w_0()
+                        .whitespace_normal(),
+                ),
             )
             .child(deck_text(cut(&p.goal, 250), MAIN));
         if !p.filter.is_empty() {

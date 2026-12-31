@@ -25,7 +25,9 @@ impl Workspace {
         }
     }
     fn typed(&mut self, text: &str) {
-        if matches!(self.dialog.active, Some(Dialog::Field(..))) {
+        if self.bot_editor_open() {
+            self.edit_bot_name(text);
+        } else if matches!(self.dialog.active, Some(Dialog::Field(..))) {
             self.dialog.form.insert(text);
             self.dialog.form_scroll.scroll_to_bottom();
         } else if matches!(self.dialog.active, Some(Dialog::Note)) {
@@ -98,6 +100,10 @@ impl Workspace {
         if !self.marked.is_empty() && !cmd {
             return;
         }
+        if self.bot_editor_locked() {
+            cx.stop_propagation();
+            return;
+        }
         if self.dialog.active.is_some() {
             let handled = match self.dialog.active {
                 Some(Dialog::Field(..)) => self.dialog.form.edit(key, cmd),
@@ -107,11 +113,15 @@ impl Workspace {
                 _ => false,
             };
             if handled {
+                if self.bot_editor_open() {
+                    self.reveal_bot_name();
+                }
                 cx.stop_propagation();
                 cx.notify();
                 return;
             }
             match key {
+                "escape" if self.close_bot_picker() => (),
                 "escape" => self.apply(Act::Dismiss, window, cx),
                 "enter"
                     if m.shift
@@ -155,6 +165,13 @@ impl Workspace {
             }
             cx.stop_propagation();
             cx.notify();
+            return;
+        }
+        if self.bot_confirming() {
+            if key == "escape" {
+                self.apply(Act::Bots(bots::Action::Cancel), window, cx);
+            }
+            cx.stop_propagation();
             return;
         }
         if self.deck == Some(Deck::Settings) {
@@ -427,6 +444,9 @@ impl EntityInputHandler for Workspace {
             return;
         }
         self.marked = s.replace(['\n', '\r'], "");
+        if self.bot_editor_open() {
+            self.reveal_bot_name();
+        }
         if matches!(self.dialog.active, Some(Dialog::Quick)) && !self.marked.is_empty() {
             self.dialog.quick_search = true;
         }
@@ -439,6 +459,9 @@ impl EntityInputHandler for Workspace {
         _: &mut Window,
         _: &mut Cx,
     ) -> Option<Bounds<Pixels>> {
+        if self.bot_editor_open() {
+            return Some(self.bot_name_caret());
+        }
         if self.host_editor_active() {
             return self.host_caret();
         }

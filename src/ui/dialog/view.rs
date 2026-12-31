@@ -42,6 +42,9 @@ impl Workspace {
         viewport: Size<Pixels>,
         cx: &Cx,
     ) -> AnyElement {
+        if self.bot_editor_open() {
+            return self.bot_editor(viewport, cx);
+        }
         let title = dialog.title();
         let mut body = col()
             .id("modal-body")

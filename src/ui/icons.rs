@@ -18,6 +18,11 @@ impl AssetSource for Assets {
                 "../../assets/orbit.png"
             ))));
         }
+        if name == "bot-orbit" {
+            return Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../assets/bots/orbit.svg"
+            ))));
+        }
         if name == "host-devices" {
             return Ok(Some(Cow::Borrowed(include_bytes!(
                 "../../assets/hosts/devices.svg"
@@ -129,9 +134,10 @@ mod tests {
     use gpui::{AssetSource, Image, ImageFormat, TestAppContext};
 
     #[gpui::test]
-    fn host_artwork_renders_nonempty_tint_masks(cx: &mut TestAppContext) {
+    fn deck_artwork_renders_nonempty_tint_masks(cx: &mut TestAppContext) {
         let renderer = cx.update(|app| app.svg_renderer());
         for name in [
+            "bot-orbit",
             "host-devices",
             "host-link",
             "host-rack",

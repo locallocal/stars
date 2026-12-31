@@ -182,7 +182,7 @@ impl Workspace {
             Some(Deck::Remote) => self.remote_view(cx),
             Some(Deck::Runs) => self.runs_view(cx),
             Some(Deck::Race) => self.race_view(cx),
-            Some(Deck::Bots) => self.bots_view(cx),
+            Some(Deck::Bots) => self.bots_view(page_width, cx),
             Some(Deck::Issues) => self.issues_view(cx),
             None if self.obs.visible => self.observatory(page_width, height - HEADER, cx),
             None => self.tiling(columns.center, height - HEADER, cx),

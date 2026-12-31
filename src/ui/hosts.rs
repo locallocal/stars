@@ -1,7 +1,7 @@
 //! Native fleet. Saving and searching never connect to a host. Only the
 //! explicit confirmation action can open a transport or start sampling.
 use super::*;
-use crate::extensions::themes::{self, NAV_ACCENT};
+use crate::extensions::themes::NAV_ACCENT;
 use crate::hosts::{Config, Draft, Event, Fleet, Kind, Request, Sample};
 
 mod art;

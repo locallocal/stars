@@ -16,6 +16,8 @@ fn demo() -> Event {
             agent: if i == 0 { "codex" } else { "claude" }.into(),
             profile: 0,
             enabled: true,
+            template: String::new(),
+            goal: String::new(),
             home: format!("/test/bot-{i}").into(),
         })
         .collect();
@@ -153,4 +155,294 @@ fn edit_original_schedule_and_crew_selection_use_real_fields(cx: &mut TestAppCon
     cx.simulate_keystrokes("enter");
     act(&view, cx, Act::Bots(Action::Confirm));
     assert!(recv.try_iter().any(|cmd|matches!(cmd,Cmd::Bots(Request::Change(Change::Group(2,goal))) if goal=="@everyone 准备发布")));
+}
+
+fn click(cx: &mut gpui::VisualTestContext, name: &'static str) {
+    let point = cx
+        .debug_bounds(name)
+        .unwrap_or_else(|| panic!("missing {name}"))
+        .center();
+    cx.simulate_click(point, gpui::Modifiers::none());
+    cx.run_until_parked();
+}
+
+fn changes(recv: &std::sync::mpsc::Receiver<Cmd>) -> Vec<Change> {
+    recv.try_iter()
+        .filter_map(|cmd| match cmd {
+            Cmd::Bots(Request::Change(c)) => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn create_from_empty_state_preserves_choices_on_retry_and_never_dispatches(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, recv) = fixture(cx);
+    cx.simulate_resize(size(px(1260.), px(820.)));
+    view.update(cx, |w, cx| {
+        w.roots.push("/other".into());
+        w.profiles.push(crate::ledger::Profile {
+            id: 9,
+            label: "Work".into(),
+            short: 0,
+            long: 0,
+        });
+        cx.notify();
+    });
+    act(&view, cx, Act::Bots(Action::Home));
+    click(cx, "bots-add");
+    assert!(view.read_with(cx, |w, _| w.bot_editor_open()));
+    click(cx, "bot-create-submit");
+    assert!(cx.debug_bounds("bot-create-error").is_some());
+    assert!(changes(&recv).is_empty());
+
+    cx.simulate_input("Alpha");
+    for id in [
+        "bot-preset-2",
+        "bot-agent-claude",
+        "bot-project",
+        "bot-option-2",
+        "bot-account",
+        "bot-option-1",
+    ] {
+        click(cx, id);
+    }
+    click(cx, "bot-create-submit");
+    cx.simulate_keystrokes("enter escape");
+    assert!(view.read_with(cx, |w, _| w.bot_editor_locked()
+        && w.profile == 0
+        && w.root() == Some("/test".into())));
+    let requests = changes(&recv);
+    let [
+        Change::Create {
+            name,
+            root,
+            agent,
+            profile,
+            template,
+            soul: Some(soul),
+            goal,
+        },
+    ] = requests.as_slice()
+    else {
+        panic!("expected one create, got {requests:?}");
+    };
+    assert_eq!(name, "Alpha");
+    assert_eq!(root.to_str(), Some("/other"));
+    assert_eq!(agent, "claude");
+    assert_eq!(*profile, 9);
+    assert_eq!(template, "Daily");
+    assert!(!goal.is_empty() && !soul.is_empty());
+
+    view.update(cx, |w, cx| {
+        w.bots_event(
+            Event::Created(Err("Bot 名称重复，归档名称也会保留".into())),
+            cx,
+        )
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("bot-create-error").is_some());
+    cx.simulate_input("2");
+    cx.simulate_keystrokes("enter");
+    assert!(
+        matches!(changes(&recv).as_slice(),[Change::Create{name,root:r,agent:a,profile:9,template:t,soul:Some(s),goal:g}]
+        if name == "Alpha2" && r == root && a == agent && t == template && s == soul && g == goal)
+    );
+    let bot = Bot {
+        id: 42,
+        name: "Alpha2".into(),
+        agent: agent.clone(),
+        home: "/test/bots/bot-42".into(),
+        root: root.clone(),
+        profile: 9,
+        enabled: true,
+        template: template.clone(),
+        goal: goal.clone(),
+    };
+    view.update(cx, |w, cx| w.bots_event(Event::Created(Ok(bot)), cx));
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |w, _| !w.bot_editor_open() && w.bots.count() == 1));
+    assert!(cx.debug_bounds("bot-card-42").is_some());
+    act(&view, cx, Act::Bots(Action::Target(42)));
+    assert!(view.read_with(cx, |w, _| w.bots.selected_rule() == "0 9 * * *"));
+    click(cx, "schedule-goal");
+    assert!(view.read_with(cx, |w, _| &w.dialog.form.text == goal));
+    cx.simulate_keystrokes("enter escape");
+    assert!(view.read_with(cx, |w, _| !w.bot_confirming()));
+    act(&view, cx, Act::Deck(None));
+    act(&view, cx, Act::Bots(Action::Run(42)));
+    assert!(view.read_with(cx, |w, _| &w.dialog.form.text == goal));
+    cx.simulate_keystrokes("enter");
+    assert!(view.read_with(cx, |w, _| w.bot_confirming()));
+    assert!(cx.debug_bounds("bot-confirm").is_some());
+    cx.simulate_keystrokes("escape");
+    assert!(changes(&recv).is_empty());
+}
+
+#[gpui::test]
+fn template_and_cli_configuration_preserve_a_custom_name(cx: &mut TestAppContext) {
+    let (view, cx, recv) = fixture(cx);
+    cx.simulate_resize(size(px(1220.), px(820.)));
+    act(&view, cx, Act::Bots(Action::Home));
+    click(cx, "bot-template-0");
+    assert!(view.read_with(cx, |w, _| w.dialog.form.text == "Reviewer"));
+    click(cx, "bot-preset-3");
+    assert!(view.read_with(cx, |w, _| w.dialog.form.text == "CIAnalyst"));
+    cx.simulate_input("构建检查");
+    click(cx, "bot-programs");
+    assert!(view.read_with(cx, |w, _| matches!(
+        w.dialog.active,
+        Some(super::Dialog::Programs)
+    )));
+    cx.simulate_keystrokes("escape");
+    assert!(view.read_with(cx, |w, _| w.bot_editor_open()
+        && w.dialog.form.text == "构建检查"));
+    click(cx, "bot-project");
+    cx.simulate_keystrokes("escape");
+    assert!(view.read_with(cx, |w, _| w.bot_editor_open()));
+    click(cx, "bot-preset-0");
+    click(cx, "bot-account");
+    click(cx, "bot-create-submit");
+    assert!(
+        matches!(changes(&recv).as_slice(), [Change::Create{name,template,soul:None,goal,..}]
+        if name == "构建检查" && template.is_empty() && goal.is_empty())
+    );
+    view.update(cx, |w, cx| {
+        w.bots_event(Event::Stopped("星使服务已停止".into()), cx)
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("bot-create-error").is_some());
+    cx.simulate_keystrokes("enter escape");
+    assert!(view.read_with(cx, |w, _| !w.bot_editor_open()));
+    assert!(changes(&recv).is_empty());
+}
+
+#[gpui::test]
+fn compact_editor_rejects_missing_project_shell_and_invalid_names(cx: &mut TestAppContext) {
+    let (view, cx, recv) = fixture(cx);
+    cx.simulate_resize(size(px(720.), px(480.)));
+    view.update(cx, |w, cx| {
+        w.change_prefs(cx, |p| p.ui_size = 19);
+        w.project = None;
+        w.roots.clear();
+        w.launcher.available = vec!["shell"];
+    });
+    act(&view, cx, Act::Bots(Action::Home));
+    click(cx, "bots-add");
+    cx.simulate_input("测试");
+    click(cx, "bot-create-submit");
+    assert!(cx.debug_bounds("bot-create-error").is_some());
+    view.update(cx, |w, cx| {
+        w.set_bot_root("/test".into());
+        cx.notify();
+    });
+    cx.simulate_keystrokes("enter");
+    assert!(cx.debug_bounds("bot-create-error").is_some());
+    view.update(cx, |w, cx| {
+        w.launcher.available = vec!["codex"];
+        cx.notify();
+    });
+    cx.simulate_input(&"长".repeat(35));
+    cx.simulate_keystrokes("enter");
+    assert!(cx.debug_bounds("bot-create-error").is_some());
+    let panel = cx.debug_bounds("bot-editor").unwrap();
+    let submit = cx.debug_bounds("bot-create-submit").unwrap();
+    assert!(panel.right() <= px(720.) && panel.bottom() <= px(480.));
+    assert!(panel.contains(&submit.center()) && submit.bottom() < panel.bottom());
+    cx.simulate_keystrokes("escape");
+    assert!(changes(&recv).is_empty());
+}
+
+#[gpui::test]
+fn name_uses_the_ime_and_measured_mouse_position(cx: &mut TestAppContext) {
+    use gpui::{EntityInputHandler, Modifiers, point};
+    let (view, cx, recv) = fixture(cx);
+    cx.simulate_resize(size(px(890.), px(600.)));
+    act(&view, cx, Act::Bots(Action::Home));
+    act(&view, cx, Act::Bots(Action::Template(0)));
+    cx.update(|win, app| {
+        view.update(app, |w, cx| {
+            w.replace_and_mark_text_in_range(None, "shen", None, win, cx);
+            assert_eq!(w.dialog.form.text, "Reviewer");
+            w.submit_bot_creation();
+        })
+    });
+    cx.run_until_parked();
+    let field = cx.debug_bounds("bot-name").unwrap();
+    assert!(field.contains(&view.read_with(cx, |w, _| w.bot_name_caret().center())));
+    assert!(changes(&recv).is_empty());
+    cx.simulate_input("审查");
+    cx.simulate_click(
+        point(field.left() + px(1.), field.center().y),
+        Modifiers::none(),
+    );
+    cx.simulate_input("代码");
+    assert!(view.read_with(cx, |w, _| w.dialog.form.text == "代码审查"));
+    cx.simulate_keystrokes("escape");
+    assert!(changes(&recv).is_empty());
+}
+
+#[gpui::test]
+fn new_bot_layout_and_readability_across_themes(cx: &mut TestAppContext) {
+    use crate::{
+        extensions::{locale, themes},
+        ui::typography,
+    };
+    let (view, cx, _recv) = fixture(cx);
+    act(&view, cx, Act::Bots(Action::Home));
+    act(&view, cx, Act::Bots(Action::Template(4)));
+    for (index, (name, palette)) in themes::THEMES.into_iter().enumerate() {
+        let narrow = index % 2 == 1;
+        let (width, height) = if narrow { (720., 480.) } else { (1360., 850.) };
+        cx.simulate_resize(size(px(width), px(height)));
+        view.update(cx, |w, cx| {
+            themes::activate(palette);
+            locale::activate(index % locale::LANGUAGES.len(), Default::default());
+            typography::activate(if narrow { 19 } else { 13 }, "", &w.settings.fonts);
+            w.launcher.available = crate::agents::AGENTS.iter().map(|p| p.id).collect();
+            w.set_bot_root("/project/目录".repeat(25).into());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let [panel, field, template, project, account, cancel, create] = [
+            "bot-editor",
+            "bot-name",
+            "bot-preset-0",
+            "bot-project",
+            "bot-account",
+            "bot-create-cancel",
+            "bot-create-submit",
+        ]
+        .map(|id| {
+            cx.debug_bounds(id)
+                .unwrap_or_else(|| panic!("missing {id}"))
+        });
+        assert!(
+            panel.right() <= px(width) && panel.bottom() <= px(height),
+            "{name}"
+        );
+        assert!(
+            template.right() < field.left() && field.right() < panel.right(),
+            "{name}"
+        );
+        assert!(
+            project.right() < account.left() && account.right() < panel.right(),
+            "{name}"
+        );
+        assert!(
+            cancel.right() < create.left()
+                && create.right() < panel.right()
+                && create.bottom() < panel.bottom(),
+            "{name}"
+        );
+        assert!(
+            themes::contrast(
+                themes::color(super::NAV_ACCENT),
+                themes::color(super::CANVAS)
+            ) >= 4.5,
+            "{name}"
+        );
+    }
 }

@@ -15,6 +15,13 @@ impl Core {
         match cmd {
             Hosts(r) => forward(&self.services.hosts, r, "主机")?,
             Runs(r) => forward(&self.services.runs, r, "编排")?,
+            Bots(r @ crate::bots::Request::Change(crate::bots::Change::Create { .. })) => {
+                if let Err(error) = forward(&self.services.bots, r, "星使") {
+                    self.send(Update::Bots(crate::bots::Event::Created(Err(
+                        error.to_string()
+                    ))));
+                }
+            }
             Bots(r) => forward(&self.services.bots, r, "星使")?,
             Race(r) => forward(&self.services.race, r, "竞速")?,
             Issues(r) => forward(&self.services.issues, r, "集成")?,

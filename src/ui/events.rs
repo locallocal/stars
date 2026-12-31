@@ -105,6 +105,9 @@ impl Workspace {
             Update::Health(cpu, mem) => self.track_health(cpu, mem),
             Update::Unavailable(e) => {
                 self.disconnected = true;
+                if self.bot_editor_locked() {
+                    self.bot_created(Err(e.clone()));
+                }
                 self.operation_failed(e);
             }
             Update::Error(e) => self.operation_failed(e),
