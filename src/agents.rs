@@ -27,6 +27,10 @@ impl Preset {
     }
 }
 
+// Both editions use one stable ID for settings, sessions and remote commands.
+const QODER_COMMANDS: &[&str] = &["qoder", "qodercli", "qodercn", "qoderclicn", "qoder-cn"];
+const QODER_CN_START: usize = 2;
+
 pub const AGENTS: &[Preset] = &[
     Preset::new(&["agy"], "Antigravity", 0x38bdf8),
     Preset::new(&["codex"], "Codex", 0x34d399),
@@ -35,7 +39,7 @@ pub const AGENTS: &[Preset] = &[
     Preset::new(&["grok"], "Grok", 0xe2e8f0),
     Preset::new(&["mcode"], "MiniMax Code", 0xf43f5e),
     Preset::new(&["zcode"], "ZCode", 0xa78bfa),
-    Preset::new(&["qoder", "qodercli"], "Qoder", 0x2dd4bf),
+    Preset::new(QODER_COMMANDS, "Qoder", 0x2dd4bf),
     Preset::new(&["traecli"], "TRAE CLI", 0xfb923c),
     Preset::new(&["pi"], "Pi", 0xfacc15),
 ];

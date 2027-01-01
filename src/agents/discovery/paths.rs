@@ -131,6 +131,7 @@ impl SearchPath {
                 ("mcode", ".minimax-code/bin"),
                 ("zcode", ".zcode/bin"),
                 ("qoder", ".qoder/bin"),
+                ("qodercn", ".qoder-cn/bin"),
                 ("traecli", ".trae/bin"),
                 ("pi", ".pi/bin"),
             ] {

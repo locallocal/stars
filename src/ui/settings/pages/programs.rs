@@ -19,6 +19,9 @@ impl Workspace {
                 .min_w_0()
                 .gap(px(7.))
                 .child(label(agent.name, MAIN, Role::Emphasis).truncate())
+                .when_some(self.launcher.qoder_choice(agent.id), |r, edition| {
+                    r.child(tag(edition))
+                })
                 .when(favorite == agent.id, |r| r.child(tag("默认")));
             let summary = self
                 .button(("prefs-cli", i), more(Action::Expand(agent.id)), cx)
@@ -97,7 +100,37 @@ impl Workspace {
             .min_w_0()
             .bg(rgb(CANVAS))
             .gap(px(10.))
-            .child(hint(status.description(manual)))
+            .when(id == "qoder", |panel| {
+                let mut panel = panel;
+                for (title, state, path) in self.launcher.qoder_editions() {
+                    panel = panel.child(
+                        row()
+                            .gap(px(7.))
+                            .min_w_0()
+                            .child(dot(state.color()))
+                            .child(label(title, MAIN, Role::Body).flex_none())
+                            .child(label(state.label(), state.color(), Role::Badge).flex_none())
+                            .when_some(path, |r, path| {
+                                let path: SharedString = path.to_string_lossy().into_owned().into();
+                                r.child(
+                                    label(path.clone(), MUTED, Role::Code)
+                                        .id(title)
+                                        .min_w_0()
+                                        .truncate()
+                                        .tooltip(layout::hint(path, None)),
+                                )
+                            }),
+                    );
+                }
+                panel
+            })
+            .child(hint(
+                if id == "qoder" && !self.launcher.discovery.qoder.custom {
+                    "启动时优先使用国际版 CLI，国际版不可用时自动使用国内版。"
+                } else {
+                    status.description(manual)
+                },
+            ))
             .child(actions)
             .child(
                 row()

@@ -156,17 +156,124 @@ fn windows_finds_standalone_and_package_manager_launchers() {
     for (_, relative) in cases {
         fixture(home, relative);
     }
+    let cn = fixture(home, "AppData/Roaming/npm/qodercn.cmd");
     fixture(home, "AppData/Local/Programs/Grok Build/Grok Build.exe");
     fixture(home, "AppData/Roaming/npm/grok.ps1");
     let search = isolated(home, Platform::Windows, &[]);
     for (id, relative) in cases {
         assert_eq!(search.find(agent(id)), Some(home.join(relative)));
     }
+    let editions = search.qoder_editions();
+    assert_eq!(editions.cn, Some(cn));
+    assert_eq!(editions.preferred(), editions.global.as_ref());
     assert!(search.has_desktop("grok"));
     assert_eq!(search.find(agent("grok")), None);
     assert!(windows_launcher(Path::new("KIMI.CMD")));
     assert!(!windows_launcher(Path::new("untrusted&name.cmd")));
     assert!(!windows_launcher(Path::new("kimi")));
+}
+
+#[cfg(unix)]
+#[test]
+fn qoder_scans_both_editions_and_switches_under_one_id() {
+    use std::os::unix::fs::symlink;
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    fixture(home, "Applications/Qoder CN.app/Contents/Info.plist");
+    fixture(home, ".qoder-cn/entry/qodercn");
+    fixture(home, ".qoder/entry/qoder");
+    let search = isolated(home, Platform::Mac, &[".qoder/entry", ".qoder-cn/entry"]);
+    let apps = search.qoder_editions();
+    assert!(apps.cn_desktop && !apps.global_desktop);
+    assert!(apps.preferred().is_none());
+
+    fixture(home, "Applications/Qoder.app/Contents/Info.plist");
+    let cn = fixture(home, ".qoder-cn/bin/qoderclicn/qoderclicn-1.2.9");
+    let link = home.join(".local/bin/qoderclicn");
+    fs::create_dir_all(link.parent().unwrap()).unwrap();
+    symlink(&cn, &link).unwrap();
+    let target = ".qoder/bin/qodercli/qodercli-1.2.9";
+    let global_link = link.with_file_name("qodercli");
+    symlink(home.join(target), &global_link).unwrap();
+    let search = isolated(home, Platform::Mac, &[".qoder/entry", ".qoder-cn/entry"]);
+    let detected = search.qoder_editions();
+    assert_eq!(search.find(agent("qoder")).as_ref(), Some(&link));
+    assert!(detected.global_desktop && detected.cn_desktop);
+    assert!(detected.global.is_none());
+    assert_eq!(detected.preferred(), Some(&link));
+    let binary = fixture(home, target);
+    let detected = search.qoder_editions();
+    assert_eq!(detected.global.as_ref(), Some(&global_link));
+    assert_eq!(detected.cn.as_ref(), Some(&link));
+    assert_eq!(detected.preferred(), Some(&global_link));
+    fs::remove_file(binary).unwrap();
+    assert_eq!(search.qoder_editions().preferred(), Some(&link));
+    assert_eq!(search.resolve("qoder", Some(&home.join("missing"))), None);
+    assert_eq!(search.resolve("qoder", Some(&link)), Some(link));
+    assert!(programs().all(|preset| preset.id != "qodercn"));
+}
+
+#[cfg(unix)]
+#[test]
+fn international_outside_path_beats_cn_on_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    let cn = fixture(home, "first/qodercn");
+    let global = fixture(home, ".qoder/bin/qodercli");
+    let search = isolated(home, Platform::Linux, &["first"]);
+    let detected = search.qoder_editions();
+    assert_eq!(detected.cn.as_ref(), Some(&cn));
+    assert_eq!(detected.preferred(), Some(&global));
+    assert_eq!(search.find(agent("qoder")).as_ref(), Some(&global));
+    let configured = HashMap::from([("qoder".to_owned(), cn.clone())]);
+    let result = search.detect(&configured);
+    assert_eq!(result.resolved.get("qoder"), Some(&cn));
+    assert!(result.qoder.custom);
+    assert_eq!(result.qoder.global, Some(global));
+    assert_eq!(result.qoder.cn, Some(cn));
+}
+
+#[test]
+fn qoder_uses_only_the_active_version_in_its_own_install_directory() {
+    for (platform, ext) in [(Platform::Linux, ""), (Platform::Windows, ".exe")] {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        for (dir, name) in [(".qoder", "qodercli"), (".qoder-cn", "qoderclicn")] {
+            let prefix = format!("{dir}/bin/{name}/{name}");
+            let active = fixture(home, &format!("{prefix}-1.2.9{ext}"));
+            fixture(home, &format!("{prefix}-2.0.0{ext}"));
+            let marker = active.with_file_name("version.txt");
+            let search = isolated(home, platform, &[]);
+            assert!(search.qoder_editions().preferred().is_none());
+            fs::write(&marker, "1.2.9\r\n").unwrap();
+            assert_eq!(search.qoder_editions().preferred(), Some(&active));
+            fs::write(&marker, "../../2.0.0").unwrap();
+            assert!(search.qoder_editions().preferred().is_none());
+            assert!(search.into_dirs().is_empty());
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn qoder_does_not_follow_editor_or_opposite_edition_links() {
+    use std::os::unix::fs::symlink;
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    let bin = home.join("bin");
+    fs::create_dir(&bin).unwrap();
+    for (command, target) in [
+        (
+            "qodercn",
+            "Applications/Qoder CN.app/Contents/Resources/app/bin/qodercn",
+        ),
+        ("qoderclicn", ".qoder/bin/qodercli/qodercli-1.2.9"),
+        ("qoder", ".qoder-cn/bin/qoderclicn/qoderclicn-1.2.9"),
+    ] {
+        symlink(fixture(home, target), bin.join(command)).unwrap();
+    }
+    let search = isolated(home, Platform::Mac, &[]);
+    assert!(search.qoder_editions().preferred().is_none());
 }
 
 #[cfg(unix)]

@@ -627,16 +627,18 @@ mod tests {
         let docker = docker(dir.path())?;
         let bin = dir.path().join("test bin");
         fs::create_dir(&bin)?;
-        for (id, alias) in [("kimi", "kimi-code"), ("qoder", "qodercli")] {
+        for id in ["kimi", "qoder"] {
+            let names = target_commands(id)?;
             let ssh = ["-c".to_owned(), remote_command(&cfg, id)?];
             let args = docker_args(&docker, id, dir.path())?;
             // Exercise the SSH command and the argv after the container's
             // copy step locally, without SSH, Docker or any installed CLI.
             let start = args.iter().position(|a| a == "stars").unwrap() + 1;
             assert_eq!(
-                &args[start..],
-                ["/bin/sh", "-c", SELECT_AGENT, "stars", id, alias]
+                &args[start..start + 4],
+                ["/bin/sh", "-c", SELECT_AGENT, "stars"]
             );
+            assert_eq!(&args[start + 4..], names);
             let check = |name: &str, code| -> Result<()> {
                 for argv in [&ssh[..], &args[start + 1..]] {
                     let result = Command::new("/bin/sh")
@@ -653,7 +655,8 @@ mod tests {
             // A non-executable file with the primary name is not a CLI.
             fs::write(bin.join(id), "")?;
             fs::set_permissions(bin.join(id), fs::Permissions::from_mode(0o600))?;
-            for (name, status) in [(alias, 0), (id, 42)] {
+            for &name in names.iter().rev() {
+                let status = if name == id { 42 } else { 0 };
                 let path = bin.join(name);
                 fs::write(
                     &path,

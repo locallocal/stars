@@ -106,8 +106,10 @@ Stars launches each CLI you install in a separate pseudoterminal (PTY). The CLI 
 | Antigravity | `agy` | Codex | `codex` |
 | Claude Code | `claude` | Kimi Code | `kimi` or `kimi-code` |
 | Grok | `grok` | MiniMax Code | `mcode` |
-| ZCode | `zcode` | Qoder | `qoder` or `qodercli` |
+| ZCode | `zcode` | Qoder | [Global](https://docs.qoder.com/cli/installation) `qoder` or `qodercli`<br>[China](https://docs.qoder.cn/cli/installation) `qodercn`, `qoderclicn` or `qoder-cn` |
 | TRAE CLI | `traecli` | Pi | `pi` |
+
+The single Qoder preset checks for both editions. Stars prefers the global edition and falls back to the China edition. A saved executable path or `STARS_BIN_QODER` overrides automatic selection. To restore it, choose **Reset path** and unset `STARS_BIN_QODER` if set.
 
 The desktop and mobile clients share the same [bundled agent icons](agent-icons.md).
 
