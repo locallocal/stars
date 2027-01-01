@@ -15,7 +15,7 @@ const chrome=process.env.CHROME || (process.platform==='darwin'?'/Applications/G
 const agentFiles=[
  'codex.png','agy.png','claude.svg','kimi.png','grok.svg',
  'mcode.png','zcode.png','qoder.png','traecli.svg','pi.svg',
- 'gemini.png','opencode.svg','cursor-agent.svg','qwen.png','dsh.svg'
+ 'opencode.svg','cursor-agent.svg','qwen.png','dsh.svg'
 ].map(file=>'agents/'+file)
 const knownAgents=agentFiles.map(file=>file.split('/')[1].split('.')[0])
 const languages=['zh-CN','fr','en','ja','ko','de']

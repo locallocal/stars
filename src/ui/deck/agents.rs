@@ -74,7 +74,10 @@ mod tests {
             let end = bounds(cx, "page-agent-grok");
             let last = bounds(cx, "page-agent-dsh");
             assert_eq!(first.top(), end.top());
-            assert_eq!(end.right(), last.right());
+            // The final row has four entries in this five-column layout.
+            let above = bounds(cx, "page-agent-kimi");
+            assert_eq!(above.left(), last.left());
+            assert_eq!(above.size, last.size);
             assert!(last.top() > first.bottom());
             if let Some(other) = previous {
                 assert_eq!((first.left(), first.size, last.right()), other);

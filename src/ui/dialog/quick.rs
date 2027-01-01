@@ -7,7 +7,7 @@ mod tests;
 // Left to right on each arc. Only the first arc owns number shortcuts.
 pub(super) const PAGE_SIZE: usize = 10;
 pub(super) const PAGE_COUNT: usize = AGENTS.len().div_ceil(PAGE_SIZE);
-const ORDER: [usize; AGENTS.len()] = [7, 6, 2, 1, 0, 3, 4, 5, 8, 9, 10, 11, 12, 13, 14];
+const ORDER: [usize; AGENTS.len()] = [7, 6, 2, 1, 0, 3, 4, 5, 8, 9, 10, 11, 12, 13];
 
 fn arc(page: usize) -> &'static [usize] {
     let start = page * PAGE_SIZE;

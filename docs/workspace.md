@@ -106,11 +106,10 @@ Stars 为交互式 CLI 启动独立 PTY，通过 ACP 连接 DeepSeek Harness。�
 | Grok | `grok` | MiniMax Code | `mcode` |
 | ZCode | `zcode` | Qoder | [国际版](https://docs.qoder.com/cli/installation) `qoder` 或 `qodercli`<br>[国内版](https://docs.qoder.cn/cli/installation) `qodercn`、`qoderclicn` 或 `qoder-cn` |
 | TRAE CLI | `traecli` | Pi | `pi` |
-| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | `gemini` | [OpenCode](https://opencode.ai/docs/cli/) | `opencode` |
-| Cursor CLI | `cursor-agent` / `agent` | [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen` |
-| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/acp/acp) | `dsh --profile acp` | | |
+| [OpenCode](https://opencode.ai/docs/cli/) | `opencode` | Cursor CLI | `cursor-agent` / `agent` |
+| [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen` | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/acp/acp) | `dsh --profile acp` |
 
-Cursor CLI 的两个命令共用 `STARS_BIN_CURSOR_AGENT`。自动检测只接受能识别为 Cursor 的 `agent`，避免打开同名程序。Gemini CLI 与 Antigravity 分开检测。
+Cursor CLI 的两个命令共用 `STARS_BIN_CURSOR_AGENT`。自动检测只接受能识别为 Cursor 的 `agent`，避免打开同名程序。
 
 **DeepSeek Harness** 需要支持 ACP 的官方 `dsh`。请先在 Harness 中配置模型。Stars 自动传入 `--profile acp`，手动配置时只选择可执行文件。自定义包装脚本可以通过 `STARS_BIN_DSH` 指定绝对路径。自动检测会排除同名的分布式 Shell。
 

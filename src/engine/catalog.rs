@@ -16,7 +16,7 @@ impl Core {
         Ok(())
     }
     pub(super) fn library(&self) -> Result<()> {
-        let mut sessions = self.db.sessions()?;
+        let mut sessions = self.db.launchable_sessions()?;
         for s in &mut sessions {
             if let Some(l) = self.live.get(&s.id) {
                 s.pid = Some(l.pty.pid());

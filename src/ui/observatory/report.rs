@@ -1,5 +1,5 @@
 //! Calendar aggregation for the charts and the annual ticket.
-use super::{Bucket, Metric, NaiveDate, Period, State, TimeDelta, preset};
+use super::{Bucket, Metric, NaiveDate, Period, State, TimeDelta, recorded_program_name};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
@@ -209,7 +209,7 @@ impl Report {
         // not appear as an extra model next to its billed samples.
         if state.day == Some(day) && !(b.model.is_empty() && b.tokens() == 0 && b.cost.is_none()) {
             let model = if b.model.is_empty() {
-                preset(&b.agent).name.to_owned()
+                recorded_program_name(&b.agent).to_owned()
             } else {
                 b.model.clone()
             };

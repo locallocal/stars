@@ -17,7 +17,7 @@ fn comparison(revision: &str, checking: bool) -> Event {
         winner: None,
         outcome: String::new(),
     };
-    let cards = ["codex", "claude", "gemini"]
+    let cards = ["codex", "claude", "opencode"]
         .iter()
         .enumerate()
         .map(|(i, &agent)| Card {

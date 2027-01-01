@@ -72,17 +72,24 @@ fn quota_reading(l: &Limits, i: usize, now: i64, profile: Option<&Profile>) -> D
 
 impl Workspace {
     fn quota_card(&self, l: &Limits, now: i64) -> Div {
-        let agent = preset(&l.agent);
-        let mut title = row().gap(px(7.)).child(agent.icon(15.)).child(
-            label(
-                format!("{} · {}", self.profile_label(l.profile), agent.name),
-                MAIN,
-                Role::Emphasis,
-            )
-            .flex_1()
-            .min_w_0()
-            .truncate(),
-        );
+        let agent = programs().find(|p| p.id == l.agent);
+        let mut title = row()
+            .gap(px(7.))
+            .when_some(agent, |row, p| row.child(p.icon(15.)))
+            .child(
+                label(
+                    format!(
+                        "{} · {}",
+                        self.profile_label(l.profile),
+                        agent.map_or(l.agent.as_str(), |p| p.name)
+                    ),
+                    MAIN,
+                    Role::Emphasis,
+                )
+                .flex_1()
+                .min_w_0()
+                .truncate(),
+            );
         let profile = self.profiles.iter().find(|p| p.id == l.profile);
         let peak = [l.five, l.week]
             .into_iter()

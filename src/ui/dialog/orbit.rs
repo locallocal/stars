@@ -20,9 +20,8 @@ pub(super) const NODES: [(f32, f32); AGENTS.len()] = [
     (543., 291.),
     // The second arc is spaced evenly from left to right.
     (113., 291.),
-    (180., 153.),
-    (328., 97.),
-    (476., 153.),
+    (224., 122.5),
+    (432., 122.5),
     (543., 291.),
 ];
 

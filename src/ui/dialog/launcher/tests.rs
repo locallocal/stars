@@ -87,7 +87,6 @@ fn orbit_controls_stay_reachable_across_themes_and_window_sizes(cx: &mut TestApp
         );
         click(cx, "quick-page");
         for (name, id) in [
-            ("quick-agent-gemini", "gemini"),
             ("quick-agent-opencode", "opencode"),
             ("quick-agent-cursor-agent", "cursor-agent"),
             ("quick-agent-qwen", "qwen"),
@@ -140,7 +139,7 @@ fn launchpad_last_row_stays_aligned_and_scrolls_into_view(cx: &mut TestAppContex
     view.update(cx, |w, _| w.launcher.available.push("dsh"));
     cx.simulate_resize(size(px(1360.), px(480.)));
     act(&view, cx, Act::New);
-    let first = bounds(cx, "launch-agent-agy");
+    let first = bounds(cx, "launch-agent-codex");
     let last = bounds(cx, "launch-agent-dsh");
     assert_eq!(first.left(), last.left());
     assert_eq!(first.size.width, last.size.width);

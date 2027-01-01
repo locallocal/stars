@@ -17,7 +17,6 @@ fn command_aliases_keep_the_same_agent_in_quick_launch_and_jump(cx: &mut TestApp
         ("qoderclicn", "qoder"),
         ("qoder-cn", "qoder"),
         ("agy", "agy"),
-        ("Gemini", "gemini"),
         ("OpenCode", "opencode"),
         ("Cursor", "cursor-agent"),
         ("Cursor-Agent", "cursor-agent"),
@@ -87,7 +86,6 @@ fn arrows_follow_the_arc_and_skip_filtered_agents(cx: &mut TestAppContext) {
         "mcode",
         "traecli",
         "pi",
-        "gemini",
         "opencode",
         "cursor-agent",
         "qwen",
@@ -116,11 +114,11 @@ fn arrows_follow_the_arc_and_skip_filtered_agents(cx: &mut TestAppContext) {
 #[gpui::test]
 fn changing_quick_pages_never_reassigns_number_keys_or_ignores_search(cx: &mut TestAppContext) {
     let (view, cx, commands) = fixture(cx);
-    view.update(cx, |w, _| w.launcher.available.push("gemini"));
+    view.update(cx, |w, _| w.launcher.available.push("opencode"));
     cx.simulate_keystrokes("alt-space pagedown");
     assert_eq!(
         view.read_with(cx, |w, _| AGENTS[w.dialog.index].id),
-        "gemini"
+        "opencode"
     );
     cx.simulate_keystrokes("2");
     assert!(
@@ -129,17 +127,17 @@ fn changing_quick_pages_never_reassigns_number_keys_or_ignores_search(cx: &mut T
             .any(|cmd| matches!(cmd, Cmd::Start(_, id, ..) if id == "codex"))
     );
     cx.simulate_keystrokes("alt-space");
-    cx.simulate_input("gemini");
+    cx.simulate_input("opencode");
     cx.simulate_keystrokes("pageup");
     assert_eq!(
         view.read_with(cx, |w, _| AGENTS[w.dialog.index].id),
-        "gemini"
+        "opencode"
     );
     cx.simulate_keystrokes("enter");
     assert!(
         commands
             .try_iter()
-            .any(|cmd| matches!(cmd, Cmd::Start(_, id, ..) if id == "gemini"))
+            .any(|cmd| matches!(cmd, Cmd::Start(_, id, ..) if id == "opencode"))
     );
 }
 
