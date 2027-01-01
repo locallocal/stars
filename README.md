@@ -82,7 +82,7 @@ Follow running sessions, respond to approval requests and review staged changes 
   <a href="docs/images/companion-diff.png">Staged diff</a>
 </p>
 
-To try the web app **on the same computer**, select **Mobile Access → Enable remote access → Generate code** in Stars. Open <http://127.0.0.1:7827/> and enter the eight-digit code within three minutes. Remote access is off by default.
+To try the web app **on the same computer**, open **Settings → Mobile Access** in Stars. Use the switch at the top right to enable remote access, then select **Generate code**. Open <http://127.0.0.1:7827/> and enter the eight-digit code within three minutes. Remote access is off by default.
 
 For a phone, set up a [private HTTPS endpoint](docs/companion.md) reachable from the device. Pair only trusted devices. A paired device can approve tasks and commit staged changes.
 

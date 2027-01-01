@@ -158,12 +158,18 @@ fn localized_decks_and_launcher_on_narrow_windows(cx: &mut TestAppContext) {
         click(cx, "ext-install-stars.change-dock");
         assert!(cx.debug_bounds("ext-approve").unwrap().bottom() <= px(height));
         click(cx, "ext-cancel");
+        act(
+            &view,
+            cx,
+            Act::Settings(settings::Action::Open(settings::Page::Remote)),
+        );
+        let toggle = cx.debug_bounds("remote-power").unwrap();
+        assert!(toggle.is_contained_within(&cx.debug_bounds("settings-header").unwrap()));
         for deck in [
             Deck::Runs,
             Deck::Race,
             Deck::Bots,
             Deck::Issues,
-            Deck::Remote,
             Deck::Hosts,
         ] {
             act(&view, cx, Act::Deck(Some(deck)));

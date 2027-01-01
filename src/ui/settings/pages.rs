@@ -9,6 +9,7 @@ use crate::{
 mod accounts;
 mod licenses;
 mod programs;
+mod remote;
 mod security;
 mod terminal;
 #[cfg(test)]
@@ -41,6 +42,7 @@ pub(in crate::ui) enum Action {
     Repository,
     Releases,
     Guide,
+    BridgeGuide,
     Issues,
     Licenses,
     Dependency(&'static str),
@@ -127,7 +129,8 @@ impl Workspace {
             Page::Agents => self.agent_preferences(width, cx),
             Page::Accounts => self.account_preferences(width, cx),
             Page::Extensions => self.extension_preferences(width, cx),
-            Page::Privacy => self.privacy_preferences(width, cx),
+            Page::Remote => self.remote_preferences(width, cx),
+            Page::Privacy => self.privacy_preferences(cx),
             Page::About => self.about_preferences(width, cx),
             _ => body(),
         }
@@ -203,6 +206,9 @@ impl Workspace {
             Repository => cx.open_url("https://github.com/locallocal/stars"),
             Releases => cx.open_url("https://github.com/locallocal/stars/releases"),
             Guide => cx.open_url("https://github.com/locallocal/stars/blob/main/docs/workspace.md"),
+            BridgeGuide => {
+                cx.open_url("https://github.com/locallocal/stars/blob/main/docs/bridge.md")
+            }
             Issues => cx.open_url("https://github.com/locallocal/stars/issues"),
             Licenses => self.settings.pages.licenses = !self.settings.pages.licenses,
             Dependency(url) => cx.open_url(url),

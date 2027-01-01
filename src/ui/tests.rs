@@ -1,7 +1,7 @@
 //! Pure GPUI test platform, no desktop, model or account access.
 use super::{
     Act, Cmd, Dialog, InspectorTab, Link, Message, Session, Snapshot, Update, Workspace, chat,
-    notes,
+    notes, settings,
 };
 use crate::session::Metrics;
 use gpui::{AppContext, Entity, px, size};
@@ -417,15 +417,15 @@ fn rc_decks_fields_and_shortcuts_do_not_type_into_hidden_terminals(cx: &mut Test
     let (view, cx, rx) = fixture(cx);
     for (width, height) in [(1440., 860.), (760., 490.)] {
         cx.simulate_resize(size(px(width), px(height)));
-        for d in [
-            Deck::Runs,
-            Deck::Race,
-            Deck::Bots,
-            Deck::Issues,
-            Deck::Hosts,
-            Deck::Remote,
+        for action in [
+            Act::Deck(Some(Deck::Runs)),
+            Act::Deck(Some(Deck::Race)),
+            Act::Deck(Some(Deck::Bots)),
+            Act::Deck(Some(Deck::Issues)),
+            Act::Deck(Some(Deck::Hosts)),
+            Act::Settings(settings::Action::Open(settings::Page::Remote)),
         ] {
-            act(&view, cx, Act::Deck(Some(d)));
+            act(&view, cx, action);
             cx.simulate_input("只在界面按键");
             assert!(
                 !rx.try_iter()
@@ -642,7 +642,9 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
                         Act::Deck(Some(Deck::Bots)) => "任务助手",
                         Act::Deck(Some(Deck::Issues)) => "外部任务 · GitHub / Linear / Jira",
                         Act::Deck(Some(Deck::Hosts)) => "运行环境",
-                        Act::Deck(Some(Deck::Remote)) => "移动端连接",
+                        Act::Settings(settings::Action::Open(settings::Page::Remote)) => {
+                            "移动端连接"
+                        }
                         Act::Tab(InspectorTab::Browser) => "浏览器",
                         Act::Tab(InspectorTab::Diff) => "变更",
                         Act::Tab(InspectorTab::Prompts) => "提示词历史",
@@ -676,7 +678,7 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
 
 #[gpui::test]
 fn ga_jump_filters_hosts_sessions_bots_and_fuzzy_issues(cx: &mut TestAppContext) {
-    use super::Deck;
+    use super::{Deck, UiText};
     use crate::integrations::{Item, Source};
     let (view, cx, rx) = fixture(cx);
     cx.simulate_resize(size(px(880.), px(540.)));
@@ -729,7 +731,13 @@ fn ga_jump_filters_hosts_sessions_bots_and_fuzzy_issues(cx: &mut TestAppContext)
     assert_eq!(view.read_with(cx, |w, _| w.results().len()), 2);
     cx.simulate_keystrokes("down enter");
     assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Issues));
-    act(&view, cx, Act::Deck(Some(Deck::Remote)));
+    act(&view, cx, Act::Modal(Dialog::Jump));
+    cx.simulate_input("移动端连接".ui_text().as_str());
+    cx.simulate_keystrokes("enter");
+    assert!(view.read_with(cx, |w, _| w.deck == Some(Deck::Settings)
+        && w.dialog.active.is_none()
+        && w.library.current == Some(7)));
+    assert!(cx.debug_bounds("remote-power").is_some());
     assert!(!rx.try_iter().any(|r| matches!(
         r,
         Cmd::Input(..) | Cmd::Deliver(..) | Cmd::Remote(..) | Cmd::OpenHost(..)

@@ -104,7 +104,6 @@ fn profile_and_privacy_actions_use_the_selected_ids(cx: &mut TestAppContext) {
             }),
             ..Default::default()
         }];
-        w.remote.devices = vec![(12, "Phone".into()), (15, "Tablet".into())];
     });
     act(&view, cx, open(Page::Accounts));
     act(&view, cx, Act::Account(4));
@@ -125,6 +124,17 @@ fn profile_and_privacy_actions_use_the_selected_ids(cx: &mut TestAppContext) {
     );
     act(&view, cx, more(Action::ShowPath));
     assert!(view.read_with(cx, |w, _| w.settings.pages.show_data_path));
+    assert!(cx.debug_bounds("remote-power").is_none());
+    assert!(cx.debug_bounds("paired-devices").is_none());
+}
+
+#[gpui::test]
+fn device_revocation_requires_confirmation_for_the_same_id(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    view.update(cx, |w, _| {
+        w.remote.devices = vec![(12, "Phone".into()), (15, "Tablet".into())];
+    });
+    act(&view, cx, open(Page::Remote));
     act(&view, cx, more(Action::ConfirmRevoke(Some(12))));
     act(&view, cx, more(Action::Revoke(15)));
     assert!(
@@ -153,11 +163,13 @@ fn navigation_hides_local_paths_and_cancels_pending_revoke(cx: &mut TestAppConte
     });
     act(&view, cx, open(Page::Privacy));
     act(&view, cx, more(Action::ShowPath));
+    act(&view, cx, open(Page::Remote));
+    assert!(!view.read_with(cx, |w, _| w.settings.pages.show_data_path));
     act(&view, cx, more(Action::ConfirmRevoke(Some(31))));
     act(&view, cx, open(Page::About));
     act(&view, cx, more(Action::Licenses));
     assert!(view.read_with(cx, |w, _| w.settings.pages.licenses));
-    act(&view, cx, open(Page::Privacy));
+    act(&view, cx, open(Page::Remote));
     assert!(view.read_with(cx, |w, _| {
         let state = &w.settings.pages;
         !state.show_data_path && state.pending_revoke.is_none() && !state.licenses
@@ -178,6 +190,7 @@ fn settings_navigate_to_approval_without_silently_granting_permissions(cx: &mut 
             Page::Terminal,
             Page::Agents,
             Page::Accounts,
+            Page::Remote,
             Page::Privacy,
             Page::About,
             Page::Extensions,

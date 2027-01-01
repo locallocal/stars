@@ -20,6 +20,7 @@ const agentFiles=[
 const knownAgents=agentFiles.map(file=>file.split('/')[1].split('.')[0])
 const languages=['zh-CN','fr','en','ja','ko','de']
 const titles=['Stars 移动端','Stars Mobile','Stars Mobile','Stars モバイル','Stars 모바일','Stars Mobile']
+const mobileSettings=['设置 → 移动端连接','Réglages → Accès mobile','Settings → Mobile Access','設定 → モバイル接続','설정 → 모바일 연결','Einstellungen → Mobiler Zugriff']
 const botTabs=['任务助手','Assistants','Bots','タスクアシスタント','작업 도우미','Assistenten']
 const approvals=['人工审批','Approbation manuelle','Manual approval','手動承認','수동 승인','Manuelle Freigabe']
 const flags=['cn','fr','us','jp','kr','de'].map(code=>'flags/'+code+'.svg')
@@ -175,8 +176,9 @@ try{
  assert.deepEqual(await evaluate('Array.from(document.querySelector("[data-language]").options,o=>o.text)'),['简体中文','Français','English','日本語','한국어','Deutsch'])
  await put('input[name=code]','00009999')
  await put('input[name=device]','设置 <test>')
- for(const code of languages){
+ for(const [i,code] of languages.entries()){
    await language(code)
+   assert((await evaluate('document.querySelector(".orbit p").textContent')).includes(mobileSettings[i]),code)
    if(code==='fr')assert.equal(await evaluate('document.querySelector("main h1").innerText'),'Se connecter à Stars')
    assert.equal(await evaluate('document.querySelector("[name=code]").value'),'00009999')
    assert.equal(await evaluate('document.querySelector("[name=device]").value'),'设置 <test>')

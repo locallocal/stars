@@ -34,7 +34,6 @@ mod observatory;
 mod panels;
 mod panes;
 mod race;
-mod remote;
 mod runs;
 mod scrollbars;
 mod sessions;
@@ -118,7 +117,6 @@ fn compact(n: u64) -> String {
 enum Deck {
     Settings,
     Hosts,
-    Remote,
     Runs,
     Race,
     Bots,

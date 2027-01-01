@@ -293,7 +293,6 @@ impl Workspace {
             (Deck::Bots, "bots", "任务助手", self.bots.needs()),
             (Deck::Issues, "issues", "外部任务", 0),
             (Deck::Hosts, "hosts", "运行环境", 0),
-            (Deck::Remote, "phone", "移动端连接", 0),
         ] {
             let selected = self.deck == Some(deck);
             let action = if deck == Deck::Bots && needs > 0 && !selected {

@@ -249,7 +249,7 @@ function connect(){
  $('top').innerHTML=languagePicker()
  // Reuse the input nodes so secrets never enter the HTML or storage.
  const inputs=[...main.querySelectorAll('form[data-form="pair"] input')]
- main.innerHTML='<div class="pair"><div class="orbit"><img src="icon.svg" alt=""><h1>'+t('连接 Stars')+'</h1><p>'+t('在桌面端「移动端连接」中生成配对码，或在服务器上运行 stars pair。')+'</p></div><section class="card">'+pairForm()+'</section></div>'
+ main.innerHTML='<div class="pair"><div class="orbit"><img src="icon.svg" alt=""><h1>'+t('连接 Stars')+'</h1><p>'+t('在桌面端「设置 → 移动端连接」中生成配对码，或在服务器上运行 stars pair。')+'</p></div><section class="card">'+pairForm()+'</section></div>'
  for(const input of inputs){
    const replacement=main.querySelector('form').elements.namedItem(input.name)
    if(replacement){

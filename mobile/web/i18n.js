@@ -47,7 +47,7 @@ const StarsLocale=(()=>{
   ["例如，我的手机","Ex. mon téléphone","For example, My phone","例：自分のスマホ","예: 내 휴대폰","z. B. Mein Handy"],
   ["配对工作台","Jumeler","Pair workspace","ワークスペースとペアリング","작업 공간 페어링","Arbeitsbereich koppeln"],
   ["连接 Stars","Se connecter à Stars","Connect to Stars","Stars に接続","Stars 연결","Mit Stars verbinden"],
-  ["在桌面端「移动端连接」中生成配对码，或在服务器上运行 stars pair。","Générez un code dans « Accès mobile » sur l’ordinateur ou lancez stars pair sur le serveur.","Generate a pairing code under Mobile Access on your desktop or run stars pair on the server.","デスクトップの「モバイル接続」でペアリングコードを生成するか、サーバーで stars pair を実行してください。","데스크톱의 ‘모바일 연결’에서 페어링 코드를 생성하거나 서버에서 stars pair를 실행하세요.","Erstelle unter „Mobiler Zugriff“ auf dem Desktop einen Kopplungscode oder führe stars pair auf dem Server aus."],
+  ["在桌面端「设置 → 移动端连接」中生成配对码，或在服务器上运行 stars pair。","Générez un code dans « Réglages → Accès mobile » sur l’ordinateur ou lancez stars pair sur le serveur.","Generate a pairing code under Settings → Mobile Access on your desktop or run stars pair on the server.","デスクトップの「設定 → モバイル接続」でペアリングコードを生成するか、サーバーで stars pair を実行してください。","데스크톱의 ‘설정 → 모바일 연결’에서 페어링 코드를 생성하거나 서버에서 stars pair를 실행하세요.","Erstelle auf dem Desktop unter „Einstellungen → Mobiler Zugriff“ einen Kopplungscode oder führe stars pair auf dem Server aus."],
   ["语言","Langue","Language","言語","언어","Sprache"],
   ["批准","Approuver","Approve","承認","승인","Freigeben"],
   ["驳回","Refuser","Reject","却下","거부","Ablehnen"],
