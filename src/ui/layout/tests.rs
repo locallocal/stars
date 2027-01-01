@@ -74,6 +74,87 @@ fn double_click(cx: &mut VisualTestContext, name: &'static str) {
 }
 
 #[gpui::test]
+fn project_scrollbar_reaches_the_last_project_without_resizing_the_sidebar(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, rx) = fixture(cx);
+    view.update(cx, |w, cx| {
+        w.roots
+            .extend((1..60).map(|i| format!("/example-{i}").into()));
+        cx.notify();
+    });
+    for height in [900., 540.] {
+        cx.simulate_resize(size(px(1280.), px(height)));
+        cx.run_until_parked();
+        let scroll = view.read_with(cx, |w, _| {
+            if height >= 780. {
+                w.layout.project_scroll.clone()
+            } else {
+                w.layout.navigation_scroll.clone()
+            }
+        });
+        let track = bounds(cx, "sidebar-scrollbar");
+        let grip = bounds(cx, LEFT);
+        let footer = bounds(cx, "sidebar-footer");
+        let search = bounds(cx, "sidebar-search");
+        assert_eq!(track.left(), scroll.bounds().right());
+        assert_eq!(track.size.height, scroll.bounds().size.height);
+        assert!(track.right() < grip.left() && track.bottom() < footer.top());
+        assert!(scroll.max_offset().height > track.size.height);
+
+        let start = point(track.center().x, track.top() + px(6.));
+        let end = point(start.x, track.bottom() - px(1.));
+        cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+        assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_some()));
+        cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_none()));
+        assert!((scroll.offset().y + scroll.max_offset().height).abs() <= px(1.));
+        assert!(bounds(cx, "sidebar-project-59").is_contained_within(&scroll.bounds()));
+        assert_eq!(bounds(cx, LEFT), grip);
+        assert_eq!(bounds(cx, "sidebar-footer"), footer);
+        assert_eq!(bounds(cx, "sidebar-search"), search);
+        assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
+
+        cx.simulate_click(start, Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(scroll.offset().y, px(0.));
+        for position in [scroll.bounds().center(), track.center()] {
+            let previous = scroll.offset().y;
+            cx.simulate_event(ScrollWheelEvent {
+                position,
+                delta: ScrollDelta::Pixels(point(px(0.), px(-80.))),
+                ..Default::default()
+            });
+            cx.run_until_parked();
+            assert!(scroll.offset().y < previous);
+        }
+    }
+    assert!(
+        !rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Inspect(_) | Cmd::Close(_)))
+    );
+}
+
+#[gpui::test]
+fn project_scrollbar_is_inactive_when_the_list_fits(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    resize(cx, 1440.);
+    let track = bounds(cx, "sidebar-scrollbar");
+    let scroll = view.read_with(cx, |w, _| w.layout.project_scroll.clone());
+    assert_eq!(scroll.max_offset().height, px(0.));
+    cx.simulate_mouse_down(track.center(), MouseButton::Left, Modifiers::none());
+    assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_none()));
+    cx.simulate_mouse_up(track.center(), MouseButton::Left, Modifiers::none());
+    drag(cx, LEFT, 40.);
+    assert_eq!(
+        bounds(cx, "sidebar-scrollbar").right(),
+        track.right() + px(40.)
+    );
+}
+
+#[gpui::test]
 fn workspace_and_settings_keep_the_same_sidebar_geometry(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
     resize(cx, 1440.);

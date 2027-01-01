@@ -112,29 +112,25 @@ impl Workspace {
         // Keep the project list independently scrollable if it has room for
         // several rows. On shorter windows all navigation scrolls together.
         let (projects, active) = self.project_list(sidebar, cx);
-        let content = if height >= 780. {
-            Sidebar::section()
-                .min_h_0()
-                .flex_1()
-                .child(nav)
-                .child(
-                    projects
-                        .id("project-list")
-                        .min_h_0()
-                        .flex_1()
-                        .overflow_y_scroll(),
+        let content =
+            if height >= 780. {
+                Sidebar::section().min_h_0().flex_1().child(nav).child(
+                    scrollbars::vertical_viewport(
+                        projects.id("project-list"),
+                        &self.layout.project_scroll,
+                        cx,
+                    ),
                 )
-                .into_any_element()
-        } else {
-            Sidebar::section()
-                .id("workspace-nav")
-                .min_h_0()
-                .flex_1()
-                .overflow_y_scroll()
-                .child(nav)
-                .child(projects.flex_shrink_0())
-                .into_any_element()
-        };
+            } else {
+                scrollbars::vertical_viewport(
+                    Sidebar::section()
+                        .id("workspace-nav")
+                        .child(nav)
+                        .child(projects.flex_shrink_0()),
+                    &self.layout.navigation_scroll,
+                    cx,
+                )
+            };
         let running_width =
             width - 2. * INSET - 1. - controls.len() as f32 * (GLYPH_BUTTON + FOOTER_GAP);
         sidebar
@@ -364,6 +360,7 @@ impl Workspace {
                 self.plain_button(("project", index), Act::Inspect(root.clone()), cx),
                 false,
             )
+            .debug_selector(move || format!("sidebar-project-{index}"))
             .tooltip(navigation::hint(root_name.clone(), None))
             .min_w_0()
             .flex_1()
