@@ -258,7 +258,13 @@ impl Workspace {
             .child(counter(format!("{tokens} tok"), MAIN, TOKENS))
             .when(fit.detailed, |b| b.child(counter(cost, SUB, COST)))
             .child(counter(format!("{rate} t/s"), BLUE, RATE));
-        let (cpu, mem) = self.health.last().copied().unwrap_or_default();
+        let latest = self.health.back();
+        let cpu = latest.map_or(0., |s| s.cpu);
+        let mem = latest.map_or(0., |s| s.memory_gb);
+        let recent = self
+            .health
+            .iter()
+            .skip(self.health.len().saturating_sub(24));
         let right = row()
             .debug_selector(|| "telemetry-tools".into())
             .flex_1()
@@ -269,17 +275,13 @@ impl Workspace {
             .when(fit.health, |r| {
                 r.pl(px(12.))
                     .child(counter(format!("CPU {cpu:>3.0}%"), SUB, CPU))
-                    .child(spark(
-                        self.health.iter().map(|(c, _)| *c / 100.).collect(),
-                        GREEN,
-                    ))
+                    .child(spark(recent.clone().map(|s| s.cpu / 100.).collect(), GREEN))
                     .child(counter(format!("MEM {mem:>5.1}G"), SUB, MEMORY).ml(px(7.)))
                     .child(spark(
-                        self.health
-                            .iter()
-                            .map(|(_, m)| (*m / (mem * 1.7).max(1.)) as f32)
+                        recent
+                            .map(|s| (s.memory_gb / s.total_memory_gb.max(1.)) as f32)
                             .collect(),
-                        0x818cf8,
+                        BLUE,
                     ))
             })
             .child(

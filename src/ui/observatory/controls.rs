@@ -27,7 +27,7 @@ impl Workspace {
                 self.button(("obs-period", i), Act::Obs(Action::Period(period)), cx)
                     .h(Role::Body.line_height() + px(7.))
                     .px(px(if width < 820. { 7. } else { 12. }))
-                    .when(active, |d| d.bg(rgb(0x293347)))
+                    .when(active, |d| d.bg(palette::tint(BLUE, 16)))
                     .child(label(
                         name,
                         if active { MAIN } else { SUB },

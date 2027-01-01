@@ -4,7 +4,11 @@ impl Workspace {
     pub(super) fn host_metrics(&self, id: Option<i64>) -> Div {
         let samples = self.hosts.samples.get(&id.unwrap_or_default());
         let series: Vec<(f32, f64)> = if id.is_none() {
-            self.health.clone()
+            self.health
+                .iter()
+                .skip(self.health.len().saturating_sub(24))
+                .map(|s| (s.cpu, s.memory_gb))
+                .collect()
         } else {
             samples
                 .into_iter()

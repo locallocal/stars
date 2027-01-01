@@ -119,6 +119,8 @@ Press **⌘⇧O**. Use **1–6** for overview, today, yesterday, seven days, 30 
 
 Filter by agent, project, account or model. Select a heatmap cell or chart bar for that day's model breakdown. Quotas always reflect current usage. You can copy the annual summary.
 
+**Local resources** shows CPU and memory usage, network download and upload speeds, and system disk read and write speeds over the last 1 or 5 minutes. Hover over a chart to inspect a sample. Stars samples about every 1.5 seconds and totals network traffic across all non-loopback interfaces. Used and total space on the system disk refresh about every 30 seconds. A dash (—) marks unavailable data. Stars keeps samples in memory only and makes no additional SSH requests. Usage dates and filters do not affect these charts.
+
 Stars calculates usage from changes in cumulative CLI counters. Costs come from reported amounts. Success rates use recorded process exit codes. Response time uses the first token when available, otherwise the first visible reply. Time-series tracking began in the beta release. Older totals without reliable timestamps stay separate from the upgrade day's usage.
 
 ## Chat and code review

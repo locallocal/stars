@@ -6,7 +6,7 @@ description = "Native local-first workspace for concurrent CLI agents"
 
 [features]
 default = ["desktop"]
-desktop = ["dep:gpui", "dep:sys-locale", "dep:two-face", "dep:objc2-app-kit"]
+desktop = ["dep:gpui", "dep:sys-locale", "dep:two-face", "dep:objc2-app-kit", "sysinfo/disk", "sysinfo/network"]
 
 [dependencies]
 getrandom = "0.3"

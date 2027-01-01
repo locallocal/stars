@@ -7,6 +7,9 @@ use report::{Report, Stats};
 
 mod controls;
 mod heatmap;
+mod monitor;
+mod palette;
+pub(super) use monitor::record_sample;
 mod quota;
 mod report;
 mod usage;
@@ -74,11 +77,14 @@ pub(super) struct State {
     day: Option<NaiveDate>,
     page: i64,
     copied: bool,
+    monitor: monitor::State,
+    report: std::cell::OnceCell<Report>,
 }
 
 impl State {
     pub(super) fn toggle(&mut self) {
         self.visible = !self.visible;
+        self.monitor.cursor = None;
         self.menu = None;
         self.copied = false;
     }
@@ -94,6 +100,8 @@ pub(super) enum Action {
     Page(i64),
     Day(NaiveDate),
     Refresh,
+    MonitorWindow(monitor::WindowSize),
+    ToggleMonitor,
     Copy(String),
     Back,
 }
@@ -111,7 +119,23 @@ fn number(value: u64) -> String {
 }
 
 impl Workspace {
+    pub(super) fn replace_buckets(&mut self, buckets: Vec<Bucket>) {
+        self.buckets = buckets;
+        self.obs.report.take();
+    }
+
     pub(super) fn obs_action(&mut self, action: Action, cx: &mut Cx) {
+        if matches!(
+            action,
+            Action::Period(_)
+                | Action::Pick(..)
+                | Action::Reset
+                | Action::Day(_)
+                | Action::Page(_)
+                | Action::Back
+        ) {
+            self.obs.report.take();
+        }
         let old = self.obs.menu.take();
         self.obs.copied = false;
         match action {
@@ -137,6 +161,14 @@ impl Workspace {
                 self.obs.day = None;
             }
             Action::Refresh => self.send(Cmd::Dashboard),
+            Action::MonitorWindow(size) => {
+                self.obs.monitor.window = size;
+                self.obs.monitor.cursor = None;
+            }
+            Action::ToggleMonitor => {
+                self.obs.monitor.collapsed = !self.obs.monitor.collapsed;
+                self.obs.monitor.cursor = None;
+            }
             Action::Copy(text) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 self.obs.copied = true;
@@ -167,7 +199,7 @@ impl Workspace {
 
     fn obs_ticket(&self, r: &Report, cx: &Cx) -> Div {
         panel()
-            .border_color(rgb(0x4a3a2b))
+            .border_color(palette::tint(GOLD, 32))
             .child(
                 row()
                     .gap(px(8.))
@@ -219,8 +251,16 @@ impl Workspace {
             )
     }
 
-    pub(super) fn observatory(&self, width: f32, _height: f32, cx: &Cx) -> AnyElement {
-        let r = Report::new(&self.buckets, &self.obs, Local::now().date_naive());
+    pub(super) fn observatory(&mut self, width: f32, _height: f32, cx: &Cx) -> AnyElement {
+        // Scrubbing a live chart must not reaggregate the entire usage ledger.
+        let today = Local::now().date_naive();
+        if self.obs.report.get().is_some_and(|r| r.today != today) {
+            self.obs.report.take();
+        }
+        let r = self
+            .obs
+            .report
+            .get_or_init(|| Report::new(&self.buckets, &self.obs, today));
         let narrow = px(width) < (Role::Number.width_for(100) + px(180.)).max(px(960.));
         let mut page = col()
             .id("observatory-page")
@@ -228,9 +268,9 @@ impl Workspace {
             .overflow_y_scroll()
             .p(px(if narrow { 14. } else { 22. }))
             .gap(px(14.))
-            .child(self.obs_controls(&r, width, cx))
-            .child(self.heatmap(&r, width, cx));
-        let usage = self.obs_usage(&r, cx);
+            .child(self.obs_controls(r, width, cx))
+            .child(self.resource_monitor(width - if narrow { 28. } else { 44. }, cx));
+        let usage = self.obs_usage(r, cx);
         let quotas = self.quota_list();
         page = if narrow {
             page.child(usage.flex_none()).child(
@@ -257,13 +297,14 @@ impl Workspace {
                     ),
             )
         };
+        page = page.child(self.heatmap(r, width, cx));
         if let Some(day) = self.obs.day {
-            page = page.child(self.day_detail(&r, day, cx));
+            page = page.child(self.day_detail(r, day, cx));
         }
         if narrow {
             return page
                 .child(self.fleet_strip(cx))
-                .child(self.obs_ticket(&r, cx).flex_none())
+                .child(self.obs_ticket(r, cx).flex_none())
                 .into_any_element();
         }
         page.child(
@@ -274,7 +315,7 @@ impl Workspace {
                 .flex_shrink_0()
                 .child(self.fleet_strip(cx).flex_1().min_w_0())
                 .child(
-                    self.obs_ticket(&r, cx)
+                    self.obs_ticket(r, cx)
                         .flex_1()
                         .max_w(Role::Metric.width_for(23)),
                 ),
