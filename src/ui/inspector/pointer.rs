@@ -7,12 +7,19 @@ use std::cell::RefCell;
 pub(super) struct Pointer {
     painted: Rc<RefCell<Vec<Line>>>,
     drag: Option<Drag>,
+    pub(super) measured_width: Rc<Cell<Pixels>>,
+    pub(super) split_width: Rc<Cell<Option<Pixels>>>,
+    font_size: Cell<Pixels>,
+    pub(super) reveal: Rc<Cell<bool>>,
+    pub(super) caret: Rc<Cell<Option<Bounds<Pixels>>>>,
+    popup: Rc<Cell<Option<Point<Pixels>>>>,
 }
 
 struct Line {
     index: usize,
     old: Option<bool>,
     layout: TextLayout,
+    endpoint: Option<usize>,
 }
 
 struct Drag {
@@ -36,7 +43,16 @@ fn source_byte(text: &str, mut display: usize) -> usize {
 }
 
 impl Pointer {
+    pub(super) fn invalidate_width(&self) {
+        self.measured_width.set(px(0.));
+        self.split_width.set(None);
+    }
+
     pub(super) fn begin_frame(&self) {
+        let size = Role::Code.size();
+        if self.font_size.replace(size) != size {
+            self.invalidate_width();
+        }
         self.painted.borrow_mut().clear();
     }
 
@@ -45,15 +61,34 @@ impl Pointer {
         index: usize,
         old: Option<bool>,
         text: &StyledText,
+        endpoint: Option<usize>,
     ) -> impl IntoElement + use<> {
         let painted = self.painted.clone();
+        let measured_width = self.measured_width.clone();
         let layout = text.layout().clone();
         // UniformList also requests a measurement row without prepainting it.
         // Its TextLayout has no position, so record only rows GPUI paints.
         canvas(
             |_, _, _| (),
-            move |_, _, _, _| {
-                painted.borrow_mut().push(Line { index, old, layout });
+            move |_, _, window, _| {
+                // A fallback font can make an ostensibly shorter row wider
+                // than the Unicode cell estimate. Correct the scroll extent
+                // as rows become visible without shaping the whole file.
+                if let Some(line) = layout.line_layout_for_index(0) {
+                    let width = line.unwrapped_layout.width.ceil();
+                    if width > measured_width.get() {
+                        measured_width.set(width);
+                        if layout.bounds().right() > window.content_mask().bounds.right() {
+                            window.request_animation_frame();
+                        }
+                    }
+                }
+                painted.borrow_mut().push(Line {
+                    index,
+                    old,
+                    layout,
+                    endpoint,
+                });
             },
         )
         .absolute()
@@ -123,6 +158,9 @@ impl Workspace {
             .borrow()
             .base_handle
             .bounds();
+        if !bounds.contains(&event.position) {
+            return;
+        }
         let old = (self.inspector.note_ui.split && p.diff_rows.is_some())
             .then_some(event.position.x < bounds.center().x);
         let word = event.click_count == 2;
@@ -135,6 +173,9 @@ impl Workspace {
                 word,
                 scrolling: false,
             });
+        } else if p.editor.is_some() {
+            let last = p.lines.len().saturating_sub(1);
+            p.begin_selection(last, None, p.lines[last].len(), 1, event.modifiers.shift);
         } else {
             p.clear_selection();
         }
@@ -142,9 +183,12 @@ impl Workspace {
         cx.notify();
     }
 
-    pub(in crate::ui) fn end_preview_drag(&mut self) {
-        if let Some(p) = &mut self.inspector.preview {
+    pub(in crate::ui) fn end_preview_drag(&mut self, cx: &mut Cx) {
+        if let Some(p) = &mut self.inspector.preview
+            && p.pointer.drag.is_some()
+        {
             p.end_drag();
+            cx.notify();
         }
     }
 
@@ -154,13 +198,14 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Cx,
     ) {
-        if let Some(p) = &mut self.inspector.preview
-            && let Some(drag) = &mut p.pointer.drag
-        {
-            if !event.dragging() {
-                p.end_drag();
-                return;
-            }
+        if !event.dragging() {
+            self.end_preview_drag(cx);
+            return;
+        }
+        let Some(p) = &mut self.inspector.preview else {
+            return;
+        };
+        if let Some(drag) = &mut p.pointer.drag {
             drag.position = event.position;
             self.extend_preview_drag(window, cx);
         }
@@ -168,7 +213,7 @@ impl Workspace {
 
     fn extend_preview_drag(&mut self, window: &mut Window, cx: &mut Cx) {
         if !self.on_workspace() || self.dialog.active.is_some() {
-            self.end_preview_drag();
+            self.end_preview_drag(cx);
             return;
         }
         let Some(p) = &mut self.inspector.preview else {
@@ -193,8 +238,13 @@ impl Workspace {
         let delta = |v: Pixels, start: Pixels, end: Pixels| {
             (v.clamp(start, end) - v).clamp(px(-24.), px(24.))
         };
+        let (start, end) = match old {
+            Some(true) => (bounds.left(), bounds.center().x),
+            Some(false) => (bounds.center().x, bounds.right()),
+            None => (bounds.left(), bounds.right()),
+        };
         let next = point(
-            (offset.x + delta(at.x, bounds.left(), bounds.right())).clamp(-max.width, px(0.)),
+            (offset.x + delta(at.x, start, end)).clamp(-max.width, px(0.)),
             (offset.y + delta(at.y, bounds.top(), bounds.bottom())).clamp(-max.height, px(0.)),
         );
         if next != offset {
@@ -213,6 +263,132 @@ impl Workspace {
             });
             cx.notify();
         }
+    }
+}
+
+// Use the actual shaped glyphs for both the IME and the selection affordance.
+// Drawing once after the list avoids registering a separate caret per row.
+impl Workspace {
+    pub(in crate::ui) fn source_caret(&self) -> Option<Bounds<Pixels>> {
+        self.inspector.preview.as_ref()?.pointer.caret.get()
+    }
+
+    pub(super) fn reveal_edit_cursor(&self, cx: &mut Cx) {
+        if let Some(p) = &self.inspector.preview {
+            let row = p.cursor().0;
+            let scroll = &self.inspector.preview_scroll;
+            let top = -scroll.0.borrow().base_handle.offset().y;
+            let edge = if preview::source_row_height() * (row as f32) < top {
+                ScrollStrategy::Top
+            } else {
+                ScrollStrategy::Bottom
+            };
+            scroll.scroll_to_item(row, edge);
+            p.pointer.reveal.set(true);
+            cx.notify();
+        }
+    }
+
+    pub(super) fn source_overlay(&self, p: &Preview, cx: &Cx) -> Div {
+        let overlay = div().absolute().inset_0();
+        let selected = p.has_selection() && self.marked.is_empty();
+        let head = p.editor.as_ref().map(|_| p.cursor().0);
+        let side = p.selection_lines().and_then(|(_, _, side)| side);
+        let pointer = &p.pointer;
+        pointer.caret.set(None);
+        if self.dialog.active.is_some()
+            || pointer.drag.is_some()
+            || self.layout.scrollbar.is_some()
+            || (!selected && p.editor.is_none())
+        {
+            pointer.popup.set(None);
+            return overlay;
+        }
+        let rows = pointer.painted.clone();
+        let scroll = self.inspector.preview_scroll.0.borrow().base_handle.clone();
+        let caret = pointer.caret.clone();
+        let reveal = pointer.reveal.clone();
+        let popup = pointer.popup.clone();
+        let last = popup.get().filter(|_| selected);
+        let marked = self.marked.clone();
+        let layer = canvas(
+            |_, _, _| (),
+            move |_, _, window, cx| {
+                let bounds = scroll.bounds();
+                let painted = rows.borrow();
+                let position = |row: &Line| {
+                    let point = row.layout.position_for_index(row.endpoint?)?;
+                    Some(Bounds::new(point, size(px(1.6), row.layout.line_height())))
+                };
+                let target = painted
+                    .iter()
+                    .find(|row| Some(row.index) == head)
+                    .and_then(position)
+                    .or_else(|| painted.iter().rev().find_map(position));
+                let mut column = bounds;
+                if let Some(old) = side {
+                    column.size.width /= 2.;
+                    if !old {
+                        column.origin.x = bounds.center().x;
+                    }
+                }
+                let anchor = target
+                    .filter(|_| selected)
+                    .map(|r| super::context::popup_point(r, column));
+                if popup.replace(anchor) != anchor {
+                    let view = window.current_view();
+                    cx.defer(move |cx| cx.notify(view));
+                }
+                let Some(mut rect) = target else {
+                    return;
+                };
+                let mut width = px(0.);
+                if !selected {
+                    window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                        if !marked.is_empty() {
+                            let run = window.text_style().to_run(marked.len());
+                            let line = window.text_system().shape_line(
+                                marked.into(),
+                                Role::Code.size(),
+                                &[run],
+                                None,
+                            );
+                            width = line.width;
+                            window.paint_quad(fill(
+                                Bounds::new(rect.origin, size(width, rect.size.height)),
+                                rgb(RAISED),
+                            ));
+                            let _ = line.paint(rect.origin, rect.size.height, window, cx);
+                            rect.origin.x += width;
+                        }
+                        caret.set(Some(rect));
+                        window.paint_quad(fill(rect, rgb(crate::extensions::themes::NAV_ACCENT)));
+                    });
+                }
+                if reveal.replace(false) || width > px(0.) {
+                    let offset = scroll.offset();
+                    let edge = bounds.right() - px(8.);
+                    let x = rect.left().clamp((bounds.left() + px(6.)).min(edge), edge);
+                    let desired = offset.x + x - rect.left();
+                    let next = desired.clamp(-scroll.max_offset().width, px(0.));
+                    // The visible glyphs can expand the measured extent next
+                    // frame. Keep following the caret until it fits.
+                    reveal.set(width == px(0.) && desired < next - px(0.5));
+                    if (next - offset.x).abs() > px(0.5) {
+                        scroll.set_offset(point(next, offset.y));
+                        let view = window.current_view();
+                        cx.defer(move |cx| cx.notify(view));
+                    }
+                }
+            },
+        )
+        .absolute()
+        .inset_0()
+        .typography(Role::Code)
+        .text_color(rgb(MAIN));
+        overlay
+            .child(layer)
+            .children(last.map(|at| self.selection_popup(at, cx)))
     }
 }
 

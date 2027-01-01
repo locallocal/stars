@@ -6,7 +6,7 @@ description = "Native local-first workspace for concurrent CLI agents"
 
 [features]
 default = ["desktop"]
-desktop = ["dep:gpui", "dep:image", "dep:sys-locale", "dep:two-face", "dep:objc2-app-kit", "sysinfo/disk", "sysinfo/network"]
+desktop = ["dep:gpui", "dep:unicode-segmentation", "dep:image", "dep:sys-locale", "dep:two-face", "dep:objc2-app-kit", "sysinfo/disk", "sysinfo/network"]
 
 [dependencies]
 getrandom = "0.3"
@@ -32,6 +32,7 @@ two-face = { version = "0.5.3", optional = true, default-features = false, featu
 rrule = "0.14"
 croner = "3"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
+unicode-segmentation = { version = "1", optional = true }
 unicode-width = "0.2"
 
 tempfile = "3"

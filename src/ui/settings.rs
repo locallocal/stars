@@ -175,7 +175,7 @@ pub(super) enum MenuKind {
 struct Picker {
     kind: MenuKind,
     origin: Point<Pixels>,
-    filter: String,
+    filter: chat::Editor,
     index: usize,
     scroll: ScrollHandle,
 }
@@ -187,7 +187,7 @@ pub(super) struct State {
     read_only: bool,
     failure: Option<String>,
     page: Page,
-    query: String,
+    query: chat::Editor,
     pub(super) searching: bool,
     search_index: usize,
     menu: Option<Picker>,
@@ -234,7 +234,7 @@ impl State {
             read_only: failure.is_some(),
             failure,
             page: Page::General,
-            query: String::new(),
+            query: Default::default(),
             searching: false,
             search_index: 0,
             menu: None,
@@ -246,8 +246,18 @@ impl State {
             notifications: Default::default(),
         }
     }
+    pub(super) fn search_editor(&self) -> Option<&chat::Editor> {
+        if self.resetting {
+            return None;
+        }
+        self.menu
+            .as_ref()
+            .map(|m| &m.filter)
+            .or_else(|| self.searching.then_some(&self.query))
+    }
+
     fn results(&self) -> Vec<Page> {
-        let query = self.query.trim().to_lowercase();
+        let query = self.query.text.trim().to_lowercase();
         Page::ALL
             .into_iter()
             .filter(|p| p.matches(&query))
@@ -255,7 +265,7 @@ impl State {
     }
     fn clear_transient(&mut self) {
         self.menu = None;
-        self.query.clear();
+        self.query = Default::default();
         self.searching = false;
         self.search_index = 0;
         self.resetting = false;
@@ -341,7 +351,7 @@ impl Workspace {
     pub(super) fn showing_extensions(&self) -> bool {
         self.deck == Some(Deck::Settings)
             && self.settings.page == Page::Extensions
-            && self.settings.query.is_empty()
+            && self.settings.query.text.is_empty()
     }
 
     pub(super) fn settings_action(&mut self, action: Action, cx: &mut Cx) {
@@ -444,11 +454,7 @@ impl Workspace {
         } else {
             return;
         };
-        target.extend(
-            text.chars()
-                .filter(|c| !c.is_control())
-                .take(80usize.saturating_sub(target.chars().count())),
-        );
+        target.insert_limited(text, 80, false);
     }
     pub(super) fn settings_key(&mut self, k: &Keystroke, cmd: bool, win: &mut Window, cx: &mut Cx) {
         if self.record_shortcut(k, cx) {
@@ -476,7 +482,7 @@ impl Workspace {
         } else if key == "escape" {
             if self.settings.menu.take().is_some() {
                 None
-            } else if self.settings.searching || !self.settings.query.is_empty() {
+            } else if self.settings.searching || !self.settings.query.text.is_empty() {
                 self.settings.clear_transient();
                 None
             } else {
@@ -491,14 +497,11 @@ impl Workspace {
             None
         } else if let Some(menu) = &mut self.settings.menu {
             match key {
-                "backspace" => {
-                    if cmd {
-                        menu.filter.clear()
-                    } else {
-                        menu.filter.pop();
+                _ if menu.filter.edit_key(key, cmd, cx) => {
+                    if matches!(key, "backspace" | "delete" | "x") {
+                        menu.index = 0;
+                        menu.scroll.scroll_to_item(0);
                     }
-                    menu.index = 0;
-                    menu.scroll.scroll_to_item(0);
                     None
                 }
                 "up" | "down" | "enter" => self.navigate_menu(key),
@@ -506,13 +509,10 @@ impl Workspace {
             }
         } else if self.settings.searching {
             match key {
-                "backspace" => {
-                    if cmd {
-                        self.settings.query.clear()
-                    } else {
-                        self.settings.query.pop();
+                _ if self.settings.query.edit_key(key, cmd, cx) => {
+                    if matches!(key, "backspace" | "delete" | "x") {
+                        self.settings.search_index = 0;
                     }
-                    self.settings.search_index = 0;
                     None
                 }
                 "up" | "down" | "enter" => {

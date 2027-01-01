@@ -43,6 +43,7 @@ pub(super) enum Act {
     Submit,
     Acknowledge,
     File(String, bool),
+    EditFile(inspector::FileAction),
     Directory(String),
     Back,
     Copy,
@@ -269,8 +270,14 @@ impl Workspace {
             Dismiss => self.dismiss_dialog(),
             Submit => self.submit_dialog(window, cx),
             Acknowledge => (),
+            EditFile(action) => self.file_action(action, cx),
             File(path, diff) => {
                 if let Some(root) = self.root() {
+                    self.marked.clear();
+                    if !diff && self.inspector.restore_draft(&root, &path) {
+                        cx.notify();
+                        return;
+                    }
                     self.inspector.pending = Some((path.clone(), diff));
                     self.send(Cmd::Preview(root, path, diff));
                 }
@@ -281,18 +288,17 @@ impl Workspace {
                 }
                 self.rebuild_tree();
             }
-            Back => {
-                self.inspector.preview = None;
-                self.inspector.pending = None;
-            }
+            Back => self.file_action(inspector::FileAction::Cancel, cx),
             Copy => {
                 let text = if let Some(p) = &self.inspector.preview {
                     Some(p.copy_text())
                 } else {
-                    self.terminal
-                        .selection
-                        .take()
-                        .map(|(a, b)| self.library.frame().copy(a, b))
+                    self.terminal.selection.take().map(|(a, b)| {
+                        self.terminal
+                            .selected_text
+                            .take()
+                            .unwrap_or_else(|| self.library.frame().copy(a, b))
+                    })
                 };
                 if let Some(t) = text {
                     cx.write_to_clipboard(ClipboardItem::new_string(t));

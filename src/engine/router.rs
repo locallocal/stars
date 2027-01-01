@@ -52,6 +52,9 @@ impl Core {
             }
             Prepared(path, agent, prompt, reply) => self.prepared(path, agent, prompt, reply)?,
             Inspect(path) => self.jobs.send(Scan::Read(path, true))?,
+            // A save refreshes the tree without reselecting a project that
+            // the user may already have left while the write was in flight.
+            FileSaved(path) => self.refresh = Some(path),
             Inspected(s, select) => self.inspected(s, select)?,
             Forget(root) => self.forget(root)?,
             Failed(e) => {

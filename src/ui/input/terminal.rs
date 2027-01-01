@@ -107,6 +107,7 @@ impl Workspace {
             self.terminal.cell = cell;
             self.terminal.last_size.set((0, 0));
             self.terminal.selection = None;
+            self.terminal.selected_text = None;
             self.terminal.selecting = false;
             self.terminal.wheel = 0.;
         }
@@ -117,11 +118,16 @@ impl Workspace {
         if let Some((a, b)) = self.terminal.selection {
             if a == b {
                 self.terminal.selection = None;
-            } else if self.settings.prefs.terminal.copy_on_select {
+            } else {
                 let selected = self.library.frame().copy(a, b);
-                if !selected.is_empty() {
-                    cx.write_to_clipboard(ClipboardItem::new_string(selected));
+                if selected.is_empty() {
+                    self.terminal.selection = None;
+                    return;
                 }
+                if self.settings.prefs.terminal.copy_on_select {
+                    cx.write_to_clipboard(ClipboardItem::new_string(selected.clone()));
+                }
+                self.terminal.selected_text = Some(selected);
             }
         }
     }
@@ -151,12 +157,13 @@ impl Workspace {
         } else {
             None
         };
-        let marked = if active {
+        let focused = active && self.dialog.active.is_none() && !self.composing();
+        let marked = if focused {
             self.marked.clone()
         } else {
             String::new()
         };
-        let live = active && self.library.active().is_some_and(|s| s.pid.is_some());
+        let live = focused && self.library.active().is_some_and(|s| s.pid.is_some());
         // Resizing the PTY on every animation frame would reflow scrollback
         // and deliver a stream of SIGWINCH events to the running program.
         let measure = !self.layout.sliding() && (active || !self.panes.windows.contains_key(&id));
@@ -284,10 +291,26 @@ impl Workspace {
         let paint = self.canvas_for(self.library.current.unwrap_or_default(), true);
         div()
             .id("pty")
+            .relative()
             .size_full()
             .overflow_hidden()
             .cursor_text()
             .child(paint)
+            .when(
+                !self.terminal.selecting
+                    && self.dialog.active.is_none()
+                    && self.panes.parent.is_none(),
+                |d| {
+                    let Some((from, to)) = self.terminal.selection.filter(|(a, b)| a != b) else {
+                        return d;
+                    };
+                    let (y, x) = from.max(to);
+                    let bounds = self.terminal.bounds.get();
+                    let cell = self.terminal.cell;
+                    let rect = Bounds::new(bounds.origin + cell.offset(x, y), cell.pixels());
+                    d.child(self.selection_popup(inspector::popup_point(rect, bounds), cx))
+                },
+            )
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|w, e: &MouseDownEvent, _, cx| {
@@ -296,6 +319,7 @@ impl Workspace {
                         w.input(Input::Mouse(Pointer::Press, Button::Left, x, y));
                     } else {
                         w.terminal.selecting = true;
+                        w.terminal.selected_text = None;
                         w.terminal.selection = Some(((y, x), (y, x)));
                     }
                     cx.notify();

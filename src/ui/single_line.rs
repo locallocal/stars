@@ -34,9 +34,7 @@ impl Viewport {
         let top = bounds.center().y - height / 2.;
         let caret = Bounds::new(point(left + x, top), size(px(1.5), height));
         self.caret.set(caret);
-        if selection.is_empty() {
-            window.paint_quad(fill(caret, rgb(NAV_ACCENT)));
-        } else {
+        if !selection.is_empty() {
             let from = line.x_for_index(selection.start);
             let to = line.x_for_index(selection.end);
             window.paint_quad(fill(
@@ -53,7 +51,7 @@ impl Viewport {
 
 pub(super) struct Selection {
     pub(super) viewport: Rc<Viewport>,
-    pub(super) scroll: ScrollHandle,
+    pub(super) scroll: Option<ScrollHandle>,
     pub(super) head: usize,
     pub(super) range: Range<usize>,
 }
@@ -64,10 +62,10 @@ pub(super) fn render(
     role: Role,
     active: Option<Selection>,
 ) -> (impl IntoElement, impl Fn(Pixels) -> usize + Clone) {
-    let reveal = active
+    let reveal_scroll = active
         .as_ref()
         .filter(|s| s.viewport.reveal.replace(false))
-        .map(|s| s.scroll.clone());
+        .and_then(|s| s.scroll.clone());
     let hit = Rc::new(RefCell::new(None::<(ShapedLine, Pixels)>));
     let painted = hit.clone();
     let index = move |x: Pixels| {
@@ -76,9 +74,9 @@ pub(super) fn render(
             .map_or(0, |(line, left)| line.closest_index_for_x(x - *left))
     };
     let view = canvas(
-        move |bounds, win, _| {
-            if let Some(scroll) = reveal {
-                reveal_field(&scroll, bounds, win);
+        move |bounds, win, cx| {
+            if let Some(scroll) = reveal_scroll {
+                reveal(&scroll, bounds, px(36.), win, cx);
             }
         },
         move |bounds, _, win, cx| {
@@ -94,14 +92,17 @@ pub(super) fn render(
                 .text_system()
                 .shape_line(text, role.size(), &[run], None);
             let height = role.line_height();
-            let left = if let Some(s) = active {
+            let left = if let Some(s) = &active {
                 s.viewport
-                    .paint_selection(&line, height, bounds, s.head, s.range, win)
+                    .paint_selection(&line, height, bounds, s.head, s.range.clone(), win)
             } else {
                 bounds.left()
             };
             let origin = point(left, bounds.center().y - height / 2.);
             let _ = line.paint(origin, height, win, cx);
+            if let Some(s) = active {
+                win.paint_quad(fill(s.viewport.caret.get(), rgb(NAV_ACCENT)));
+            }
             painted.replace(Some((line, origin.x)));
         },
     )
@@ -109,15 +110,23 @@ pub(super) fn render(
     (view, index)
 }
 
-fn reveal_field(scroll: &ScrollHandle, field: Bounds<Pixels>, window: &mut Window) {
+// Follow a field or caret only when editing. User-initiated wheel scrolling
+// remains independent while reading previous lines of a draft.
+pub(super) fn reveal(
+    scroll: &ScrollHandle,
+    field: Bounds<Pixels>,
+    padding: Pixels,
+    window: &Window,
+    cx: &mut App,
+) {
     let bounds = scroll.bounds();
-    let padding = px(36.);
     let delta = (bounds.top() + padding - field.top()).max(px(0.))
         + (bounds.bottom() - padding - field.bottom()).min(px(0.));
     let offset = scroll.offset();
     let y = (offset.y + delta).clamp(-scroll.max_offset().height, px(0.));
     if y != offset.y {
         scroll.set_offset(point(offset.x, y));
-        window.request_animation_frame();
+        let view = window.current_view();
+        cx.defer(move |cx| cx.notify(view));
     }
 }

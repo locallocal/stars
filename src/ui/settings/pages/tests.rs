@@ -112,7 +112,7 @@ fn profile_and_privacy_actions_use_the_selected_ids(cx: &mut TestAppContext) {
     view.update(cx, |w, _| w.profile = 4);
     act(&view, cx, Act::Modal(Dialog::Budget(4)));
     assert_eq!(
-        view.read_with(cx, |w, _| w.dialog.query.clone()),
+        view.read_with(cx, |w, _| w.dialog.form.text.clone()),
         "100000 1000000"
     );
     act(&view, cx, Act::Dismiss);

@@ -5686,6 +5686,7 @@ dependencies = [
  "sysinfo 0.37.2",
  "tempfile",
  "two-face",
+ "unicode-segmentation",
  "unicode-width",
  "windows-sys 0.61.2",
 ]

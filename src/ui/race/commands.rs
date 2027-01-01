@@ -37,6 +37,12 @@ impl Workspace {
                     != board.as_ref().map(|b| b.summary.id)
                 {
                     self.race.pending = None;
+                    self.race.diff_scrolls.clear();
+                }
+                if let Some(active) = &board {
+                    for card in &active.cards {
+                        self.race.diff_scrolls.entry(card.entry.id).or_default();
+                    }
                 }
                 self.race.recent = recent;
                 self.race.board = board;

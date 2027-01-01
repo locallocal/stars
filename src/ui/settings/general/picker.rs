@@ -156,7 +156,7 @@ impl Workspace {
                 w.settings.menu = Some(Picker {
                     kind,
                     index: offset,
-                    filter: String::new(),
+                    filter: Default::default(),
                     origin: bounds.get().bottom_left() + point(px(0.), px(4.)),
                     scroll,
                 });
@@ -165,7 +165,7 @@ impl Workspace {
     }
     pub(in crate::ui::settings) fn navigate_menu(&mut self, key: &str) -> Option<Action> {
         let menu = self.settings.menu.as_ref()?;
-        let items = self.menu_items(menu.kind, &menu.filter);
+        let items = self.menu_items(menu.kind, &menu.filter.text);
         let menu = self.settings.menu.as_mut()?;
         if key == "enter" {
             return items.get(menu.index).map(|(i, _)| Action::Select(*i));
@@ -206,7 +206,7 @@ impl Workspace {
         }
     }
     pub(in crate::ui::settings) fn preference_menu(&self, menu: &Picker, cx: &Cx) -> Stateful<Div> {
-        let items = self.menu_items(menu.kind, &menu.filter);
+        let items = self.menu_items(menu.kind, &menu.filter.text);
         let (_, active) = self.selected_item(menu.kind);
         let language = menu.kind == MenuKind::Language;
         let search = language || matches!(menu.kind, MenuKind::UiFont | MenuKind::TerminalFont);
@@ -224,30 +224,38 @@ impl Workspace {
             .id("settings-menu")
             .occlude()
             .on_click(|_, _, cx| cx.stop_propagation());
-        if search || !menu.filter.is_empty() || !self.marked.is_empty() {
-            let empty = menu.filter.is_empty() && self.marked.is_empty();
+        if search || !menu.filter.text.is_empty() || !self.marked.is_empty() {
+            let placeholder = if language {
+                "搜索语言"
+            } else {
+                "搜索字体"
+            };
+            let (line, index) =
+                menu.filter
+                    .single_line(Some(&self.marked), placeholder.ui_text(), None);
             panel = panel.child(
                 row()
+                    .debug_selector(|| "preference-search".into())
                     .gap(px(8.))
                     .h(px(34.))
                     .px(px(8.))
                     .border_b_1()
                     .border_color(rgb(BORDER))
+                    .cursor_text()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |w, e: &MouseDownEvent, win, cx| {
+                            w.focus.focus(win);
+                            w.marked.clear();
+                            if let Some(menu) = &mut w.settings.menu {
+                                menu.filter.click_at(index(e.position.x), e.click_count);
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
                     .child(icon("search", SUB, 15.))
-                    .child(if empty {
-                        label(
-                            if language {
-                                "搜索语言"
-                            } else {
-                                "搜索字体"
-                            },
-                            SUB,
-                            Role::Body,
-                        )
-                    } else {
-                        label(format!("{}{}│", menu.filter, self.marked), MAIN, Role::Body)
-                            .truncate()
-                    }),
+                    .child(line),
             );
         }
         let options = col()

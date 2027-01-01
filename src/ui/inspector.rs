@@ -1,14 +1,19 @@
 //! File navigation state and responses from the project worker.
+mod context;
+mod editor;
 mod pointer;
 mod preview;
 mod selection;
 mod syntax;
 mod tree;
 use super::*;
+pub(super) use context::popup_point;
+pub(super) use editor::FileAction;
 use std::cell::OnceCell;
 
 #[derive(Default)]
 pub(super) struct State {
+    drafts: HashMap<(PathBuf, String), (Preview, UniformListScrollHandle)>,
     pub(super) pinned: HashMap<i64, (Preview, UniformListScrollHandle)>,
     pub(super) notes: Vec<crate::notes::Note>,
     pub(super) note_ui: notes::NoteUi,
@@ -38,12 +43,14 @@ pub(super) enum InspectorTab {
 pub(super) struct Preview {
     pub(super) path: String,
     pub(super) diff: bool,
-    pub(super) lines: Arc<[String]>,
+    pub(super) lines: Arc<Vec<String>>,
     pub(super) diff_rows: Option<Arc<crate::notes::DiffRows>>,
     pub(super) widest: usize,
     syntax: Rc<OnceCell<syntax::Syntax>>,
     selection: selection::Selection,
     pointer: pointer::Pointer,
+    editor: Option<Box<selection::Document>>,
+    opening: Option<Rc<()>>,
 }
 
 impl Preview {
@@ -87,7 +94,7 @@ impl State {
         self.tree.clear();
         self.file_scroll = UniformListScrollHandle::new();
         self.pending = None;
-        self.preview = None;
+        self.park_preview();
     }
 
     /// An older worker response must not replace the current file or mode.
@@ -100,7 +107,8 @@ impl State {
             return false;
         }
         self.pending = None;
-        let lines: Arc<[String]> = contents.lines().map(str::to_owned).collect();
+        self.park_preview();
+        let lines = Arc::new(contents.lines().map(str::to_owned).collect::<Vec<_>>());
         let widest = lines
             .iter()
             .enumerate()
@@ -113,6 +121,8 @@ impl State {
             syntax: Default::default(),
             selection: selection::Selection::new(contents),
             pointer: Default::default(),
+            editor: None,
+            opening: None,
             lines,
             widest,
         });

@@ -38,24 +38,13 @@ impl State {
         if !self.searching || self.approval.is_some() {
             return;
         }
-        let used = if self.query.all {
-            0
-        } else {
-            self.query.text.chars().count()
-        };
-        let text: String = text
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(100usize.saturating_sub(used))
-            .collect();
-        if !text.is_empty() {
-            self.query.insert(&text);
+        if self.query.insert_limited(text, 100, false) {
             self.scroll.set_offset(Point::default());
         }
     }
 
     pub(in crate::ui) fn search_caret(&self) -> Option<Bounds<Pixels>> {
-        self.searching.then(|| self.viewport.caret.get())
+        self.searching.then(|| self.query.viewport.caret.get())
     }
 }
 
@@ -87,15 +76,8 @@ impl Workspace {
         match key {
             "enter" => state.blur_search(),
             "up" | "down" => (),
-            "c" | "x" if cmd && state.query.all => {
-                cx.write_to_clipboard(ClipboardItem::new_string(state.query.text.clone()));
-                if key == "x" {
-                    state.query = Default::default();
-                    state.scroll.set_offset(Point::default());
-                }
-            }
-            _ if state.query.edit(key, cmd) => {
-                if matches!(key, "backspace" | "delete") {
+            _ if state.query.edit_key(key, cmd, cx) => {
+                if matches!(key, "backspace" | "delete" | "x") {
                     state.scroll.set_offset(Point::default());
                 }
             }
@@ -108,32 +90,12 @@ impl Workspace {
     pub(super) fn extension_search(&self, cx: &Cx) -> Stateful<Div> {
         let state = &self.extensions;
         let form = &state.query;
-        let mut value = form.text.clone();
-        let selection = state.searching.then(|| {
-            let mut range = if form.all {
-                0..value.len()
-            } else {
-                form.at..form.at
-            };
-            let mut head = form.at;
-            if !self.marked.is_empty() {
-                value.replace_range(range.clone(), &self.marked);
-                head = range.start + self.marked.len();
-                range.end = head;
-            }
-            single_line::Selection {
-                viewport: state.viewport.clone(),
-                scroll: state.scroll.clone(),
-                head,
-                range,
-            }
-        });
-        let (text, ink) = if value.is_empty() {
-            ("搜索扩展…".ui_text(), MUTED)
-        } else {
-            (value.into(), MAIN)
-        };
-        let (line, index) = single_line::render(text, ink, Role::Body, selection);
+        let active = state.searching && state.approval.is_none() && self.dialog.active.is_none();
+        let (line, index) = form.single_line(
+            active.then_some(self.marked.as_str()),
+            "搜索扩展…".ui_text(),
+            None,
+        );
         row()
             .id("ext-search")
             .debug_selector(|| "ext-search".into())
@@ -154,14 +116,9 @@ impl Workspace {
                     w.marked.clear();
                     w.settings.searching = false;
                     w.extensions.searching = true;
-                    let form = &mut w.extensions.query;
-                    form.all = e.click_count > 1;
-                    form.at = if form.all {
-                        form.text.len()
-                    } else {
-                        form.text
-                            .floor_char_boundary(index(e.position.x).min(form.text.len()))
-                    };
+                    w.extensions
+                        .query
+                        .click_at(index(e.position.x), e.click_count);
                     cx.stop_propagation();
                     cx.notify();
                 }),
@@ -174,15 +131,7 @@ impl Workspace {
                 }))
             })
             .child(icon("search", SUB, 15.))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .h_full()
-                    .overflow_hidden()
-                    .typography(Role::Body)
-                    .child(line),
-            )
+            .child(line)
             .when(!form.text.is_empty(), |d| {
                 d.child(
                     self.nav_glyph("ext-clear", "x", Act::Extensions(Action::ClearSearch), cx)

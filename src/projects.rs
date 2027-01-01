@@ -1,4 +1,7 @@
 //! Blocking project operations. Only send the resulting snapshots to the UI.
+mod edit;
+pub(crate) use edit::{editable_text, save_text};
+
 use crate::redaction::redact;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
@@ -10,8 +13,36 @@ use std::{
 };
 
 const MAX_FILES: usize = 20_000;
-const MAX_BYTES: usize = 512 * 1024;
+pub(crate) const MAX_BYTES: usize = 512 * 1024;
+// A replacement patch contains both versions, plus prefixes and headers.
+const MAX_DIFF_BYTES: usize = 2 * 1024 * 1024;
 const MAX_SCAN_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Access {
+    Text,
+    Edit,
+    Diff,
+}
+
+impl Access {
+    fn limit(self) -> u64 {
+        match self {
+            Self::Diff => MAX_DIFF_BYTES as u64,
+            Self::Text | Self::Edit => MAX_BYTES as u64,
+        }
+    }
+
+    fn check_size(self, bytes: u64) -> Result<()> {
+        if bytes > self.limit() {
+            match self {
+                Self::Diff => bail!("Diff 超过 2 MiB，已停止预览"),
+                Self::Text | Self::Edit => bail!("文件超过 512 KiB，已停止预览"),
+            }
+        }
+        Ok(())
+    }
+}
 
 #[derive(Debug, Default, Clone)]
 pub struct Snapshot {
@@ -177,6 +208,9 @@ fn diff_command(root: &Path, flags: &[&str]) -> Result<Command> {
         run(git(root).args(["hash-object", "-t", "tree", "--stdin"]))?
     };
     let mut cmd = git(root);
+    // Git otherwise reports long text as binary before producing any rows.
+    cmd.arg("-c")
+        .arg(format!("core.bigFileThreshold={MAX_DIFF_BYTES}"));
     cmd.args([
         "diff",
         "--no-ext-diff",
@@ -276,10 +310,10 @@ pub fn inspect(root: &Path) -> Result<Snapshot> {
             };
             // Git's numstat excludes untracked files. Bound the work spent
             // inspecting them, especially on freshly initialized repositories.
-            if let Ok(Some((file, meta))) = checked(&snapshot.root, path) {
+            if let Ok(Some((file, meta))) = checked(&snapshot.root, path, Access::Diff) {
                 if meta.len() > budget as u64 {
                     snapshot.truncated = true;
-                } else if let Ok(bytes) = read_file(&file, &meta) {
+                } else if let Ok(bytes) = read_file(&file, &meta, Access::Diff) {
                     budget = budget.saturating_sub(bytes.len());
                     item.binary = bytes.contains(&0) || std::str::from_utf8(&bytes).is_err();
                     if !item.binary {
@@ -390,7 +424,7 @@ pub(crate) fn sensitive(name: &str) -> bool {
 
 // A missing file is valid for a deletion diff. Reject any symlink component,
 // including parent directories and links to apparently safe in-project files.
-fn checked(root: &Path, relative: &str) -> Result<Option<(PathBuf, fs::Metadata)>> {
+fn checked(root: &Path, relative: &str, access: Access) -> Result<Option<(PathBuf, fs::Metadata)>> {
     let mut path = root.to_owned();
     ensure!(!relative.is_empty(), "文件路径不能为空");
     for part in Path::new(relative).components() {
@@ -411,19 +445,25 @@ fn checked(root: &Path, relative: &str) -> Result<Option<(PathBuf, fs::Metadata)
         Err(e) => return Err(e.into()),
     };
     ensure!(meta.is_file(), "仅支持普通文件");
-    ensure!(
-        meta.len() <= MAX_BYTES as u64,
-        "文件超过 512 KiB，已停止预览"
-    );
+    access.check_size(meta.len())?;
     ensure!(path.canonicalize()?.starts_with(root), "文件路径越界");
     Ok(Some((path, meta)))
 }
 
-/// Cheap invalidation for posted review notes. Reuse all preview guards even
-/// for metadata probes, and never follow a redirected project directory.
 pub(crate) fn note_revision(root: &Path, relative: &str) -> Result<String> {
+    revision(root, relative, Access::Diff)
+}
+
+// A race can adopt its preview. Keep the original per-file guard independent
+// of the larger budget for browsing a single working-tree diff.
+pub(crate) fn candidate_revision(root: &Path, relative: &str) -> Result<String> {
+    revision(root, relative, Access::Text)
+}
+
+// Reuse preview guards even for metadata probes. Never follow a redirected root.
+fn revision(root: &Path, relative: &str, access: Access) -> Result<String> {
     ensure!(root.canonicalize()? == root, "项目路径已变化");
-    let Some((_, meta)) = checked(root, relative)? else {
+    let Some((_, meta)) = checked(root, relative, access)? else {
         return Ok("missing".into());
     };
     let mtime = meta.modified()?.duration_since(std::time::UNIX_EPOCH)?;
@@ -431,11 +471,11 @@ pub(crate) fn note_revision(root: &Path, relative: &str) -> Result<String> {
 }
 
 pub(crate) fn source_text(root: &Path, relative: &str, budget: &mut usize) -> Option<String> {
-    let (file, meta) = checked(root, relative).ok()??;
+    let (file, meta) = checked(root, relative, Access::Text).ok()??;
     if meta.len() > (*budget).min(128 * 1024) as u64 {
         return None;
     }
-    let bytes = read_file(&file, &meta).ok()?;
+    let bytes = read_file(&file, &meta, Access::Text).ok()?;
     *budget = budget.saturating_sub(bytes.len());
     if bytes.contains(&0) {
         return None;
@@ -443,9 +483,11 @@ pub(crate) fn source_text(root: &Path, relative: &str, budget: &mut usize) -> Op
     String::from_utf8(bytes).ok()
 }
 
-fn read_file(path: &Path, expected: &fs::Metadata) -> Result<Vec<u8>> {
+fn read_file(path: &Path, expected: &fs::Metadata, access: Access) -> Result<Vec<u8>> {
     let mut options = OpenOptions::new();
-    options.read(true);
+    // Confirm actual write access before allowing atomic replacement, even
+    // if the directory is writable and the file belongs to another user.
+    options.read(true).write(access == Access::Edit);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
@@ -462,14 +504,53 @@ fn read_file(path: &Path, expected: &fs::Metadata) -> Result<Vec<u8>> {
         );
     }
     let mut bytes = Vec::with_capacity(expected.len() as usize);
-    file.take(MAX_BYTES as u64 + 1).read_to_end(&mut bytes)?;
-    ensure!(bytes.len() <= MAX_BYTES, "文件超过 512 KiB，已停止预览");
+    file.take(access.limit() + 1).read_to_end(&mut bytes)?;
+    access.check_size(bytes.len() as u64)?;
     Ok(bytes)
+}
+
+fn read_text(path: &Path, meta: &fs::Metadata, access: Access) -> Result<String> {
+    let bytes = read_file(path, meta, access)?;
+    ensure!(!bytes.contains(&0), "二进制文件无法预览");
+    String::from_utf8(bytes).context("仅支持 UTF-8 文本预览")
+}
+
+fn tracked_patch(root: &Path, relative: &str) -> Result<String> {
+    // A deleted file can have an arbitrarily large HEAD blob. Stop reading
+    // at the limit instead of collecting the entire patch before checking.
+    let mut child = diff_command(root, &["--unified=3"])?
+        .arg(relative)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut bytes = Vec::new();
+    let result = child
+        .stdout
+        .take()
+        .context("无法读取变更")?
+        .take(Access::Diff.limit() + 1)
+        .read_to_end(&mut bytes);
+    if result.is_err() || bytes.len() > MAX_DIFF_BYTES {
+        let _ = child.kill();
+    }
+    let status = child.wait()?;
+    result?;
+    Access::Diff.check_size(bytes.len() as u64)?;
+    ensure!(status.success(), "无法完整生成 Diff");
+    String::from_utf8(bytes).context("Git 输出包含非 UTF-8 文件名或内容")
+}
+
+fn preview_patch(patch: &str) -> Result<String> {
+    // A short credential can expand when replaced by a placeholder.
+    let text = redact(patch);
+    Access::Diff.check_size(text.len() as u64)?;
+    Ok(text)
 }
 
 pub fn preview(root: &Path, relative: &str, diff: bool) -> Result<String> {
     let root = fs::canonicalize(root)?;
-    let file = checked(&root, relative)?;
+    let access = if diff { Access::Diff } else { Access::Text };
+    let file = checked(&root, relative, access)?;
     if diff {
         ensure!(
             git_root(&root)?.as_deref() == Some(&root),
@@ -481,10 +562,9 @@ pub fn preview(root: &Path, relative: &str, diff: bool) -> Result<String> {
             let kind = run(git(&root).args(["cat-file", "-t", &format!("HEAD:{relative}")]))?;
             ensure!(kind.trim() == "blob", "仅支持单文件变更预览");
         }
-        let patch = run(diff_command(&root, &["--unified=3"])?.arg(relative))?;
+        let patch = tracked_patch(&root, relative)?;
         if !patch.is_empty() {
-            ensure!(patch.len() <= MAX_BYTES, "Diff 超过 512 KiB，已停止预览");
-            return Ok(redact(&patch));
+            return preview_patch(&patch);
         }
         let untracked = run(git(&root).args([
             "ls-files",
@@ -497,9 +577,7 @@ pub fn preview(root: &Path, relative: &str, diff: bool) -> Result<String> {
         ensure!(!untracked.is_empty(), "当前文件没有未提交变更");
     }
     let (path, meta) = file.context("文件已删除或不存在")?;
-    let bytes = read_file(&path, &meta)?;
-    ensure!(!bytes.contains(&0), "二进制文件无法预览");
-    let text = String::from_utf8(bytes).context("仅支持 UTF-8 文本预览")?;
+    let text = read_text(&path, &meta, access)?;
     if !diff {
         return Ok(redact(&text));
     }
@@ -517,21 +595,23 @@ pub fn preview(root: &Path, relative: &str, diff: bool) -> Result<String> {
         "new file mode 100644\n"
     };
     if !text.is_empty() {
-        patch += &format!(
-            "--- /dev/null\n+++ b/{relative}\n@@ -0,0 +1,{} @@\n",
-            text.lines().count()
-        );
-        for line in text.lines() {
+        let count = text.split_inclusive('\n').count();
+        patch += &format!("--- /dev/null\n+++ b/{relative}\n@@ -0,0 +1,{count} @@\n");
+        let suffix = if text.ends_with('\n') {
+            ""
+        } else {
+            "\n\\ No newline at end of file\n"
+        };
+        let extra = text.len() + count + suffix.len();
+        Access::Diff.check_size((patch.len() + extra) as u64)?;
+        patch.reserve(extra);
+        for line in text.split_inclusive('\n') {
             patch.push('+');
             patch.push_str(line);
-            patch.push('\n');
         }
-        if !text.ends_with('\n') {
-            patch.push_str("\\ No newline at end of file\n");
-        }
+        patch.push_str(suffix);
     }
-    ensure!(patch.len() <= MAX_BYTES, "Diff 超过 512 KiB，已停止预览");
-    Ok(redact(&patch))
+    preview_patch(&patch)
 }
 
 #[cfg(test)]
@@ -614,7 +694,49 @@ mod tests {
         assert_eq!(state.changes[1].status, "?");
         assert!(preview(&root, "one", true)?.contains("+a\n+b"));
         assert!(preview(&root, "two", true)?.contains("+last line"));
+        fs::write(root.join("mixed.txt"), "one\r\ntwo\nthree")?;
+        let patch = preview(&root, "mixed.txt", true)?;
+        assert!(patch.ends_with("+one\r\n+two\n+three\n\\ No newline at end of file\n"));
         assert!(create_worktree(&root, "feat").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn wide_replacement_patch_keeps_both_complete_lines() -> Result<()> {
+        let (_temp, root) = repository()?;
+        let old = "文".repeat(100_000);
+        let new = "字".repeat(100_000);
+        fs::write(root.join("large.txt"), &old)?;
+        commit(&root)?;
+        fs::write(root.join("large.txt"), &new)?;
+        let patch = preview(&root, "large.txt", true)?;
+        assert!(patch.len() > MAX_BYTES);
+        assert!(patch.lines().any(|s| s.strip_prefix('-') == Some(&old)));
+        assert!(patch.lines().any(|s| s.strip_prefix('+') == Some(&new)));
+        Ok(())
+    }
+
+    #[test]
+    fn long_diffs_keep_the_final_row_and_reject_oversize_patches() -> Result<()> {
+        let (_temp, root) = repository()?;
+        let mut data = "0123456789\n".repeat(100_000);
+        data.push_str("last\n");
+        fs::write(root.join("lines.txt"), &data)?;
+        assert!(preview(&root, "lines.txt", false).is_err());
+        let patch = preview(&root, "lines.txt", true)?;
+        assert!(patch.contains("@@ -0,0 +1,100001 @@"));
+        assert!(patch.ends_with("+last\n"));
+        commit(&root)?;
+        data.push_str("end\n");
+        fs::write(root.join("lines.txt"), &data)?;
+        let patch = preview(&root, "lines.txt", true)?;
+        assert!(patch.ends_with(" last\n+end\n"));
+        assert_eq!(inspect(&root)?.added, 1);
+        // The working file fits the read limit, but combining both sides
+        // exceeds the patch limit. Never return a partial final hunk.
+        fs::write(root.join("lines.txt"), "x".repeat(MAX_DIFF_BYTES / 2))?;
+        let err = preview(&root, "lines.txt", true).unwrap_err();
+        assert!(err.to_string().contains("2 MiB"));
         Ok(())
     }
 

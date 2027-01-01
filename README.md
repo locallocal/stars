@@ -48,6 +48,8 @@ Stars has [presets for ten CLIs](docs/workspace.en.md#connect-a-cli). Each CLI h
 | Task | How to do it on macOS |
 | --- | --- |
 | Keep tests visible while an agent works | Open a shell, then press **⌘⇧D** to split right or **⌘⌥⇧D** to split below. |
+| [Edit a text file](docs/workspace.en.md#edit-a-text-file) | Open a file in **Files**, click the pencil and press **⌘S** to save. **Diff** stays read-only. |
+| [Add context to a chat](docs/workspace.en.md#select-and-copy-code) | Select text in **Files**, **Diff** or **Terminal** and click the floating icon. Review the agent’s draft before sending. |
 | Try a change in isolation | Select **Create isolated worktree**. Stars starts a branch at `HEAD` and leaves uncommitted changes in the original directory. |
 | Ask for a second opinion | Press **⌘⇧R** for an independent review or **⌘⇧H** to hand off the task. Check the new session’s draft before sending. |
 | Find a session or file | Press **⌘K** and type a name. Press **⌘.** to cycle through live sessions. |

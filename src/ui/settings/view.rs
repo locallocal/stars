@@ -85,7 +85,7 @@ impl Workspace {
             .overflow_y_scroll();
         for page in Page::ALL {
             let (text, symbol, _) = page.info();
-            let on = state.page == page && state.query.is_empty();
+            let on = state.page == page && state.query.text.is_empty();
             if page == Page::About {
                 nav = nav.child(Sidebar::divider());
             }
@@ -104,23 +104,34 @@ impl Workspace {
                     }),
             );
         }
-        let empty = !state.searching && state.query.is_empty();
-        let text = if empty {
-            (if sidebar.compact {
-                "搜索"
-            } else {
-                "搜索设置"
-            })
-            .ui_text()
+        let active = state.searching
+            && self.dialog.active.is_none()
+            && state.menu.is_none()
+            && !state.resetting;
+        let placeholder = if sidebar.compact {
+            "搜索"
         } else {
-            format!(
-                "{}{}{}",
-                state.query,
-                if state.searching { &self.marked } else { "" },
-                if state.searching { "│" } else { "" }
-            )
-            .into()
+            "搜索设置"
         };
+        let (line, index) = state.query.single_line(
+            active.then_some(self.marked.as_str()),
+            placeholder.ui_text(),
+            None,
+        );
+        let search = Sidebar::search_field(row().id("settings-search").flex_shrink_0(), active)
+            .cursor_text()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |w, e: &MouseDownEvent, win, cx| {
+                    w.focus.focus(win);
+                    w.settings_action(Action::Search, cx);
+                    w.settings
+                        .query
+                        .click_at(index(e.position.x), e.click_count);
+                    cx.stop_propagation();
+                }),
+            )
+            .child(line);
         sidebar
             .frame(true, self.background_options())
             .child(
@@ -128,11 +139,7 @@ impl Workspace {
                     .brand("设置")
                     .window_control_area(WindowControlArea::Drag),
             )
-            .child(Sidebar::search(
-                self.plain_button("settings-search", act(Action::Search), cx),
-                text,
-                state.searching,
-            ))
+            .child(search)
             .child(nav)
             .child(
                 Sidebar::footer(self.plain_button("settings-back", act(Action::Back), cx))
@@ -152,7 +159,7 @@ impl Workspace {
 
     fn settings_hits(&self, cx: &Cx) -> Div {
         let hits = self.settings.results();
-        let q = self.settings.query.trim().to_lowercase();
+        let q = self.settings.query.text.trim().to_lowercase();
         col()
             .gap(px(5.))
             .when(hits.is_empty(), |d| {
@@ -189,7 +196,7 @@ impl Workspace {
         };
         let w = (width - side - 2. * pad - 1.).min(1080.);
         let page = self.settings.page;
-        let hits = !self.settings.query.is_empty();
+        let hits = !self.settings.query.text.is_empty();
         let title = if hits { "搜索设置" } else { page.info().0 };
         let section_content = if hits {
             self.settings_hits(cx)

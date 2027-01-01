@@ -202,6 +202,54 @@ fn pr_disallows_unknown_remote_and_private_files() -> Result<()> {
 }
 
 #[test]
+fn wide_and_long_candidate_shows_every_row_and_rechecks_the_tail() -> Result<()> {
+    let f = setup()?;
+    let e = &f.agents[0];
+    let file = e.path.join("code.txt");
+    let body = format!("{}{}tail\n", "x\n".repeat(50_001), "界".repeat(15_000));
+    fs::write(&file, &body)?;
+    let patch = inspect(&f.summary, e)?;
+    let review = patch.review;
+    assert!(review.problem.is_empty());
+    assert_eq!((review.added, review.deleted), (50_002, 1));
+    assert!(
+        std::str::from_utf8(&patch.raw)?
+            .lines()
+            .eq(review.lines.iter().map(String::as_str))
+    );
+    assert_eq!(review.widest, Some(review.lines.len() - 1));
+    assert!(review.lines.last().unwrap().ends_with("界tail"));
+    let approved = Approval {
+        race: f.summary.id,
+        entry: e.id,
+        method: Method::Squash,
+        revision: review.revision,
+        repo: None,
+    };
+    fs::write(&file, body.replace("tail", "edit"))?;
+    let error = adopt(&f.db, &approved).unwrap_err();
+    assert!(error.to_string().contains("差异已变化"));
+    assert_eq!(head(&f.summary.root)?, f.summary.base);
+    Ok(())
+}
+
+#[test]
+fn candidate_byte_limits_reject_the_whole_preview() -> Result<()> {
+    let f = setup()?;
+    let e = &f.agents[0];
+    let file = e.path.join("code.txt");
+    fs::write(&file, vec![b'x'; crate::projects::MAX_BYTES + 1])?;
+    let err = inspect(&f.summary, e).err().unwrap();
+    assert!(err.to_string().contains("512 KiB"));
+    let text = "x".repeat(400 * 1024);
+    fs::write(file, &text)?;
+    fs::write(e.path.join("other.txt"), &text)?;
+    let err = inspect(&f.summary, e).err().unwrap();
+    assert!(err.to_string().contains("768 KiB"));
+    Ok(())
+}
+
+#[test]
 fn masked_or_binary_content_cannot_be_adopted() -> Result<()> {
     let f = setup()?;
     let e = &f.agents[0];

@@ -2,6 +2,9 @@
 use super::*;
 use crate::ui::notes::Action as Review;
 
+const NOTE_SLOT: Pixels = px(17.);
+const END_PADDING: Pixels = px(18.);
+
 // All members of a virtualized list must agree about row height. The
 // split container and both halves share the same hit target as unified mode.
 pub(super) fn source_row_height() -> Pixels {
@@ -12,14 +15,43 @@ fn gutter_width() -> Pixels {
     Role::Key.width_for(5) + px(8.)
 }
 
-pub(super) fn display_width(line: &str) -> usize {
-    line.split('\t')
-        .map(unicode_width::UnicodeWidthStr::width)
-        .sum::<usize>()
-        + line.matches('\t').count() * 4
-}
+pub(super) use scrollbars::display_width;
 
 impl Preview {
+    // Split rows are clipped to half the viewport and cannot tell UniformList
+    // their intrinsic width. Measure before its prepaint, using the code font
+    // and the same tab expansion as source_line.
+    fn measure_split(&self, width: Rc<Cell<Pixels>>) -> Div {
+        let lines = self.lines.clone();
+        let widest = self.widest;
+        let seen = self.pointer.measured_width.get();
+        let measured = self.pointer.split_width.clone();
+        div().typography(Role::Code).w_full().h_0().child(
+            canvas(
+                move |bounds, window, _| {
+                    let widest = measured.get().unwrap_or_else(|| {
+                        let display = lines[widest].replace('\t', "    ");
+                        let run = window.text_style().to_run(display.len());
+                        let line = window.text_system().shape_line(
+                            display.into(),
+                            Role::Code.size(),
+                            &[run],
+                            None,
+                        );
+                        let advance = line.width.ceil();
+                        measured.set(Some(advance));
+                        advance
+                    });
+                    let column =
+                        widest.max(seen) + gutter_width() + NOTE_SLOT + END_PADDING + px(1.);
+                    width.set(column + (bounds.size.width - scrollbars::TRACK) / 2.);
+                },
+                |_, _, _, _| (),
+            )
+            .size_full(),
+        )
+    }
+
     // Inactive panes show a clipped excerpt. Only the active pane registers
     // hit targets and paints its selection.
     pub(in crate::ui) fn source_line(
@@ -39,7 +71,7 @@ impl Preview {
         let offset = |byte: usize| byte + 3 * tabs.partition_point(|i| *i < byte);
         let mut display = raw.replace('\t', "    ");
         let palette = crate::extensions::themes::source();
-        let syntax = self.syntax.get().map_or(&[][..], |s| s.spans(index));
+        let syntax = self.syntax_spans(index);
         let colors = syntax
             .iter()
             .take_while(|(range, _)| range.start < raw.len())
@@ -88,9 +120,22 @@ impl Preview {
             .text_color(rgb(fg))
             .flex_shrink_0();
         if active {
+            let endpoint = self
+                .editor
+                .as_ref()
+                .map(|_| self.cursor())
+                .filter(|(line, _)| *line == index)
+                .map(|(_, byte)| offset(byte))
+                .or_else(|| {
+                    self.selection_range(index, old)
+                        .map(|range| offset(range.end))
+                });
             code = code
-                .pr(px(18.))
-                .child(self.pointer.track(index, old, &text));
+                .when(index == self.widest && old.is_none(), |d| {
+                    d.min_w(self.pointer.measured_width.get() + END_PADDING)
+                })
+                .pr(END_PADDING)
+                .child(self.pointer.track(index, old, &text, endpoint));
         }
         code.child(text)
     }
@@ -133,6 +178,37 @@ impl Workspace {
                 );
             }
             header = header.child(modes);
+        } else if let Some(editor) = &p.editor {
+            if editor.dirty {
+                header = header.child(dot(GOLD));
+            }
+            if editor.saving {
+                header = header.child(label("保存中…", SUB, Role::Hint));
+            } else {
+                header = header.child(
+                    self.glyph(
+                        "save-file",
+                        "save-file",
+                        Act::EditFile(FileAction::Save),
+                        cx,
+                    )
+                    .debug_selector(|| "save-file".into())
+                    .tooltip(layout::hint("保存".ui_text(), Some(format!("{MOD}S")))),
+                );
+            }
+        } else if p.opening.is_some() {
+            header = header.child(label("读取中…", SUB, Role::Hint));
+        } else {
+            header = header.child(
+                self.glyph(
+                    "edit-file",
+                    "edit-file",
+                    Act::EditFile(FileAction::Edit),
+                    cx,
+                )
+                .debug_selector(|| "edit-file".into())
+                .tooltip(layout::hint("编辑".ui_text(), None)),
+            );
         }
         let mut panel = col().size_full().overflow_hidden().bg(rgb(CODE)).child(
             header
@@ -190,7 +266,15 @@ impl Workspace {
             }
             panel = panel.child(hints);
         }
-        let mut list = uniform_list(
+        // Both halves of a split row share the same x offset. Keep the
+        // divider and gutters anchored and move only the clipped code.
+        let split_width = Rc::new(Cell::new(px(0.)));
+        if split {
+            panel = panel.child(p.measure_split(split_width.clone()));
+        }
+        let scroll = self.inspector.preview_scroll.0.borrow().base_handle.clone();
+        let handle = scroll.clone();
+        let list = uniform_list(
             if split { "preview-split" } else { "preview" },
             count,
             cx.processor(move |w, range: std::ops::Range<usize>, _, cx| {
@@ -206,9 +290,15 @@ impl Workspace {
                                     && left == right
                                     && rows.unified[j].old.is_none()
                                 {
-                                    return w.diff_line(p, j, None, cx).w_full().overflow_hidden();
+                                    return w
+                                        .diff_line(p, j, None, cx)
+                                        .min_w(split_width.get())
+                                        .w_full();
                                 }
-                                let mut line = row().h(source_row_height()).w_full();
+                                let mut line = row()
+                                    .h(source_row_height())
+                                    .left(-handle.offset().x)
+                                    .w(handle.bounds().size.width);
                                 for (old, index) in [(true, left), (false, right)] {
                                     let mut half = div()
                                         .flex_1()
@@ -221,7 +311,10 @@ impl Workspace {
                                     }
                                     line = line.child(half);
                                 }
-                                return line;
+                                return div()
+                                    .h(source_row_height())
+                                    .w(split_width.get())
+                                    .child(line);
                             }
                             return w.diff_line(p, i, None, cx).min_w_full();
                         }
@@ -239,21 +332,19 @@ impl Workspace {
                     .collect()
             }),
         )
-        .track_scroll(self.inspector.preview_scroll.clone());
-        if !split {
-            list = list
-                .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-                .with_width_from_item(Some(p.widest));
-        }
-        panel.child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .overflow_hidden()
-                .cursor_text()
-                .on_mouse_down(MouseButton::Left, cx.listener(Self::start_preview_drag))
-                .child(list.size_full()),
-        )
+        .track_scroll(self.inspector.preview_scroll.clone())
+        .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+        .with_width_from_item(Some(if split { 0 } else { p.widest }));
+        panel
+            .relative()
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .on_mouse_down(MouseButton::Left, cx.listener(Self::start_preview_drag))
+                    .child(scrollbars::inline_viewport(list.cursor_text(), scroll, cx)),
+            )
+            .child(self.source_overlay(p, cx))
     }
 
     fn diff_line(&self, p: &Preview, i: usize, left: Option<bool>, cx: &Cx) -> Div {
@@ -294,7 +385,7 @@ impl Workspace {
                 .any(|n| n.path == p.path && n.anchor == anchor && !n.resolved);
             gutter = gutter.child(
                 row()
-                    .size(px(17.))
+                    .size(NOTE_SLOT)
                     .rounded(px(4.))
                     .justify_center()
                     .when(noted, |d| d.bg(rgb(0x624624)))
@@ -312,18 +403,24 @@ impl Workspace {
                 }),
             );
         } else {
-            gutter = gutter.child(div().w(px(17.)));
+            gutter = gutter.child(div().w(NOTE_SLOT));
         }
         let code = p.source_line(i, left, fg, true);
         item = item.child(gutter);
-        if let Some(old) = left {
+        if left.is_some() {
+            let offset = self
+                .inspector
+                .preview_scroll
+                .0
+                .borrow()
+                .base_handle
+                .offset();
             item.w_full().child(
-                div()
-                    .id((if old { "pan-old" } else { "pan-new" }, i))
+                row()
                     .min_w_0()
                     .flex_1()
-                    .overflow_x_scroll()
-                    .child(code),
+                    .overflow_hidden()
+                    .child(code.ml(offset.x)),
             )
         } else {
             item.child(code)

@@ -91,6 +91,10 @@ fn search_blocks_filtered_clicks_until_cleared(cx: &mut TestAppContext) {
     let codex = bounds(cx, "quick-agent-codex").center();
     click(cx, "quick-search-field");
     assert!(view.read_with(cx, |w, _| w.dialog.quick_search));
+    let search = bounds(cx, "quick-search-field");
+    assert!(view.read_with(cx, |w, _| {
+        search.contains(&w.dialog.quick_caret.get().center())
+    }));
     cx.simulate_input("claude");
     cx.simulate_click(codex, Modifiers::none());
     view.read_with(cx, |w, _| {

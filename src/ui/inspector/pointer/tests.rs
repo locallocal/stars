@@ -9,10 +9,20 @@ use gpui::{
 };
 
 fn load(view: &Entity<Workspace>, cx: &mut VisualTestContext, diff: bool, text: &str) {
+    load_path(view, cx, "src/hello.rs", diff, text)
+}
+
+fn load_path(
+    view: &Entity<Workspace>,
+    cx: &mut VisualTestContext,
+    path: &str,
+    diff: bool,
+    text: &str,
+) {
     cx.simulate_resize(size(px(1440.), px(850.)));
     cx.update(|window, app| {
         view.update(app, |w, cx| {
-            let path = "src/hello.rs".to_owned();
+            let path = path.to_owned();
             w.inspector.pending = Some((path.clone(), diff));
             w.update(
                 Update::Preview("/test".into(), path, diff, text.into()),
@@ -181,4 +191,171 @@ fn word_line_and_shift_click_follow_the_visible_text(cx: &mut TestAppContext) {
     assert!(!view.read_with(cx, |w, _| {
         w.inspector.preview.as_ref().unwrap().has_selection()
     }));
+}
+
+#[gpui::test]
+fn wide_rows_keep_their_tail_selectable_in_both_diff_modes_and_source(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    let wide = "i\t中文".repeat(1500);
+    let tail = 1 + wide.replace('\t', "    ").len();
+    let text = format!("@@ -1 +1 @@\n-{wide}before\n+{wide}after\n");
+    for diff in [false, true] {
+        load(&view, cx, diff, &text);
+        for split in [false, true].into_iter().filter(|s| !s || diff) {
+            act(&view, cx, Act::Note(Review::Split(split)));
+            let scroll = view.read_with(cx, |w, _| {
+                w.inspector.preview_scroll.0.borrow().base_handle.clone()
+            });
+            let b = scroll.bounds();
+            assert!(scroll.max_offset().width > px(40_000.));
+            let y = b.bottom() + px(5.);
+            drag(
+                cx,
+                point(b.left() + px(5.), y),
+                point(b.right() - px(1.), y),
+            );
+            assert_eq!(scroll.offset().x, -scroll.max_offset().width);
+            for (line, expected) in [(1, "before"), (2, "after")] {
+                let old = split.then_some(line == 1);
+                let start = at(&view, cx, line, tail - "i    中文".len(), old);
+                let end = at(&view, cx, line, tail + expected.len(), old);
+                assert!(
+                    b.contains(&start) && b.contains(&end),
+                    "split={split} line={line} {start:?} {end:?} {b:?}"
+                );
+                if split {
+                    assert_eq!(end.x < b.center().x, line == 1);
+                }
+                drag(cx, start, end);
+                assert_eq!(copy(cx), format!("i\t中文{expected}"));
+            }
+        }
+    }
+}
+
+#[gpui::test]
+fn visible_width_tracks_fallback_glyphs_and_shrinks_after_edit(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    let text = format!(
+        "@@ -1 +1 @@\n-{}\n+{}tail",
+        "中".repeat(700),
+        "i".repeat(1300)
+    );
+    for (diff, split) in [(true, false), (true, true), (false, false)] {
+        load_path(&view, cx, "mixed.txt", diff, &text);
+        act(&view, cx, Act::Note(Review::Split(split)));
+        let scroll = view.read_with(cx, |w, _| {
+            w.inspector.preview_scroll.0.borrow().base_handle.clone()
+        });
+        let b = scroll.bounds();
+        for (line, byte) in [(1, 2101), (2, 1305)] {
+            let at = at(&view, cx, line, byte, split.then_some(line == 1));
+            let edge = if split && line == 1 {
+                b.center().x
+            } else {
+                b.right()
+            };
+            assert!(
+                at.x <= edge + scroll.max_offset().width,
+                "split={split} line={line} {at:?} {edge:?} {:?}",
+                scroll.max_offset()
+            );
+        }
+    }
+    view.update(cx, |w, cx| {
+        w.inspector
+            .preview
+            .as_mut()
+            .unwrap()
+            .start_edit("/test".into(), text.clone());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("secondary-down");
+    view.read_with(cx, |w, _| {
+        let scroll = &w.inspector.preview_scroll.0.borrow().base_handle;
+        assert!(scroll.offset().x < px(-100.));
+        assert!(
+            scroll
+                .bounds()
+                .contains(&w.source_caret().unwrap().center())
+        );
+    });
+    cx.simulate_keystrokes("secondary-a backspace");
+    view.read_with(cx, |w, _| {
+        let scroll = &w.inspector.preview_scroll.0.borrow().base_handle;
+        assert_eq!(scroll.max_offset().width, px(0.));
+        assert_eq!(scroll.offset().x, px(0.));
+        assert!(
+            scroll
+                .bounds()
+                .contains(&w.source_caret().unwrap().center())
+        );
+    });
+    cx.write_to_clipboard(ClipboardItem::new_string(text));
+    cx.simulate_keystrokes("secondary-v");
+    view.read_with(cx, |w, _| {
+        let scroll = &w.inspector.preview_scroll.0.borrow().base_handle;
+        assert!(
+            scroll
+                .bounds()
+                .contains(&w.source_caret().unwrap().center()),
+            "caret={:?} offset={:?} max={:?}",
+            w.source_caret(),
+            scroll.offset(),
+            scroll.max_offset()
+        );
+    });
+}
+
+#[gpui::test]
+fn wheel_and_thumb_reach_the_last_row_without_losing_selection(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    let text = format!(
+        "@@ -1,100001 +1,100001 @@\n{}-old\n+{}end",
+        " x\n".repeat(100_000),
+        "q".repeat(500)
+    );
+    load_path(&view, cx, "long.txt", true, &text);
+    for split in [false, true] {
+        act(&view, cx, Act::Note(Review::Split(split)));
+        let scroll = view.read_with(cx, |w, _| {
+            w.inspector.preview_scroll.0.borrow().base_handle.clone()
+        });
+        let b = scroll.bounds();
+        for (modifiers, x, y) in [
+            (Modifiers::shift(), 0., -100.),
+            (Modifiers::none(), -50., 0.),
+            (Modifiers::none(), 0., -200.),
+        ] {
+            cx.simulate_event(gpui::ScrollWheelEvent {
+                position: b.center(),
+                delta: gpui::ScrollDelta::Pixels(point(px(x), px(y))),
+                modifiers,
+                ..Default::default()
+            });
+            cx.run_until_parked();
+        }
+        assert_eq!(scroll.offset(), point(px(-150.), px(-200.)));
+        let x = b.right() + px(5.);
+        drag(
+            cx,
+            point(x, b.top() + px(6.)),
+            point(x, b.bottom() - px(1.)),
+        );
+        assert!((scroll.offset().y + scroll.max_offset().height).abs() < px(1.));
+        let old = split.then_some(false);
+        let start = at(&view, cx, 100_002, 30, old);
+        let end = at(&view, cx, 100_002, 35, old);
+        assert!(b.contains(&start) && b.contains(&end));
+        drag(cx, start, end);
+        assert_eq!(copy(cx), "qqqqq");
+        drag(
+            cx,
+            point(x, b.bottom() - px(5.)),
+            point(x, b.top() + px(1.)),
+        );
+        assert_eq!(scroll.offset().y, px(0.));
+        assert_eq!(copy(cx), "qqqqq");
+    }
 }

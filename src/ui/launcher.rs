@@ -216,7 +216,13 @@ impl Workspace {
                 ));
             }
         }
-        let query = self.dialog.query.trim().to_lowercase();
+        let query = if matches!(self.dialog.active, Some(Dialog::Quick)) {
+            &self.dialog.query
+        } else {
+            &self.dialog.form.text
+        }
+        .trim()
+        .to_lowercase();
         let filter = if query.starts_with('@') {
             4
         } else {

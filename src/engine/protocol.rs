@@ -36,6 +36,7 @@ pub(crate) enum Command {
     Prepared(PathBuf, Option<String>, String, Option<Reply>),
     Visible(Vec<i64>),
     Inspect(PathBuf),
+    FileSaved(PathBuf),
     Forget(PathBuf),
     Create(PathBuf, String),
     Preview(PathBuf, String, bool),

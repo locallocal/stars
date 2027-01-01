@@ -235,7 +235,7 @@ impl Workspace {
         };
         let active = focused.then(|| Selection {
             viewport: input.viewport.clone(),
-            scroll: self.hosts.form_scroll.clone(),
+            scroll: Some(self.hosts.form_scroll.clone()),
             head,
             range: selection,
         });

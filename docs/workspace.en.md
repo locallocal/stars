@@ -21,13 +21,21 @@ Press **⌥Space** or click **+** on the session bar to open Star Launcher. Use 
 - Type an agent name or CLI command to filter the arc. **⌘K** focuses the search field and **⌘Backspace** clears it. If nothing matches, the launch button is disabled.
 - Outside the search field, press **1–9** or **0** to start the corresponding agent. If Stars cannot find the CLI, it opens the program settings. Press **Esc** to go back or close the launcher.
 
+### Edit a text file
+
+Open a text file in **Files** and click the pencil in the preview toolbar. Press **⌘S** to save, or **Ctrl+S** on Windows and Linux. If another program has changed the file, Stars cancels the save and keeps both your draft and the version on disk. **Diff** is read-only. Open the same file in **Files** to edit the working copy.
+
+When you switch files, Stars keeps unsaved edits in memory. Reopen the file to resume editing. Pressing **Esc** to close a file with unsaved changes prompts you to confirm. Save any changes you want to keep before quitting Stars.
+
 ### Select and copy code
 
-**Files** and **Diff** previews automatically highlight syntax for supported languages. If Stars can't identify the language, it displays plain text.
+**Files** and **Diff** highlight syntax for supported languages and show plain text otherwise. Drag the bottom or right scrollbar to navigate long lines and files. Hold **Shift** and turn the mouse wheel to scroll horizontally. Both sides of a split diff scroll together.
 
 Drag to select text, double-click a word or triple-click a line. **Shift-click** to extend the selection. In **Split** view, selections stay on one side of the diff.
 
 Press **⌘A** to select all and **⌘C** to copy. With no selection, **⌘C** copies the entire preview.
+
+To give an agent context, choose a running agent in the current project. Select text in **Files**, **Diff** or **Terminal** and click the floating icon beside the selection. Stars appends the text to the agent’s Chat draft. Check for credentials or private data before you send it.
 
 ### Switch sidebar modes
 
@@ -236,8 +244,9 @@ These shortcuts apply in the main workspace. Dialogs, detached windows and the O
 | **⌘⇧W** | Detach the current running terminal |
 | `⌘\` / **⌘D** | [Toggle immersive mode](#switch-sidebar-modes) or toggle the inspector |
 | **⌘R** | Refresh files, changes and the current preview |
+| **⌘S** / **⌘Z** / **⌘⇧Z** | Save, undo or redo in the file editor |
 | **⌘A** | Select all text in the preview or on the active side of a split diff |
-| **⌘C** / **⌘V** | Copy a selection or preview, or paste into the terminal. Risky pastes require confirmation |
+| **⌘C** / **⌘V** | Copy a selection or preview, or paste into the focused editor or terminal. Risky terminal pastes require confirmation |
 | **Ctrl+C** | In Terminal, copy and clear a selection. Otherwise pass Ctrl+C to the program |
 | **Shift+Page Up** / **Shift+Page Down** | Scroll through terminal history |
 | **⌘W** | Return a detached terminal to the main window. In a split, close the focused pane. In a single pane, close the preview first or close the session |
@@ -276,7 +285,9 @@ Stars uses SQLite in WAL mode. The default macOS database is `~/Library/Applicat
 - Recovery data includes run goals, tasks, human instructions, up to 96 recent redacted reports, race metadata and test results, bot schedules and task summaries. `SOUL.md` and `MEMORY.md` live in separate files.
 - **Pause related schedules before removing a project.** Removing the project clears local session, note and usage indexes. Automation records are managed separately. Source files, Git worktrees, branches and CLI logs remain on disk.
 
-Standard text and patch previews are limited to 512 KiB each. The file index lists up to 20,000 items. Preview checks reject paths outside the project, symlinks and known sensitive files. Redaction covers common API keys, authorization headers and proxy credentials. Custom secrets can still appear. Worktrees isolate edits, and account profiles separate configuration. Neither restricts a program running with your OS permissions.
+The file index lists up to 20,000 items. **Files** can preview and edit UTF-8 text up to 512 KiB. In **Diff**, the working file and the patch can each be up to 2 MiB.
+
+Preview checks reject paths outside the project, symlinks and known sensitive files. Stars blocks edits to read-only files and redacted text. Redaction covers common API keys, authorization headers and proxy credentials. Custom secrets can still appear. Worktrees isolate edits, and account profiles separate configuration. Neither restricts a program running with your OS permissions.
 
 ## Source map
 
@@ -294,7 +305,7 @@ For a new workspace action, start in `ui/actions.rs` and the relevant feature vi
 | [engine.rs](../src/engine.rs), [engine/protocol.rs](../src/engine/protocol.rs), [engine/router.rs](../src/engine/router.rs), [engine/reactor.rs](../src/engine/reactor.rs) | Engine ownership, commands and updates, routing and timed work |
 | [engine/lifecycle.rs](../src/engine/lifecycle.rs), [engine/terminal.rs](../src/engine/terminal.rs), [engine/delivery.rs](../src/engine/delivery.rs) | Process generations, frame subscriptions, prompt delivery and receipts |
 | [pty.rs](../src/pty.rs), [pty/process.rs](../src/pty/process.rs), [vt.rs](../src/vt.rs) | PTY I/O, process trees, listening ports and Ghostty VT state |
-| [projects.rs](../src/projects.rs), [engine/project.rs](../src/engine/project.rs) | File indexing, worktrees, diffs and background scans |
+| [projects.rs](../src/projects.rs), [projects/edit.rs](../src/projects/edit.rs), [engine/project.rs](../src/engine/project.rs) | File indexing, editing and saving, worktrees, diffs and background scans |
 | [telemetry.rs](../src/telemetry.rs), [telemetry/](../src/telemetry/), [transcript.rs](../src/transcript.rs) | Terminal signals, log discovery, incremental reads, usage and Chat messages |
 | [store.rs](../src/store.rs), [store/schema.sql](../src/store/schema.sql), [store/sessions.rs](../src/store/sessions.rs), [store/profiles.rs](../src/store/profiles.rs), [store/usage.rs](../src/store/usage.rs) | SQLite schema, session links, accounts, quotas and minute buckets |
 | [runs/scheduler.rs](../src/runs/scheduler.rs), [runs/state.rs](../src/runs/state.rs), [bots/dispatch.rs](../src/bots/dispatch.rs), [race/](../src/race/), [integrations.rs](../src/integrations.rs) | Run scheduling and transitions, bot dispatch, candidate comparison and issue providers |
