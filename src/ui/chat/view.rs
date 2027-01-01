@@ -115,8 +115,11 @@ impl Workspace {
                 d.ml(px(if wide { 65. } else { 14. })).bg(rgb(0x1b2336))
             })
             .when(!user, |d| {
-                d.mr(px(if wide { 35. } else { 2. }))
-                    .bg(rgb(if tool { CODE } else { SURFACE }))
+                d.mr(px(if wide { 35. } else { 2. })).bg(if tool {
+                    rgb(CODE).into()
+                } else {
+                    self.background_options().chat_surface()
+                })
             })
             .border_1()
             .border_color(rgb(if m.role == "approval" {
@@ -276,7 +279,7 @@ impl Workspace {
             .rounded(px(12.))
             .border_1()
             .border_color(rgb(if self.chat_focus { 0x805d33 } else { LINE }))
-            .bg(rgb(SURFACE))
+            .bg(self.background_options().chat_surface())
             .cursor_text()
             .on_mouse_down(
                 MouseButton::Left,

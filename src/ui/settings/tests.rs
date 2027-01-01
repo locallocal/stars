@@ -472,6 +472,7 @@ fn all_background_presets_persist_and_switches_preserve_selection(cx: &mut TestA
         ("background-fireflies", Kind::Fireflies),
         ("background-bokeh", Kind::Bokeh),
         ("background-aurora", Kind::Aurora),
+        ("background-noise", Kind::Noise),
     ] {
         click(cx, id);
         assert_eq!(view.read_with(cx, |w, _| w.background_options().kind), kind);
@@ -483,7 +484,7 @@ fn all_background_presets_persist_and_switches_preserve_selection(cx: &mut TestA
     click(cx, "background-reduce");
     click(cx, "background-enabled");
     let hidden = super::Preferences::load(&path).unwrap().background;
-    assert!(!hidden.enabled && hidden.reduced_motion && hidden.kind == Kind::Aurora);
+    assert!(!hidden.enabled && hidden.reduced_motion && hidden.kind == Kind::Noise);
     click(cx, "background-enabled");
     assert_eq!(
         view.read_with(cx, |w, _| w.background_options()),
@@ -556,6 +557,22 @@ fn background_intensity_previews_then_commits_or_cancels(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+fn desktop_background_grid_places_noise_in_the_third_row_and_column(cx: &mut TestAppContext) {
+    let (view, cx, _) = fixture(cx);
+    cx.simulate_resize(size(px(1360.), px(1040.)));
+    act(&view, cx, open());
+    let stars = cx.debug_bounds("background-stars").unwrap();
+    let fireflies = cx.debug_bounds("background-fireflies").unwrap();
+    let bokeh = cx.debug_bounds("background-bokeh").unwrap();
+    let noise = cx.debug_bounds("background-noise").unwrap();
+    assert_eq!(stars.left(), fireflies.left());
+    assert_eq!(fireflies.left(), noise.left());
+    assert!(stars.bottom() < fireflies.top() && fireflies.bottom() < noise.top());
+    assert_eq!(bokeh.top(), noise.top());
+    assert!(noise.bottom() < cx.debug_bounds("background-intensity").unwrap().top());
+}
+
+#[gpui::test]
 fn background_grid_wraps_at_narrow_width_and_presets_are_searchable(cx: &mut TestAppContext) {
     let (view, cx, _) = fixture(cx);
     cx.simulate_resize(size(px(720.), px(480.)));
@@ -568,6 +585,15 @@ fn background_grid_wraps_at_narrow_width_and_presets_are_searchable(cx: &mut Tes
     assert!(dots.right() < meteors.left() && dots.top() == meteors.top());
     assert!(dots.left() == stars.left() && stars.top() > dots.bottom());
     assert!(dots.left() >= px(260.) && meteors.right() <= px(720.));
+    scroll_settings(cx, 320.);
+    let noise = cx.debug_bounds("background-noise").unwrap();
+    assert_eq!(noise.left(), dots.left());
+    assert_eq!(noise.right(), dots.right());
+    click(cx, "background-noise");
+    assert_eq!(
+        view.read_with(cx, |w, _| w.background_options().kind),
+        Kind::Noise
+    );
     for lang in 0..locale::LANGUAGES.len() {
         locale::activate(lang, Default::default());
         for kind in Kind::ALL {

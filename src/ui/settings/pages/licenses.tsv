@@ -7,6 +7,7 @@ getrandom	0.3.4	MIT OR Apache-2.0	https://github.com/rust-random/getrandom
 ghostty-vt	0.9.0+ghostty-vt.1.0.1	Apache-2.0	https://github.com/prabirshrestha/gpui-cn
 gpui	0.2.2	Apache-2.0	https://github.com/zed-industries/zed
 httparse	1.10.1	MIT OR Apache-2.0	https://github.com/seanmonstar/httparse
+image	0.25.10	MIT OR Apache-2.0	https://github.com/image-rs/image
 libc	0.2.192	MIT OR Apache-2.0	https://github.com/rust-lang/libc
 objc2-app-kit	0.3.2	Zlib OR Apache-2.0 OR MIT	https://github.com/madsmtm/objc2
 portable-pty	0.9.0	MIT	https://github.com/wezterm/wezterm

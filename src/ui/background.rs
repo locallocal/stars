@@ -19,10 +19,11 @@ pub(super) enum Kind {
     Fireflies,
     Bokeh,
     Aurora,
+    Noise,
 }
 
 impl Kind {
-    pub(super) const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 9] = [
         Self::Dots,
         Self::Meteors,
         Self::Stars,
@@ -31,6 +32,7 @@ impl Kind {
         Self::Fireflies,
         Self::Bokeh,
         Self::Aurora,
+        Self::Noise,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -43,12 +45,13 @@ impl Kind {
             Self::Fireflies => "萤火",
             Self::Bokeh => "光斑",
             Self::Aurora => "极光",
+            Self::Noise => "电子噪声",
         }
     }
 
     fn interval(self) -> Duration {
         Duration::from_millis(match self {
-            Self::Dots | Self::Bokeh => 100,
+            Self::Dots | Self::Bokeh | Self::Noise => 100,
             Self::Stars | Self::Aurora => 80,
             Self::Orbits | Self::Fireflies => 50,
             Self::Rain | Self::Meteors => 33,
@@ -85,8 +88,7 @@ impl Options {
         self.visible() && active && !self.reduced_motion
     }
 
-    // Only the chrome lets the scene through. Fade back to the original
-    // opaque colors at the low end of the slider, without affecting text.
+    // Fade back to opaque colors at the low end of the slider.
     pub(super) fn surface(self, token: u32) -> Hsla {
         let color = Hsla::from(rgb(token));
         if !self.visible() {
@@ -99,16 +101,22 @@ impl Options {
         };
         color.opacity(1. - transparency * (f32::from(self.intensity) / 25.).min(1.))
     }
+
+    // Fine grain can show through chat surfaces. Keep brighter effects
+    // outside the message cards, and keep terminal and diff fills opaque.
+    pub(super) fn chat_surface(self) -> Hsla {
+        if self.kind == Kind::Noise {
+            self.surface(SURFACE)
+        } else {
+            rgb(SURFACE).into()
+        }
+    }
 }
 
-/// All eight swatches use the actual renderer at a fixed representative frame.
+/// All swatches use the actual renderer at a fixed representative frame.
 /// They never request their own animation frames.
 pub(super) fn preview(kind: Kind) -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        move |bounds, _, window, cx| paint::draw(window, cx, bounds, kind, 0., 1., true),
-    )
-    .size_full()
+    paint::layer(kind, 0., 1., true)
 }
 
 pub(super) struct Desktop {
@@ -207,23 +215,15 @@ impl Render for Backdrop {
             .clock
             .sample(animate, options.kind.interval(), window, cx.entity_id());
         let time = if options.reduced_motion { 0. } else { time };
-        canvas(
-            |_, _, _| (),
-            move |bounds, _, window, cx| {
-                if options.visible() {
-                    paint::draw(
-                        window,
-                        cx,
-                        bounds,
-                        options.kind,
-                        time,
-                        f32::from(options.intensity) * 0.01,
-                        false,
-                    );
-                }
-            },
+        if !options.visible() {
+            return Empty.into_any_element();
+        }
+        paint::layer(
+            options.kind,
+            time,
+            f32::from(options.intensity) * 0.01,
+            false,
         )
-        .size_full()
     }
 }
 

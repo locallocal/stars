@@ -31,6 +31,31 @@ fn static_and_hidden_scenes_never_animate() {
     }
 }
 
+#[test]
+fn only_noise_shows_through_chat_and_never_through_code() {
+    for kind in Kind::ALL {
+        let options = Options {
+            kind,
+            ..Options::default()
+        };
+        assert_eq!(options.chat_surface().a < 1., kind == Kind::Noise);
+        assert_eq!(options.surface(CODE).a, 1.);
+        for hidden in [
+            Options {
+                enabled: false,
+                ..options
+            },
+            Options {
+                intensity: 0,
+                ..options
+            },
+        ] {
+            assert_eq!(hidden.chat_surface().a, 1.);
+            assert!(!hidden.animate(true));
+        }
+    }
+}
+
 #[gpui::test]
 fn repeated_redraws_share_one_tick_and_disabling_retires_it(cx: &mut TestAppContext) {
     let (view, cx, _) = fixture(cx);
@@ -58,6 +83,13 @@ fn backdrop_frames_reuse_foreground_and_preserve_clicks(cx: &mut TestAppContext)
     let backdrop = desktop.read_with(cx, |desktop, _| desktop.backdrop.clone());
     cx.simulate_resize(size(px(1360.), px(1040.)));
     act(&view, cx, settings::open());
+    let noise = cx.debug_bounds("background-noise").unwrap().center();
+    cx.simulate_click(noise, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        backdrop.read_with(cx, |b, _| b.last_options.kind),
+        Kind::Noise
+    );
     let button = cx.debug_bounds("background-meteors").unwrap().center();
     let before = backdrop.read_with(cx, |b, _| b.renders);
     for _ in 0..3 {
