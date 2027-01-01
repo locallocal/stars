@@ -5,13 +5,34 @@ use crate::extensions::themes::{color, is_light, mix};
 use std::f32::consts::TAU;
 
 mod lights;
+mod noise;
 mod sky;
 
-pub(super) fn draw(
+pub(super) fn layer(kind: Kind, time: f32, intensity: f32, preview: bool) -> AnyElement {
+    let paint: fn(&mut Scene<'_>) = match kind {
+        Kind::Noise => return noise::layer(time, intensity, preview).into_any_element(),
+        Kind::Dots => |s| s.dots(),
+        Kind::Meteors => |s| s.meteors(),
+        Kind::Stars => |s| s.stars(false),
+        Kind::Rain => |s| s.rain(),
+        Kind::Orbits => |s| s.orbits(),
+        Kind::Fireflies => |s| s.fireflies(),
+        Kind::Bokeh => |s| s.bokeh(),
+        Kind::Aurora => |s| s.aurora(),
+    };
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, cx| draw(window, cx, bounds, paint, time, intensity, preview),
+    )
+    .size_full()
+    .into_any_element()
+}
+
+fn draw(
     window: &mut Window,
     cx: &App,
     bounds: Bounds<Pixels>,
-    kind: Kind,
+    paint: fn(&mut Scene<'_>),
     time: f32,
     intensity: f32,
     preview: bool,
@@ -31,7 +52,7 @@ pub(super) fn draw(
             0.88
         };
     window.with_content_mask(Some(ContentMask { bounds }), |window| {
-        let mut scene = Scene {
+        paint(&mut Scene {
             window,
             cx,
             bounds,
@@ -41,17 +62,7 @@ pub(super) fn draw(
             preview,
             colors,
             opacity,
-        };
-        match kind {
-            Kind::Dots => scene.dots(),
-            Kind::Meteors => scene.meteors(),
-            Kind::Stars => scene.stars(false),
-            Kind::Rain => scene.rain(),
-            Kind::Orbits => scene.orbits(),
-            Kind::Fireflies => scene.fireflies(),
-            Kind::Bokeh => scene.bokeh(),
-            Kind::Aurora => scene.aurora(),
-        }
+        });
     });
 }
 

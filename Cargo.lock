@@ -5670,6 +5670,7 @@ dependencies = [
  "ghostty-vt",
  "gpui",
  "httparse",
+ "image",
  "libc",
  "objc2-app-kit",
  "portable-pty",

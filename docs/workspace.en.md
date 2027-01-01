@@ -77,7 +77,9 @@ Use the gear icon at the top right, **⌘,** on macOS or **Ctrl+,** on other des
 
 Open [General → Interface language](images/languages.png) to choose 简体中文, Français, English, 日本語, 한국어 or Deutsch. Each entry shows a flag and the language’s own name. Search by name or code (such as `fr` or `de`), move with ↑ and ↓, then press Enter to switch or Esc to cancel. **System** picks the first supported language in your system preferences and falls back to English. Changes apply immediately. Sessions keep running, and terminal output, code and drafts stay as written.
 
-In **General → Background effects**, select one preview to apply it across the workspace. Choose from Dot grid, Meteors, Twinkling stars, Rainy night, Orbits, Fireflies, Bokeh and Aurora. The default is **Twinkling stars** at 25% intensity. Colors adapt to your theme, and the effects stay clear of terminal text and diffs.
+In **General → Background effects**, select one preview to apply it across the workspace. Choose from Dot grid, Meteors, Twinkling stars, Rainy night, Orbits, Fireflies, Bokeh, Aurora and Electronic noise. The default is **Twinkling stars** at 25% intensity. Colors adapt to your theme, and the effects stay clear of terminal text and diffs.
+
+**Electronic noise** covers the background with fine, evenly distributed monochrome grain. Each pixel changes brightness at random without drifting across the screen.
 
 Drag the intensity slider from 0% to 100%. Turn on **Reduce motion** for a still background, instant sidebar transitions and static status rings and edge strips. Switch off **Background effects** to hide the background without losing your selection.
 

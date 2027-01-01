@@ -184,7 +184,6 @@ impl Workspace {
             .tooltip(layout::hint(title.ui_text(), None))
             .group("effect")
             .flex_col()
-            .flex_1()
             .min_w_0()
             .h_auto()
             .px_0()
@@ -196,8 +195,9 @@ impl Workspace {
                     if selected { NAV_ACCENT } else { MAIN },
                     if selected { Role::Emphasis } else { Role::Body },
                 )
-                .max_w_full()
-                .truncate(),
+                .w_full()
+                .text_center()
+                .whitespace_normal(),
             )
     }
 
@@ -226,19 +226,21 @@ impl Workspace {
         }
 
         let wide = px(width) >= Role::Body.width_for(72).max(px(610.));
-        let cols = if wide { 4 } else { 2 };
+        let cols = if wide { 3 } else { 2 };
         let gap = if wide { 18. } else { 12. };
-        let tile_width = (width + gap) / cols as f32 - gap;
-        let tile_height = (tile_width * 0.52).min(height * 0.135).clamp(70., 126.);
-        let grid = col()
-            .gap(px(14.))
-            .children(Kind::ALL.chunks(cols).map(|items| {
-                row().w_full().gap(px(gap)).children(
-                    items
-                        .iter()
-                        .map(|&kind| self.effect_tile(kind, options.kind == kind, tile_height, cx)),
-                )
-            }));
+        let tile_width = (width + gap) / f32::from(cols) - gap;
+        let tile_height = (tile_width * 0.38).min(height * 0.11).clamp(70., 126.);
+        let grid = div()
+            .grid()
+            .w_full()
+            .grid_cols(cols)
+            .gap_x(px(gap))
+            .gap_y(px(14.))
+            .children(
+                Kind::ALL
+                    .into_iter()
+                    .map(|kind| self.effect_tile(kind, options.kind == kind, tile_height, cx)),
+            );
 
         group
             .child(grid)
