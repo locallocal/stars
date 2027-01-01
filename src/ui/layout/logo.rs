@@ -1,5 +1,6 @@
-//! The sidebar reserves the original icon slot. Only the desktop's last
-//! paint pass animates it, so a sparkle never invalidates the workspace.
+//! Both brand illustrations use a single display clock outside the cached workspace.
+mod orbit;
+
 use super::*;
 use crate::extensions::themes::{self, NAV_ACCENT};
 use std::{cell::RefCell, time::Duration};
@@ -13,19 +14,54 @@ struct Placement {
     clip: Bounds<Pixels>,
 }
 
+impl Placement {
+    fn draw(self, window: &mut Window, paint: impl FnOnce(&mut Window, Bounds<Pixels>)) {
+        window.with_content_mask(Some(ContentMask { bounds: self.clip }), |window| {
+            paint(window, self.bounds);
+        });
+    }
+}
+
+type Slot = Rc<Cell<Option<Placement>>>;
+
+// Prepaint runs before either desktop layer paints, even when the illustration
+// belongs behind the workspace. The scroll viewport is part of the placement.
+fn reserve(slot: &Slot, dimensions: Size<Pixels>, drawer_left: Option<Pixels>) -> AnyElement {
+    let slot = slot.clone();
+    canvas(
+        move |bounds, window, _| {
+            let mut clip = window.content_mask().bounds;
+            // Floating inspectors are siblings, outside the scroll mask.
+            if let Some(left) = drawer_left {
+                clip.size.width = clip.size.width.min(left - clip.left());
+            }
+            slot.set((!clip.intersect(&bounds).is_empty()).then_some(Placement { bounds, clip }));
+        },
+        |_, _, _, _| (),
+    )
+    .w(dimensions.width)
+    .h(dimensions.height)
+    .flex_none()
+    .into_any_element()
+}
+
 #[derive(Default)]
 pub(in crate::ui) struct Logo {
     animate: Cell<bool>,
-    placement: Rc<Cell<Option<Placement>>>,
+    drawer_left: Option<Pixels>,
+    placement: Slot,
+    orbit: Slot,
     clock: Rc<RefCell<background::Clock>>,
 }
 
 impl Logo {
     // Only clear when rebuilding the workspace. Cached frames reuse the last
     // actual layout, including the scroll position of the rail's first row.
-    pub(super) fn begin_frame(&self, animate: bool) {
+    pub(super) fn begin_frame(&mut self, animate: bool, drawer_left: Option<Pixels>) {
         self.animate.set(animate);
+        self.drawer_left = drawer_left;
         self.placement.set(None);
+        self.orbit.set(None);
     }
 
     pub(in crate::ui) fn suspend(&self) {
@@ -37,39 +73,64 @@ impl Logo {
             // Paint inline under sheets and during sidebar fades.
             return icon("logo", NAV_ACCENT, side).into_any_element();
         }
-        let placement = self.placement.clone();
+        reserve(&self.placement, size(px(side), px(side)), None)
+    }
+
+    pub(in crate::ui) fn orbit(&self, roomy: bool) -> AnyElement {
+        let dimensions = if roomy {
+            size(px(330.), px(119.))
+        } else {
+            size(px(230.), px(83.))
+        };
+        if self.animate.get() {
+            return reserve(&self.orbit, dimensions, self.drawer_left);
+        }
+        let time = self.clock.borrow().seconds();
         canvas(
             |_, _, _| (),
-            move |bounds, _, window, _| {
-                let clip = window.content_mask().bounds;
-                if bounds.intersects(&clip) {
-                    placement.set(Some(Placement { bounds, clip }));
-                }
-            },
+            move |bounds, _, window, cx| orbit::paint(window, cx, bounds, time),
         )
-        .size(px(side))
+        .w(dimensions.width)
+        .h(dimensions.height)
         .flex_none()
         .into_any_element()
     }
 
-    pub(in crate::ui) fn layer(&self, desktop: EntityId) -> impl IntoElement + use<> {
+    pub(in crate::ui) fn layers(
+        &self,
+        desktop: EntityId,
+    ) -> (impl IntoElement + use<>, impl IntoElement + use<>) {
+        // The launchpad is transparent. Draw below it so drawers, session
+        // previews and notifications always occlude the orbit naturally.
+        let orbit = self.orbit.clone();
         let placement = self.placement.clone();
         let clock = self.clock.clone();
-        canvas(
+        let underlay = canvas(
             |_, _, _| (),
             move |_, _, window, cx| {
-                let slot = placement.get();
-                let active = slot.is_some() && window.is_window_active();
+                let active = (orbit.get().is_some() || placement.get().is_some())
+                    && window.is_window_active();
                 let time = clock.borrow_mut().sample(active, INTERVAL, window, desktop);
-                if let Some(Placement { bounds, clip }) = slot {
-                    window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
-                        paint(window, cx, bounds, time);
-                    });
+                if let Some(slot) = orbit.get() {
+                    slot.draw(window, |win, b| orbit::paint(win, cx, b, time));
                 }
             },
         )
         .absolute()
-        .inset_0()
+        .inset_0();
+        let placement = self.placement.clone();
+        let clock = self.clock.clone();
+        let sidebar = canvas(
+            |_, _, _| (),
+            move |_, _, window, cx| {
+                if let Some(slot) = placement.get() {
+                    slot.draw(window, |win, b| paint(win, cx, b, clock.borrow().seconds()));
+                }
+            },
+        )
+        .absolute()
+        .inset_0();
+        (underlay, sidebar)
     }
 }
 
@@ -89,11 +150,16 @@ struct Star {
     opacity: f32,
 }
 
-fn stars(seconds: f32) -> [Star; 2] {
+fn twinkle(seconds: f32) -> (f32, f32, f32) {
     let t = seconds.rem_euclid(PERIOD);
     let breath = 0.5 - 0.5 * (std::f32::consts::TAU * (t + 0.29) / PERIOD).cos();
     let main = pulse(t, 0.81, 0.45, 0.67) + 0.35 * pulse(t, 2.08, 0.4, 0.55);
     let spark = pulse(t, 1.11, 0.27, 0.54) + 0.83 * pulse(t, 2.38, 0.24, 0.41);
+    (breath, main, spark)
+}
+
+fn stars(seconds: f32) -> [Star; 2] {
+    let (breath, main, spark) = twinkle(seconds);
     [
         Star {
             mask: "logo-primary",
@@ -161,7 +227,9 @@ mod tests {
         Act, Dialog, INTERVAL, PERIOD, SidebarMode, Workspace, background, settings, stars,
     };
     use crate::ui::tests::{act, fixture};
-    use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
+    use gpui::{
+        Entity, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext, point, px, size,
+    };
 
     fn activate(view: &Entity<Workspace>, cx: &mut VisualTestContext) {
         cx.update(|window, _| window.activate_window());
@@ -273,6 +341,10 @@ mod tests {
         let desktop = cx.update(|win, _| win.root::<background::Desktop>().flatten().unwrap());
         let slot = view.read_with(cx, |w, _| w.layout.logo.placement.clone());
         let full = slot.get().unwrap().bounds;
+        act(&view, cx, Act::New);
+        let orbit = view.read_with(cx, |w, _| w.layout.logo.orbit.clone());
+        let art = orbit.get().unwrap().bounds;
+        assert_eq!(art.size, size(px(330.), px(119.)));
         assert!(
             view.update(cx, |w, _| w.layout.host_bounds.take())
                 .is_some()
@@ -281,7 +353,102 @@ mod tests {
             desktop.update(cx, |_, cx| cx.notify());
             cx.run_until_parked();
             assert_eq!(slot.get().unwrap().bounds, full);
+            assert_eq!(orbit.get().unwrap().bounds, art);
             assert!(view.read_with(cx, |w, _| w.layout.host_bounds.is_none()));
+        }
+    }
+
+    #[gpui::test]
+    fn launch_art_only_animates_on_visible_unobstructed_launchpads(cx: &mut TestAppContext) {
+        let (view, cx, _rx) = fixture(cx);
+        cx.simulate_resize(size(px(1280.), px(850.)));
+        activate(&view, cx);
+        let slot = view.read_with(cx, |w, _| w.layout.logo.orbit.clone());
+        assert!(slot.get().is_none());
+        act(&view, cx, Act::New);
+        let art = slot.get().unwrap().bounds;
+        act(&view, cx, Act::Modal(Dialog::Quick));
+        assert!(slot.get().is_none());
+        act(&view, cx, Act::Dismiss);
+        assert_eq!(slot.get().unwrap().bounds, art);
+        act(&view, cx, settings::open());
+        assert!(slot.get().is_none());
+        cx.simulate_keystrokes("escape");
+        assert_eq!(slot.get().unwrap().bounds, art);
+        act(&view, cx, Act::Session(7));
+        assert!(slot.get().is_none());
+        act(&view, cx, Act::New);
+        view.update(cx, |w, cx| {
+            w.project = None;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(slot.get().unwrap().bounds.size, art.size);
+        cx.deactivate_window();
+        cx.run_until_parked();
+        assert!(slot.get().is_none());
+        activate(&view, cx);
+        assert!(slot.get().is_some());
+        act(&view, cx, Act::Settings(settings::Action::ReduceMotion));
+        assert!(slot.get().is_none());
+    }
+
+    #[gpui::test]
+    fn floating_inspector_clips_only_the_orbit(cx: &mut TestAppContext) {
+        let (view, cx, _rx) = fixture(cx);
+        cx.simulate_resize(size(px(820.), px(810.)));
+        activate(&view, cx);
+        view.update(cx, |w, cx| {
+            w.layout.sidebar_mode = Some(SidebarMode::Full);
+            w.layout.drawer = Some(true);
+            w.layout.drawer_width = 340.;
+            cx.notify();
+        });
+        act(&view, cx, Act::New);
+        let orbit = view.read_with(cx, |w, _| w.layout.logo.orbit.clone());
+        let visible = orbit.get().unwrap();
+        assert_eq!(visible.clip.right(), px(480.));
+        assert!(visible.bounds.right() > visible.clip.right());
+        view.update(cx, |w, cx| {
+            w.layout.drawer_width = 600.;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(orbit.get().is_none());
+        assert!(view.read_with(cx, |w, _| w.layout.logo.placement.get().is_some()));
+    }
+
+    #[gpui::test]
+    fn compact_orbit_tracks_clipping_without_a_sidebar(cx: &mut TestAppContext) {
+        let (view, cx, _rx) = fixture(cx);
+        cx.simulate_resize(size(px(820.), px(420.)));
+        activate(&view, cx);
+        view.update(cx, |w, cx| {
+            w.layout.sidebar_mode = Some(SidebarMode::Immersive);
+            cx.notify();
+        });
+        act(&view, cx, Act::New);
+        let (orbit, mark) = view.read_with(cx, |w, _| {
+            (w.layout.logo.orbit.clone(), w.layout.logo.placement.clone())
+        });
+        assert!(mark.get().is_none());
+        let art = orbit.get().unwrap().bounds;
+        assert_eq!(art.size, size(px(230.), px(83.)));
+        for delta in [-44., -300., 400.] {
+            cx.simulate_event(ScrollWheelEvent {
+                position: art.center(),
+                delta: ScrollDelta::Pixels(point(px(0.), px(delta))),
+                ..Default::default()
+            });
+            cx.run_until_parked();
+            if delta == -44. {
+                let visible = orbit.get().unwrap();
+                assert!(visible.bounds.top() < visible.clip.top());
+            } else if delta < 0. {
+                assert!(orbit.get().is_none());
+            } else {
+                assert_eq!(orbit.get().unwrap().bounds, art);
+            }
         }
     }
 }

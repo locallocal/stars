@@ -5,6 +5,14 @@ use std::borrow::Cow;
 const PRIMARY: &str = "M10 1Q11 11 20 12Q11 13 10 23Q9 13 0 12Q9 11 10 1Z";
 const COMPANION: &str = "M19 0Q19.6 4.4 24 5Q19.6 5.6 19 10Q18.4 5.6 14 5Q18.4 4.4 19 0Z";
 
+// The atlas masks and the moving lights use the same 400 × 144 view box.
+pub(super) const ORBIT_TILT: f32 = -12.;
+pub(super) const ORBIT_TRACKS: [(&str, f32, f32); 3] = [
+    ("orbit-outer", 162., 40.),
+    ("orbit-middle", 112., 38.),
+    ("orbit-inner", 77., 37.),
+];
+
 pub struct Assets;
 impl AssetSource for Assets {
     fn list(&self, _: &str) -> anyhow::Result<Vec<SharedString>> {
@@ -26,10 +34,18 @@ impl AssetSource for Assets {
         if name.starts_with("agents/") {
             return Ok(crate::agents::icons::by_path(name).map(|icon| Cow::Borrowed(icon.bytes)));
         }
-        if name == "orbit.png" {
-            return Ok(Some(Cow::Borrowed(include_bytes!(
-                "../../assets/orbit.png"
-            ))));
+        if let Some(&(_, x, y)) = ORBIT_TRACKS.iter().find(|t| t.0 == name) {
+            let dash = if name == "orbit-outer" {
+                "stroke-dasharray='2 5'"
+            } else {
+                ""
+            };
+            let svg = format!(
+                "<svg xmlns='http://www.w3.org/2000/svg' width='400' height='144' viewBox='0 0 400 144'>\
+                 <ellipse transform='translate(200 72) rotate({ORBIT_TILT})' rx='{x}' ry='{y}' \
+                 fill='none' stroke='white' stroke-width='1.1' {dash}/></svg>"
+            );
+            return Ok(Some(Cow::Owned(svg.into_bytes())));
         }
         if name == "bot-orbit" {
             return Ok(Some(Cow::Borrowed(include_bytes!(
@@ -170,6 +186,9 @@ mod tests {
         let renderer = cx.update(|app| app.svg_renderer());
         for name in [
             "bot-orbit",
+            "orbit-outer",
+            "orbit-middle",
+            "orbit-inner",
             "host-devices",
             "host-link",
             "host-rack",
