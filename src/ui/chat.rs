@@ -1,6 +1,10 @@
+mod body;
+mod reply;
+mod turns;
 mod view;
 use super::*;
 use crate::redaction::redact;
+use turns::{Entry, Turn};
 
 #[derive(Clone)]
 pub(super) enum Action {
@@ -15,6 +19,9 @@ pub(super) enum Action {
     Pick(String),
     Copy(String),
     Expand(usize),
+    Details(usize, bool),
+    CopyEntry(usize),
+    CopyAnswer(usize),
     Return,
     Interrupt,
     UseSelection,
@@ -117,9 +124,13 @@ struct Expanded {
 pub(super) struct Feed {
     pub editor: Editor,
     pub sending: bool,
-    history: Vec<Message>,
-    pending: Vec<Message>,
-    events: Vec<Message>,
+    entries: Vec<Entry>,
+    turns: Vec<Turn>,
+    next_id: usize,
+    details: HashMap<usize, bool>,
+    has_transcript: bool,
+    terminal: std::cell::RefCell<Option<(std::sync::Weak<Frame>, SharedString)>>,
+    pub(super) body: body::State,
     pub symbols: Vec<String>,
     expanded: HashMap<usize, Expanded>,
     scroll: ScrollHandle,
@@ -133,48 +144,27 @@ impl Feed {
             ..Default::default()
         };
     }
+    // Terminal-only agents may redraw with every status tick. Copy the VT
+    // grid once per new frame, without keeping a superseded grid alive.
+    fn terminal_text(&self, frame: &Arc<Frame>) -> SharedString {
+        let mut cached = self.terminal.borrow_mut();
+        if let Some((source, text)) = &*cached
+            && std::ptr::eq(source.as_ptr(), Arc::as_ptr(frame))
+        {
+            return text.clone();
+        }
+        let text = SharedString::from(frame.copy((0, 0), (frame.rows.len(), 1024)));
+        *cached = Some((Arc::downgrade(frame), text.clone()));
+        text
+    }
+
+    pub(super) fn clear_selection(&self) {
+        self.body.clear_selection();
+    }
     fn follow(&self) {
         if f32::from(self.scroll.max_offset().height + self.scroll.offset().y) < 64. {
             self.scroll.scroll_to_bottom();
         }
-    }
-    pub fn receive(&mut self, messages: Vec<Message>) {
-        self.follow();
-        let overlap = (0..=self.history.len().min(messages.len()))
-            .rev()
-            .find(|&size| self.history[self.history.len() - size..] == messages[..size])
-            .unwrap_or(0);
-        for m in messages.iter().skip(overlap).filter(|m| m.role == "user") {
-            if let Some(index) = self
-                .pending
-                .iter()
-                .position(|p| p.text.split_whitespace().eq(m.text.split_whitespace()))
-            {
-                self.pending.remove(index);
-            }
-        }
-        self.history = messages;
-    }
-    pub fn add_prompt(&mut self, text: String) {
-        self.pending.push(Message {
-            role: "user".into(),
-            text: redact(&text),
-            ..Default::default()
-        });
-        if self.pending.len() > 48 {
-            self.pending.remove(0);
-        }
-        self.scroll.scroll_to_bottom();
-    }
-    pub fn hook(&mut self, m: Message) {
-        self.follow();
-        if self.events.len() >= 40 {
-            self.events.remove(0);
-        }
-        self.events.push(m);
-    }
-    pub(super) fn cards(&self) -> impl DoubleEndedIterator<Item = &Message> {
-        self.history.iter().chain(&self.pending).chain(&self.events)
     }
 }
 
@@ -205,7 +195,7 @@ impl Workspace {
         };
         if let Some(s) = self.library.items.iter_mut().find(|s| s.id == id) {
             s.link.chat = chat;
-            self.library.feeds.entry(id).or_default();
+            self.library.feeds.entry(id).or_default().clear_selection();
             self.send(Cmd::View(id, chat));
         }
     }
@@ -341,8 +331,43 @@ impl Workspace {
                 }
             }
             Copy(s) => cx.write_to_clipboard(ClipboardItem::new_string(s)),
+            CopyEntry(key) => {
+                if let Some(e) = self
+                    .feed()
+                    .and_then(|f| f.entries.iter().find(|e| e.id == key))
+                {
+                    cx.write_to_clipboard(ClipboardItem::new_string(e.msg.text.clone()));
+                }
+            }
+            CopyAnswer(key) => {
+                if let Some(f) = self.feed()
+                    && let Some(turn) = f.turns.iter().find(|t| t.id == key)
+                {
+                    let text = turn
+                        .answer
+                        .iter()
+                        .map(|&i| f.entries[i].msg.text.as_str())
+                        .collect::<Vec<_>>()
+                        .join("\n\n");
+                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                }
+            }
+            Details(key, open) => {
+                let f = self.library.feeds.entry(id).or_default();
+                f.body.clear_selection();
+                f.details.insert(key, open);
+                if let Some(turn) = f.turns.iter().find(|t| t.id == key && t.standalone()) {
+                    let entry = f.entries[turn.steps[0]].id;
+                    if open {
+                        f.expanded.entry(entry).or_default();
+                    } else {
+                        f.expanded.remove(&entry);
+                    }
+                }
+            }
             Expand(i) => {
                 let f = self.library.feeds.entry(id).or_default();
+                f.body.clear_selection();
                 if f.expanded.remove(&i).is_none() {
                     f.expanded.insert(i, Expanded::default());
                 }
@@ -412,6 +437,10 @@ impl Workspace {
                     return;
                 }
                 let f = self.library.feeds.entry(id).or_default();
+                if f.native_approval() {
+                    self.error = Some("请在原生终端核对安全提示".ui_text().to_string());
+                    return;
+                }
                 if f.sending || f.editor.text.trim().is_empty() {
                     return;
                 }
@@ -479,3 +508,6 @@ mod tests {
         assert_eq!(e.mention(), Some("#main"));
     }
 }
+
+#[cfg(test)]
+mod conversation_tests;

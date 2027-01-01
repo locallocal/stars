@@ -94,6 +94,27 @@ printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}'
 }
 
 #[test]
+fn tool_and_prompt_failures_reach_the_transcript() -> Result<()> {
+    let stats = RefCell::new(Telemetry::terminal_only(std::path::Path::new("/")));
+    let emit = |event| {
+        if let Event::Record(row) = event {
+            stats.borrow_mut().record(&row);
+        }
+    };
+    let mut client = Client::new(Vec::new(), &emit);
+    client.session = Some("s".into());
+    client.request = 2;
+    client.input(keys(b"test\r"))?;
+    client.update(&json!({"sessionUpdate":"tool_call","toolCallId":"a","title":"test"}));
+    client.update(&json!({"sessionUpdate":"tool_call_update","toolCallId":"a","status":"failed"}));
+    client.response("/", json!({"id":3,"error":{"message":"unavailable"}}))?;
+    let messages = stats.borrow().messages();
+    assert_eq!(messages.len(), 3);
+    assert!(messages[1].failed && messages[2].failed);
+    Ok(())
+}
+
+#[test]
 fn permission_requires_typed_one_shot_consent_and_does_not_accept_chat() -> Result<()> {
     let events = RefCell::new(Vec::new());
     let emit = |e| events.borrow_mut().push(e);

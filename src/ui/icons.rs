@@ -140,6 +140,7 @@ impl AssetSource for Assets {
                 "M4 3H16L21 8V20Q21 21 20 21H4Q3 21 3 20V4Q3 3 4 3ZM8 3V9H15V3M8 21V14H16V21"
             }
             "context" => "M12 18H9L4 22V18H3V4H21V11M7 9H16M7 13H11M18 14V22M14 18H22",
+            "check-circle" => "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M8 12L11 15L16 9",
             "check" => "M4 12L10 18L20 6",
             "search" => "M10 3A7 7 0 1 1 9.99 3M15 15L21 21",
             "sidebar" => "M3 4H21V20H3ZM9 4V20",

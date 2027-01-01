@@ -48,10 +48,22 @@ pub struct Quota {
     pub resets_at: i64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Progress,
+    Final,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Message {
     pub role: String,
     pub text: String,
     pub title: String,
     pub elapsed_ms: Option<u64>,
+    /// Byte offset after the separator of a paired command and its visible output.
+    pub output_start: Option<usize>,
+    pub phase: Option<Phase>,
+    pub failed: bool,
+    /// Native turn boundary when the log does not include the user's prompt.
+    pub turn_start: bool,
 }

@@ -28,6 +28,24 @@ impl Workspace {
         self.layout.motion.reduced
     }
 
+    // The current chat turn shares the sidebar's clock and reduced-motion policy.
+    pub(in crate::ui) fn chat_activity(&self, session: &Session) -> Option<Div> {
+        let (state, status) = self.session_status(session);
+        if !state.active()
+            || session.metrics.status.is_empty() && self.observed_turn(session.id).is_none()
+        {
+            return None;
+        }
+        let signal = state.signal(preset(&session.agent), session.id);
+        Some(
+            row()
+                .gap(px(5.))
+                .flex_none()
+                .child(signal.indicator(11., &self.layout.motion))
+                .child(label(status, SUB, Role::Caption).text_color(signal.ink)),
+        )
+    }
+
     pub(super) fn session_status(&self, s: &Session) -> (Activity, SharedString) {
         let (state, caption) = self.classify_session(s);
         let text = match caption {
