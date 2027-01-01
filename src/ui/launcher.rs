@@ -277,13 +277,7 @@ impl Workspace {
             .max_w_full()
             .flex_shrink_0()
             .items_center()
-            .child(
-                img(ImageSource::Resource(Resource::Embedded(
-                    "orbit.png".into(),
-                )))
-                .w(px(if roomy { 330. } else { 230. }))
-                .h(px(if roomy { 119. } else { 83. })),
-            )
+            .child(self.layout.logo.orbit(roomy))
             .child(
                 label(
                     if self.project.is_some() {

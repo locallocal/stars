@@ -81,9 +81,10 @@ impl Render for Workspace {
             self.layout.slide = None;
         }
         let columns = self.layout.measure(width);
-        self.layout
-            .logo
-            .begin_frame(allow_motion && !self.layout.sliding() && self.dialog.active.is_none());
+        self.layout.logo.begin_frame(
+            allow_motion && !self.layout.sliding() && self.dialog.active.is_none(),
+            columns.overlay.then(|| viewport.width - px(columns.drawer)),
+        );
         if self.layout.sliding() {
             window.request_animation_frame();
         }

@@ -181,6 +181,7 @@ impl Handle {
 
 impl Render for Desktop {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (orbit, sidebar) = self.workspace.read(cx).layout.logo.layers(cx.entity_id());
         div()
             .relative()
             .size_full()
@@ -190,11 +191,12 @@ impl Render for Desktop {
                 AnyView::from(self.backdrop.clone())
                     .cached(StyleRefinement::default().absolute().size_full()),
             )
+            .child(orbit)
             .child(
                 AnyView::from(self.workspace.clone())
                     .cached(StyleRefinement::default().size_full()),
             )
-            .child(self.workspace.read(cx).layout.logo.layer(cx.entity_id()))
+            .child(sidebar)
     }
 }
 
@@ -238,6 +240,10 @@ pub(super) struct Clock {
 }
 
 impl Clock {
+    pub(super) fn seconds(&self) -> f32 {
+        self.seconds as f32
+    }
+
     fn restart(&mut self) {
         self.due.set(None);
         *self = Self::default();
@@ -268,7 +274,7 @@ impl Clock {
                 self.due = Rc::default();
             }
         }
-        self.seconds as f32
+        self.seconds()
     }
 }
 
