@@ -107,6 +107,7 @@ impl Preview {
         if display.is_empty() {
             display.push(' ');
         }
+        let selection_start = selected.as_ref().map(|(range, _)| range.start);
         let text = StyledText::new(display);
         let text = if let Some(bg) = selected {
             text.with_highlights(combine_highlights(colors, [bg]))
@@ -120,22 +121,21 @@ impl Preview {
             .text_color(rgb(fg))
             .flex_shrink_0();
         if active {
-            let endpoint = self
+            let cursor = self
                 .editor
                 .as_ref()
                 .map(|_| self.cursor())
                 .filter(|(line, _)| *line == index)
-                .map(|(_, byte)| offset(byte))
-                .or_else(|| {
-                    self.selection_range(index, old)
-                        .map(|range| offset(range.end))
-                });
+                .map(|(_, byte)| offset(byte));
             code = code
                 .when(index == self.widest && old.is_none(), |d| {
                     d.min_w(self.pointer.measured_width.get() + END_PADDING)
                 })
                 .pr(END_PADDING)
-                .child(self.pointer.track(index, old, &text, endpoint));
+                .child(
+                    self.pointer
+                        .track(index, old, &text, cursor, selection_start),
+                );
         }
         code.child(text)
     }
@@ -157,6 +157,14 @@ impl Workspace {
                 label(p.path.clone(), MAIN, Role::Code)
                     .flex_1()
                     .min_w_0()
+                    .when(p.has_selection(), |d| {
+                        let title = p.pointer.title_bounds.clone();
+                        d.relative().child(
+                            canvas(move |b, _, _| title.set(b), |_, _, _, _| ())
+                                .absolute()
+                                .inset_0(),
+                        )
+                    })
                     .truncate(),
             );
         if p.diff {
