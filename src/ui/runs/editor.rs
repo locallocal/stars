@@ -198,17 +198,18 @@ impl Workspace {
                 SUB, Role::Hint,
             ).whitespace_normal());
         } else {
+            let json = div()
+                .id("run-json")
+                .p(px(10.))
+                .rounded(px(6.))
+                .bg(rgb(CODE))
+                .typography(Role::Code)
+                .text_color(rgb(SUB))
+                .child(self.runs.plan.clone());
             content = content.child(
-                div()
-                    .id("run-json")
-                    .overflow_y_scroll()
-                    .max_h(px(150.))
-                    .p(px(10.))
-                    .rounded(px(6.))
-                    .bg(rgb(CODE))
-                    .typography(Role::Code)
-                    .text_color(rgb(SUB))
-                    .child(self.runs.plan.clone()),
+                scrollbars::page_viewport(json, cx)
+                    .flex_auto()
+                    .max_h(px(150.)),
             );
         }
         let plan = content

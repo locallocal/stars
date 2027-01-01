@@ -381,17 +381,16 @@ impl Workspace {
         }
         let body = deck::body(("bot-page", state.page as usize));
         let body = match state.page {
-            Page::Team => self.bots_team(
-                body.track_scroll(&state.team_scroll),
-                needs,
-                width - 2. * deck::INSET,
-                cx,
-            ),
+            Page::Team => self.bots_team(body, needs, width - 2. * deck::INSET, cx),
             Page::Crew => self.bots_crews(body, cx),
             Page::Schedule => self.bots_schedules(body, cx),
             Page::Inbox | Page::History => self.bots_jobs(body, needs, cx),
         };
-        root = root.child(body);
+        root = root.child(if state.page == Page::Team {
+            scrollbars::tracked_page_viewport(body, &state.team_scroll, cx)
+        } else {
+            scrollbars::page_viewport(body, cx)
+        });
         if let Some(change) = &state.pending {
             root = root.child(self.bot_confirm(change, cx));
         }

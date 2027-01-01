@@ -74,7 +74,7 @@ pub(super) fn content() -> Div {
 }
 
 pub(super) fn body(id: impl Into<ElementId>) -> Stateful<Div> {
-    content().id(id).overflow_y_scroll()
+    content().id(id)
 }
 
 pub(super) fn card() -> Div {

@@ -41,6 +41,59 @@ fn periods_stay_reachable_while_the_dashboard_scrolls(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn dashboard_scrollbar_stays_at_the_visible_edge_and_disappears_when_content_fits(
+    cx: &mut TestAppContext,
+) {
+    use crate::ui::layout::SidebarMode;
+    use gpui::{Modifiers, MouseButton, point, px, size};
+
+    let (view, cx, _) = fixture(cx);
+    view.update(cx, |w, _| w.layout.sidebar_mode = Some(SidebarMode::Full));
+    act(&view, cx, Act::Dashboard);
+    for width in [720., 1440.] {
+        cx.simulate_resize(size(px(width), px(670.)));
+        cx.run_until_parked();
+        let track = cx.debug_bounds("page-scrollbar").unwrap();
+        let body = cx.debug_bounds("tool-body").unwrap();
+        let header = cx.debug_bounds("tool-header").unwrap();
+        let period = cx.debug_bounds("obs-period-1").unwrap();
+        assert_eq!(track.right(), px(width));
+        assert_eq!(track.top(), body.top());
+        assert_eq!(track.bottom(), body.bottom());
+        if width == 720. {
+            assert!(body.right() > track.right());
+        }
+        let top = point(track.center().x, track.top() + px(2.));
+        let end = point(track.center().x, track.bottom() - px(1.));
+        cx.simulate_mouse_down(top, MouseButton::Left, Modifiers::none());
+        assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_some()));
+        cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_none()));
+        let monitor = cx.debug_bounds("observatory-monitor").unwrap();
+        assert!(monitor.bottom() <= track.bottom() && monitor.bottom() > track.top());
+        assert_eq!(header, cx.debug_bounds("tool-header").unwrap());
+        assert_eq!(period, cx.debug_bounds("obs-period-1").unwrap());
+        cx.simulate_click(top, Modifiers::none());
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("obs-filter-0")
+                .unwrap()
+                .is_contained_within(&body)
+        );
+    }
+    cx.simulate_resize(size(px(1440.), px(3200.)));
+    cx.run_until_parked();
+    let body = cx.debug_bounds("tool-body").unwrap();
+    assert!(cx.debug_bounds("observatory-monitor").unwrap().bottom() < body.bottom());
+    let edge = point(body.right() - px(5.), body.center().y);
+    cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::none());
+    assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_none()));
+    cx.simulate_mouse_up(edge, MouseButton::Left, Modifiers::none());
+}
+
+#[gpui::test]
 fn filter_popups_leave_charts_in_place_and_scroll_independently(cx: &mut TestAppContext) {
     use gpui::{Modifiers, ScrollDelta, ScrollWheelEvent, point, px, size};
     let (view, cx, _commands) = fixture(cx);

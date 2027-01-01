@@ -181,6 +181,28 @@ fn project_disclosure_survives_refresh_and_reordering_but_not_removal(cx: &mut T
 }
 
 #[gpui::test]
+fn new_session_scrollbar_stays_within_the_center_pane(cx: &mut TestAppContext) {
+    let (view, cx, _) = fixture(cx);
+    cx.simulate_resize(size(px(1200.), px(480.)));
+    act(&view, cx, Act::New);
+    let track = bounds(cx, "page-scrollbar");
+    let agent = bounds(cx, "launch-agent-codex");
+    let footer = bounds(cx, "sidebar-footer");
+    assert!(track.left() > agent.right() && track.top() > px(super::HEADER));
+    cx.simulate_click(
+        point(track.center().x, track.bottom() - px(2.)),
+        Modifiers::none(),
+    );
+    assert!(bounds(cx, "launch-agent-codex").top() < agent.top());
+    assert_eq!(bounds(cx, "sidebar-footer"), footer);
+    cx.simulate_click(
+        point(track.center().x, track.top() + px(2.)),
+        Modifiers::none(),
+    );
+    assert_eq!(bounds(cx, "launch-agent-codex"), agent);
+}
+
+#[gpui::test]
 fn project_scrollbar_reaches_the_last_project_without_resizing_the_sidebar(
     cx: &mut TestAppContext,
 ) {

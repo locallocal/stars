@@ -270,7 +270,7 @@ impl Workspace {
         let mut body =
             deck::body("observatory-page").child(self.obs_controls(r, content_width, compact, cx));
         let usage = self.obs_usage(r, cx);
-        let quotas = self.quota_list();
+        let quotas = self.quota_list(cx);
         body = if narrow {
             body.child(usage.flex_none()).child(
                 quotas
@@ -318,7 +318,8 @@ impl Workspace {
                     ),
             )
         };
-        page.child(body.child(self.resource_monitor(content_width, cx)))
+        let body = body.child(self.resource_monitor(content_width, cx));
+        page.child(scrollbars::page_viewport(body, cx))
             .into_any_element()
     }
 }

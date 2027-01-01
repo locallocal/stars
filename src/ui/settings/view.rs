@@ -209,7 +209,8 @@ impl Workspace {
             }
         };
         let mut header = row()
-            .w_full()
+            .debug_selector(|| "settings-header".into())
+            .w(px(w))
             .gap(px(12.))
             .h(px(if height < 620. { 60. } else { 78. }))
             .flex_shrink_0()
@@ -247,16 +248,11 @@ impl Workspace {
         if extensions {
             header = header.child(self.extension_imports(w, cx));
         }
-        let body = col()
-            .id((
-                "settings-body",
-                if hits { Page::ALL.len() } else { page as usize },
-            ))
-            .flex_1()
-            .w_full()
-            .min_h_0()
-            .overflow_y_scroll()
-            .when(extensions, |d| d.track_scroll(&self.extensions.scroll))
+        // Center the form independently so the scrollbar stays at the window edge.
+        let content = col()
+            .debug_selector(|| "settings-content".into())
+            .w(px(w))
+            .flex_none()
             .pt(px(if extensions {
                 14.
             } else if height < 660. {
@@ -284,6 +280,18 @@ impl Workspace {
                 )
             })
             .child(section_content.flex_shrink_0());
+        let body = col()
+            .id((
+                "settings-body",
+                if hits { Page::ALL.len() } else { page as usize },
+            ))
+            .items_center()
+            .child(content);
+        let body = if extensions {
+            scrollbars::tracked_page_viewport(body, &self.extensions.scroll, cx)
+        } else {
+            scrollbars::page_viewport(body, cx)
+        };
         let approval = extensions.then(|| self.extension_approval(cx)).flatten();
         if self.settings.resetting || self.settings.menu.is_some() || approval.is_some() {
             self.layout.logo.suspend();
@@ -295,14 +303,16 @@ impl Workspace {
             .relative()
             .child(self.settings_sidebar(side, cx))
             .child(
-                col().flex_1().min_w_0().h_full().items_center().child(
-                    col()
-                        .w(px(w))
-                        .h_full()
-                        .child(header)
-                        .when(extensions, |d| d.child(self.extension_toolbar(w, cx)))
-                        .child(body),
-                ),
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .items_center()
+                    .child(header)
+                    .when(extensions, |d| {
+                        d.child(self.extension_toolbar(w, cx).w(px(w)))
+                    })
+                    .child(body.w_full()),
             )
             .child(self.resize_handle(layout::Panel::Sidebar, side, cx))
             .children(approval)
