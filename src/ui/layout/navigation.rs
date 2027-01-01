@@ -8,6 +8,7 @@ const GROUP: f32 = 16.;
 pub(super) const ROW: f32 = 38.;
 pub(super) const SPACE: f32 = 3.;
 pub(super) const ICON: f32 = 17.;
+pub(super) const GLYPH_BUTTON: f32 = 27.;
 const NAV_BUTTON: &str = "nav-button";
 
 struct Hint {
@@ -68,7 +69,7 @@ impl Workspace {
             active,
         )
         .debug_selector(move || id.into())
-        .size(px(27.))
+        .size(px(GLYPH_BUTTON))
         .px_0()
         .justify_center()
         .when(active, |b| {
@@ -86,10 +87,16 @@ impl Workspace {
         cx: &Cx,
     ) -> Stateful<Div> {
         Sidebar::interactive(self.plain_button(id, act, cx), false)
-            .size(px(27.))
+            .size(px(GLYPH_BUTTON))
             .px_0()
             .justify_center()
             .child(Sidebar::symbol(symbol, false, 15.))
+    }
+
+    pub(super) fn settings_button(&self, cx: &Cx) -> Stateful<Div> {
+        self.nav_glyph("open-settings", "gear", settings::open(), cx)
+            .debug_selector(|| "open-settings".into())
+            .tooltip(hint("设置".ui_text(), Some(format!("{MOD},"))))
     }
 }
 
@@ -262,7 +269,11 @@ mod tests {
         for (width, control) in [
             (1280., "toggle-left"),
             (1280., "toggle-rail"),
+            (1280., "accounts"),
+            (1280., "open-settings"),
             (800., "toggle-rail"),
+            (800., "accounts"),
+            (800., "open-settings"),
             (800., "rail-session-7"),
         ] {
             cx.simulate_resize(size(px(width), px(880.)));
@@ -288,6 +299,10 @@ mod tests {
         assert!(before.bottom() <= px(480.));
         let cycle = cx.debug_bounds("cycle-sessions").unwrap();
         assert!(cycle.bottom() < before.top());
+        let accounts = cx.debug_bounds("accounts").unwrap();
+        let settings = cx.debug_bounds("open-settings").unwrap();
+        assert!(before.bottom() < accounts.top() && accounts.bottom() < settings.top());
+        assert!(settings.bottom() <= px(480.));
         cx.simulate_event(ScrollWheelEvent {
             position: point(px(26.), px(180.)),
             delta: ScrollDelta::Pixels(point(px(0.), px(-420.))),
@@ -296,6 +311,8 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(cx.debug_bounds("toggle-rail"), Some(before));
         assert_eq!(cx.debug_bounds("cycle-sessions"), Some(cycle));
+        assert_eq!(cx.debug_bounds("accounts"), Some(accounts));
+        assert_eq!(cx.debug_bounds("open-settings"), Some(settings));
         assert!(cx.debug_bounds("rail-session-7").unwrap().bottom() < cycle.top());
     }
 }

@@ -41,6 +41,8 @@ const MEMORY: usize = 10;
 const LEADING: f32 = if cfg!(target_os = "macos") { 82. } else { 12. };
 const INDICATOR: f32 = 14.;
 const MODEL_ICONS: f32 = INDICATOR + 14. + 2. * 6.;
+const TOOL_GAP: f32 = 6.;
+const TOOL_INSET: f32 = 12.;
 
 struct HeaderFit {
     model: Pixels,
@@ -53,10 +55,11 @@ struct HeaderFit {
 }
 
 impl HeaderFit {
-    fn new(width: Pixels, compact: bool) -> Self {
+    fn new(width: Pixels, compact: bool, show_settings: bool) -> Self {
         let cells = |n| Role::Number.width_for(n);
         let left = px(LEADING + 68.) + Role::Body.width_for(6);
-        let mut right = px(105.); // Three glyphs, two gaps and an edge inset.
+        let tools = if show_settings { 3. } else { 2. };
+        let mut right = px(TOOL_INSET + tools * navigation::GLYPH_BUTTON + (tools - 1.) * TOOL_GAP);
         let detailed = width >= px(950.);
         let desired = if detailed {
             (Role::Body.width_for(18) + px(MODEL_ICONS)).clamp(px(182.), px(238.))
@@ -136,7 +139,10 @@ impl Workspace {
         let rate = m
             .and_then(|m| m.tps)
             .map_or("—".into(), |v| format!("{v:.1}"));
-        let fit = HeaderFit::new(px(width), self.layout.compact);
+        let immersive = self.layout.immersive();
+        // The previous sidebar stays mounted until its closing slide finishes.
+        let show_settings = immersive && !self.layout.sliding();
+        let fit = HeaderFit::new(px(width), self.layout.compact, show_settings);
         let host = current.and_then(|s| self.hosts.name(s.id));
         let caption = if fit.detailed {
             let account = host.unwrap_or_else(|| {
@@ -161,7 +167,6 @@ impl Workspace {
         } else {
             agent.to_string()
         };
-        let immersive = self.layout.immersive();
         let side_action = if immersive {
             "展开侧栏"
         } else {
@@ -270,8 +275,8 @@ impl Workspace {
             .flex_1()
             .min_w_0()
             .justify_end()
-            .gap(px(6.))
-            .pr(px(12.))
+            .gap(px(TOOL_GAP))
+            .pr(px(TOOL_INSET))
             .when(fit.health, |r| {
                 r.pl(px(12.))
                     .child(counter(format!("CPU {cpu:>3.0}%"), SUB, CPU))
@@ -284,11 +289,7 @@ impl Workspace {
                         BLUE,
                     ))
             })
-            .child(
-                self.nav_glyph("open-settings", "gear", settings::open(), cx)
-                    .debug_selector(|| "open-settings".into())
-                    .tooltip(navigation::hint("设置".ui_text(), Some(format!("{MOD},")))),
-            )
+            .when(show_settings, |r| r.child(self.settings_button(cx)))
             .child(self.nav_glyph("help", "info", Act::Modal(Dialog::Info), cx))
             .child(if self.on_workspace() {
                 self.nav_glyph("toggle-right", "drawer", Act::ToggleDrawer, cx)

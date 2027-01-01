@@ -1,6 +1,6 @@
 use super::SidebarMode;
 use crate::ui::{
-    Act, Cmd, Deck, Frame, InspectorTab, settings,
+    Act, Cmd, Deck, Dialog, Frame, InspectorTab, settings,
     tests::{act, fixture},
 };
 use gpui::{
@@ -188,22 +188,63 @@ fn narrow_tools_scroll_separately_and_keep_the_sidebar_reachable(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn narrow_footer_preserves_the_three_buttons_at_maximum_font_size(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    resize(cx, 1440.);
+    drag(cx, LEFT, -60.);
+    view.update(cx, |w, cx| {
+        w.change_prefs(cx, |p| p.ui_size = crate::ui::typography::MAX_SIZE)
+    });
+    cx.run_until_parked();
+    assert_eq!(bounds(cx, LEFT).center().x, px(200.));
+    let footer = bounds(cx, "sidebar-footer");
+    let side = px(super::navigation::GLYPH_BUTTON);
+    let mut previous = bounds(cx, "cycle-sessions");
+    assert!(previous.size.width >= side);
+    // The label takes all remaining space when the keycap is omitted.
+    assert!(previous.right() - bounds(cx, "cycle-label").right() < px(10.));
+    for name in ["toggle-rail", "accounts", "open-settings"] {
+        let button = bounds(cx, name);
+        assert_eq!(button.size, size(side, side), "{name}");
+        assert!(button.is_contained_within(&footer));
+        assert!(previous.right() < button.left());
+        previous = button;
+    }
+    click(cx, "accounts");
+    assert!(view.read_with(cx, |w, _| matches!(w.dialog.active, Some(Dialog::Profiles))));
+}
+
+#[gpui::test]
 fn switches_are_independent_and_immersive_mode_survives_settings(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
     resize(cx, 1440.);
     drag(cx, LEFT, 78.);
     let expanded = sidebar(cx);
+    assert!(bounds(cx, "cycle-shortcut").is_contained_within(&bounds(cx, "cycle-sessions")));
     let drawer = bounds(cx, RIGHT);
     let full = view.read_with(cx, |w, _| w.terminal.bounds.get());
     click(cx, "toggle-rail");
     let rail = view.read_with(cx, |w, _| w.terminal.bounds.get());
     assert_eq!(full.left() - rail.left(), px(338. - super::RAIL));
-    assert!(bounds(cx, "toggle-rail").right() <= px(super::RAIL));
+    let mut previous = bounds(cx, "cycle-sessions");
+    for name in ["toggle-rail", "accounts", "open-settings"] {
+        let button = bounds(cx, name);
+        assert!(button.right() <= px(super::RAIL));
+        assert_eq!(button.size, previous.size);
+        assert!(previous.bottom() < button.top());
+        previous = button;
+    }
+    click(cx, "accounts");
+    assert!(view.read_with(cx, |w, _| matches!(w.dialog.active, Some(Dialog::Profiles))));
+    act(&view, cx, Act::Dismiss);
     click(cx, "toggle-left");
     let immersive = view.read_with(cx, |w, _| w.terminal.bounds.get());
     assert_eq!(rail.left() - immersive.left(), px(super::RAIL));
     assert_eq!(bounds(cx, RIGHT), drawer);
-    act(&view, cx, settings::open());
+    assert!(view.read_with(cx, |w, _| w.layout.immersive()));
+    assert!(bounds(cx, "open-settings").is_contained_within(&bounds(cx, "telemetry-tools")));
+    click(cx, "open-settings");
+    assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Settings));
     assert_eq!(sidebar(cx), expanded);
     cx.simulate_keystrokes("escape");
     assert!(view.read_with(cx, |w, _| w.layout.immersive()));

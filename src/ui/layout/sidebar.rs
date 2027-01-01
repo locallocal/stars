@@ -1,10 +1,12 @@
 use super::activity::Signal;
-use super::navigation::{GAP, ICON, INSET, ROW, SPACE};
+use super::navigation::{GAP, GLYPH_BUTTON, ICON, INSET, ROW, SPACE};
 use super::*;
 use crate::extensions::themes::NAV_ACCENT;
 use crate::ui::settings::shortcuts::Binding;
+use unicode_width::UnicodeWidthStr;
 
 const RAIL_ROW: f32 = 45.;
+const FOOTER_GAP: f32 = 5.;
 
 fn session_action(s: &Session) -> Act {
     if s.pid.is_none() && s.metrics.transcript.is_some() {
@@ -48,23 +50,31 @@ impl Workspace {
                 .ui_text(),
                 None,
             ));
+        let controls = [
+            switch,
+            self.nav_glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)
+                .debug_selector(|| "accounts".into())
+                .tooltip(navigation::hint("账号与配额".ui_text(), None)),
+            self.settings_button(cx),
+        ];
         let cycle = self.shortcut_label(Binding::Cycle);
         if !wide {
-            // Keep expansion and cycling reachable even when the sessions scroll.
+            // Keep all four controls outside the scrollable session list.
             let footer = col()
+                .debug_selector(|| "sidebar-footer".into())
                 .items_center()
                 .flex_none()
                 .border_t_1()
                 .border_color(rgb(BORDER))
                 .pt(px(6.))
                 .pb(px(12.))
-                .gap(px(5.))
+                .gap(px(FOOTER_GAP))
                 .child(
                     self.nav_glyph("run-rail", "activity", Act::Cycle, cx)
                         .debug_selector(|| "cycle-sessions".into())
                         .tooltip(navigation::hint("切换活跃会话".ui_text(), Some(cycle))),
                 )
-                .child(switch);
+                .children(controls);
             return col()
                 .w(px(width))
                 .h_full()
@@ -125,33 +135,11 @@ impl Workspace {
                 .child(projects.flex_shrink_0())
                 .into_any_element()
         };
-        let running = Sidebar::interactive(
-            Sidebar::control(self.plain_button("cycle", Act::Cycle, cx)),
-            false,
-        )
-        .debug_selector(|| "cycle-sessions".into())
-        .tooltip(navigation::hint(
-            "切换活跃会话".ui_text(),
-            Some(cycle.clone()),
-        ))
-        .flex_1()
-        .pr(px(5.))
-        .child(
-            row()
-                .w(px(ICON))
-                .flex_shrink_0()
-                .justify_center()
-                .child(dot(if active > 0 { GREEN } else { MUTED })),
-        )
-        .child(fitted_label(tr!("{0} 个运行中", active), SUB, Role::Number));
+        let running_width =
+            width - 2. * INSET - 1. - controls.len() as f32 * (GLYPH_BUTTON + FOOTER_GAP);
         sidebar
             .frame(false, self.background_options())
-            .child(
-                sidebar.brand("工作区", &self.layout.logo).child(
-                    self.nav_glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)
-                        .tooltip(navigation::hint("账号与配额".ui_text(), None)),
-                ),
-            )
+            .child(sidebar.brand("工作区", &self.layout.logo))
             .child(sidebar.with_shortcut(search, self.shortcut_label(Binding::Jump)))
             .child(content)
             .child(
@@ -160,10 +148,51 @@ impl Workspace {
                     .h(px(ROW))
                     .w_full()
                     .flex_none()
-                    .gap(px(5.))
-                    .child(sidebar.with_shortcut(running, cycle))
-                    .child(switch),
+                    .gap(px(FOOTER_GAP))
+                    .child(self.running_button(active, running_width, cycle, cx))
+                    .children(controls),
             )
+    }
+
+    fn running_button(
+        &self,
+        active: usize,
+        width: f32,
+        shortcut: String,
+        cx: &Cx,
+    ) -> Stateful<Div> {
+        // Leave room for the localized count before showing the keycap.
+        // On narrow sidebars keep the number and put the full status in the hint.
+        const GAP: f32 = 6.;
+        const PAD: f32 = 5.;
+        let available = px(width - 2. * PAD - 6. - GAP); // status dot
+        let status = tr!("{0} 个运行中", active);
+        let label_width = Role::Number.width_for(status.width());
+        let key_width = Role::Key.width_for(shortcut.width()) + px(12. + GAP);
+        let action = "切换活跃会话".ui_text();
+        let (text, hint) = if available >= label_width {
+            (status, action)
+        } else {
+            (active.to_string(), format!("{action} · {status}").into())
+        };
+        Sidebar::interactive(
+            Sidebar::control(self.plain_button("cycle", Act::Cycle, cx)),
+            false,
+        )
+        .debug_selector(|| "cycle-sessions".into())
+        .tooltip(navigation::hint(hint, Some(shortcut.clone())))
+        .flex_1()
+        .px(px(PAD))
+        .gap(px(GAP))
+        .child(dot(if active > 0 { GREEN } else { MUTED }))
+        .child(fitted_label(text, SUB, Role::Number).debug_selector(|| "cycle-label".into()))
+        .when(available >= label_width + key_width, |d| {
+            d.child(
+                keycap(shortcut)
+                    .debug_selector(|| "cycle-shortcut".into())
+                    .flex_none(),
+            )
+        })
     }
 
     fn rail_list(&mut self, cx: &Cx) -> gpui::List {
@@ -247,15 +276,6 @@ impl Workspace {
                         "打开项目".ui_text(),
                         Some(self.shortcut_label(Binding::Open)),
                     )),
-            )
-            .child(
-                self.nav_glyph(
-                    "stars-accounts",
-                    "profile",
-                    Act::Modal(Dialog::Profiles),
-                    cx,
-                )
-                .tooltip(navigation::hint("账号与配额".ui_text(), None)),
             )
             .child(
                 self.nav_glyph("diff-rail", "diff", Act::Tab(InspectorTab::Diff), cx)

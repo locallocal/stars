@@ -44,6 +44,8 @@ The title bar and the bottom of the sidebar use the same icon. Choose the button
 - **Title bar** — Hide the entire sidebar in immersive mode. Click again to restore the full sidebar at its saved width. The default shortcut is `⌘\` on macOS or `Ctrl+\` on Windows and Linux. Change it under **Settings → Keyboard shortcuts → Toggle immersive mode**.
 - **Bottom of the sidebar** — Switch between the full sidebar and a 56 px icon rail. Click an agent icon to switch sessions while keeping the rail in place.
 
+**Accounts & quotas** and **Settings** stay at the bottom of the sidebar. They sit to the right of the sidebar switch in the full sidebar and below it in the icon rail.
+
 In immersive mode, hover over or click a colored strip at the left edge to open **Session overview**. Cyan marks running, thinking or streaming sessions. Amber flags a request for input, a failure or a suggested handoff. Green marks idle sessions and completed tasks. Only sessions with a live process appear in the list. When all processes have exited, the strips disappear.
 
 Select a session to switch without leaving immersive mode. Move the pointer away or press **Esc** to dismiss the list. Choose **Expand sidebar** to restore the full sidebar.
@@ -71,7 +73,7 @@ After restarting Stars, previous sessions appear as sleeping entries. Open one t
 
 ## Desktop settings
 
-Use the gear icon at the top right, **⌘,** on macOS or **Ctrl+,** on other desktops. Search by setting or agent name with **⌘F** or **Ctrl+F**. Arrow keys and Enter select a result. Esc closes the picker or search before returning to the workspace.
+Click the gear at the bottom of the sidebar. In immersive mode, the gear moves to the top right of the window. You can also press **⌘,** on macOS or **Ctrl+,** on other desktops. Search by setting or agent name with **⌘F** or **Ctrl+F**. Arrow keys and Enter select a result. Esc closes the picker or search before returning to the workspace.
 
 ![General settings in Stars with theme previews and separate interface and terminal fonts](images/settings.png)
 
