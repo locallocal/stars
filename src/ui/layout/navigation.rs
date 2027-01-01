@@ -9,7 +9,7 @@ pub(super) const ROW: f32 = 38.;
 pub(super) const SPACE: f32 = 3.;
 pub(super) const ICON: f32 = 17.;
 pub(super) const GLYPH_BUTTON: f32 = 27.;
-const NAV_BUTTON: &str = "nav-button";
+pub(super) const NAV_BUTTON: &str = "nav-button";
 
 struct Hint {
     title: SharedString,

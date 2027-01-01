@@ -154,6 +154,11 @@ impl Workspace {
         self.library.replace(sessions);
         self.sync_children(cx);
         self.panes.retain(&self.library.items);
+        if !self.layout.collapsed_projects.is_empty() && self.roots != roots {
+            self.layout
+                .collapsed_projects
+                .retain(|root| roots.contains(root));
+        }
         self.roots = roots;
         let removed = self
             .project
