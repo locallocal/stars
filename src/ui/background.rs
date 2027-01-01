@@ -180,7 +180,7 @@ impl Handle {
 }
 
 impl Render for Desktop {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .relative()
             .size_full()
@@ -194,6 +194,7 @@ impl Render for Desktop {
                 AnyView::from(self.workspace.clone())
                     .cached(StyleRefinement::default().size_full()),
             )
+            .child(self.workspace.read(cx).layout.logo.layer(cx.entity_id()))
     }
 }
 
@@ -227,10 +228,10 @@ impl Render for Backdrop {
     }
 }
 
-// GPUI's display link pauses for occluded macOS windows. A single pending
-// callback per window coalesces input redraws and stops when it loses focus.
+// GPUI's display link pauses for occluded macOS windows. Each layer keeps
+// at most one pending callback and stops when the window loses focus.
 #[derive(Default)]
-struct Clock {
+pub(super) struct Clock {
     seconds: f64,
     last: Option<Instant>,
     due: Rc<Cell<Option<Instant>>>,
@@ -242,7 +243,13 @@ impl Clock {
         *self = Self::default();
     }
 
-    fn sample(&mut self, animate: bool, interval: Duration, window: &Window, id: EntityId) -> f32 {
+    pub(super) fn sample(
+        &mut self,
+        animate: bool,
+        interval: Duration,
+        window: &Window,
+        id: EntityId,
+    ) -> f32 {
         if animate {
             let now = Instant::now();
             if let Some(last) = self.last.replace(now) {

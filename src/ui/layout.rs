@@ -2,6 +2,7 @@
 mod activity;
 mod connections;
 mod header;
+mod logo;
 mod motion_preference;
 mod navigation;
 mod peek;
@@ -44,6 +45,7 @@ pub(super) struct State {
     resize: Option<resize::Resize>,
     pub(super) scrollbar: Option<scrollbars::Drag>,
     motion: activity::Motion,
+    pub(super) logo: logo::Logo,
     pub(super) host_bounds: Option<[f64; 4]>,
 }
 
@@ -72,14 +74,16 @@ impl Render for Workspace {
         let width = f32::from(viewport.width);
         let height = f32::from(viewport.height);
         let allow_motion = !satellite
-            && self.deck != Some(Deck::Settings)
             && window.is_window_active()
             && !self.system_reduced_motion()
             && !self.background_options().reduced_motion;
-        if !allow_motion {
+        if !allow_motion || self.deck == Some(Deck::Settings) {
             self.layout.slide = None;
         }
         let columns = self.layout.measure(width);
+        self.layout
+            .logo
+            .begin_frame(allow_motion && !self.layout.sliding() && self.dialog.active.is_none());
         if self.layout.sliding() {
             window.request_animation_frame();
         }

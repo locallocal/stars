@@ -29,6 +29,38 @@ pub(super) fn icon(name: &'static str, color: u32, n: f32) -> Svg {
         .flex_shrink_0()
         .text_color(rgb(color))
 }
+
+/// Keep a fixed SVG raster in the atlas while the GPU scales the visible sprite.
+pub(super) fn paint_mask(
+    window: &mut Window,
+    cx: &App,
+    name: &'static str,
+    target: Bounds<Pixels>,
+    raster: Size<Pixels>,
+    ink: Hsla,
+) {
+    // GPUI culls against the untransformed raster. Anchor it on a visible,
+    // pixel-aligned point and order the layer by the final visible size.
+    let visible = window.content_mask().bounds.intersect(&target);
+    if visible.is_empty() {
+        return;
+    }
+    let scale = window.scale_factor();
+    let bounds = Bounds::centered_at(visible.center(), raster);
+    let origin = bounds.origin.scale(scale).map(|p| p.round())
+        + point(raster.width * 0.5, raster.height * 0.5).scale(scale);
+    let transform = TransformationMatrix::unit()
+        .translate(target.center().scale(scale))
+        .scale(size(
+            target.size.width / raster.width,
+            target.size.height / raster.height,
+        ))
+        .translate(Point::default() - origin);
+    window.paint_layer(visible, |window| {
+        let _ = window.paint_svg(bounds, name.into(), transform, ink, cx);
+    });
+}
+
 impl Preset {
     /// GPUI's svg() paints an alpha mask. Only the two monochrome marks use it.
     /// img() keeps the original gradients and brand colors across themes.

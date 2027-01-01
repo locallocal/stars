@@ -149,30 +149,14 @@ impl Scene<'_> {
         } else {
             (48., 48.)
         };
-        // GPUI culls sprites against the untransformed raster. Anchor it on
-        // a visible, pixel-aligned point and order the layer by its final size.
-        let target = Bounds::centered_at(center, size(px(width), px(height)));
-        let visible = self.window.content_mask().bounds.intersect(&target);
-        if visible.is_empty() {
-            return;
-        }
-        let scale = self.window.scale_factor();
-        let bounds = Bounds::centered_at(visible.center(), size(px(w), px(h)));
-        let origin = bounds.origin.scale(scale).map(|p| p.round())
-            + point(px(w * 0.5), px(h * 0.5)).scale(scale);
-        let transform = TransformationMatrix::unit()
-            .translate(center.scale(scale))
-            .scale(size(width / w, height / h))
-            .translate(Point::default() - origin);
-        self.window.paint_layer(visible, |window| {
-            let _ = window.paint_svg(
-                bounds,
-                name.into(),
-                transform,
-                ink.opacity(alpha * self.opacity),
-                self.cx,
-            );
-        });
+        components::paint_mask(
+            self.window,
+            self.cx,
+            name,
+            Bounds::centered_at(center, size(px(width), px(height))),
+            size(px(w), px(h)),
+            ink.opacity(alpha * self.opacity),
+        );
     }
 
     fn glow(&mut self, center: Point<Pixels>, radius: f32, ink: Hsla, alpha: f32) {
