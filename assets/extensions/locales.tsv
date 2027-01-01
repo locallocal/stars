@@ -46,6 +46,10 @@
 未检测到	Non détecté	Not found	未検出	없음	Nicht gefunden
 STARS_BIN_* 环境变量指定的路径无效。请检查变量或手动选择程序。	Le chemin défini dans STARS_BIN_* est invalide. Vérifiez la variable ou choisissez un programme.	The path set by STARS_BIN_* is invalid. Check the environment variable or choose a program.	環境変数 STARS_BIN_* のパスが無効です。変数を確認するか、プログラムを選択してください。	STARS_BIN_* 환경 변수의 경로가 잘못되었습니다. 변수를 확인하거나 프로그램을 선택하세요.	Der Pfad aus STARS_BIN_* ist ungültig. Prüfe die Umgebungsvariable oder wähle ein Programm aus.
 路径无效	Chemin invalide	Invalid path	無効なパス	잘못된 경로	Ungültiger Pfad
+国际版	International	Global	国際版	글로벌	International
+国内版	Chine	China	中国版	중국	China
+指定路径	Chemin défini	Custom path	指定パス	지정 경로	Eigener Pfad
+启动时优先使用国际版 CLI，国际版不可用时自动使用国内版。	Stars lance la CLI internationale en priorité et utilise automatiquement la version chinoise si nécessaire.	Stars prefers the global CLI and automatically uses the China edition if the global CLI is unavailable.	起動時は国際版 CLI を優先し、利用できない場合は自動的に中国版を使用します。	실행 시 글로벌 CLI를 우선 사용하며, 사용할 수 없으면 중국 버전으로 자동 전환합니다.	Stars bevorzugt die internationale CLI und wechselt automatisch zur chinesischen Version, wenn die internationale CLI nicht verfügbar ist.
 仅桌面版	Appli seule	Desktop only	デスクトップ版のみ	데스크톱 전용	Nur Desktop-App
 已检测到桌面应用。请单独安装 CLI 后重新检测，或选择已安装的 CLI 程序。	Application de bureau détectée. Installez la CLI séparément et relancez la détection, ou sélectionnez une CLI déjà installée.	Desktop app detected. Install the CLI separately and scan again, or select an installed CLI.	デスクトップアプリを検出しました。CLI を別途インストールして再検出するか、インストール済みの CLI を選択してください。	데스크톱 앱을 감지했습니다. CLI를 별도로 설치한 후 다시 검색하거나 설치된 CLI를 선택하세요.	Desktop-App erkannt. Installiere die CLI separat und suche erneut, oder wähle eine bereits installierte CLI aus.
 已检测到	Détecté	Detected	検出済み	감지됨	Erkannt
@@ -749,7 +753,7 @@ Stars 数据目录	Dossier de données de Stars	Stars data folder	Stars デー�
 终端 ↔ 对话	Terminal ↔ Discussion	Terminal ↔ Chat	端末 ↔ チャット	터미널 ↔ 채팅	Terminal ↔ Chat
 启动 {0}	Démarrer {0}	Start {0}	{0} を起動	{0} 시작	{0} starten
 打开 {0}	Ouvrir {0}	Open {0}	{0} を開く	{0} 열기	{0} öffnen
-已检测到 {0} / 10	Détectés : {0} / 10	{0} / 10 detected	{0} / 10 を検出	{0} / 10 감지됨	{0} / 10 erkannt
+已检测到 {0} / {1}	Détectés : {0} / {1}	{0} / {1} detected	{0} / {1} を検出	{0} / {1} 감지됨	{0} / {1} erkannt
 选择一个本地目录，开始并行使用 CLI Agent	Choisissez un dossier local pour lancer plusieurs agents CLI en parallèle.	Choose a local folder to run CLI agents in parallel.	ローカルフォルダを選択して CLI エージェントを並列実行します。	로컬 폴더를 선택해 CLI 에이전트를 병렬로 실행하세요.	Einen lokalen Ordner wählen, um CLI-Agenten parallel auszuführen.
 此行不在最新 Diff 中，可在批注历史查看原文	Cette ligne ne figure plus dans le diff. Consultez l’historique des annotations pour retrouver le texte d’origine.	This line is no longer in the diff. Check note history for the original text.	最新の差分にこの行はありません。元の内容は注釈履歴で確認できます。	최신 차이에서 이 줄을 찾을 수 없습니다. 메모 기록에서 원문을 확인하세요.	Diese Zeile fehlt im aktuellen Diff. Der Originaltext steht im Notizverlauf.
 请先在当前工作树启动或选择一个 Agent 会话	Lancez ou sélectionnez d’abord une session d’agent dans le worktree actuel.	Start or select an agent session in the current worktree first.	現在の作業ツリーでエージェントのセッションを開始または選択してください。	먼저 현재 워크트리에서 에이전트 세션을 시작하거나 선택하세요.	Im aktuellen Worktree zuerst eine Agentensitzung starten oder auswählen.

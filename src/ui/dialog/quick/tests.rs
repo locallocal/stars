@@ -10,7 +10,14 @@ fn command_aliases_keep_the_same_agent_in_quick_launch_and_jump(cx: &mut TestApp
     view.update(cx, |w, _| {
         w.launcher.available = vec!["kimi", "qoder", "agy"]
     });
-    for (query, id) in [("KiMi-CoDe", "kimi"), ("QoderCLI", "qoder"), ("agy", "agy")] {
+    for (query, id) in [
+        ("KiMi-CoDe", "kimi"),
+        ("QoderCLI", "qoder"),
+        ("qodercn", "qoder"),
+        ("qoderclicn", "qoder"),
+        ("qoder-cn", "qoder"),
+        ("agy", "agy"),
+    ] {
         cx.simulate_keystrokes("alt-space");
         cx.simulate_input(query);
         view.read_with(cx, |w, _| {

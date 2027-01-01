@@ -95,6 +95,7 @@ fn detection_refresh_replaces_auto_paths_and_keeps_manual_failures_explicit(
             resolved: [("kimi", PathBuf::from(&path))].into(),
             desktop_only: vec!["agy", "qoder"],
             invalid_env: vec!["grok"],
+            ..Default::default()
         },
     );
     cx.update(|window, app| view.update(app, |w, cx| w.update(detected, window, cx)));
@@ -132,6 +133,7 @@ fn detection_refresh_replaces_auto_paths_and_keeps_manual_failures_explicit(
             resolved: [("agy", PathBuf::from("/bin/agy"))].into(),
             desktop_only: vec!["kimi"],
             invalid_env: vec![],
+            ..Default::default()
         },
     );
     cx.update(|window, app| view.update(app, |w, cx| w.update(refreshed, window, cx)));

@@ -74,7 +74,50 @@ impl State {
             .map(PathBuf::as_path)
     }
 
+    pub(super) fn qoder_choice(&self, id: &'static str) -> Option<&'static str> {
+        if id != "qoder" || self.status(id) != ProgramStatus::Ready {
+            return None;
+        }
+        let editions = &self.discovery.qoder;
+        if editions.custom {
+            Some("指定路径")
+        } else if editions.global.is_some() {
+            Some("国际版")
+        } else if editions.cn.is_some() {
+            Some("国内版")
+        } else {
+            None
+        }
+    }
+
+    pub(super) fn qoder_editions(&self) -> [(&'static str, ProgramStatus, Option<&Path>); 2] {
+        let editions = &self.discovery.qoder;
+        [
+            (
+                "国际版",
+                editions.global.as_deref(),
+                editions.global_desktop,
+            ),
+            ("国内版", editions.cn.as_deref(), editions.cn_desktop),
+        ]
+        .map(|(title, path, desktop)| {
+            let status = if path.is_some() {
+                ProgramStatus::Ready
+            } else if desktop {
+                ProgramStatus::DesktopOnly
+            } else {
+                ProgramStatus::Missing
+            };
+            (title, status, path)
+        })
+    }
+
     pub(super) fn program_hint(&self, id: &'static str) -> SharedString {
+        if let Some(edition) = self.qoder_choice(id)
+            && let Some(path) = self.path(id)
+        {
+            return format!("{} · {}", edition.ui_text(), path.display()).into();
+        }
         match (self.status(id), self.path(id)) {
             (ProgramStatus::Ready, Some(path)) => path.to_string_lossy().into_owned().into(),
             (status, _) => status
@@ -370,12 +413,13 @@ impl Workspace {
                         .when(px(w) > Role::Body.width_for(21) + px(102.), |d| {
                             d.child(label(
                                 tr!(
-                                    "已检测到 {0} / 10",
+                                    "已检测到 {0} / {1}",
                                     self.launcher
                                         .available
                                         .iter()
                                         .filter(|&&a| a != "shell")
-                                        .count()
+                                        .count(),
+                                    AGENTS.len()
                                 ),
                                 MUTED,
                                 Role::Caption,
@@ -429,6 +473,10 @@ impl Workspace {
                                 Role::Body
                             },
                         ))
+                        .when_some(
+                            self.launcher.qoder_choice(p.id).filter(|_| wide),
+                            |d, edition| d.child(tag(edition)),
+                        )
                         .when_else(
                             !ready && wide && px(w) >= Role::Body.width_for(31) + px(150.),
                             |d| {

@@ -101,8 +101,10 @@ Stars 通过独立 PTY 启动用户安装的可执行程序。登录、模型请
 | Antigravity | `agy` | Codex | `codex` |
 | Claude Code | `claude` | Kimi Code | `kimi` 或 `kimi-code` |
 | Grok | `grok` | MiniMax Code | `mcode` |
-| ZCode | `zcode` | Qoder | `qoder` 或 `qodercli` |
+| ZCode | `zcode` | Qoder | [国际版](https://docs.qoder.com/cli/installation) `qoder` 或 `qodercli`<br>[国内版](https://docs.qoder.cn/cli/installation) `qodercn`、`qoderclicn` 或 `qoder-cn` |
 | TRAE CLI | `traecli` | Pi | `pi` |
+
+Qoder 的两个版本共用一个入口。Stars 同时检测两版，优先使用国际版，国际版不可用时自动选择国内版。手动选择的程序或 `STARS_BIN_QODER` 会覆盖自动选择。要恢复自动选择，请点击「重置路径」，并清除已设置的 `STARS_BIN_QODER`。
 
 桌面端和移动端共用一套内置图标，详见 [Agent 图标与官方来源](agent-icons.md)。
 

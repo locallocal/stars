@@ -1,6 +1,6 @@
 //! One search plan per refresh or PTY launch. No shell startup files, agents
 //! or installers are executed during discovery.
-use super::{Preset, SHELL, programs};
+use super::{Preset, QODER_CN_START, QODER_COMMANDS, SHELL, programs};
 use std::{
     collections::HashMap,
     env,
@@ -12,7 +12,23 @@ mod paths;
 mod tests;
 
 #[derive(Debug, Default)]
+pub struct QoderEditions {
+    pub global: Option<PathBuf>,
+    pub cn: Option<PathBuf>,
+    pub global_desktop: bool,
+    pub cn_desktop: bool,
+    pub custom: bool,
+}
+
+impl QoderEditions {
+    fn preferred(&self) -> Option<&PathBuf> {
+        self.global.as_ref().or(self.cn.as_ref())
+    }
+}
+
+#[derive(Debug, Default)]
 pub struct Discovery {
+    pub qoder: QoderEditions,
     pub resolved: HashMap<&'static str, PathBuf>,
     pub desktop_only: Vec<&'static str>,
     pub invalid_env: Vec<&'static str>,
@@ -80,16 +96,32 @@ impl SearchPath {
     }
 
     pub fn detect(&self, configured: &HashMap<String, PathBuf>) -> Discovery {
-        let mut result = Discovery::default();
+        let mut result = Discovery {
+            qoder: self.qoder_editions(),
+            ..Default::default()
+        };
         for preset in programs() {
             let id = preset.id;
             let saved = configured.get(id).map(PathBuf::as_path);
-            if let Some(path) = self.resolve(id, saved) {
+            let explicit = Self::override_path(id, saved);
+            if id == "qoder" {
+                result.qoder.custom = explicit.is_some();
+            }
+            let path = match explicit {
+                Some(path) => executable(&path).then_some(path),
+                None if id == "qoder" => result.qoder.preferred().cloned(),
+                None => self.find(preset),
+            };
+            if let Some(path) = path {
                 result.resolved.insert(id, path);
             } else if saved.is_none() {
+                let desktop = match id {
+                    "qoder" => result.qoder.global_desktop || result.qoder.cn_desktop,
+                    _ => self.has_desktop(id),
+                };
                 if env::var_os(override_key(id)).is_some() {
                     result.invalid_env.push(id);
-                } else if self.has_desktop(id) {
+                } else if desktop {
                     result.desktop_only.push(id);
                 }
             }
@@ -97,15 +129,25 @@ impl SearchPath {
         result
     }
 
+    fn override_path(id: &str, configured: Option<&Path>) -> Option<PathBuf> {
+        configured
+            .map(Path::to_owned)
+            .or_else(|| env::var_os(override_key(id)).map(PathBuf::from))
+    }
+
     pub fn resolve(&self, id: &str, configured: Option<&Path>) -> Option<PathBuf> {
         let preset = programs().find(|preset| preset.id == id)?;
-        // Explicit selections are authoritative. A missing override must not
-        // silently run a different installation with the user's credentials.
-        if let Some(path) = configured {
-            return executable(path).then(|| path.to_owned());
-        }
-        if let Some(path) = env::var_os(override_key(id)).map(PathBuf::from) {
+        // A missing explicit override must not select another installation.
+        if let Some(path) = Self::override_path(id, configured) {
             return executable(&path).then_some(path);
+        }
+        self.find(preset)
+    }
+
+    fn find(&self, preset: &Preset) -> Option<PathBuf> {
+        let id = preset.id;
+        if id == "qoder" {
+            return self.qoder_editions().preferred().cloned();
         }
         if id == SHELL.id {
             #[cfg(unix)]
@@ -116,21 +158,43 @@ impl SearchPath {
             let path = PathBuf::from(shell);
             return executable(&path).then_some(path);
         }
-        self.find(preset)
+        self.find_commands(id, preset.commands())
     }
 
-    fn find(&self, preset: &Preset) -> Option<PathBuf> {
-        let extra = self.private.get(preset.id).into_iter().flatten();
+    // Scan both even when the first succeeds. An international CLI outside
+    // PATH still takes priority over a CN command earlier in PATH.
+    fn qoder_editions(&self) -> QoderEditions {
+        let (global, cn) = QODER_COMMANDS.split_at(QODER_CN_START);
+        QoderEditions {
+            global: self.find_commands("qoder", global),
+            cn: self.find_commands("qodercn", cn),
+            global_desktop: self.has_desktop("qoder"),
+            cn_desktop: self.has_desktop("qodercn"),
+            custom: false,
+        }
+    }
+
+    fn find_commands(&self, id: &str, commands: &[&str]) -> Option<PathBuf> {
+        let extra = self.private.get(id).into_iter().flatten();
         for dir in self.dirs.iter().chain(extra) {
-            if let Some(path) = self.find_in(dir, preset) {
+            if let Some(path) = self.find_in(dir, id, commands) {
                 return Some(path);
+            }
+        }
+        if matches!(id, "qoder" | "qodercn") {
+            for bin in self.private.get(id).into_iter().flatten() {
+                for name in commands {
+                    if let Some(path) = self.qoder_install(id, bin, name) {
+                        return Some(path);
+                    }
+                }
             }
         }
         if self.platform == Platform::Mac {
             for root in &self.apps {
-                for relative in mac_helpers(preset.id) {
+                for relative in mac_helpers(id) {
                     let path = root.join(relative);
-                    if self.auto_candidate(preset.id, &path) {
+                    if self.auto_candidate(id, &path) {
                         return Some(path);
                     }
                 }
@@ -139,17 +203,47 @@ impl SearchPath {
         None
     }
 
-    fn find_in(&self, dir: &Path, preset: &Preset) -> Option<PathBuf> {
-        for name in preset.commands() {
+    // Desktop-managed installs can have no PATH shim. Use only the installer's
+    // active version, never an arbitrary executable left behind by an update.
+    fn qoder_install(&self, id: &str, bin: &Path, name: &str) -> Option<PathBuf> {
+        let dir = bin.join(name);
+        if let Some(path) = self.find_in(&dir, id, &[name]) {
+            return Some(path);
+        }
+        let marker = dir.join("version.txt");
+        let meta = marker.symlink_metadata().ok()?;
+        if !meta.is_file() || meta.len() > 64 {
+            return None;
+        }
+        let version = std::fs::read_to_string(marker).ok()?;
+        let version = version.trim();
+        if version.is_empty()
+            || !version
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
+        {
+            return None;
+        }
+        let ext = if self.platform == Platform::Windows {
+            ".exe"
+        } else {
+            ""
+        };
+        let path = dir.join(format!("{name}-{version}{ext}"));
+        self.auto_candidate(id, &path).then_some(path)
+    }
+
+    fn find_in(&self, dir: &Path, id: &str, commands: &[&str]) -> Option<PathBuf> {
+        for name in commands {
             let path = dir.join(name);
             if self.platform == Platform::Windows {
                 for ext in ["exe", "cmd", "bat", "com"] {
                     let candidate = path.with_extension(ext);
-                    if self.auto_candidate(preset.id, &candidate) {
+                    if self.auto_candidate(id, &candidate) {
                         return Some(candidate);
                     }
                 }
-            } else if self.auto_candidate(preset.id, &path) {
+            } else if self.auto_candidate(id, &path) {
                 return Some(path);
             }
         }
@@ -174,11 +268,7 @@ impl SearchPath {
         {
             return false;
         }
-        if id == "qoder"
-            && (target.ends_with("Resources/app/bin/qoder")
-                || target.ends_with("resources/app/bin/qoder")
-                || target.ends_with("Qoder/bin/qoder.cmd"))
-        {
+        if matches!(id, "qoder" | "qodercn") && !qoder_candidate(id, &target) {
             return false;
         }
         // The packaged ZCode CLI uses /usr/bin/env node, including when
@@ -198,6 +288,7 @@ impl SearchPath {
             "grok" => ("Grok Build", "grok-build"),
             "mcode" => ("MiniMax Code", "minimax-code"),
             "qoder" => ("Qoder", "qoder"),
+            "qodercn" => ("Qoder CN", "qoder-cn"),
             "zcode" => ("ZCode", "zcode"),
             "traecli" => ("TRAE", "trae"),
             _ => return false,
@@ -209,6 +300,40 @@ impl SearchPath {
             Platform::Windows => root.join(app).join(format!("{app}.exe")).is_file(),
             Platform::Linux => root.join(format!("{linux}.desktop")).is_file(),
         })
+    }
+}
+
+fn qoder_candidate(id: &str, target: &Path) -> bool {
+    let Some(parent) = target.parent() else {
+        return false;
+    };
+    // These dispatchers also open the IDE and can survive removal of the CLI.
+    // Probe their actual CLI targets separately, without executing a script.
+    if parent.ends_with(".qoder/entry")
+        || parent.ends_with(".qoder-cn/entry")
+        || parent.ends_with("Resources/app/bin")
+        || parent.ends_with("resources/app/bin")
+        || parent.ends_with("Qoder/bin")
+        || parent.ends_with("Qoder CN/bin")
+    {
+        return false;
+    }
+    // A stale or manually linked command must not silently launch the other edition.
+    let name = target
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    if id == "qoder" {
+        !name.starts_with("qodercn")
+            && !name.starts_with("qoderclicn")
+            && !name.starts_with("qoder-cn")
+    } else {
+        !matches!(name.as_str(), "qoder" | "qodercli")
+            && !name.starts_with("qodercli-")
+            && !name
+                .strip_prefix("qoder-")
+                .is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()))
     }
 }
 
@@ -239,7 +364,14 @@ fn mac_helpers(id: &str) -> &'static [&'static str] {
             "ZCode.app/Contents/Resources/bin/zcode",
             "ZCode.app/Contents/Resources/glm/zcode.cjs",
         ],
-        "qoder" => &["Qoder.app/Contents/Resources/bin/qodercli"],
+        "qoder" => &[
+            "Qoder.app/Contents/Resources/bin/qoder",
+            "Qoder.app/Contents/Resources/bin/qodercli",
+        ],
+        "qodercn" => &[
+            "Qoder CN.app/Contents/Resources/bin/qodercn",
+            "Qoder CN.app/Contents/Resources/bin/qoderclicn",
+        ],
         "traecli" => &["TRAE.app/Contents/Resources/bin/traecli"],
         _ => &[],
     }

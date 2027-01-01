@@ -16,11 +16,74 @@ use gpui::{
 #[gpui::test]
 fn agent_search_accepts_cli_names_and_refreshes_on_open(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
-    for query in ["agy", "kimi-code", "qodercli", "traecli"] {
+    for query in [
+        "agy",
+        "kimi-code",
+        "qodercli",
+        "qodercn",
+        "qoderclicn",
+        "qoder-cn",
+        "traecli",
+    ] {
         assert!(Page::Agents.matches(query), "{query}");
     }
     act(&view, cx, Act::Settings(Action::Open(Page::Agents)));
     assert!(rx.try_iter().any(|c| matches!(c, Cmd::Detect)));
+}
+
+#[gpui::test]
+fn a_detection_refresh_changes_the_qoder_edition_without_adding_a_launcher(
+    cx: &mut TestAppContext,
+) {
+    use crate::{agents::Discovery, ui::launcher::ProgramStatus};
+    let (view, cx, commands) = fixture(cx);
+    act(&view, cx, Act::Settings(Action::Open(Page::Agents)));
+    act(
+        &view,
+        cx,
+        Act::Settings(Action::More(super::pages::Action::Expand("qoder"))),
+    );
+    for international in [false, true, false] {
+        let mut scan = Discovery::default();
+        scan.qoder.global_desktop = true;
+        scan.qoder.cn = Some("/tools/qoderclicn".into());
+        let (path, edition) = if international {
+            scan.qoder.global = Some("/tools/qodercli".into());
+            ("/tools/qodercli", "国际版")
+        } else {
+            ("/tools/qoderclicn", "国内版")
+        };
+        scan.resolved.insert("qoder", path.into());
+        let update = Update::Detected(vec!["qoder"], Default::default(), scan);
+        cx.update(|window, app| view.update(app, |w, cx| w.update(update, window, cx)));
+        cx.run_until_parked();
+        view.read_with(cx, |w, _| {
+            let [global, cn] = w.launcher.qoder_editions();
+            assert_eq!(
+                global.1,
+                if international {
+                    ProgramStatus::Ready
+                } else {
+                    ProgramStatus::DesktopOnly
+                }
+            );
+            assert_eq!(cn.1, ProgramStatus::Ready);
+            assert_eq!(w.launcher.qoder_choice("qoder"), Some(edition));
+            assert!(w.launcher.program_hint("qoder").ends_with(path));
+            assert_eq!(
+                w.results()
+                    .iter()
+                    .filter(|(_, a)| matches!(a, Act::Start("qoder")))
+                    .count(),
+                1
+            );
+        });
+    }
+    assert!(
+        !commands
+            .try_iter()
+            .any(|c| matches!(c, Cmd::Start(..) | Cmd::Close(..)))
+    );
 }
 
 fn click(cx: &mut VisualTestContext, name: &'static str) {

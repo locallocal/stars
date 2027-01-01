@@ -332,6 +332,9 @@ impl Workspace {
                                 row()
                                     .gap(px(6.))
                                     .child(fitted_label(p.name, MAIN, Role::Emphasis))
+                                    .when_some(self.launcher.qoder_choice(p.id), |r, edition| {
+                                        r.child(tag(edition))
+                                    })
                                     .child(dot(status.color()))
                                     .child(
                                         label(status.label(), status.color(), Role::Badge)

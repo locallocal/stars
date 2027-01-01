@@ -11,7 +11,7 @@ Stars bundles the [product icons](../mobile/web/agents/) for the desktop app and
 | [Grok](https://grok.com/) | [grok.svg](../mobile/web/agents/grok.svg) | [Foreground paths from the site icon](https://grok.com/images/favicon.svg) |
 | [MiniMax Code](https://code.minimax.io/about) | [mcode.png](../mobile/web/agents/mcode.png) | [Product symbol](https://cdn.hailuo.ai/mavis-chat/download-preview/brand/dac3aa5b02ae/preview-agent-logo.png) |
 | [ZCode](https://zcode.z.ai/) | [zcode.png](../mobile/web/agents/zcode.png) | [Site icon](https://zcode.z.ai/favicon-192x192.png?v=20260707-transparent) |
-| [Qoder](https://qoder.com/en/cli) | [qoder.png](../mobile/web/agents/qoder.png) | [Product icon](https://img.alicdn.com/imgextra/i4/O1CN01QkSxiCocd3D0prc8_!!6000000008124-2-tps-412-412.png) |
+| Qoder ([global](https://qoder.com/en/cli) and [China](https://docs.qoder.cn/cli/installation)) | [qoder.png](../mobile/web/agents/qoder.png) | [Product icon](https://img.alicdn.com/imgextra/i4/O1CN01QkSxiCocd3D0prc8_!!6000000008124-2-tps-412-412.png) |
 | [TRAE CLI](https://www.trae.cn/cli) | [traecli.svg](../mobile/web/agents/traecli.svg) | [Inline SVG symbol on the CLI page](https://www.trae.cn/cli) |
 | [Pi](https://pi.dev/) | [pi.svg](../mobile/web/agents/pi.svg) | [Site icon](https://pi.dev/favicon.svg) |
 
