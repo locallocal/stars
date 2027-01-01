@@ -1,5 +1,5 @@
-//! Both axes use the same scroll offset as the virtual list. Read its geometry
-//! at paint time so that resizing a pane or changing fonts updates both thumbs.
+//! Read the scrollable content's geometry at paint time so resizing a pane or
+//! changing fonts updates the thumbs without a separate measurement pass.
 use super::*;
 
 pub(super) const TRACK: Pixels = px(10.);
@@ -139,13 +139,11 @@ fn scroll_wheel(scroll: &ScrollHandle, event: &ScrollWheelEvent, window: &Window
     }
 }
 
-pub(super) fn inline_viewport(list: UniformList, scroll: ScrollHandle, cx: &Cx) -> Div {
+fn scrollbar_layer(scroll: ScrollHandle, cx: &Cx) -> Div {
     let wheel = scroll.clone();
     let pressed = scroll.clone();
     div()
-        .relative()
-        .size_full()
-        .overflow_hidden()
+        .absolute()
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |w, event: &MouseDownEvent, _, cx| {
@@ -156,6 +154,48 @@ pub(super) fn inline_viewport(list: UniformList, scroll: ScrollHandle, cx: &Cx) 
                 }
             }),
         )
+        .on_scroll_wheel(
+            cx.listener(move |_, event, window, cx| scroll_wheel(&wheel, event, window, cx)),
+        )
+        .child(
+            canvas(
+                |_, _, _| (),
+                move |_, _, window, _| paint_bars(&scroll, window),
+            )
+            .size_full(),
+        )
+}
+
+/// The sidebar's right inset leaves room for a track outside the rows and
+/// before the resize grip. Keep native wheel handling over the content.
+pub(super) fn vertical_viewport(content: Stateful<Div>, scroll: &ScrollHandle, cx: &Cx) -> Div {
+    col()
+        .relative()
+        .min_h_0()
+        .flex_1()
+        .child(
+            content
+                .min_h_0()
+                .flex_1()
+                .overflow_y_scroll()
+                .track_scroll(scroll),
+        )
+        .child(
+            scrollbar_layer(scroll.clone(), cx)
+                .debug_selector(|| "sidebar-scrollbar".into())
+                .top_0()
+                .right(-TRACK)
+                .w(TRACK)
+                .h_full()
+                .overflow_hidden(),
+        )
+}
+
+pub(super) fn inline_viewport(list: UniformList, scroll: ScrollHandle, cx: &Cx) -> Div {
+    div()
+        .relative()
+        .size_full()
+        .overflow_hidden()
         .child(
             div()
                 .absolute()
@@ -165,21 +205,5 @@ pub(super) fn inline_viewport(list: UniformList, scroll: ScrollHandle, cx: &Cx) 
                 .bottom(TRACK)
                 .child(list.size_full()),
         )
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .on_scroll_wheel(
-                    cx.listener(move |_, event, window, cx| {
-                        scroll_wheel(&wheel, event, window, cx)
-                    }),
-                )
-                .child(
-                    canvas(
-                        |_, _, _| (),
-                        move |_, _, window, _| paint_bars(&scroll, window),
-                    )
-                    .size_full(),
-                ),
-        )
+        .child(scrollbar_layer(scroll, cx).inset_0())
 }

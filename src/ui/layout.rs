@@ -34,6 +34,8 @@ fn suggest_handoff(session: &Session) -> bool {
 pub(super) struct State {
     pub(super) sidebar_mode: Option<SidebarMode>,
     pub(super) peek: peek::State,
+    project_scroll: ScrollHandle,
+    navigation_scroll: ScrollHandle,
     rail: Option<ListState>,
     rail_current: Option<i64>,
     slide: Option<sidebar_mode::Slide>,
