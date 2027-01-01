@@ -99,7 +99,7 @@ fn race_score(c: &Card, checking: bool) -> Div {
     stats
 }
 
-fn race_diff(c: &Card, cx: &Cx) -> Div {
+fn race_diff(c: &Card, handle: UniformListScrollHandle, cx: &Cx) -> Div {
     let e = &c.entry;
     let key = e.id as usize;
     let review = &c.review;
@@ -124,29 +124,30 @@ fn race_diff(c: &Card, cx: &Cx) -> Div {
         ));
     } else {
         let eid = e.id;
-        code = code.child(
-            uniform_list(
-                ("race-diff", key),
-                review.lines.len(),
-                cx.processor(move |w, range: std::ops::Range<usize>, _, _| {
-                    let Some(card) = w
-                        .race
-                        .board
-                        .as_ref()
-                        .and_then(|b| b.cards.iter().find(|c| c.entry.id == eid))
-                    else {
-                        return vec![];
-                    };
-                    range
-                        .filter_map(|i| card.review.lines.get(i))
-                        .map(|line| race_diff_line(line))
-                        .collect()
-                }),
-            )
-            .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-            .with_width_from_item(review.widest)
-            .size_full(),
-        );
+        let scroll = handle.0.borrow().base_handle.clone();
+        let list = uniform_list(
+            ("race-diff", key),
+            review.lines.len(),
+            cx.processor(move |w, range: std::ops::Range<usize>, _, _| {
+                let Some(card) = w
+                    .race
+                    .board
+                    .as_ref()
+                    .and_then(|b| b.cards.iter().find(|c| c.entry.id == eid))
+                else {
+                    return vec![];
+                };
+                range
+                    .filter_map(|i| card.review.lines.get(i))
+                    .map(|line| race_diff_line(line))
+                    .collect()
+            }),
+        )
+        .track_scroll(handle)
+        .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+        .with_width_from_item(review.widest)
+        .size_full();
+        code = code.child(scrollbars::inline_viewport(list, scroll, cx));
     }
     code
 }
@@ -303,7 +304,15 @@ impl Workspace {
                     .bg(rgb(agent.color)),
             )
             .child(top)
-            .child(race_diff(c, cx))
+            .child(race_diff(
+                c,
+                self.race
+                    .diff_scrolls
+                    .get(&e.id)
+                    .cloned()
+                    .unwrap_or_default(),
+                cx,
+            ))
             .child(self.race_candidate_actions(b, c, cx))
     }
 }

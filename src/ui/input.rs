@@ -1,4 +1,5 @@
 //! Keyboard routing and IME composition for the focused workspace.
+mod fields;
 mod terminal;
 use super::chat::Action as Chat;
 use super::settings::shortcuts::Binding;
@@ -11,6 +12,8 @@ pub(super) struct State {
     pub(super) bounds: Rc<Cell<Bounds<Pixels>>>,
     pub(super) last_size: Rc<Cell<(u16, u16)>>,
     pub(super) selection: Option<(Position, Position)>,
+    // A live terminal can repaint between mouse-up and the context click.
+    pub(super) selected_text: Option<String>,
     pub(super) selecting: bool,
     pub(super) wheel: f32,
 }
@@ -21,6 +24,7 @@ impl Workspace {
             && self.library.active().is_some_and(|s| s.pid.is_some())
         {
             self.terminal.selection = None;
+            self.terminal.selected_text = None;
             self.send(Cmd::Input(id, event));
         }
     }
@@ -29,31 +33,23 @@ impl Workspace {
             self.edit_bot_name(text);
         } else if matches!(self.dialog.active, Some(Dialog::Field(..))) {
             self.dialog.form.insert(text);
-            self.dialog.form_scroll.scroll_to_bottom();
         } else if matches!(self.dialog.active, Some(Dialog::Note)) {
-            let count = 2000usize.saturating_sub(self.inspector.note_ui.draft.chars().count());
-            self.inspector.note_ui.draft.extend(
-                text.chars()
-                    .filter(|c| !c.is_control() || *c == '\n')
-                    .take(count),
-            )
+            self.inspector
+                .note_ui
+                .draft
+                .insert_limited(text, 2000, true);
         } else if matches!(self.dialog.active, Some(Dialog::Quick)) {
             self.quick_text(text);
-        } else if matches!(
-            self.dialog.active,
-            Some(
-                Dialog::Create
-                    | Dialog::Jump
-                    | Dialog::Address
-                    | Dialog::AddProfile
-                    | Dialog::Budget(_)
-            )
-        ) {
-            let remaining = 4096usize.saturating_sub(self.dialog.query.chars().count());
-            self.dialog
-                .query
-                .extend(text.chars().filter(|c| !c.is_control()).take(remaining));
+        } else if self
+            .dialog
+            .active
+            .as_ref()
+            .is_some_and(Dialog::single_field)
+        {
+            self.dialog.form.insert_limited(text, 4096, false);
             self.dialog.index = 0;
+        } else if self.dialog.active.is_some() {
+            // An overlay must not edit a search field in the underlying page.
         } else if self.deck == Some(Deck::Settings) {
             self.settings_text(text);
         } else if self.host_editor_active() {
@@ -69,7 +65,6 @@ impl Workspace {
                     return;
                 }
                 f.editor.insert(text);
-                f.input_scroll.scroll_to_bottom();
                 f.symbols.clear();
                 if let Some(q) = f
                     .editor
@@ -113,6 +108,14 @@ impl Workspace {
         if self.dialog.active.is_some() {
             let handled = match self.dialog.active {
                 Some(Dialog::Field(..)) => self.dialog.form.edit(key, cmd),
+                Some(Dialog::Note) => self.inspector.note_ui.draft.edit_key(key, cmd, cx),
+                Some(ref d) if d.single_field() => {
+                    let handled = self.dialog.form.edit_key(key, cmd, cx);
+                    if handled && matches!(key, "backspace" | "delete" | "x") {
+                        self.dialog.index = 0;
+                    }
+                    handled
+                }
                 // Windows can report printable AltGr input as Ctrl+Alt.
                 Some(Dialog::Quick) if m.control && m.alt && k.key_char.is_some() => return,
                 Some(Dialog::Quick) => self.quick_key(k, window, cx),
@@ -142,13 +145,6 @@ impl Workspace {
                         self.dialog.form = Default::default();
                     }
                 }
-                "backspace" if matches!(self.dialog.active, Some(Dialog::Note)) => {
-                    self.inspector.note_ui.draft.pop();
-                }
-                "backspace" if cmd => {
-                    self.dialog.query.clear();
-                    self.dialog.index = 0;
-                }
                 "tab" if matches!(self.dialog.active, Some(Dialog::Jump)) => {
                     self.apply(Act::JumpFilter, window, cx)
                 }
@@ -157,16 +153,21 @@ impl Workspace {
                     self.dialog.index =
                         (self.dialog.index + if key == "up" { n - 1 } else { 1 }) % n;
                 }
-                "backspace" => {
-                    self.dialog.query.pop();
-                    self.dialog.index = 0;
-                }
                 "v" if cmd => {
                     if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text()) {
                         self.typed(&t);
                     }
                 }
-                "u" if m.control => self.dialog.query.clear(),
+                "u" if m.control
+                    && self
+                        .dialog
+                        .active
+                        .as_ref()
+                        .is_some_and(Dialog::single_field) =>
+                {
+                    self.dialog.form = Default::default();
+                    self.dialog.index = 0;
+                }
                 _ => return,
             }
             cx.stop_propagation();
@@ -231,6 +232,15 @@ impl Workspace {
                 self.apply(Act::Deck(None), window, cx);
             }
             cx.stop_propagation();
+            return;
+        }
+        // AltGr can be delivered as Ctrl+Alt plus a printable key.
+        if self.editing_file() && m.control && m.alt && k.key_char.is_some() {
+            return;
+        }
+        if self.source_key(key, cmd, m.shift, cx) {
+            cx.stop_propagation();
+            cx.notify();
             return;
         }
         if let Some(preview) = self.inspector.preview.as_mut()
@@ -435,7 +445,11 @@ impl EntityInputHandler for Workspace {
         cx: &mut Cx,
     ) {
         self.marked.clear();
-        self.typed(text);
+        if self.editing_file() {
+            self.insert_source(text, None, cx);
+        } else {
+            self.typed(text);
+        }
         cx.notify();
     }
     fn replace_and_mark_text_in_range(
@@ -476,6 +490,12 @@ impl EntityInputHandler for Workspace {
         }
         if self.host_editor_active() {
             return self.host_caret();
+        }
+        if self.editing_file() {
+            return self.source_caret();
+        }
+        if let Some(caret) = self.field_caret() {
+            return Some(caret);
         }
         let (x, y) = self.library.frame().cursor.unwrap_or_default();
         let pos = if self.dialog.active.is_some() || self.deck == Some(Deck::Settings) {

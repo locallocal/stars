@@ -23,7 +23,6 @@ pub(in crate::ui) enum Edit {
 
 #[derive(Default)]
 pub(super) struct Creator {
-    viewport: Rc<single_line::Viewport>,
     root: Option<PathBuf>,
     agent: Option<&'static str>,
     profile: i64,
@@ -61,11 +60,11 @@ pub(super) fn message(text: &str) -> String {
 
 impl Workspace {
     pub(in crate::ui) fn bot_name_caret(&self) -> Bounds<Pixels> {
-        self.bots.creator.viewport.caret.get()
+        self.dialog.form.viewport.caret.get()
     }
 
     pub(in crate::ui) fn reveal_bot_name(&self) {
-        self.bots.creator.viewport.reveal.set(true);
+        self.dialog.form.viewport.reveal.set(true);
     }
 
     pub(in crate::ui) fn bot_editor_open(&self) -> bool {
@@ -108,19 +107,8 @@ impl Workspace {
         if self.bots.creator.saving {
             return;
         }
-        let room = if self.dialog.form.all {
-            25
-        } else {
-            25usize.saturating_sub(self.dialog.form.text.chars().count())
-        };
         // Keep one extra character so a long paste is rejected, never saved as a truncated name.
-        let clean: String = value
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(room)
-            .collect();
-        if !clean.is_empty() {
-            self.dialog.form.insert(&clean);
+        if self.dialog.form.insert_limited(value, 25, false) {
             self.bots.creator.picker = None;
             self.reveal_bot_name();
         }

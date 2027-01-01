@@ -287,7 +287,19 @@ impl Workspace {
                     )
             })
             .when(focused, |d| {
-                d.child(div().w(px(1.)).h(s.px(16.)).flex_none().bg(rgb(NAV_ACCENT)))
+                let caret = self.dialog.quick_caret.clone();
+                d.child(
+                    canvas(
+                        |_, _, _| (),
+                        move |bounds, _, win, _| {
+                            caret.set(bounds);
+                            win.paint_quad(fill(bounds, rgb(NAV_ACCENT)));
+                        },
+                    )
+                    .w(px(1.5))
+                    .h(s.px(16.))
+                    .flex_none(),
+                )
             })
             .when(empty, |d| {
                 d.child(s.text("搜索 Agent…", NAV_ICON, Role::Body).truncate())

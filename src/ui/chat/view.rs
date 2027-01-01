@@ -64,7 +64,20 @@ impl Workspace {
     }
     fn bubble(&self, i: usize, m: &Message, agent: Preset, wide: bool, cx: &Cx) -> Div {
         let tool = matches!(m.role.as_str(), "diff" | "tool");
-        let open = self.feed().is_some_and(|f| f.expanded.contains(&i));
+        let expanded = self.feed().and_then(|f| f.expanded.get(&i));
+        let open = expanded.is_some();
+        let fenced = m.text.contains("~~~") || m.text.contains("```");
+        let excerpt = (!open && !tool).then(|| {
+            let mut text = cut(&m.text, 1400);
+            if fenced
+                && let Some((end, _)) = text.match_indices('\n').nth(31)
+                && end + 1 < text.len()
+            {
+                text.truncate(end);
+                text.push('…');
+            }
+            text
+        });
         let user = m.role == "user";
         let (name, tint) = match m.role.as_str() {
             "user" => ("你", GOLD),
@@ -91,9 +104,17 @@ impl Workspace {
         if let Some(ms) = m.elapsed_ms {
             head = head.child(label(format!("{ms} ms"), MUTED, Role::Number));
         }
-        if tool || m.text.chars().count() > 1400 {
+        if open
+            || tool
+            || excerpt.as_ref().is_some_and(|s| *s != m.text)
+            || (fenced
+                && m.text
+                    .lines()
+                    .any(|line| scrollbars::display_width(line) > 80))
+        {
             head = head.child(
                 self.button(("expand-msg", i), Act::Chat(Action::Expand(i)), cx)
+                    .debug_selector(move || format!("expand-msg-{i}"))
                     .h(Role::Hint.line_height() + px(8.))
                     .child(label(if open { "收起" } else { "展开" }, BLUE, Role::Hint)),
             );
@@ -138,39 +159,28 @@ impl Workspace {
                 .truncate(),
             );
         }
-        let text = if open {
-            m.text.clone()
-        } else {
-            cut(&m.text, 1400)
-        };
-        if m.role == "diff" || text.contains("~~~") || text.contains("```") {
-            let mut code = m.role == "diff";
-            for line in text.lines().take(500) {
-                if line.starts_with("```") || line.starts_with("~~~") {
+        if let Some(handle) = expanded
+            && (fenced || m.role == "diff")
+        {
+            body = body.child(output(i, m, handle, cx));
+        } else if fenced {
+            // Keep short chat snippets in the surrounding paragraph flow.
+            // Expand switches to the complete, virtualized view.
+            let text = excerpt.as_deref().unwrap_or(&m.text);
+            let mut code = false;
+            for line in text.lines() {
+                if fence(line) {
                     code = !code;
                     continue;
                 }
-                let c = if code && line.starts_with('+') {
-                    GREEN
-                } else if code && line.starts_with('-') {
-                    RED
-                } else {
-                    MAIN
-                };
-                body = body.child(
-                    div()
-                        .typography(if code { Role::Code } else { Role::Body })
-                        .when(code, |d| d.bg(rgb(CODE)))
-                        .text_color(rgb(c))
-                        .child(line.to_owned()),
-                );
+                body = body.child(output_line(line, code));
             }
         } else {
             body = body.child(
                 div()
                     .typography(if tool { Role::Code } else { Role::Body })
                     .text_color(rgb(MAIN))
-                    .child(text),
+                    .child(excerpt.unwrap_or_else(|| m.text.clone())),
             );
         }
         if m.role == "approval" && self.library.active().is_some_and(|s| s.pid.is_some()) {
@@ -301,33 +311,42 @@ impl Workspace {
                     .child(label(x, SUB, Role::Code).min_w_0().truncate()),
             );
         }
-        let empty = editor.text.is_empty() && self.marked.is_empty();
-        let text = if empty {
-            "输入消息，@ 文件，@# 符号…".ui_text().to_string()
-        } else {
-            let (l, r) = editor.text.split_at(editor.at);
-            format!(
-                "{l}{}{r}",
-                if self.chat_focus {
-                    format!("{}▏", self.marked)
-                } else {
-                    String::new()
-                }
-            )
-        };
+        let focused = self.composing();
+        let empty = editor.text.is_empty() && (!focused || self.marked.is_empty());
+        let (text, index) = editor.multiline(
+            focused.then_some(self.marked.as_str()),
+            "输入消息，@ 文件，@# 符号…".ui_text(),
+            &f.input_scroll,
+        );
         editor_box = editor_box
             .child(
                 div()
                     .id("compose-lines")
+                    .debug_selector(|| "compose-lines".into())
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |w, e: &MouseDownEvent, win, cx| {
+                            w.focus.focus(win);
+                            w.marked.clear();
+                            w.chat_focus = true;
+                            if let Some(id) = w.library.current {
+                                w.library
+                                    .feeds
+                                    .entry(id)
+                                    .or_default()
+                                    .editor
+                                    .click_at(index(e.position), e.click_count);
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
                     .min_h(px(44.))
                     .max_h(px(130.))
                     .overflow_y_scroll()
                     .track_scroll(&f.input_scroll)
                     .px(px(4.))
                     .py(px(4.))
-                    .text_color(rgb(if empty { MUTED } else { MAIN }))
-                    .typography(Role::Body)
-                    .when(editor.all, |d| d.bg(rgb(0x29496a)))
                     .child(text),
             )
             .child(
@@ -357,5 +376,155 @@ impl Workspace {
                     ),
             );
         panel.child(editor_box).into_any_element()
+    }
+}
+
+fn fence(line: &str) -> bool {
+    line.starts_with("```") || line.starts_with("~~~")
+}
+
+fn output_line(line: &str, code: bool) -> Div {
+    let color = match (code, line.as_bytes().first()) {
+        (true, Some(b'+')) => GREEN,
+        (true, Some(b'-')) => RED,
+        _ => MAIN,
+    };
+    div()
+        .typography(if code { Role::Code } else { Role::Body })
+        .when(code, |d| d.bg(rgb(CODE)))
+        .text_color(rgb(color))
+        .child(line.replace('\t', "    "))
+}
+
+// Keep expanded patches independent from the outer conversation's scroll.
+// Store offsets into one message instead of allocating a string per row.
+fn output(i: usize, m: &Message, expanded: &Expanded, cx: &Cx) -> Div {
+    let handle = &expanded.scroll;
+    let measured = expanded.measured.clone();
+    if expanded.font_size.replace(Role::Code.size()) != Role::Code.size() {
+        measured.set(px(0.));
+    }
+    let diff = m.role == "diff";
+    let mut code = diff;
+    let text = m.text.clone();
+    let mut rows = Vec::new();
+    let mut offset = 0;
+    let mut widest = 0;
+    let mut width = 0;
+    for raw in text.split_inclusive('\n') {
+        let start = offset;
+        offset += raw.len();
+        let line = raw.trim_end_matches(['\n', '\r']);
+        if !diff && fence(line) {
+            code = !code;
+            continue;
+        }
+        let cells = scrollbars::display_width(line);
+        if cells > width {
+            width = cells;
+            widest = rows.len();
+        }
+        rows.push((start..start + line.len(), code));
+    }
+    if rows.is_empty() {
+        return div();
+    }
+    let pitch = Role::Body.line_height().max(Role::Code.line_height()) + px(3.);
+    let height = pitch * rows.len().min(16) + scrollbars::TRACK;
+    let list = uniform_list(("chat-output", i), rows.len(), move |range, _, _| {
+        range
+            .map(|n| {
+                let (bytes, code) = &rows[n];
+                let measured = measured.clone();
+                row().h(pitch).min_w_full().child(
+                    output_line(&text[bytes.clone()], *code)
+                        .debug_selector(move || format!("output-{i}-line-{n}"))
+                        .whitespace_nowrap()
+                        .flex_none()
+                        .relative()
+                        .pr(px(10.))
+                        .when(n == widest, |line| line.min_w(measured.get()))
+                        .when(n != widest, |line| {
+                            // Mixed fonts may make a shorter line the widest one.
+                            line.child(
+                                canvas(
+                                    |_, _, _| (),
+                                    move |bounds, _, win, cx| {
+                                        let width = bounds.size.width.ceil();
+                                        if width > measured.get()
+                                            && width > win.content_mask().bounds.size.width
+                                        {
+                                            measured.set(width);
+                                            let view = win.current_view();
+                                            cx.defer(move |cx| cx.notify(view));
+                                        }
+                                    },
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                        }),
+                )
+            })
+            .collect()
+    })
+    .track_scroll(handle.clone())
+    .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
+    .with_width_from_item(Some(widest));
+    let scroll = handle.0.borrow().base_handle.clone();
+    div()
+        .min_w_0()
+        .w_full()
+        .h(height)
+        .flex_none()
+        .child(scrollbars::inline_viewport(list, scroll, cx))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Act, Action, Message};
+    use crate::ui::tests::{act, fixture};
+    use gpui::{Modifiers, TestAppContext, point, px, size};
+
+    #[gpui::test]
+    fn expanded_chat_diff_scrolls_to_the_full_width_of_its_last_line(cx: &mut TestAppContext) {
+        let (view, cx, _commands) = fixture(cx);
+        cx.simulate_resize(size(px(1360.), px(860.)));
+        view.update(cx, |w, _| {
+            w.library.feeds.entry(7).or_default().receive(vec![Message {
+                role: "diff".into(),
+                text: format!("{}+{}end", "-a\n".repeat(1_000), "x\t世界".repeat(600)),
+                ..Default::default()
+            }]);
+        });
+        act(&view, cx, Act::Chat(Action::Chat));
+        let expand = cx.debug_bounds("expand-msg-0").unwrap().center();
+        cx.simulate_click(expand, Modifiers::none());
+        let scroll = view.read_with(cx, |w, _| {
+            w.feed().unwrap().expanded[&0]
+                .scroll
+                .0
+                .borrow()
+                .base_handle
+                .clone()
+        });
+        let bounds = scroll.bounds();
+        let max = scroll.max_offset();
+        assert!(
+            max.width > px(10_000.) && max.height > px(10_000.),
+            "{max:?}"
+        );
+        assert!(cx.debug_bounds("output-0-line-1000").is_none());
+        cx.simulate_click(
+            point(bounds.right() + px(5.), bounds.bottom() - px(1.)),
+            Modifiers::none(),
+        );
+        cx.simulate_click(
+            point(bounds.right() - px(1.), bounds.bottom() + px(5.)),
+            Modifiers::none(),
+        );
+        assert_eq!(scroll.offset(), point(-max.width, -max.height));
+        let tail = cx.debug_bounds("output-0-line-1000").unwrap();
+        assert!(bounds.contains(&point(tail.right() - px(10.), tail.center().y)));
     }
 }

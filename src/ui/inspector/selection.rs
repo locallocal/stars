@@ -2,6 +2,8 @@
 //! keeps both sides in file order, even when two changes share a display row.
 use super::Preview;
 use std::ops::Range;
+mod edit;
+pub(super) use edit::Document;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 struct Point {
@@ -79,6 +81,7 @@ impl Drag {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Ending {
     Lf,
     CrLf,
@@ -131,6 +134,19 @@ fn line_range(bounds: &Range<Point>, line: usize, len: usize) -> Option<Range<us
 }
 
 impl Preview {
+    pub(super) fn selection_lines(&self) -> Option<(usize, usize, Option<bool>)> {
+        let drag = self.selection.drag.as_ref()?;
+        let range = drag.bounds();
+        if range.is_empty() || range.start.line >= self.lines.len() {
+            return None;
+        }
+        let last = range
+            .end
+            .line
+            .saturating_sub(usize::from(range.end.byte == 0));
+        Some((range.start.line, last, drag.old))
+    }
+
     pub(in crate::ui) fn begin_selection(
         &mut self,
         index: usize,
@@ -142,6 +158,9 @@ impl Preview {
         let Some(text) = self.lines.get(index) else {
             return;
         };
+        if let Some(editor) = &mut self.editor {
+            editor.preferred_column = None;
+        }
         let unit = match clicks {
             0 | 1 => Unit::Character,
             2 => Unit::Word,
@@ -185,7 +204,11 @@ impl Preview {
 
     pub(in crate::ui) fn select_all(&mut self, split: bool) {
         let start = Point::start(0);
-        let end = Point::start(self.lines.len());
+        let end = if self.editor.is_some() {
+            self.last_position()
+        } else {
+            Point::start(self.lines.len())
+        };
         let old = split.then(|| {
             self.selection
                 .drag
@@ -218,6 +241,14 @@ impl Preview {
             .map(|d| (d.bounds(), d.old))
             .filter(|(range, _)| !range.is_empty())
             .unwrap_or_else(|| (Point::start(0)..Point::start(self.lines.len()), None));
+        self.text_between(bounds, old)
+    }
+
+    pub(super) fn full_text(&self) -> String {
+        self.text_between(Point::start(0)..Point::start(self.lines.len()), None)
+    }
+
+    fn text_between(&self, bounds: Range<Point>, old: Option<bool>) -> String {
         let mut result = String::new();
         let limit = self.lines.len().min(bounds.end.line + 1);
         for i in bounds.start.line..limit {

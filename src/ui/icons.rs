@@ -109,6 +109,13 @@ impl AssetSource for Assets {
             "open" => "M5 19L19 5M7 5H19V17",
             "back" => "M20 12H4M10 6L4 12L10 18",
             "copy" => "M9 9H21V21H9ZM15 5V3H3V15H5",
+            "edit-file" => {
+                "M4 16L16.5 3.5Q18 2 20.5 4.5Q22 6 20.5 7.5L8 20L3 21ZM14.5 5.5L18.5 9.5M13 21H21"
+            }
+            "save-file" => {
+                "M4 3H16L21 8V20Q21 21 20 21H4Q3 21 3 20V4Q3 3 4 3ZM8 3V9H15V3M8 21V14H16V21"
+            }
+            "context" => "M12 18H9L4 22V18H3V4H21V11M7 9H16M7 13H11M18 14V22M14 18H22",
             "check" => "M4 12L10 18L20 6",
             "search" => "M10 3A7 7 0 1 1 9.99 3M15 15L21 21",
             "sidebar" => "M3 4H21V20H3ZM9 4V20",

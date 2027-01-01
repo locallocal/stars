@@ -15,6 +15,7 @@ mod tests;
 pub(super) struct State {
     recent: Vec<Summary>,
     board: Option<Box<Board>>,
+    diff_scrolls: HashMap<i64, UniformListScrollHandle>,
     selected: Vec<String>,
     prompt: String,
     check: String,

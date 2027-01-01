@@ -11,9 +11,13 @@ fn paragraph(s: impl UiText) -> Div {
 }
 
 impl Workspace {
-    fn single_field(&self, placeholder: &'static str) -> Div {
-        let text = format!("{}{}", self.dialog.query, self.marked);
+    fn single_field(&self, placeholder: &'static str, cx: &Cx) -> Div {
+        let (line, index) =
+            self.dialog
+                .form
+                .single_line(Some(&self.marked), placeholder.ui_text(), None);
         row()
+            .debug_selector(|| "dialog-input".into())
             .h(px(39.))
             .flex_shrink_0()
             .w_full()
@@ -22,19 +26,18 @@ impl Workspace {
             .border_1()
             .border_color(rgb(0x87602c))
             .px(px(10.))
-            .when(text.is_empty(), |d| {
-                d.child(label(placeholder, MUTED, Role::Body).truncate())
-            })
-            .when(!text.is_empty(), |d| {
-                d.child(label(cut(&text, 48), MAIN, Role::Body).min_w_0().truncate())
-                    .child(
-                        div()
-                            .h(Role::Body.line_height())
-                            .w(px(1.))
-                            .flex_shrink_0()
-                            .bg(rgb(GOLD)),
-                    )
-            })
+            .cursor_text()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |w, e: &MouseDownEvent, win, cx| {
+                    w.focus.focus(win);
+                    w.marked.clear();
+                    w.dialog.form.click_at(index(e.position.x), e.click_count);
+                    cx.stop_propagation();
+                    cx.notify();
+                }),
+            )
+            .child(line)
     }
     pub(in crate::ui) fn modal(
         &self,
@@ -87,6 +90,39 @@ impl Workspace {
                 .child(label(title, RED, Role::Emphasis))
         };
         match dialog {
+            Dialog::FileChanges(file) => {
+                use inspector::FileAction;
+                let paths = file
+                    .as_ref()
+                    .map_or_else(|| self.inspector.unsaved_paths(), |path| vec![path.clone()]);
+                let discard = if file.is_some() {
+                    FileAction::Discard
+                } else {
+                    FileAction::DiscardAndQuit
+                };
+                body = body
+                    .children(
+                        paths
+                            .into_iter()
+                            .map(|path| paragraph(path.display().to_string())),
+                    )
+                    .child(
+                        row()
+                            .flex_wrap()
+                            .gap(px(6.))
+                            .child(cancel())
+                            .child(grow())
+                            .child(danger("discard-file", "放弃更改", Act::EditFile(discard)))
+                            .when(file.is_some(), |row| {
+                                row.child(self.primary(
+                                    "save-close",
+                                    "保存",
+                                    Act::EditFile(FileAction::SaveAndClose),
+                                    cx,
+                                ))
+                            }),
+                    );
+            }
             Dialog::Note => return self.note_dialog(cx),
             Dialog::Field(..) => body = self.text_field(body, cx),
             Dialog::Profiles => body = body.child(self.profile_panel(cx)),
@@ -95,13 +131,13 @@ impl Workspace {
             Dialog::AddProfile => {
                 let hint = "使用独立 HOME、配置和日志目录。请勿在此输入密钥。";
                 body = body
-                    .child(self.single_field("账号别名，例如 Work"))
+                    .child(self.single_field("账号别名，例如 Work", cx))
                     .child(paragraph(hint))
                     .child(self.primary("add-p", "创建并选用", Act::Submit, cx));
             }
             Dialog::Address => {
                 body = body
-                    .child(self.single_field("localhost:3000 或项目内路径"))
+                    .child(self.single_field("localhost:3000 或项目内路径", cx))
                     .child(paragraph("仅访问本机回环地址和项目内的预览文件。"))
                     .child(self.primary("browse", "打开预览", Act::Submit, cx));
             }
@@ -112,7 +148,7 @@ impl Workspace {
                 );
                 body = body
                     .child(paragraph(hint))
-                    .child(self.single_field("50000 400000"))
+                    .child(self.single_field("50000 400000", cx))
                     .child(self.primary("save-cap", "保存预算", Act::Submit, cx));
             }
             Dialog::Programs => body = self.programs_form(body, cx),
@@ -122,9 +158,9 @@ impl Workspace {
                     .child(paragraph(
                         "从当前 HEAD 创建独立目录，未提交的修改保留在原工作区。",
                     ))
-                    .child(self.single_field("名称，例如 auth-refactor"))
+                    .child(self.single_field("名称，例如 auth-refactor", cx))
                     .child(label(
-                        format!("wt/{}", cut(&self.dialog.query, 42)),
+                        format!("wt/{}", cut(&self.dialog.form.text, 42)),
                         GOLD,
                         Role::Code,
                     ))
@@ -223,17 +259,33 @@ impl Workspace {
     }
     fn text_field(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
         let ed = &self.dialog.form;
-        let text = format!("{}{}▏{}", &ed.text[..ed.at], self.marked, &ed.text[ed.at..]);
+        let (text, index) = ed.multiline(
+            Some(&self.marked),
+            SharedString::default(),
+            &self.dialog.form_scroll,
+        );
         body = body
             .child(
                 div()
                     .id("form-text")
+                    .debug_selector(|| "form-text".into())
+                    .cursor_text()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |w, e: &MouseDownEvent, win, cx| {
+                            w.focus.focus(win);
+                            w.marked.clear();
+                            w.dialog.form.click_at(index(e.position), e.click_count);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
                     .track_scroll(&self.dialog.form_scroll)
                     .border_1()
                     .border_color(rgb(if ed.all { BLUE } else { GOLD }))
                     .rounded(px(7.))
                     .p(px(12.))
-                    .bg(rgb(if ed.all { 0x203854 } else { CODE }))
+                    .bg(rgb(CODE))
                     .min_h(px(76.))
                     .max_h(px(210.))
                     .overflow_y_scroll()
@@ -359,7 +411,7 @@ impl Workspace {
         body
     }
     fn jump_choices(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
-        body = body.child(self.single_field("搜索主机、项目、会话、星使、任务或命令…"));
+        body = body.child(self.single_field("搜索主机、项目、会话、星使、任务或命令…", cx));
         let results = self.results();
         if results.is_empty() {
             body = body.child(label("没有匹配结果", SUB, Role::Body));
@@ -396,7 +448,7 @@ impl Workspace {
                     self.button("jump-filter", Act::JumpFilter, cx)
                         .child(keycap("Tab"))
                         .child(label(
-                            if self.dialog.query.starts_with('@') {
+                            if self.dialog.form.text.starts_with('@') {
                                 "星使"
                             } else {
                                 FILTERS[self.dialog.jump_filter]

@@ -27,6 +27,7 @@ pub(super) struct Editor {
     pub text: String,
     pub at: usize,
     pub all: bool,
+    pub(super) viewport: Rc<single_line::Viewport>,
 }
 impl Editor {
     pub fn insert(&mut self, value: &str) {
@@ -46,6 +47,7 @@ impl Editor {
         }
         self.text.insert_str(self.at, &value);
         self.at += value.len();
+        self.viewport.reveal.set(true);
     }
     pub fn append(&mut self, value: &str) -> bool {
         if self.text.len() + value.len() + usize::from(!self.text.is_empty()) > 128 * 1024 {
@@ -77,7 +79,8 @@ impl Editor {
                 .map_or(0, |c| c.len_utf8());
         match key {
             "a" if cmd => {
-                self.all = true;
+                self.all = !self.text.is_empty();
+                self.viewport.reveal.set(true);
                 return true;
             }
             "backspace" | "delete" if self.all => *self = Self::default(),
@@ -98,8 +101,16 @@ impl Editor {
             _ => return false,
         }
         self.all = false;
+        self.viewport.reveal.set(true);
         true
     }
+}
+
+#[derive(Default)]
+struct Expanded {
+    scroll: UniformListScrollHandle,
+    measured: Rc<Cell<Pixels>>,
+    font_size: Cell<Pixels>,
 }
 
 #[derive(Default)]
@@ -110,7 +121,7 @@ pub(super) struct Feed {
     pending: Vec<Message>,
     events: Vec<Message>,
     pub symbols: Vec<String>,
-    expanded: HashSet<usize>,
+    expanded: HashMap<usize, Expanded>,
     scroll: ScrollHandle,
     pub input_scroll: ScrollHandle,
 }
@@ -183,11 +194,11 @@ impl Workspace {
         self.library.feeds.get(&self.library.current?)
     }
     pub(super) fn change_view(&mut self, chat: bool, split: bool) {
-        self.inspector.preview = None;
-        self.inspector.pending = None;
+        self.inspector.park_preview();
         self.split = split;
         self.chat_focus = chat;
         self.terminal.selection = None;
+        self.terminal.selected_text = None;
         self.marked.clear();
         let Some(id) = self.library.current else {
             return;
@@ -224,16 +235,16 @@ impl Workspace {
             self.error = Some("请先选择一个 Agent 会话".ui_text().to_string());
             return false;
         };
-        self.change_view(true, false);
         let feed = self.library.feeds.entry(id).or_default();
         if !feed.editor.append(text) {
             self.error = Some("草稿已满，请缩短内容后重试".ui_text().to_string());
             return false;
         }
         feed.input_scroll.scroll_to_bottom();
+        self.change_view(true, false);
         true
     }
-    fn can_insert_selection(&self) -> bool {
+    pub(super) fn can_insert_selection(&self) -> bool {
         self.library.active().is_some_and(|s| {
             s.agent != SHELL.id
                 && s.pid.is_some()
@@ -294,7 +305,7 @@ impl Workspace {
         use self::Action::*;
         self.dialog.active = None;
         let Some(id) = self.library.current else {
-            self.inspector.preview = None;
+            self.inspector.park_preview();
             return;
         };
         match a {
@@ -332,8 +343,8 @@ impl Workspace {
             Copy(s) => cx.write_to_clipboard(ClipboardItem::new_string(s)),
             Expand(i) => {
                 let f = self.library.feeds.entry(id).or_default();
-                if !f.expanded.remove(&i) {
-                    f.expanded.insert(i);
+                if f.expanded.remove(&i).is_none() {
+                    f.expanded.insert(i, Expanded::default());
                 }
             }
             Pick(text) => {

@@ -49,30 +49,11 @@ impl Workspace {
         let form = &self.dialog.form;
         let chars = form.text.chars().count();
         let invalid = !form.text.is_empty() && crate::bots::validate_name(&form.text).is_err();
-        let mut value = form.text.clone();
-        let mut range = if form.all {
-            0..value.len()
-        } else {
-            form.at..form.at
-        };
-        let mut head = form.at;
-        if !self.marked.is_empty() {
-            value.replace_range(range.clone(), &self.marked);
-            head = range.start + self.marked.len();
-            range.end = head;
-        }
-        let (text, ink) = if value.is_empty() {
-            ("例如 Reviewer".ui_text(), MUTED)
-        } else {
-            (value.into(), MAIN)
-        };
-        let selection = single_line::Selection {
-            viewport: self.bots.creator.viewport.clone(),
-            scroll: self.dialog.form_scroll.clone(),
-            head,
-            range,
-        };
-        let (line, index) = single_line::render(text, ink, Role::Body, Some(selection));
+        let (line, index) = form.single_line(
+            (!self.bot_editor_locked()).then_some(self.marked.as_str()),
+            "例如 Reviewer".ui_text(),
+            Some(self.dialog.form_scroll.clone()),
+        );
         col()
             .flex_none()
             .gap(px(7.))
@@ -100,13 +81,7 @@ impl Workspace {
                             w.focus.focus(win);
                             w.close_bot_picker();
                             w.marked.clear();
-                            let form = &mut w.dialog.form;
-                            form.all = e.click_count > 1;
-                            form.at = if form.all {
-                                form.text.len()
-                            } else {
-                                form.text.floor_char_boundary(index(e.position.x))
-                            };
+                            w.dialog.form.click_at(index(e.position.x), e.click_count);
                             cx.stop_propagation();
                             cx.notify();
                         }),
@@ -119,15 +94,7 @@ impl Workspace {
                     .rounded(px(7.))
                     .bg(rgb(CODE))
                     .child(label("@", MUTED, Role::Code))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h_full()
-                            .overflow_hidden()
-                            .typography(Role::Body)
-                            .child(line),
-                    ),
+                    .child(line),
             )
     }
 

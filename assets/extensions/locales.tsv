@@ -220,7 +220,11 @@ Chat	Discussion	Chat	チャット	채팅	Chat
 没有待审阅的变更	Aucune modification à examiner	No changes to review	レビューする変更なし	검토할 변경 없음	Nichts zu prüfen
 暂无文件	Aucun fichier	No files	ファイルなし	파일 없음	Keine Dateien
 可在终端中创建文件	Créez des fichiers dans le terminal	Create files in the terminal	端末でファイルを作成できます	터미널에서 파일 만들기	Dateien im Terminal anlegen
-本地只读预览	Aperçu local en lecture seule	Local read-only preview	ローカル読取専用	로컬 읽기 전용	Lokale Leseansicht
+本地文件 · 点击铅笔编辑	Fichiers locaux · Modifier au crayon	Local files · Click the pencil to edit	ローカルファイル · 鉛筆で編集	로컬 파일 · 연필로 편집	Lokale Dateien · Mit Stift bearbeiten
+编辑中 · {0} 保存	Édition · {0} pour enregistrer	Editing · {0} to save	編集中 · {0} で保存	편집 중 · {0} 저장	Bearbeitung · Mit {0} speichern
+文件超过 512 KiB，已停止预览	Le fichier dépasse la limite de 512 Kio.	This file exceeds the 512 KiB preview limit.	ファイルがプレビューの上限（512 KiB）を超えています。	파일이 미리보기 한도인 512 KiB를 초과했습니다.	Die Datei überschreitet das Vorschaulimit von 512 KiB.
+二进制文件无法预览	Aperçu indisponible pour les fichiers binaires.	Binary files cannot be previewed.	バイナリファイルはプレビューできません。	바이너리 파일은 미리 볼 수 없습니다.	Keine Vorschau für Binärdateien verfügbar.
+仅支持 UTF-8 文本预览	Seul le texte UTF-8 peut être prévisualisé.	Only UTF-8 text can be previewed.	プレビューできるのは UTF-8 テキストのみです。	UTF-8 텍스트만 미리 볼 수 있습니다.	Nur UTF-8-Text kann in der Vorschau angezeigt werden.
 相对 HEAD · 含未跟踪文件	Par rapport à HEAD · Fichiers non suivis inclus	Against HEAD · untracked included	HEAD 比 · 未追跡含む	HEAD 기준 · 미추적 포함	Gegen HEAD · inkl. neue Dateien
 列表已达上限	Limite de la liste atteinte	List limit reached	一覧の上限	목록 한도 도달	Listenlimit erreicht
 空文件	Fichier vide	Empty file	空ファイル	빈 파일	Leere Datei
@@ -1071,3 +1075,17 @@ CI 分析	Diagnostic CI	CI analysis	CI 分析	CI 분석	CI-Analyse
 Bot 名称重复，归档名称也会保留	Nom de bot déjà utilisé, y compris dans les archives	Name taken. Archived bots keep their names too.	この名前は使用中です。アーカイブ済みのボット名も保持されます。	이미 사용 중인 이름입니다. 보관된 봇의 이름도 유지됩니다.	Name bereits vergeben. Archivierte Bots behalten ihren Namen.
 星使服务已停止	Le service des bots est arrêté	The bot service has stopped	ボットサービスが停止しました	봇 서비스가 중지되었습니다	Bot-Dienst wurde beendet
 另一个 Stars 实例正在管理星使。请在该实例中操作，或退出后重新打开 Stars。	Une autre instance de Stars gère les bots. Utilisez cette instance ou quittez Stars, puis relancez l’application.	Another instance of Stars is managing bots. Use that instance or quit and reopen Stars.	別の Stars がボットを管理しています。そちらで操作するか、Stars を終了して開き直してください。	다른 Stars 인스턴스에서 봇을 관리하고 있습니다. 해당 인스턴스를 사용하거나 Stars를 종료한 후 다시 여세요.	Eine andere Stars-Instanz verwaltet die Bots. Verwende diese Instanz oder beende Stars und öffne es erneut.
+保存	Enregistrer	Save	保存	저장	Speichern
+保存中…	Enregistrement…	Saving…	保存中…	저장 중…	Wird gespeichert…
+正在保存文件，请稍候	Enregistrement du fichier en cours. Veuillez patienter.	Saving the file. Please wait.	ファイルを保存中です。しばらくお待ちください。	파일을 저장하고 있습니다. 잠시 기다려 주세요.	Die Datei wird gespeichert. Bitte warten.
+有未保存的更改	Modifications non enregistrées	Unsaved changes	未保存の変更があります	저장하지 않은 변경 사항	Ungespeicherte Änderungen
+放弃更改	Ignorer les modifications	Discard changes	変更を破棄	변경 사항 버리기	Änderungen verwerfen
+添加到 Agent 上下文	Ajouter au contexte de l’agent	Add to agent context	エージェントのコンテキストに追加	에이전트 컨텍스트에 추가	Zum Agentenkontext hinzufügen
+请先选择当前项目中运行的 Agent	Sélectionnez un agent actif dans ce projet.	Select a running agent in this project first.	このプロジェクトで実行中のエージェントを選択してください。	현재 프로젝트에서 실행 중인 에이전트를 선택하세요.	Wähle zuerst einen aktiven Agenten in diesem Projekt aus.
+文件为只读，无法编辑	Ce fichier est en lecture seule.	This file is read-only.	読み取り専用のファイルは編集できません。	읽기 전용 파일은 편집할 수 없습니다.	Diese Datei ist schreibgeschützt.
+含敏感信息的文本无法编辑	Les textes contenant des données sensibles ne peuvent pas être modifiés.	Text containing sensitive data cannot be edited.	機密情報を含むテキストは編集できません。	민감한 정보가 있는 텍스트는 편집할 수 없습니다.	Texte mit sensiblen Daten können nicht bearbeitet werden.
+文件已在外部更改，请重新打开	Le fichier a été modifié ailleurs. Rouvrez-le.	The file changed on disk. Reopen it to load the new version.	ファイルが外部で変更されました。開き直してください。	외부에서 파일이 변경되었습니다. 다시 열어 주세요.	Die Datei wurde extern geändert. Öffne sie erneut.
+文件超过 512 KiB，无法保存	Impossible d’enregistrer un fichier de plus de 512 Kio.	Cannot save a file larger than 512 KiB.	512 KiB を超えるファイルは保存できません。	512 KiB를 초과하는 파일은 저장할 수 없습니다.	Dateien über 512 KiB können nicht gespeichert werden.
+文本不能包含空字符	Le texte ne peut pas contenir de caractère nul.	Text cannot contain null characters.	テキストにはヌル文字を含められません。	텍스트에 널 문자를 포함할 수 없습니다.	Text darf keine Nullzeichen enthalten.
+Diff 超过 2 MiB，已停止预览	Le diff dépasse 2 Mio. Aperçu arrêté.	This diff exceeds the 2 MiB preview limit.	Diff が 2 MiB を超えたためプレビューを停止しました。	Diff가 2 MiB를 초과하여 미리보기를 중지했습니다.	Dieser Diff überschreitet das Vorschaulimit von 2 MiB.
+项目路径已变化	Le chemin du projet a changé.	The project path has changed.	プロジェクトのパスが変更されました。	프로젝트 경로가 변경되었습니다.	Der Projektpfad hat sich geändert.

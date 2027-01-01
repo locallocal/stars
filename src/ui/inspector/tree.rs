@@ -91,6 +91,16 @@ impl Workspace {
                     .truncate()
                     .flex_1(),
             );
+            if (selected && self.inspector.preview.as_ref().is_some_and(Preview::dirty))
+                || (!self.inspector.drafts.is_empty()
+                    && self.project.as_ref().is_some_and(|project| {
+                        self.inspector
+                            .drafts
+                            .contains_key(&(project.root.clone(), e.path.clone()))
+                    }))
+            {
+                item = item.child(dot(GOLD));
+            }
             if let Some(ch) = change {
                 item = item.child(label(ch.status.clone(), c, Role::Badge));
             }
@@ -229,6 +239,20 @@ impl Workspace {
             if self.inspector.is_diff() && !self.inspector.notes.is_empty() {
                 drawer = drawer.child(self.review_list(cx));
             }
+            let hint = if self.project.as_ref().is_some_and(|p| p.truncated) {
+                "列表已达上限".ui_text()
+            } else if self.inspector.is_diff() {
+                "相对 HEAD · 含未跟踪文件".ui_text()
+            } else if self
+                .inspector
+                .preview
+                .as_ref()
+                .is_some_and(|p| p.editor.is_some())
+            {
+                tr!("编辑中 · {0} 保存", format!("{MOD}S")).into()
+            } else {
+                "本地文件 · 点击铅笔编辑".ui_text()
+            };
             drawer = drawer.child(
                 row()
                     .flex_shrink_0()
@@ -238,21 +262,7 @@ impl Workspace {
                     .px(px(14.))
                     .gap(px(6.))
                     .child(icon("shield", MUTED, 12.))
-                    .child(
-                        label(
-                            if self.project.as_ref().is_some_and(|p| p.truncated) {
-                                "列表已达上限"
-                            } else if self.inspector.is_diff() {
-                                "相对 HEAD · 含未跟踪文件"
-                            } else {
-                                "本地只读预览"
-                            },
-                            MUTED,
-                            Role::Caption,
-                        )
-                        .min_w_0()
-                        .truncate(),
-                    )
+                    .child(label(hint, MUTED, Role::Caption).min_w_0().truncate())
                     .child(grow())
                     .child(label(
                         self.shortcut_label(Binding::Drawer),

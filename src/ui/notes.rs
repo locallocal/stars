@@ -10,7 +10,7 @@ struct Saving {
 
 #[derive(Default)]
 pub(super) struct NoteUi {
-    pub(super) draft: String,
+    pub(super) draft: chat::Editor,
     pub(super) split: bool,
     pub(super) collapsed: bool,
     editing: Option<EditTarget>,
@@ -97,11 +97,13 @@ impl Workspace {
                 };
                 let key = (root, p.path.clone(), anchor, excerpt(&p.lines[i]), None);
                 if ui.editing.as_ref() != Some(&key) {
-                    ui.draft.clear();
+                    ui.draft = Default::default();
                 }
                 ui.editing = Some(key);
                 ui.confirm = false;
                 self.marked.clear();
+                self.dialog.form_scroll = ScrollHandle::new();
+                ui.draft.viewport.reveal.set(true);
                 self.dialog.active = Some(Dialog::Note);
             }
             Action::Edit(id) => {
@@ -115,11 +117,14 @@ impl Workspace {
                 };
                 let key = (root, n.path.clone(), n.anchor, n.excerpt.clone(), Some(id));
                 if ui.editing.as_ref() != Some(&key) {
-                    ui.draft.clone_from(&n.body);
+                    ui.draft = Default::default();
+                    ui.draft.insert(&n.body);
                 }
                 ui.editing = Some(key);
                 ui.confirm = false;
                 self.marked.clear();
+                self.dialog.form_scroll = ScrollHandle::new();
+                ui.draft.viewport.reveal.set(true);
                 self.dialog.active = Some(Dialog::Note);
             }
             Action::Save => self.note_submit(cx),
@@ -136,7 +141,7 @@ impl Workspace {
                 };
                 if r == root {
                     self.dialog.active = None;
-                    ui.draft.clear();
+                    ui.draft = Default::default();
                     ui.excluded.remove(&id);
                     self.send(Cmd::Notes(root.clone(), Request::Delete(root, id)));
                 }
@@ -239,8 +244,8 @@ impl Workspace {
             return;
         };
         if ui.editing.as_ref() == Some(&pending.target) {
-            if crate::notes::sanitize(&ui.draft).ok().as_ref() == Some(&pending.body) {
-                ui.draft.clear();
+            if crate::notes::sanitize(&ui.draft.text).ok().as_ref() == Some(&pending.body) {
+                ui.draft = Default::default();
                 ui.editing = None;
                 if matches!(self.dialog.active, Some(Dialog::Note)) {
                     self.dialog.active = None;
@@ -265,7 +270,7 @@ impl Workspace {
             self.dialog.active = None;
             return;
         }
-        let body = match crate::notes::sanitize(&self.inspector.note_ui.draft) {
+        let body = match crate::notes::sanitize(&self.inspector.note_ui.draft.text) {
             Ok(body) => body,
             Err(err) => {
                 let message = err.to_string();
@@ -318,7 +323,11 @@ impl Workspace {
             return div().into_any_element();
         };
         let edited = id.is_some();
-        let text = format!("{}{}", self.inspector.note_ui.draft, self.marked);
+        let (text, index) = self.inspector.note_ui.draft.multiline(
+            Some(&self.marked),
+            "描述问题及期望的修改…".ui_text(),
+            &self.dialog.form_scroll,
+        );
         let mut buttons = row().w_full().gap(px(6.));
         if edited {
             buttons = buttons.child(
@@ -404,6 +413,22 @@ impl Workspace {
             .child(
                 div()
                     .id("note-text")
+                    .debug_selector(|| "note-text".into())
+                    .cursor_text()
+                    .track_scroll(&self.dialog.form_scroll)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |w, e: &MouseDownEvent, win, cx| {
+                            w.focus.focus(win);
+                            w.marked.clear();
+                            w.inspector
+                                .note_ui
+                                .draft
+                                .click_at(index(e.position), e.click_count);
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    )
                     .h(px(109.))
                     .w_full()
                     .p(px(10.))
@@ -413,19 +438,14 @@ impl Workspace {
                     .border_color(rgb(0x996829))
                     .bg(rgb(CODE))
                     .typography(Role::Body)
-                    .text_color(rgb(if text.is_empty() { MUTED } else { MAIN }))
-                    .child(if text.is_empty() {
-                        "描述问题及期望的修改…".ui_text().to_string()
-                    } else {
-                        format!("{text}│")
-                    }),
+                    .child(text),
             )
             .child(
                 row()
                     .child(label("仅保存至本机 · 发送前可编辑", MUTED, Role::Hint))
                     .child(grow())
                     .child(label(
-                        format!("{}/2000", self.inspector.note_ui.draft.chars().count()),
+                        format!("{}/2000", self.inspector.note_ui.draft.text.chars().count()),
                         SUB,
                         Role::Number,
                     )),

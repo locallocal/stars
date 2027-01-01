@@ -221,9 +221,15 @@ fn dashboard_drawers_and_line_notes_route_input(cx: &mut TestAppContext) {
         act(&view, cx, Act::Note(notes::Action::Split(split)));
     }
     act(&view, cx, Act::Note(notes::Action::New(2)));
-    cx.simulate_input("补一个回归测试");
+    let input = cx.debug_bounds("note-text").unwrap();
+    assert!(view.read_with(cx, |w, _| {
+        input.contains(&w.inspector.note_ui.draft.viewport.caret.get().center())
+    }));
+    cx.simulate_input("一个回归测试");
+    cx.simulate_keystrokes("home");
+    cx.simulate_input("补");
     assert_eq!(
-        view.read_with(cx, |w, _| w.inspector.note_ui.draft.clone()),
+        view.read_with(cx, |w, _| w.inspector.note_ui.draft.text.clone()),
         "补一个回归测试"
     );
     cx.simulate_keystrokes("enter");

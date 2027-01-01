@@ -6,7 +6,7 @@ use crate::{
         tests::{act, fixture},
     },
 };
-use gpui::{TestAppContext, px, size};
+use gpui::{ScrollDelta, ScrollWheelEvent, TestAppContext, point, px, size};
 
 fn comparison(revision: &str, checking: bool) -> Event {
     let summary = Summary {
@@ -124,6 +124,39 @@ fn review_localizes_warning_without_rewriting_test_command(cx: &mut TestAppConte
     }
     crate::extensions::locale::activate(0, Default::default());
     assert!(!rx.try_iter().any(|cmd| matches!(cmd, Cmd::Race(_))));
+}
+
+#[gpui::test]
+fn wide_and_tall_patches_scroll_independently_in_each_lane(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    cx.simulate_resize(size(px(1380.), px(850.)));
+    act(&view, cx, Act::Deck(Some(Deck::Race)));
+    let mut event = comparison("wide", false);
+    if let Event::Board(_, Some(board)) = &mut event {
+        let review = &mut board.cards[0].review;
+        review.lines.resize(50_000, " context".into());
+        review.widest = Some(review.lines.len());
+        review.lines.push(format!("+{}tail", "x".repeat(40_000)));
+    }
+    view.update(cx, |w, cx| w.race_event(event, cx));
+    cx.run_until_parked();
+    let [first, second] = view.read_with(cx, |w, _| {
+        [1, 2].map(|id| w.race.diff_scrolls[&id].0.borrow().base_handle.clone())
+    });
+    let max = first.max_offset();
+    assert!(max.width > px(40_000.) && max.height > px(100_000.));
+    for delta in [point(-max.width, px(0.)), point(px(0.), -max.height)] {
+        cx.simulate_event(ScrollWheelEvent {
+            position: first.bounds().center(),
+            delta: ScrollDelta::Pixels(delta),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+    }
+    // GPUI rounds the scroll limits and the row positions separately.
+    assert!((first.offset().x + max.width).abs() < px(1.));
+    assert!((first.offset().y + max.height).abs() < px(1.));
+    assert_eq!(second.offset(), point(px(0.), px(0.)));
 }
 
 #[gpui::test]

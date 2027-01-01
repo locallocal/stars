@@ -42,6 +42,7 @@ pub(super) struct State {
     pub(super) drawer_width: f32,
     pub(super) sidebar_width: f32,
     resize: Option<resize::Resize>,
+    pub(super) scrollbar: Option<scrollbars::Drag>,
     motion: activity::Motion,
     pub(super) host_bounds: Option<[f64; 4]>,
 }
@@ -126,10 +127,10 @@ impl Render for Workspace {
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|w, _, win, cx| {
-                    if w.finish_background_intensity(cx) {
+                    if w.finish_background_intensity(cx) || w.finish_scrollbar(cx) {
                         return;
                     }
-                    w.end_preview_drag();
+                    w.end_preview_drag(cx);
                     if w.layout.resize.is_some() {
                         w.finish_resize(cx);
                     } else {
@@ -138,6 +139,9 @@ impl Render for Workspace {
                 }),
             )
             .on_mouse_move(cx.listener(|w, e: &MouseMoveEvent, window, cx| {
+                if w.move_scrollbar(e, cx) {
+                    return;
+                }
                 w.drag_background_intensity(e, cx);
                 w.adjust_divider(e, cx);
                 w.drag_preview(e, window, cx);
@@ -145,11 +149,11 @@ impl Render for Workspace {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|w, _, _, cx| {
-                    if w.finish_background_intensity(cx) {
+                    if w.finish_background_intensity(cx) || w.finish_scrollbar(cx) {
                         return;
                     }
                     w.end_drag(cx);
-                    w.end_preview_drag();
+                    w.end_preview_drag(cx);
                     w.finish_resize(cx);
                     w.terminal.selecting = false;
                 }),

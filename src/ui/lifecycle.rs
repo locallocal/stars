@@ -52,7 +52,7 @@ impl Workspace {
         window.on_window_should_close(cx, move |_, cx| {
             handle
                 .update(cx, |this, cx| {
-                    if this.disconnected {
+                    if this.disconnected && this.inspector.unsaved_paths().is_empty() {
                         return true;
                     }
                     if this.panes.parent.is_some() {
@@ -185,7 +185,11 @@ impl Workspace {
         }
     }
     pub(super) fn operation_failed(&mut self, message: String) {
-        self.error = Some(message);
+        self.error = Some(if self.inspector.pending.is_some() {
+            crate::extensions::locale::translate(&message).unwrap_or(message)
+        } else {
+            message
+        });
         self.note_failed();
         self.launcher.loading_project = false;
         self.busy = false;
@@ -196,6 +200,18 @@ impl Workspace {
         }
     }
     pub(super) fn request_close(&mut self, target: Option<i64>, cx: &mut Cx) {
+        if target.is_none() && !self.inspector.unsaved_paths().is_empty() {
+            if self.inspector.saving() {
+                self.error = Some("正在保存文件，请稍候".ui_text().to_string());
+            } else {
+                self.open_dialog(Dialog::FileChanges(None), cx);
+            }
+            cx.notify();
+            return;
+        }
+        self.check_close(target, cx)
+    }
+    pub(super) fn check_close(&mut self, target: Option<i64>, cx: &mut Cx) {
         if self.disconnected && target.is_none() {
             cx.quit();
             return;

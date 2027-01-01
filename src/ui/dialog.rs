@@ -11,6 +11,7 @@ pub(super) struct State {
     pub(super) query: String,
     pub(super) index: usize,
     pub(super) quick_search: bool,
+    pub(super) quick_caret: Rc<Cell<Bounds<Pixels>>>,
     pub(super) quick_hovered: bool,
     origin: Option<quick::Selection>,
     pub(super) active: Option<Dialog>,
@@ -28,6 +29,7 @@ pub(super) enum Field {
 }
 #[derive(Clone)]
 pub(super) enum Dialog {
+    FileChanges(Option<PathBuf>),
     Field(String, Field),
     Note,
     Profiles,
@@ -58,6 +60,7 @@ impl Dialog {
             // contain user data. Never use them as language-pack keys.
             Dialog::Field(title, _) => return title.clone().into(),
             Dialog::Note => "批注",
+            Dialog::FileChanges(_) => "有未保存的更改",
             Dialog::Profiles => "账号与配额",
             Dialog::AddProfile => "新建隔离账号",
             Dialog::Budget(_) => "本地滚动预算",
@@ -90,13 +93,18 @@ impl Workspace {
         self.dialog.query.clear();
         self.marked.clear();
         self.dialog.index = 0;
+        if d.single_field() {
+            self.dialog.form = Default::default();
+        }
         if matches!(d, Dialog::Address) {
-            self.dialog.query = self.inspector.address.clone();
+            self.dialog
+                .form
+                .insert_limited(&self.inspector.address, 4096, false);
         }
         if let Dialog::Budget(id) = d
             && let Some(p) = self.profiles.iter().find(|p| p.id == id)
         {
-            self.dialog.query = format!("{} {}", p.short, p.long);
+            self.dialog.form.insert(&format!("{} {}", p.short, p.long));
         }
         if matches!(d, Dialog::Branch(_)) && self.library.active().is_none() {
             self.error = Some("请先选择一个会话".ui_text().to_string());
@@ -133,15 +141,15 @@ impl Workspace {
             }
             Some(Dialog::Note) => self.note_submit(cx),
             Some(Dialog::AddProfile) => {
-                self.send(Cmd::AddProfile(self.dialog.query.clone()));
+                self.send(Cmd::AddProfile(self.dialog.form.text.clone()));
                 self.dialog.active = Some(Dialog::Profiles);
             }
             Some(Dialog::Budget(id)) => {
-                self.send(Cmd::Budget(id, self.dialog.query.clone()));
+                self.send(Cmd::Budget(id, self.dialog.form.text.clone()));
                 self.dialog.active = Some(Dialog::Profiles);
             }
             Some(Dialog::Address) => {
-                let url = self.dialog.query.clone();
+                let url = self.dialog.form.text.clone();
                 self.apply(Browser(url), window, cx);
             }
             Some(Dialog::Quick) => {
@@ -150,11 +158,11 @@ impl Workspace {
                 }
             }
             Some(Dialog::Create) => {
-                if self.dialog.query.is_empty() {
+                if self.dialog.form.text.is_empty() {
                     self.error = Some("请输入分支名".ui_text().to_string());
                 } else if let Some(path) = self.root() {
                     self.busy = true;
-                    let branch = std::mem::take(&mut self.dialog.query);
+                    let branch = std::mem::take(&mut self.dialog.form).text;
                     self.dismiss_dialog();
                     self.send(Cmd::Create(path, branch));
                 }

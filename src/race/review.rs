@@ -4,7 +4,7 @@ use super::{
     worktree::{check_entry, head},
 };
 use crate::{
-    projects::{git, note_revision},
+    projects::{candidate_revision, git},
     redaction::redact,
 };
 use anyhow::{Context, Result, ensure};
@@ -17,6 +17,7 @@ use std::{
 };
 
 const LIMIT: usize = 768 * 1024;
+const TOO_LARGE: &str = "差异超过 768 KiB，请在工作树内审阅";
 fn patch_output(mut cmd: Process, untracked: bool, remaining: usize) -> Result<Vec<u8>> {
     // Binary-file and submodule diagnostics in a textual patch are localized.
     cmd.env("LC_ALL", "C");
@@ -33,10 +34,7 @@ fn patch_output(mut cmd: Process, untracked: bool, remaining: usize) -> Result<V
     }
     let status = child.wait()?;
     result?;
-    ensure!(
-        bytes.len() <= remaining,
-        "差异超过 768 KiB，请在工作树内审阅"
-    );
+    ensure!(bytes.len() <= remaining, TOO_LARGE);
     ensure!(
         status.success() || (untracked && status.code() == Some(1)),
         "无法完整生成 Diff"
@@ -119,12 +117,12 @@ fn collect_patch(dir: &Path, base: &str) -> Result<(Vec<u8>, usize)> {
                 && !path.chars().any(char::is_control),
             "变更过多、路径异常或存在嵌套仓库"
         );
-        paths.insert(path, note_revision(dir, path)?);
+        paths.insert(path, candidate_revision(dir, path)?);
     }
     let raw = diff(dir, base, &files, &other)?;
     for (path, version) in &paths {
         ensure!(
-            note_revision(dir, path)? == *version,
+            candidate_revision(dir, path)? == *version,
             "读取时文件已变化，请刷新"
         );
     }
@@ -184,7 +182,10 @@ fn render(raw: &[u8], files: usize) -> Result<Review> {
                 || l.starts_with("Submodule ")),
         "含二进制、软链或子模块，请转到工作树处理"
     );
+    // The patch reader caps all files together. Keep every row of accepted
+    // patches, including generated lines. A placeholder can expand the text.
     let safe = redact(text);
+    ensure!(safe.len() <= LIMIT, TOO_LARGE);
     let mut review = Review {
         files,
         ..Default::default()
@@ -192,10 +193,6 @@ fn render(raw: &[u8], files: usize) -> Result<Review> {
     let mut hunk = false;
     let mut max_width = 0;
     for l in safe.lines() {
-        ensure!(
-            l.len() <= 32768 && review.lines.len() < 50000,
-            "差异过长，请在工作树内审阅"
-        );
         if l.starts_with("diff --git ") {
             hunk = false;
         }

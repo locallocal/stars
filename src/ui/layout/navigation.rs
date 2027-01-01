@@ -182,17 +182,20 @@ impl Sidebar {
         text: SharedString,
         active: bool,
     ) -> Stateful<Div> {
+        Self::search_field(button, active).child(fitted_label(
+            text,
+            if active { MAIN } else { NAV_ICON },
+            Role::Body,
+        ))
+    }
+
+    pub(in crate::ui) fn search_field(button: Stateful<Div>, active: bool) -> Stateful<Div> {
         Self::interactive(Self::control(button), false)
             .debug_selector(|| "sidebar-search".into())
             .border_1()
             .border_color(rgb(if active { NAV_ACCENT } else { LINE }))
             .bg(rgb(SURFACE))
             .child(Self::symbol("search", active, ICON))
-            .child(fitted_label(
-                text,
-                if active { MAIN } else { NAV_ICON },
-                Role::Body,
-            ))
     }
 
     pub(in crate::ui) fn item(

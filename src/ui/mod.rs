@@ -34,6 +34,7 @@ mod panes;
 mod race;
 mod remote;
 mod runs;
+mod scrollbars;
 mod sessions;
 mod settings;
 mod single_line;

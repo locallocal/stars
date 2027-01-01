@@ -50,11 +50,20 @@ impl Workspace {
         self.project.as_ref().map(|p| p.root.clone())
     }
     pub(super) fn switch(&mut self, id: Option<i64>) {
+        if self
+            .inspector
+            .preview
+            .as_ref()
+            .is_some_and(inspector::Preview::dirty)
+        {
+            self.inspector.park_preview();
+        }
         if self.panes.multi()
             && let Some(old) = self.library.current
             && let Some(mut p) = self.inspector.preview.take()
         {
             p.end_drag();
+            p.cancel_open();
             self.inspector
                 .pinned
                 .insert(old, (p, self.inspector.preview_scroll.clone()));
@@ -62,6 +71,7 @@ impl Workspace {
         self.inspector.preview = None;
         self.inspector.pending = None;
         self.terminal.selection = None;
+        self.terminal.selected_text = None;
         self.marked.clear();
         self.panes.select(self.library.current, id);
         self.library.current = id;
@@ -83,6 +93,12 @@ impl Workspace {
                 .is_some_and(|s| Some(&s.root) == self.root().as_ref())
             && let Some((p, scroll)) = self.inspector.pinned.remove(&id)
         {
+            if !p.diff
+                && let Some(root) = self.root()
+                && self.inspector.restore_draft(&root, &p.path)
+            {
+                return;
+            }
             self.inspector.preview = Some(p);
             self.inspector.preview_scroll = scroll;
         }

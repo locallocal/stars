@@ -9,7 +9,7 @@
 1. 按 **⌘O** 选择工作目录。普通文件夹可直接使用 Shell、Agent 和文件预览。Git 项目还会展示分支、Worktree 和 Diff。
 2. 按 **⌘T** 启动 Shell，或按 **⌘N** 选择带绿点的 CLI。按 **⌘.** 在运行中的会话间轮换，切换不会终止后台任务。
 3. 要让两个 Agent 独立改动同一个仓库，可在启动页点「新建隔离工作树」，输入 `feature_a`。Stars 从当前 HEAD 新建分支 `wt/feature_a` 和同级目录 `<仓库名>-wt-feature_a`，并切到新目录。原工作区未提交的修改留在原处。仓库须已有提交，名称限 1 至 64 位英文字母、数字、短横线或下划线。
-4. 按 **⌘D** 展开右侧抽屉，点击 Files 或 Diff 中的条目在中间只读预览。Diff 汇总暂存、未暂存和未跟踪的变更。按 **Esc** 回到原终端，按 **⌘R** 刷新外部修改。
+4. 按 **⌘D** 展开右侧抽屉，在 **Files** 中打开文件，或在 **Diff** 中查看暂存、未暂存和未跟踪的变更。按 **Esc** 关闭预览，按 **⌘R** 刷新外部修改。
 
 ### 快速启动 Agent
 
@@ -19,13 +19,21 @@
 - 直接输入名称或 CLI 命令名进行搜索。按 **⌘K** 聚焦搜索框，按 **⌘退格** 清空。没有匹配项时无法启动。
 - 未进入搜索时，按图标旁的 **1–9** 或 **0** 直接启动。未检测到对应 CLI 时，Stars 会打开程序配置。按 **Esc** 返回或关闭弹窗。
 
+### 编辑文本文件
+
+在 **Files** 中打开文本文件，点预览栏的铅笔图标开始编辑。按 **⌘S** 保存，Windows 和 Linux 使用 **Ctrl+S**。如果其他程序已修改文件，Stars 会停止保存，保留编辑草稿和磁盘上的版本。**Diff** 仅供审阅。要修改工作区版本，请从 **Files** 打开同一文件。
+
+切换文件时，Stars 会在内存中保留未保存的编辑。再次打开该文件可继续编辑。按 **Esc** 关闭时，如有未保存的修改，Stars 会提示确认。退出应用前请保存需要保留的内容。
+
 ### 选取和复制代码
 
-**Files** 和 **Diff** 预览会自动为支持的语言启用语法高亮。无法识别语言时，Stars 会以纯文本显示。
+**Files** 和 **Diff** 自动为支持的语言启用语法高亮，其余文件显示为纯文本。拖动底部或右侧滚动条查看长行和长文件。按住 **Shift** 滚动鼠标滚轮可横向移动，分栏视图两侧同步滚动。
 
 拖动鼠标选取文本，双击选词，三击选中整行。按住 **Shift** 再点击可扩展选区。在分栏视图中，每次只能选取一侧的文本。
 
 按 **⌘A** 全选，按 **⌘C** 复制选区。未选中文本时，**⌘C** 会复制整份预览。
+
+选中当前项目中正在运行的 Agent，在 **Files**、**Diff** 或 **Terminal** 中选取文本。点选区旁的浮动图标即可追加到该 Agent 的 Chat 草稿。请核对内容，移除密钥等私密信息后再发送。
 
 ### 切换侧栏模式
 
@@ -211,8 +219,9 @@ setup:
 | ⌘. | 切换到下一个运行中的会话 |
 | `⌘\` / ⌘D | [切换沉浸模式](#切换侧栏模式) / 收起或展开右侧抽屉 |
 | ⌘R | 刷新文件、变更和当前预览 |
+| ⌘S / ⌘Z / ⌘⇧Z | 在文件编辑器中保存、撤销或重做 |
 | ⌘A | 全选预览文本，分栏时只选中当前一侧 |
-| ⌘C / ⌘V | 复制选区或预览 / 粘贴到终端，危险粘贴需确认 |
+| ⌘C / ⌘V | 复制选区或预览 / 粘贴到当前编辑器或终端，终端中的危险粘贴需确认 |
 | Ctrl+C | 有选区时复制并清除选区，无选区时将组合键交给终端 |
 | Shift + Page Up / Page Down | 翻阅终端滚动缓冲 |
 | ⌘W | 副窗中移回主窗，多窗格中收起当前窗格，单窗格中关闭预览或当前会话 |
@@ -241,7 +250,9 @@ Stars 使用 SQLite WAL。默认数据库为 `~/Library/Application Support/dev.
 
 ### 预览与权限
 
-文件预览拒绝越界路径、软链接和已知敏感文件。单个文本文件和普通补丁的预览上限为 512 KiB，文件列表上限为 20,000 项。凭证脱敏覆盖常见 API 密钥、认证头、代理账密等模式，无法识别所有自定义秘密格式。请只运行可信程序。工作树隔离代码目录，进程仍使用当前用户权限。
+文件列表最多显示 20,000 项。**Files** 可预览和编辑不超过 512 KiB 的 UTF-8 文本。**Diff** 中单个工作区文件及其补丁各限 2 MiB。
+
+文件预览拒绝越界路径、软链接和已知敏感文件。只读文件和经过脱敏的文本无法编辑。凭证脱敏覆盖常见 API 密钥、认证头、代理账密等模式，无法识别所有自定义秘密格式。请只运行可信程序。工作树隔离代码目录，进程仍使用当前用户权限。
 
 ## 源码索引
 
@@ -259,7 +270,7 @@ Stars 使用 SQLite WAL。默认数据库为 `~/Library/Application Support/dev.
 | [engine.rs](../src/engine.rs)、[engine/protocol.rs](../src/engine/protocol.rs)、[engine/router.rs](../src/engine/router.rs)、[engine/reactor.rs](../src/engine/reactor.rs) | 引擎状态、命令与事件协议、路由与定时任务 |
 | [engine/lifecycle.rs](../src/engine/lifecycle.rs)、[engine/terminal.rs](../src/engine/terminal.rs)、[engine/delivery.rs](../src/engine/delivery.rs) | 会话进程、终端帧订阅、消息投递和回执 |
 | [pty.rs](../src/pty.rs)、[pty/process.rs](../src/pty/process.rs)、[vt.rs](../src/vt.rs) | PTY 输入输出、进程树、监听端口与 Ghostty VT 状态 |
-| [projects.rs](../src/projects.rs)、[engine/project.rs](../src/engine/project.rs) | 文件索引、Git 工作树、差异和后台扫描 |
+| [projects.rs](../src/projects.rs)、[projects/edit.rs](../src/projects/edit.rs)、[engine/project.rs](../src/engine/project.rs) | 文件索引、编辑与保存、Git 工作树、差异和后台扫描 |
 | [telemetry.rs](../src/telemetry.rs)、[telemetry/](../src/telemetry/)、[transcript.rs](../src/transcript.rs) | 终端信号、日志定位、增量读取、用量计算和 Chat 消息 |
 | [store.rs](../src/store.rs)、[store/schema.sql](../src/store/schema.sql)、[store/sessions.rs](../src/store/sessions.rs)、[store/profiles.rs](../src/store/profiles.rs)、[store/usage.rs](../src/store/usage.rs) | SQLite 表结构、会话关系、账号、配额与分钟用量 |
 | [runs/scheduler.rs](../src/runs/scheduler.rs)、[runs/state.rs](../src/runs/state.rs)、[bots/dispatch.rs](../src/bots/dispatch.rs)、[race/](../src/race/)、[integrations.rs](../src/integrations.rs) | 编排调度与状态转换、星使派发、竞速对比与任务来源 |
