@@ -94,24 +94,24 @@ pub(super) struct Selection {
 }
 
 impl Selection {
+    fn endings(contents: &str) -> impl Iterator<Item = Ending> {
+        contents.split_inclusive('\n').map(|line| {
+            if line.ends_with("\r\n") {
+                Ending::CrLf
+            } else if line.ends_with('\n') {
+                Ending::Lf
+            } else {
+                Ending::Missing
+            }
+        })
+    }
+
     pub(super) fn new(contents: &str) -> Self {
         // str::lines removes the terminators. Keep one byte per line so that
         // copying also preserves mixed endings and an unterminated final line.
-        let endings = contents
-            .split_inclusive('\n')
-            .map(|line| {
-                if line.ends_with("\r\n") {
-                    Ending::CrLf
-                } else if line.ends_with('\n') {
-                    Ending::Lf
-                } else {
-                    Ending::Missing
-                }
-            })
-            .collect();
         Self {
             drag: None,
-            endings,
+            endings: Self::endings(contents).collect(),
         }
     }
 }
@@ -134,6 +134,13 @@ fn line_range(bounds: &Range<Point>, line: usize, len: usize) -> Option<Range<us
 }
 
 impl Preview {
+    // Share the rows with the worker without rebuilding the entire file on the UI thread.
+    pub(super) fn text_matcher(&self) -> impl FnOnce(&str) -> bool + use<> {
+        let lines = self.lines.clone();
+        let endings = self.selection.endings.clone();
+        move |text| text.lines().eq(lines.iter()) && Selection::endings(text).eq(endings)
+    }
+
     pub(super) fn selection_lines(&self) -> Option<(usize, usize, Option<bool>)> {
         let drag = self.selection.drag.as_ref()?;
         let range = drag.bounds();

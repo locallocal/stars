@@ -176,9 +176,7 @@ impl Core {
                 if self.views.is_visible(id) {
                     self.views.changed.insert(id);
                 }
-                if self.views.active == Some(id) {
-                    self.refresh = Some(l.root.clone());
-                }
+                self.refresh.mark(&l.root);
                 if !reply.is_empty() {
                     l.pty.write(&reply)?;
                 }

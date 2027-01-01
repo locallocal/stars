@@ -14,13 +14,15 @@ use std::{
     path::PathBuf,
     sync::{Arc, mpsc},
     thread,
+    time::Instant,
 };
 
 pub(super) enum Scan {
     Symbols(Arc<Snapshot>, String, i64),
     Files(PathBuf, i64, Vec<PathBuf>),
     History(i64, PathBuf),
-    Read(PathBuf, bool),
+    Read(PathBuf),
+    Refresh(Arc<Snapshot>),
     Create(PathBuf, String),
     Preview(PathBuf, String, bool),
 }
@@ -75,19 +77,26 @@ impl Scan {
                 let contents = projects::preview(&path, &file, diff)?;
                 Update::Preview(path, file, diff, contents)
             }
-            Self::Read(root, select) => return Self::inspect(tx, root, select),
+            Self::Read(root) => return Self::inspect(tx, root),
+            Self::Refresh(base) => {
+                // A checkout may be briefly unavailable. Report completion on
+                // the background channel without cancelling a foreground edit.
+                let snapshot = super::refresh::snapshot(&base);
+                let _ = tx.send(Command::Refreshed(base, snapshot));
+                return Ok(());
+            }
             Self::Create(root, slug) => {
                 let tree = projects::create_worktree(&root, &slug)?;
-                return Self::inspect(tx, tree.path, true);
+                return Self::inspect(tx, tree.path);
             }
         };
         let _ = ui.send_blocking(update);
         Ok(())
     }
 
-    fn inspect(tx: &Sender, root: PathBuf, select: bool) -> Result<()> {
+    fn inspect(tx: &Sender, root: PathBuf) -> Result<()> {
         let snapshot = projects::inspect(&root)?;
-        let _ = tx.send(Command::Inspected(Arc::new(snapshot), select));
+        let _ = tx.send(Command::Inspected(Arc::new(snapshot)));
         Ok(())
     }
 }
@@ -116,7 +125,7 @@ impl Core {
         prompt: String,
         from_cli: bool,
     ) -> Result<String> {
-        self.jobs.send(Scan::Read(path.clone(), true))?;
+        self.jobs.send(Scan::Read(path.clone()))?;
         let Some(agent) = agent else {
             return Ok(path.display().to_string());
         };
@@ -135,29 +144,26 @@ impl Core {
         Ok(format!("{} · session #{id}", path.display()))
     }
 
-    pub(super) fn inspected(&mut self, s: Arc<Snapshot>, select: bool) -> Result<()> {
-        if select {
-            if self.mobile.mode.headless() {
-                self.db.visit(&s.root)?;
-            } else {
-                self.db.select_project(&s.root)?;
-            }
-            self.library()?;
-            if self.host_root.as_ref().is_some_and(|r| r != &s.root) {
-                self.hide_browser();
-            }
+    pub(super) fn inspected(&mut self, s: Arc<Snapshot>) -> Result<()> {
+        if self.mobile.mode.headless() {
+            self.db.visit(&s.root)?;
         } else {
-            self.refresh_inflight = false;
+            self.db.select_project(&s.root)?;
         }
-        self.send(Update::Project(s.clone(), select));
-        if select {
-            self.send(Update::Address(
-                s.root.clone(),
-                self.db.preview_for(&s.root),
-            ));
+        self.library()?;
+        if self.host_root.as_ref().is_some_and(|r| r != &s.root) {
+            self.hide_browser();
         }
+        if !self.mobile.mode.headless() {
+            self.refresh.select(s.clone(), Instant::now());
+        }
+        self.send(Update::Project(s.clone(), true));
+        self.send(Update::Address(
+            s.root.clone(),
+            self.db.preview_for(&s.root),
+        ));
         let notes = crate::notes::refresh(&self.db.0, &s)?;
-        self.send(Update::Notes(s.root.clone(), notes));
+        self.publish_notes(s.root.clone(), notes);
         Ok(())
     }
 
@@ -170,6 +176,7 @@ impl Core {
             self.hide_browser();
         }
         self.db.remove_project(&root)?;
+        self.refresh.forget(&root);
         self.library()
     }
 
@@ -186,9 +193,9 @@ impl Core {
         Ok(())
     }
 
-    pub(super) fn notes(&self, request: notes::Request) -> Result<()> {
+    pub(super) fn notes(&mut self, request: notes::Request) -> Result<()> {
         let root = request.root().to_owned();
-        self.send(Update::Notes(root, notes::handle(&self.db.0, request)?));
+        self.publish_notes(root, notes::handle(&self.db.0, request)?);
         Ok(())
     }
 
@@ -244,6 +251,24 @@ impl Core {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn unchanged_and_unavailable_roots_do_not_fail_a_foreground_operation() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let base = Arc::new(projects::inspect(dir.path())?);
+        let (tx, commands) = mpsc::sync_channel(2);
+        let (ui, updates) = async_channel::bounded(2);
+        Scan::Refresh(base.clone()).execute(&tx, &ui)?;
+        assert!(
+            matches!(commands.try_recv()?, Command::Refreshed(_, Some(s))
+            if Arc::ptr_eq(&s, &base))
+        );
+        dir.close()?;
+        Scan::Refresh(base).execute(&tx, &ui)?;
+        assert!(matches!(commands.try_recv()?, Command::Refreshed(_, None)));
+        assert!(updates.try_recv().is_err());
+        Ok(())
+    }
 
     #[test]
     fn background_visits_do_not_redirect_desktop_restore() -> Result<()> {

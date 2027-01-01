@@ -28,11 +28,15 @@ impl Workspace {
             while let Ok(event) = events.recv().await {
                 if this
                     .update_in(cx, |w, window, cx| {
-                        w.update(event, window, cx);
-                        while let Ok(next) = events.try_recv() {
-                            w.update(next, window, cx);
+                        let mut redraw = false;
+                        let pending = std::iter::from_fn(|| events.try_recv().ok());
+                        for event in std::iter::once(event).chain(pending) {
+                            redraw |= !matches!(event, Update::CheckPreview(_));
+                            w.update(event, window, cx);
                         }
-                        cx.notify();
+                        if redraw {
+                            cx.notify();
+                        }
                     })
                     .is_err()
                 {
@@ -67,6 +71,7 @@ impl Workspace {
         });
         settings::set_appearance(window);
         cx.observe_window_activation(window, |w, window, cx| {
+            w.sync_window_activity(window, cx);
             if window.is_window_active() {
                 w.refresh_motion_preference(cx);
             }
@@ -140,6 +145,18 @@ impl Workspace {
         this.refresh_motion_preference(cx);
         this
     }
+
+    fn sync_window_activity(&mut self, window: &mut Window, cx: &mut Cx) {
+        if self.panes.parent.is_none()
+            && let Err(std::sync::mpsc::TrySendError::Full(_)) = self
+                .tx
+                .try_send(Cmd::WindowActive(window.is_window_active()))
+        {
+            // A busy PTY queue must not leave the foreground window paused.
+            cx.on_next_frame(window, Self::sync_window_activity);
+        }
+    }
+
     pub(super) fn send(&mut self, cmd: Cmd) {
         use std::sync::mpsc::TrySendError;
         // A launcher reopened by the worktree picker must not start in the

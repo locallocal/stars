@@ -81,6 +81,33 @@ pub(super) fn act(view: &Entity<Workspace>, cx: &mut VisualTestContext, a: Act) 
 }
 
 #[gpui::test]
+fn background_project_update_preserves_navigation_and_pending_actions(cx: &mut TestAppContext) {
+    let (view, cx, _commands) = fixture(cx);
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            w.busy = true;
+            w.launcher.loading_project = true;
+            w.inspector.pending = Some(("src/hello.rs".into(), false));
+            w.inspector.expanded.insert("src".into());
+            let mut project = w.project.as_deref().unwrap().clone();
+            project.branch = "feature".into();
+            project.files.push("src/new.rs".into());
+            w.update(Update::Project(Arc::new(project), false), window, cx);
+            let stale = Snapshot {
+                root: "/other".into(),
+                ..Default::default()
+            };
+            w.update(Update::Project(Arc::new(stale), false), window, cx);
+            assert_eq!(w.project.as_ref().unwrap().branch, "feature");
+            assert_eq!(w.inspector.tree.len(), 4);
+            assert!(w.busy && w.launcher.loading_project);
+            assert_eq!(w.library.current, Some(7));
+            assert_eq!(w.inspector.pending, Some(("src/hello.rs".into(), false)));
+        })
+    });
+}
+
+#[gpui::test]
 fn detection_refresh_replaces_auto_paths_and_keeps_manual_failures_explicit(
     cx: &mut TestAppContext,
 ) {

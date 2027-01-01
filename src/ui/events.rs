@@ -70,7 +70,12 @@ impl Workspace {
                     self.dialog.index = self.quick_default();
                 }
             }
-            Update::Project(project, select) => self.show_project(project, select),
+            Update::Project(project, select) => self.show_project(project, select, cx),
+            Update::CheckPreview(root) => {
+                if self.project.as_ref().is_some_and(|p| p.root == root) {
+                    self.refresh_readonly_preview(cx);
+                }
+            }
             Update::Preview(root, path, diff, contents) => {
                 self.show_preview(root, path, diff, contents, cx)
             }
@@ -172,7 +177,7 @@ impl Workspace {
             .retain(|id, _| self.panes.contains(*id));
     }
 
-    fn show_project(&mut self, project: Arc<Snapshot>, select: bool) {
+    fn show_project(&mut self, project: Arc<Snapshot>, select: bool, cx: &mut Cx) {
         let changed = self.root().as_ref() != Some(&project.root);
         if !select && changed {
             return;
@@ -188,7 +193,11 @@ impl Workspace {
             }
         }
         self.project = Some(project);
-        self.restore_view();
+        if select {
+            self.restore_view();
+        } else {
+            self.refresh_readonly_preview(cx);
+        }
         self.rebuild_tree();
     }
 
