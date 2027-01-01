@@ -131,6 +131,16 @@ impl Workspace {
                     status.description(manual)
                 },
             ))
+            .when(id == "dsh", |d| {
+                d.child(hint(
+                    "请使用 DeepSeek Harness 的 dsh 程序。Stars 会自动添加 --profile acp。",
+                ))
+            })
+            .when(id == "cursor-agent", |d| {
+                d.child(hint(
+                    "请选择 cursor-agent 或 Cursor 安装的 agent，避免选择编辑器程序 cursor。",
+                ))
+            })
             .child(actions)
             .child(
                 row()

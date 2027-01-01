@@ -19,7 +19,8 @@ Press **⌥Space** or click **+** on the session bar to open **Agent Launcher**.
 
 - Hover over an agent or use **←** and **→** to move along the arc. Click the star or press **Enter** to start. Clicking an agent’s icon or name starts it directly.
 - Type an agent name or CLI command to filter the arc. **⌘K** focuses the search field and **⌘Backspace** clears it. If nothing matches, the launch button is disabled.
-- Outside the search field, press **1–9** or **0** to start the corresponding agent. If Stars cannot find the CLI, it opens the program settings. Press **Esc** to go back or close the launcher.
+- Click the page number in the upper left or press **Page Up / Page Down**. Search and arrow keys work across pages.
+- Outside the search field, press **1–9** or **0** to start the corresponding agent on the first page. If Stars cannot find the CLI, it opens the program settings. Press **Esc** to go back or close the launcher.
 
 ### Edit a text file
 
@@ -99,7 +100,7 @@ Desktop preferences live in `preferences.json` in the Stars data directory. Them
 
 ## Connect a CLI
 
-Stars launches each CLI you install in a separate pseudoterminal (PTY). The CLI handles sign-in, model requests and billing. The app includes no agent executables. A shell works without a model account.
+Stars runs interactive CLIs in separate pseudoterminals (PTYs) and connects to DeepSeek Harness over ACP. The CLI handles sign-in, model requests and billing. The app includes no agent executables. A shell works without a model account.
 
 | Agent | Executable | Agent | Executable |
 | --- | --- | --- | --- |
@@ -108,6 +109,16 @@ Stars launches each CLI you install in a separate pseudoterminal (PTY). The CLI 
 | Grok | `grok` | MiniMax Code | `mcode` |
 | ZCode | `zcode` | Qoder | [Global](https://docs.qoder.com/cli/installation) `qoder` or `qodercli`<br>[China](https://docs.qoder.cn/cli/installation) `qodercn`, `qoderclicn` or `qoder-cn` |
 | TRAE CLI | `traecli` | Pi | `pi` |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | `gemini` | [OpenCode](https://opencode.ai/docs/cli/) | `opencode` |
+| Cursor CLI | `cursor-agent` / `agent` | [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen` |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/acp/acp) | `dsh --profile acp` | | |
+
+Both Cursor CLI commands use `STARS_BIN_CURSOR_AGENT`. Stars only auto-selects an `agent` executable that it can identify as Cursor. Gemini CLI and Antigravity are detected separately.
+
+**DeepSeek Harness** requires the official ACP-capable `dsh`. Configure your model in Harness before launching it. Stars supplies `--profile acp` automatically. When choosing a program, select just the executable. Use an absolute path in `STARS_BIN_DSH` for a custom wrapper. Automatic detection excludes the unrelated distributed shell named `dsh`.
+
+- Send prompts in Terminal or Chat. Use **Ctrl+C** in Terminal to cancel. Review permission requests in Terminal and type `/allow` followed by Enter to allow once. Enter alone denies the request. Chat messages and pasted text cannot grant permission.
+- Direct SSH requires a trusted host and non-interactive sign-in. Docker uses `/workspace`. A custom cloud launcher handles `dsh` itself.
 
 The single Qoder preset checks for both editions. Stars prefers the global edition and falls back to the China edition. A saved executable path or `STARS_BIN_QODER` overrides automatic selection. To restore it, choose **Reset path** and unset `STARS_BIN_QODER` if set.
 
@@ -268,7 +279,7 @@ Stars interprets OSC `133`, `633` and `9;4` when a program emits them. The top b
 
 ### Local logs (L2)
 
-Stars reads Codex, Claude Code, Kimi Code and Pi session logs incrementally. Other presets use terminal signals by default. To point Stars at compatible JSONL files, set an absolute directory in `STARS_<ID>_LOG_DIR`, for example `STARS_CODEX_LOG_DIR`. Records need matching workspace and session identifiers and supported usage fields. Concurrent instances of the same CLI in one directory can make attribution ambiguous. Separate worktrees help.
+Stars reads Codex, Claude Code, Kimi Code and Pi session logs incrementally. DeepSeek Harness streams messages and tool status over ACP during a session. Other presets use terminal signals by default. To point Stars at compatible JSONL files, set an absolute directory in `STARS_<ID>_LOG_DIR`, for example `STARS_CODEX_LOG_DIR`. Records need matching workspace and session identifiers and supported usage fields. Concurrent instances of the same CLI in one directory can make attribution ambiguous. Separate worktrees help.
 
 ### Optional local events
 

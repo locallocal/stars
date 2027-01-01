@@ -70,6 +70,9 @@ public final class Main extends Activity {
                         case "agents/grok.svg":
                         case "agents/traecli.svg":
                         case "agents/pi.svg":
+                        case "agents/opencode.svg":
+                        case "agents/cursor-agent.svg":
+                        case "agents/dsh.svg":
                             mime = "image/svg+xml";
                             break;
                         case "icon-192.png":
@@ -80,6 +83,8 @@ public final class Main extends Activity {
                         case "agents/mcode.png":
                         case "agents/zcode.png":
                         case "agents/qoder.png":
+                        case "agents/gemini.png":
+                        case "agents/qwen.png":
                             mime = "image/png";
                             break;
                         case "manifest.webmanifest":

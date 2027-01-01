@@ -8,7 +8,8 @@ use orbit::{HUB, NODES, RADIUS, accent};
 #[cfg(test)]
 mod tests;
 
-// Outside edge of each label nearest its node, in preset order.
+// The numbered arc uses the edge nearest its node. The second arc centers
+// its unnumbered labels, including the longer DeepSeek Harness name.
 const LABELS: [(f32, f32); AGENTS.len()] = [
     (308., 64.),
     (195., 99.),
@@ -20,6 +21,11 @@ const LABELS: [(f32, f32); AGENTS.len()] = [
     (86., 286.),
     (560., 220.),
     (578., 286.),
+    (113., 329.),
+    (112., 119.),
+    (328., 63.),
+    (544., 119.),
+    (543., 329.),
 ];
 
 #[derive(Clone, Copy)]
@@ -94,6 +100,7 @@ impl Workspace {
         } else {
             Hsla::from(rgb(CANVAS)).alpha(0.8)
         };
+        let arc = self.quick_arc();
         let mut panel = div()
             .id("quick-panel")
             .debug_selector(|| "quick-panel".into())
@@ -114,10 +121,11 @@ impl Workspace {
                 cx.stop_propagation();
                 w.apply(Act::Dismiss, window, cx);
             }))
-            .child(orbit::orbit(selected, self.dialog.quick_hovered))
+            .child(orbit::orbit(arc, selected, self.dialog.quick_hovered))
             .child(self.quick_header(s, cx));
 
-        for (i, agent) in AGENTS.iter().enumerate() {
+        for &i in arc {
+            let agent = AGENTS[i];
             let chosen = selected == Some(i);
             let enabled = self.quick_action(i).is_some();
             let available = self.launcher.available.contains(&agent.id);
@@ -165,14 +173,20 @@ impl Workspace {
                 .when(!enabled, |el| el.opacity(0.26))
                 .top(s.px(line - 11.))
                 .h(s.px(22.))
-                .when(left, |el| el.right(s.px(Scale::WIDTH - edge)))
-                .when(!left, |el| el.left(s.px(edge)))
-                .max_w(s.px(side - 7.))
-                .gap(s.px(7.))
-                .child(s.key(
-                    ((i + 1) % 10).to_string(),
-                    if chosen { NAV_ACCENT } else { MAIN },
-                ))
+                .when_else(
+                    i < quick::PAGE_SIZE,
+                    |el| {
+                        el.when(left, |el| el.right(s.px(Scale::WIDTH - edge)))
+                            .when(!left, |el| el.left(s.px(edge)))
+                            .max_w(s.px(side - 7.))
+                            .gap(s.px(7.))
+                            .child(s.key(
+                                ((i + 1) % 10).to_string(),
+                                if chosen { NAV_ACCENT } else { MAIN },
+                            ))
+                    },
+                    |el| el.left(s.px(edge - 87.)).w(s.px(174.)).justify_center(),
+                )
                 .child(
                     s.text(agent.name, ink, Role::Emphasis)
                         .font_weight(FontWeight::SEMIBOLD)
@@ -219,6 +233,28 @@ impl Workspace {
     }
 
     fn quick_header(&self, s: Scale, cx: &Cx) -> Div {
+        let page = self.dialog.index / quick::PAGE_SIZE + 1;
+        let target = self.quick_page_target(false);
+        let pager = row()
+            .id("quick-page")
+            .debug_selector(|| "quick-page".into())
+            .absolute()
+            .left(s.px(10.))
+            .px(s.px(8.))
+            .gap(s.px(5.))
+            .h(s.px(26.))
+            .rounded(s.px(6.))
+            .border_1()
+            .border_color(rgb(LINE))
+            .when(target.is_none(), |d| d.opacity(0.5))
+            .when_some(target, |d, index| {
+                d.cursor_pointer()
+                    .hover(|d| d.bg(gpui::rgb(themes::navigation().hover)))
+                    .on_click(cx.listener(move |w, _, _, cx| w.quick_select(index, cx)))
+                    .tooltip(hint("切换".ui_text(), Some("PgUp / PgDn".into())))
+            })
+            .child(s.text(format!("{page} / {}", quick::PAGE_COUNT), MAIN, Role::Key))
+            .child(icon("right", NAV_ACCENT, 14. * s.0));
         row()
             .absolute()
             .top_0()
@@ -228,6 +264,7 @@ impl Workspace {
             .gap(s.px(10.))
             .border_b_1()
             .border_color(rgb(LINE))
+            .child(pager)
             .child(
                 s.text("快速启动 Agent", MAIN, Role::Heading)
                     .font_weight(FontWeight::BOLD),

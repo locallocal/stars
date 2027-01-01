@@ -174,7 +174,7 @@ fn five_live_ptys_preserve_bytes_dimensions_cwd_and_exit() -> Result<()> {
             height: 27,
         };
         pty.resize(size((cols, 31), cell))?;
-        let physical = pty.master.get_size()?;
+        let physical = pty.master().unwrap().get_size()?;
         assert_eq!(
             (physical.pixel_width, physical.pixel_height),
             (cols * 11, 31 * 27)
@@ -231,9 +231,19 @@ fn isolated_profiles_have_distinct_homes_and_no_inherited_keys() -> Result<()> {
 }
 
 #[test]
-fn all_ten_launchers_forward_the_selected_working_directory() -> Result<()> {
+fn interactive_launchers_forward_the_selected_working_directory() -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    let agents = crate::agents::AGENTS;
+    // The Harness uses framed stdio and has its own transport test.
+    let agents = crate::agents::AGENTS
+        .iter()
+        .filter(|preset| preset.id != "dsh");
+    let command = |preset: &crate::agents::Preset| {
+        if preset.id == "cursor-agent" {
+            preset.id
+        } else {
+            *preset.commands().last().unwrap()
+        }
+    };
     // Resolve and run only local fixtures. Isolate PATH from the other tests
     // and the user's real CLIs without mutating the process environment.
     if let Some(root) = env::var_os("STARS_PTY_PRESET_PROBE") {
@@ -241,7 +251,7 @@ fn all_ten_launchers_forward_the_selected_working_directory() -> Result<()> {
         for preset in agents {
             let id = preset.id;
             // Exercise the secondary names while keeping the stable preset IDs.
-            let fixture = root.join(preset.commands().last().unwrap());
+            let fixture = root.join(command(preset));
             assert_eq!(SearchPath::new().resolve(id, None).as_ref(), Some(&fixture));
             let (tx, rx) = mpsc::channel();
             let _pty = Pty::spawn(
@@ -269,20 +279,20 @@ fn all_ten_launchers_forward_the_selected_working_directory() -> Result<()> {
         std::fs::create_dir(&root)?;
         let mut cmd = Command::new(env::current_exe()?);
         for preset in agents {
-            let path = root.join(preset.commands().last().unwrap());
+            let path = root.join(command(preset));
             std::fs::write(
                 &path,
                 "#!/bin/sh\nprintf '%s;%s;%s;%s!\\n' \"$0\" \"$#\" \"$TERM\" \"$PWD\"\n",
             )?;
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
-            cmd.env_remove(format!("STARS_BIN_{}", preset.id.to_ascii_uppercase()));
+            cmd.env_remove(crate::agents::bin_var(preset.id));
         }
         let output = cmd
             .env("STARS_PTY_PRESET_PROBE", &root)
             .env("PATH", &root)
             .args([
                 "--exact",
-                &test_name("all_ten_launchers_forward_the_selected_working_directory"),
+                &test_name("interactive_launchers_forward_the_selected_working_directory"),
             ])
             .output()?;
         assert!(output.status.success(), "{output:?}");

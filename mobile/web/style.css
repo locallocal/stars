@@ -81,6 +81,7 @@ main{display:grid;gap:15px}
 .tile{width:39px;height:39px;background:#192940;border:1px solid #284058;border-radius:12px;display:grid;place-items:center;color:var(--blue);flex:none}
 .tile.gold{color:var(--gold);background:#362a1c;border-color:#583c19}
 .agent-icon{display:block;flex:none;width:19px;height:19px;object-fit:contain}
+.agent-icon[src="agents/qwen.png"]{padding:2px;border-radius:21%;background:#f6f6f6}
 .agent-icon+svg{display:none}
 .tile:has(.agent-icon){background:var(--well);border-color:var(--edge)}
 .tile .agent-icon{width:26px;height:26px}

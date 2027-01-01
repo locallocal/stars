@@ -58,6 +58,11 @@ impl Telemetry {
         self.osc.feed(bytes, &mut self.metrics);
     }
 
+    /// ACP events share the bounded, redacted chat projection with file-backed CLIs.
+    pub fn record(&mut self, row: &serde_json::Value) {
+        self.ledger.apply(row, &mut self.metrics);
+    }
+
     pub fn messages(&self) -> Vec<Message> {
         self.ledger.messages()
     }

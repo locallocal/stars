@@ -17,7 +17,8 @@
 
 - 移动鼠标或按 **←**、**→** 沿星轨切换。点击中央星星或按 **回车** 启动，也可以直接点击 Agent 图标或名称。
 - 直接输入名称或 CLI 命令名进行搜索。按 **⌘K** 聚焦搜索框，按 **⌘退格** 清空。没有匹配项时无法启动。
-- 未进入搜索时，按图标旁的 **1–9** 或 **0** 直接启动。未检测到对应 CLI 时，Stars 会打开程序配置。按 **Esc** 返回或关闭弹窗。
+- 点击左上角页码或按 **Page Up / Page Down** 翻页。搜索和方向键可跨页选择。
+- 未进入搜索时，按第一页图标旁的 **1–9** 或 **0** 直接启动。未检测到对应 CLI 时，Stars 会打开程序配置。按 **Esc** 返回或关闭弹窗。
 
 ### 编辑文本文件
 
@@ -94,7 +95,7 @@
 
 ## 接入 CLI
 
-Stars 通过独立 PTY 启动用户安装的可执行程序。登录、模型请求和订阅由各 CLI 自行处理。程序包不含这些 CLI，使用纯 Shell 无需模型账户。
+Stars 为交互式 CLI 启动独立 PTY，通过 ACP 连接 DeepSeek Harness。登录、模型请求和订阅由各 CLI 自行处理。程序包不含这些 CLI，使用纯 Shell 无需模型账户。
 
 | 预设 | 默认程序 | 预设 | 默认程序 |
 | --- | --- | --- | --- |
@@ -103,6 +104,16 @@ Stars 通过独立 PTY 启动用户安装的可执行程序。登录、模型请
 | Grok | `grok` | MiniMax Code | `mcode` |
 | ZCode | `zcode` | Qoder | [国际版](https://docs.qoder.com/cli/installation) `qoder` 或 `qodercli`<br>[国内版](https://docs.qoder.cn/cli/installation) `qodercn`、`qoderclicn` 或 `qoder-cn` |
 | TRAE CLI | `traecli` | Pi | `pi` |
+| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | `gemini` | [OpenCode](https://opencode.ai/docs/cli/) | `opencode` |
+| Cursor CLI | `cursor-agent` / `agent` | [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen` |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/acp/acp) | `dsh --profile acp` | | |
+
+Cursor CLI 的两个命令共用 `STARS_BIN_CURSOR_AGENT`。自动检测只接受能识别为 Cursor 的 `agent`，避免打开同名程序。Gemini CLI 与 Antigravity 分开检测。
+
+**DeepSeek Harness** 需要支持 ACP 的官方 `dsh`。请先在 Harness 中配置模型。Stars 自动传入 `--profile acp`，手动配置时只选择可执行文件。自定义包装脚本可以通过 `STARS_BIN_DSH` 指定绝对路径。自动检测会排除同名的分布式 Shell。
+
+- 在终端或对话中输入问题，按 **Ctrl+C** 取消当前请求。需要审批时，在终端核对操作，手动键入 `/allow` 并回车可允许一次，直接回车则拒绝。对话消息和粘贴均不能代为授权。
+- 直接 SSH 连接要求已信任主机并可免交互登录。Docker 在 `/workspace` 中运行。自定义云启动器自行处理 `dsh`。
 
 Qoder 的两个版本共用一个入口。Stars 同时检测两版，优先使用国际版，国际版不可用时自动选择国内版。手动选择的程序或 `STARS_BIN_QODER` 会覆盖自动选择。要恢复自动选择，请点击「重置路径」，并清除已设置的 `STARS_BIN_QODER`。
 
@@ -240,7 +251,7 @@ TUI 捕获鼠标输入时可按住 Shift 拖选终端文字。若 Shell 主题�
 ## 状态、数据与边界
 
 - **L1 终端信号**解析 OSC 133、633 和 9;4。状态取决于程序实际发出的信号。顶栏采用固定宽度的等宽数字槽位，同时显示系统 CPU 和内存用量。
-- **L2 本地日志**默认识别 Codex、Claude Code、Kimi Code 和 Pi 的原生会话文件，按偏移量增量读取。可用 `STARS_<大写程序名>_LOG_DIR` 指定含兼容 JSONL 的绝对目录。需要匹配工作目录、会话标识和支持的用量字段。其余预设默认使用 L1。缺失数据保留为空，金额仅来自日志中报告的费用。同类 CLI 在同一目录同时启动时，日志归属可能有歧义，建议使用不同工作树。
+- **L2 本地日志**默认识别 Codex、Claude Code、Kimi Code 和 Pi 的原生会话文件，按偏移量增量读取。可用 `STARS_<大写程序名>_LOG_DIR` 指定含兼容 JSONL 的绝对目录。需要匹配工作目录、会话标识和支持的用量字段。DeepSeek Harness 在运行期间通过 ACP 接收消息和工具状态。其余预设默认使用 L1。缺失数据保留为空，金额仅来自日志中报告的费用。同类 CLI 在同一目录同时启动时，日志归属可能有歧义，建议使用不同工作树。
 - **可选本地事件**支持 Unix 数据报和 Windows 命名管道。每个 Agent 会话可从环境变量 `STARS_EVENT_SOCKET` 读取独立套接字路径。自有适配器可发送不超过 32 KiB 的 UTF-8 JSON，例如 `{"type":"tool_result","title":"Test","text":"通过","elapsed_ms":820}`。支持 tool、tool_start、tool_result、approval、diff 和 status。worker_done、heartbeat、question、waiting_user 还会进入对应任务的状态处理，完成事件可能启动下游任务。Stars 不修改第三方 CLI 的 Hook 配置。
 
 ### 本地数据

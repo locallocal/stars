@@ -1,7 +1,7 @@
 //! Presets and executable discovery for local and remote launchers.
 mod discovery;
 pub(crate) mod icons;
-pub use discovery::{Discovery, SearchPath, executable};
+pub use discovery::{Discovery, SearchPath, bin_var, executable};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Preset {
@@ -42,6 +42,11 @@ pub const AGENTS: &[Preset] = &[
     Preset::new(QODER_COMMANDS, "Qoder", 0x2dd4bf),
     Preset::new(&["traecli"], "TRAE CLI", 0xfb923c),
     Preset::new(&["pi"], "Pi", 0xfacc15),
+    Preset::new(&["gemini"], "Gemini CLI", 0x78a9ff),
+    Preset::new(&["opencode"], "OpenCode", 0xb3b5bc),
+    Preset::new(&["cursor-agent", "agent"], "Cursor CLI", 0xb6c6d6),
+    Preset::new(&["qwen"], "Qwen Code", 0xb197fc),
+    Preset::new(&["dsh"], "DeepSeek Harness", 0x7d93fa),
 ];
 
 pub const SHELL: Preset = Preset::new(&["shell"], "Shell", 0x94a3b8);
@@ -67,8 +72,22 @@ mod tests {
         assert_eq!(
             programs().map(|p| p.id).collect::<Vec<_>>(),
             [
-                "agy", "codex", "claude", "kimi", "grok", "mcode", "zcode", "qoder", "traecli",
-                "pi", "shell"
+                "agy",
+                "codex",
+                "claude",
+                "kimi",
+                "grok",
+                "mcode",
+                "zcode",
+                "qoder",
+                "traecli",
+                "pi",
+                "gemini",
+                "opencode",
+                "cursor-agent",
+                "qwen",
+                "dsh",
+                "shell"
             ]
         );
         let search = SearchPath::new();

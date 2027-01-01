@@ -12,7 +12,11 @@ import { setTimeout as wait } from 'node:timers/promises'
 const web=new URL('../web/',import.meta.url)
 const output=new URL('../.build/test/',import.meta.url)
 const chrome=process.env.CHROME || (process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':'chromium')
-const agentFiles=['codex.png','agy.png','claude.svg','kimi.png','grok.svg','mcode.png','zcode.png','qoder.png','traecli.svg','pi.svg'].map(file=>'agents/'+file)
+const agentFiles=[
+ 'codex.png','agy.png','claude.svg','kimi.png','grok.svg',
+ 'mcode.png','zcode.png','qoder.png','traecli.svg','pi.svg',
+ 'gemini.png','opencode.svg','cursor-agent.svg','qwen.png','dsh.svg'
+].map(file=>'agents/'+file)
 const knownAgents=agentFiles.map(file=>file.split('/')[1].split('.')[0])
 const languages=['zh-CN','fr','en','ja','ko','de']
 const titles=['Stars 移动端','Stars Mobile','Stars Mobile','Stars モバイル','Stars 모바일','Stars Mobile']
@@ -294,7 +298,7 @@ try{
  await until('document.querySelector("textarea")?.value==="语音草稿"')
  assert.equal(received.at(-1).action,'unpair')
  assert.deepEqual(failures,[])
- console.log('PASS • 6 languages, form and session preservation, language isolation, pairing, SW cache, 10 local agent icons, fallback, XSS, opt-in push, 4 tabs, approval targets, replies, draft voice, Bot, reviewed commit, profile, unpair, native multi-host')
+ console.log('PASS • 6 languages, form and session preservation, language isolation, pairing, SW cache, '+agentFiles.length+' local agent icons, fallback, XSS, opt-in push, 4 tabs, approval targets, replies, draft voice, Bot, reviewed commit, profile, unpair, native multi-host')
 }finally{
  proc.kill('SIGTERM')
  if(proc.exitCode===null)await Promise.race([once(proc,'exit'),wait(1200)])

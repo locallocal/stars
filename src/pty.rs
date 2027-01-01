@@ -1,4 +1,5 @@
-//! Direct PTYs for local CLIs and explicitly selected interactive transports.
+//! Direct PTYs for interactive CLIs, and a stdio client for DeepSeek Harness.
+mod acp;
 mod process;
 #[cfg(all(test, unix))]
 mod tests;
@@ -26,6 +27,7 @@ use std::{
 #[derive(Debug)]
 pub enum Event {
     Output(Vec<u8>),
+    Record(serde_json::Value),
     Delivered(String),
     Exit(u32),
     Error(String),
@@ -57,9 +59,13 @@ fn write_input(
     }
 }
 
+enum Transport {
+    Terminal(Box<dyn MasterPty + Send>, SyncSender<InputPacket>),
+    Harness(SyncSender<acp::Packet>),
+}
+
 pub struct Pty {
-    master: Box<dyn MasterPty + Send>,
-    input: SyncSender<InputPacket>,
+    transport: Transport,
     pid: u32,
     closing: bool,
     exited: Arc<AtomicBool>,
@@ -117,6 +123,7 @@ fn isolate(cmd: &mut CommandBuilder, home: &Path) -> Result<()> {
         ("CLAUDE_CONFIG_DIR", ".claude"),
         ("KIMI_CODE_HOME", ".kimi-code"),
         ("PI_CODING_AGENT_DIR", ".pi/agent"),
+        ("DSH_HOME", ".dsh"),
         ("APPDATA", "AppData/Roaming"),
         ("LOCALAPPDATA", "AppData/Local"),
         ("TMPDIR", "tmp"),
@@ -145,7 +152,12 @@ impl Pty {
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Self> {
         let (cmd, container) = crate::hosts::build(config, agent)?;
-        let mut session = Self::start(cmd, dimensions, emit)?;
+        use crate::hosts::Kind;
+        let mut session = match (agent, config.kind) {
+            ("dsh", Kind::Ssh) => acp::start(cmd, &config.directory, emit)?,
+            ("dsh", Kind::Docker) => acp::start(cmd, "/workspace", emit)?,
+            _ => Self::start(cmd, dimensions, emit)?,
+        };
         session.container = container;
         Ok(session)
     }
@@ -167,10 +179,7 @@ impl Pty {
             if configured.is_some() {
                 format!("配置的程序不可用，请重新选择 {id} 的可执行文件")
             } else {
-                format!(
-                    "未找到 {id}，请安装或配置 STARS_BIN_{}",
-                    id.to_ascii_uppercase()
-                )
+                format!("未找到 {id}，请安装或配置 {}", crate::agents::bin_var(id))
             }
         })?;
         ensure!(cwd.is_dir(), "工作目录不存在");
@@ -213,6 +222,9 @@ impl Pty {
         }
         // No shell expansion. Windows batch wrappers above reject custom
         // arguments because cmd.exe would re-interpret them.
+        if id == "dsh" {
+            cmd.args(["--profile", "acp"]);
+        }
         cmd.args(args);
         if let Some(home) = profile_home {
             isolate(&mut cmd, home)?;
@@ -245,6 +257,14 @@ impl Pty {
             cmd.env("STARS_EVENT_SOCKET", path);
         }
         cmd.env("TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"));
+        if id == "dsh" {
+            return acp::start(
+                cmd,
+                cwd.to_str()
+                    .context("ACP requires a UTF-8 workspace path")?,
+                emit,
+            );
+        }
         Self::start(cmd, dimensions, emit)
     }
 
@@ -270,8 +290,7 @@ impl Pty {
         let (drained_tx, drained) = mpsc::channel();
         let exited = Arc::new(AtomicBool::new(false));
         let session = Self {
-            master: pair.master,
-            input,
+            transport: Transport::Terminal(pair.master, input),
             pid,
             closing: false,
             exited: exited.clone(),
@@ -321,6 +340,13 @@ impl Pty {
         self.pid
     }
 
+    fn master(&self) -> Option<&dyn MasterPty> {
+        match &self.transport {
+            Transport::Terminal(master, _) => Some(master.as_ref()),
+            Transport::Harness(_) => None,
+        }
+    }
+
     pub fn write(&self, bytes: &[u8]) -> Result<()> {
         self.enqueue(InputPacket {
             bytes: bytes.to_vec(),
@@ -338,8 +364,8 @@ impl Pty {
             } else {
                 4096
             } && self
-                .master
-                .get_termios()
+                .master()
+                .and_then(|master| master.get_termios())
                 .is_some_and(|t| t.local_flags.bits() & libc::ICANON != 0)
         }
         #[cfg(not(unix))]
@@ -361,14 +387,23 @@ impl Pty {
 
     fn enqueue(&self, packet: InputPacket) -> Result<()> {
         ensure!(!self.exited.load(Ordering::Acquire), "会话已退出");
-        self.input.try_send(packet).map_err(|err| match err {
-            mpsc::TrySendError::Full(_) => anyhow::anyhow!("终端输入队列已满"),
-            mpsc::TrySendError::Disconnected(_) => anyhow::anyhow!("终端输入已关闭"),
-        })
+        fn send<T>(tx: &SyncSender<T>, packet: T) -> Result<()> {
+            tx.try_send(packet).map_err(|err| match err {
+                mpsc::TrySendError::Full(_) => anyhow::anyhow!("终端输入队列已满"),
+                mpsc::TrySendError::Disconnected(_) => anyhow::anyhow!("终端输入已关闭"),
+            })
+        }
+        match &self.transport {
+            Transport::Terminal(_, tx) => send(tx, packet),
+            Transport::Harness(tx) => send(tx, acp::Packet::Input(packet)),
+        }
     }
 
     pub fn resize(&self, dimensions: PtySize) -> Result<()> {
-        self.master.resize(dimensions)
+        if let Some(master) = self.master() {
+            master.resize(dimensions)?;
+        }
+        Ok(())
     }
 
     pub fn ports(&self) -> Result<Vec<u16>> {
@@ -386,8 +421,8 @@ impl Pty {
         {
             let mut pids = descendants(self.pid).unwrap_or_else(|_| vec![self.pid]);
             if let Some(group) = self
-                .master
-                .process_group_leader()
+                .master()
+                .and_then(|master| master.process_group_leader())
                 .filter(|&pg| pg > 1 && !pids.contains(&(pg as u32)))
             {
                 pids.push(group as u32);

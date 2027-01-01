@@ -8,7 +8,7 @@ use gpui::{ClipboardItem, EntityInputHandler, TestAppContext};
 fn command_aliases_keep_the_same_agent_in_quick_launch_and_jump(cx: &mut TestAppContext) {
     let (view, cx, _) = fixture(cx);
     view.update(cx, |w, _| {
-        w.launcher.available = vec!["kimi", "qoder", "agy"]
+        w.launcher.available = AGENTS.iter().map(|p| p.id).collect()
     });
     for (query, id) in [
         ("KiMi-CoDe", "kimi"),
@@ -17,6 +17,13 @@ fn command_aliases_keep_the_same_agent_in_quick_launch_and_jump(cx: &mut TestApp
         ("qoderclicn", "qoder"),
         ("qoder-cn", "qoder"),
         ("agy", "agy"),
+        ("Gemini", "gemini"),
+        ("OpenCode", "opencode"),
+        ("Cursor", "cursor-agent"),
+        ("Cursor-Agent", "cursor-agent"),
+        ("QWEN", "qwen"),
+        ("DeepSeek", "dsh"),
+        ("dsh", "dsh"),
     ] {
         cx.simulate_keystrokes("alt-space");
         cx.simulate_input(query);
@@ -73,7 +80,21 @@ fn arrows_follow_the_arc_and_skip_filtered_agents(cx: &mut TestAppContext) {
     let (view, cx, commands) = fixture(cx);
     cx.simulate_keystrokes("alt-space");
     for expected in [
-        "codex", "agy", "kimi", "grok", "mcode", "traecli", "pi", "qoder", "zcode", "claude",
+        "codex",
+        "agy",
+        "kimi",
+        "grok",
+        "mcode",
+        "traecli",
+        "pi",
+        "gemini",
+        "opencode",
+        "cursor-agent",
+        "qwen",
+        "dsh",
+        "qoder",
+        "zcode",
+        "claude",
     ] {
         assert_eq!(
             view.read_with(cx, |w, _| AGENTS[w.dialog.index].id),
@@ -89,6 +110,36 @@ fn arrows_follow_the_arc_and_skip_filtered_agents(cx: &mut TestAppContext) {
         commands
             .try_iter()
             .any(|cmd| matches!(cmd, Cmd::Start(_, id, ..) if id == "claude"))
+    );
+}
+
+#[gpui::test]
+fn changing_quick_pages_never_reassigns_number_keys_or_ignores_search(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    view.update(cx, |w, _| w.launcher.available.push("gemini"));
+    cx.simulate_keystrokes("alt-space pagedown");
+    assert_eq!(
+        view.read_with(cx, |w, _| AGENTS[w.dialog.index].id),
+        "gemini"
+    );
+    cx.simulate_keystrokes("2");
+    assert!(
+        commands
+            .try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Start(_, id, ..) if id == "codex"))
+    );
+    cx.simulate_keystrokes("alt-space");
+    cx.simulate_input("gemini");
+    cx.simulate_keystrokes("pageup");
+    assert_eq!(
+        view.read_with(cx, |w, _| AGENTS[w.dialog.index].id),
+        "gemini"
+    );
+    cx.simulate_keystrokes("enter");
+    assert!(
+        commands
+            .try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Start(_, id, ..) if id == "gemini"))
     );
 }
 

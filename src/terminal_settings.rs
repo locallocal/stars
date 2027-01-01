@@ -53,7 +53,7 @@ impl TerminalSettings {
         // Reject the entire vector: removing one invalid value could change
         // which option consumes the next argument.
         self.agent_args
-            .retain(|id, args| is_agent(id) && !args.is_empty() && validate_args(args).is_ok());
+            .retain(|id, args| is_agent(id) && !args.is_empty() && validate_args(id, args).is_ok());
     }
 }
 
@@ -74,7 +74,7 @@ impl Default for CellSize {
 
 const MAX_ARG_BYTES: usize = 4096;
 
-fn validate_args(args: &[String]) -> Result<()> {
+fn validate_args(id: &str, args: &[String]) -> Result<()> {
     ensure!(
         args.len() <= 32 && args.iter().map(String::len).sum::<usize>() <= MAX_ARG_BYTES,
         "启动参数最多 32 项、共 4096 字节"
@@ -84,6 +84,15 @@ fn validate_args(args: &[String]) -> Result<()> {
             .all(|arg| !arg.trim().is_empty() && !arg.chars().any(char::is_control)),
         "参数不能为空或含有控制字符"
     );
+    if id == "dsh" {
+        ensure!(
+            !args.iter().any(|arg| matches!(
+                arg.split('=').next(),
+                Some("--profile" | "--from-default-profile")
+            )),
+            "DeepSeek Harness 固定使用 ACP，请移除配置切换或重置参数。"
+        );
+    }
     // Preferences and process arguments are not secret stores. Check both
     // --key=value and --key value forms without exposing the rejected text.
     ensure!(
@@ -98,14 +107,14 @@ fn validate_args(args: &[String]) -> Result<()> {
 
 /// The input is argv, never a command line. Keep spaces and quoted values
 /// literal and provide a generic diagnostic that cannot echo credentials.
-pub(crate) fn parse_args(input: &str) -> Result<Vec<String>> {
+pub(crate) fn parse_args(id: &str, input: &str) -> Result<Vec<String>> {
     if input.trim().is_empty() {
         return Ok(Vec::new());
     }
     ensure!(input.len() <= MAX_ARG_BYTES, "启动参数文本最多 4096 字节");
     let args = serde_json::from_str::<Vec<String>>(input)
         .map_err(|_| anyhow!("请填写 JSON 字符串数组，例如 [\"--model\",\"model-name\"]"))?;
-    validate_args(&args)?;
+    validate_args(id, &args)?;
     Ok(args)
 }
 
@@ -114,7 +123,16 @@ mod tests {
     use super::*;
 
     #[test]
+    fn harness_keeps_its_acp_profile() {
+        assert!(parse_args("dsh", r#"["--profile","web"]"#).is_err());
+        assert!(parse_args("dsh", r#"["--from-default-profile=web"]"#).is_err());
+        assert!(parse_args("dsh", r#"["--patch","config.yml"]"#).is_ok());
+        assert!(parse_args("codex", r#"["--profile","work"]"#).is_ok());
+    }
+
+    #[test]
     fn argv_is_literal_bounded_and_excludes_secrets() {
+        let parse_args = |value: &str| super::parse_args("codex", value);
         assert_eq!(parse_args("  ").unwrap(), Vec::<String>::new());
         assert_eq!(
             parse_args(r#"["--model","a b","$(echo test);*"]"#).unwrap(),

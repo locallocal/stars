@@ -27,6 +27,11 @@ pub(crate) const ICONS: &[Icon] = &[
     mark!("qoder", "png"),
     mark!("traecli", "svg"),
     mark!("pi", "svg"),
+    mark!("gemini", "png"),
+    mark!("opencode", "svg"),
+    mark!("cursor-agent", "svg"),
+    mark!("qwen", "png"),
+    mark!("dsh", "svg"),
 ];
 
 pub(crate) fn by_path(path: &str) -> Option<&'static Icon> {

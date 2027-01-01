@@ -3,7 +3,10 @@ use crate::ui::{
     tests::{act, fixture},
     typography,
 };
-use gpui::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, px, size};
+use gpui::{
+    Bounds, Modifiers, Pixels, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext,
+    point, px, size,
+};
 use std::{path::Path, sync::Arc};
 
 fn bounds(cx: &mut VisualTestContext, name: &'static str) -> Bounds<Pixels> {
@@ -45,6 +48,7 @@ fn orbit_controls_stay_reachable_across_themes_and_window_sizes(cx: &mut TestApp
             "quick-close",
             "quick-account",
             "quick-tree",
+            "quick-page",
         ] {
             assert!(bounds(cx, name).is_contained_within(&panel), "{name}");
         }
@@ -81,7 +85,79 @@ fn orbit_controls_stay_reachable_across_themes_and_window_sizes(cx: &mut TestApp
             view.read_with(cx, |w, _| AGENTS[w.dialog.index].id),
             "codex"
         );
+        click(cx, "quick-page");
+        for (name, id) in [
+            ("quick-agent-gemini", "gemini"),
+            ("quick-agent-opencode", "opencode"),
+            ("quick-agent-cursor-agent", "cursor-agent"),
+            ("quick-agent-qwen", "qwen"),
+            ("quick-agent-dsh", "dsh"),
+            ("quick-label-cursor-agent", "cursor-agent"),
+            ("quick-label-dsh", "dsh"),
+        ] {
+            let target = bounds(cx, name);
+            assert!(target.is_contained_within(&panel), "{name}");
+            cx.simulate_mouse_move(target.center(), None, Modifiers::none());
+            cx.run_until_parked();
+            assert_eq!(
+                view.read_with(cx, |w, _| AGENTS[w.dialog.index].id),
+                id,
+                "{name}"
+            );
+        }
+        click(cx, "quick-page");
     }
+}
+
+#[gpui::test]
+fn second_arc_keeps_search_and_launch_targets_in_sync(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    view.update(cx, |w, _| {
+        w.launcher.available.extend(["cursor-agent", "dsh"])
+    });
+    act(&view, cx, Act::Modal(Dialog::Quick));
+    cx.simulate_input("cursor");
+    click(cx, "quick-page");
+    click(cx, "quick-label-cursor-agent");
+    assert!(
+        commands
+            .try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Start(_, id, ..) if id == "cursor-agent"))
+    );
+    act(&view, cx, Act::Modal(Dialog::Quick));
+    click(cx, "quick-page");
+    click(cx, "quick-agent-dsh");
+    assert!(
+        commands
+            .try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Start(_, id, ..) if id == "dsh"))
+    );
+}
+
+#[gpui::test]
+fn launchpad_last_row_stays_aligned_and_scrolls_into_view(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    view.update(cx, |w, _| w.launcher.available.push("dsh"));
+    cx.simulate_resize(size(px(1360.), px(480.)));
+    act(&view, cx, Act::New);
+    let first = bounds(cx, "launch-agent-agy");
+    let last = bounds(cx, "launch-agent-dsh");
+    assert_eq!(first.left(), last.left());
+    assert_eq!(first.size.width, last.size.width);
+    assert!(last.bottom() > px(480.));
+    cx.simulate_event(ScrollWheelEvent {
+        position: first.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-900.))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    assert!(bounds(cx, "launch-agent-dsh").bottom() <= px(480.));
+    click(cx, "launch-agent-dsh");
+    assert!(
+        commands
+            .try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Start(_, id, ..) if id == "dsh"))
+    );
 }
 
 #[gpui::test]
