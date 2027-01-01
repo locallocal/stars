@@ -7,7 +7,7 @@ impl Workspace {
             || !self.runs.belongs(id)
             || self.runs.target != Some(id)
         {
-            self.error = Some("预览目标已更改，请重新选择 Worker".ui_text().to_string());
+            self.error = Some("预览目标已更改，请重新选择执行 Agent".ui_text().to_string());
         } else if text.is_empty() || text.chars().any(char::is_control) {
             self.error = Some("请输入单行本机地址或项目内路径".ui_text().to_string());
         } else {
@@ -31,7 +31,7 @@ impl Workspace {
                 .map(|(_, address)| address.clone())
                 .unwrap_or_default();
             self.field(
-                &"Live Preview · localhost:3000 或项目内路径".ui_text(),
+                &"实时预览 · localhost:3000 或项目内路径".ui_text(),
                 &value,
                 Field::Runs(Action::SurfaceAddress(id)),
             );
@@ -161,7 +161,7 @@ impl Workspace {
                 )
                 .bg(rgb(LINE))
                 .h((Role::Body.line_height() + px(4.)).max(px(25.)))
-                .child(label("接管", MAIN, Role::Emphasis)),
+                .child(label("打开终端", MAIN, Role::Emphasis)),
             )
             .child(
                 self.button(("run-max", i), Act::Runs(Action::Enlarge(id)), cx)

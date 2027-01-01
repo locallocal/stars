@@ -150,10 +150,10 @@ impl Workspace {
             .child(
                 row()
                     .gap(px(8.))
-                    .child(deck_title("账号配额与限额"))
+                    .child(deck_title("账号配额"))
                     .child(grow())
                     .when(!self.limits.is_empty(), |r| r.child(dot(GREEN)))
-                    .child(label("当前快照", SUB, Role::Caption)),
+                    .child(label("当前用量", SUB, Role::Caption)),
             )
             .child(
                 label(

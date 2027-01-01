@@ -5,6 +5,32 @@ use crate::{
 };
 use gpui::{TestAppContext, px, size};
 
+#[test]
+fn bot_notices_keep_filenames_and_user_content_separate_from_translated_labels() {
+    use super::{bot_notice, crew::group_summary, document_label};
+    use crate::extensions::locale;
+
+    for (index, language) in locale::LANGUAGES.iter().enumerate() {
+        locale::activate(index, Default::default());
+        for (doc, file) in [(Document::Soul, "SOUL.md"), (Document::Memory, "MEMORY.md")] {
+            assert_eq!(doc.name(), file);
+            let label = document_label(doc);
+            let notice = bot_notice(&format!("已更新 {file}，下次分配任务时生效"));
+            assert!(notice.contains(label.as_str()), "{}", language.code);
+            if index != 0 {
+                assert!(!notice.starts_with("已更新"), "{}", language.code);
+            }
+        }
+        let report = group_summary("协作中 · 0/1\n@任务助手 · 协作中");
+        assert!(report.ends_with(" · 0/1\n@任务助手 · 协作中"));
+        if index != 0 {
+            assert!(!report.starts_with("协作中"), "{}", language.code);
+        }
+        assert!(bot_notice("已创建助手群组 · 执行记录").ends_with(" · 执行记录"));
+    }
+    locale::activate(0, Default::default());
+}
+
 fn demo() -> Event {
     let bots = ["Scout", "Atlas"]
         .iter()
@@ -48,7 +74,7 @@ fn demo() -> Event {
             enabled: true,
             next: None,
             last: Some(99),
-            note: "已派发".into(),
+            note: "已分配".into(),
             filter: "stars".into(),
             anchor: 0,
         }],
@@ -238,7 +264,7 @@ fn create_from_empty_state_preserves_choices_on_retry_and_never_dispatches(
 
     view.update(cx, |w, cx| {
         w.bots_event(
-            Event::Created(Err("Bot 名称重复，归档名称也会保留".into())),
+            Event::Created(Err("助手名称重复，已归档的助手仍保留原名称".into())),
             cx,
         )
     });
@@ -310,7 +336,7 @@ fn template_and_cli_configuration_preserve_a_custom_name(cx: &mut TestAppContext
         if name == "构建检查" && template.is_empty() && goal.is_empty())
     );
     view.update(cx, |w, cx| {
-        w.bots_event(Event::Stopped("星使服务已停止".into()), cx)
+        w.bots_event(Event::Stopped("助手服务已停止".into()), cx)
     });
     cx.run_until_parked();
     assert!(cx.debug_bounds("bot-create-error").is_some());

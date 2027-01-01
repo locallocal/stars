@@ -50,7 +50,7 @@ pub fn normalize(rule: &str) -> Result<String> {
                 && !parts
                     .split(';')
                     .any(|s| s.starts_with("BYSECOND=") && s != "BYSECOND=0"),
-            "自动任务至少间隔一分钟，请勿设置秒级触发"
+            "自动化执行间隔至少为一分钟，请勿设置秒级触发"
         );
         return Ok(format!("RRULE:{parts}"));
     }

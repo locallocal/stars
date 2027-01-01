@@ -10,12 +10,12 @@ This guide uses macOS shortcuts. If Stars opens in Chinese, press **⌘,** and c
 
 1. Press **⌘O** to open a folder. Any folder supports a shell, agents and file previews. A Git repository also shows branches, worktrees and diffs.
 2. Press **⌘T** for your default shell or **⌘N** to choose a detected CLI. A green dot indicates availability. **⌘.** cycles through running sessions and leaves their processes running.
-3. To let two agents edit the same repository independently, choose **Create isolated worktree** on the launch screen. Entering `feature_a` creates branch `wt/feature_a` at the current HEAD, checks it out in the sibling folder `<repo>-wt-feature_a`, and switches to that folder. Uncommitted changes stay in the original checkout. The repository needs at least one commit. Names accept 1–64 ASCII letters, digits, hyphens or underscores.
+3. To let two agents edit the same repository independently, choose **New worktree** on the launch screen. Entering `feature_a` creates branch `wt/feature_a` at the current HEAD, checks it out in the sibling folder `<repo>-wt-feature_a`, and switches to that folder. Uncommitted changes stay in the original checkout. The repository needs at least one commit. Names accept 1–64 ASCII letters, digits, hyphens or underscores.
 4. Press **⌘D** to toggle the inspector. Select an entry in **Files** or **Diff** to preview it in the center. Diff includes staged, unstaged and untracked changes. Press **Esc** to return to the terminal or **⌘R** to refresh after an external edit.
 
-### Quick launch an agent
+### Agent Launcher
 
-Press **⌥Space** or click **+** on the session bar to open Star Launcher. Use the controls at the bottom to change accounts or switch worktrees. The launcher keeps your search and selection when you return.
+Press **⌥Space** or click **+** on the session bar to open **Agent Launcher**. Use the controls at the bottom to change accounts or switch worktrees. The launcher keeps your search and selection when you return.
 
 - Hover over an agent or use **←** and **→** to move along the arc. Click the star or press **Enter** to start. Clicking an agent’s icon or name starts it directly.
 - Type an agent name or CLI command to filter the arc. **⌘K** focuses the search field and **⌘Backspace** clears it. If nothing matches, the launch button is disabled.
@@ -69,7 +69,7 @@ Use the sidebar close button to end a session. Stars checks for TCP listeners in
 - **Keep running in background** hides the session. When closing the whole window, it minimizes the window.
 - **Terminate and close** ends the affected processes. Unsaved process state is lost.
 
-After restarting Stars, previous sessions appear as sleeping entries. Open one to read its history if a compatible log exists. Restarting launches a new process in the original directory and starts a new usage counter. Each CLI handles its own conversation resumption. Closing an individual session removes its entry. [Removing a project](#local-data) leaves files, branches and worktrees on disk.
+After restarting Stars, previous sessions appear as stopped. Select **Stopped · View history** to read a session with a compatible log. Restarting launches a new process in the original directory and starts a new usage counter. Each CLI handles its own conversation resumption. Closing an individual session removes its entry. [Removing a project](#local-data) leaves files, branches and worktrees on disk.
 
 ## Desktop settings
 
@@ -80,7 +80,7 @@ Click the gear at the bottom of the sidebar. In immersive mode, the gear moves t
 - **General** keeps a light and dark palette for system mode. Choose from 16 built-in themes and six languages. Interface and terminal fonts have separate size controls. Changes save locally. Resetting General preserves accounts, shortcuts, extension grants and CLI paths.
 - **Startup and quit** can restore the last project you selected and your sidebar layout. An explicit project takes priority. Historical sessions stay dormant until you start them. Port warnings and inconclusive process checks still require confirmation.
 - **Terminal and sessions** controls cursor shape, copying selections, scrolling on input and the default shell. The scrollback memory limit applies to new sessions.
-- **Agents and CLI** lets you choose a detected agent for the quick launcher and set a program path. Enter optional arguments as a JSON array such as `["--model","example"]`. These are plain arguments for new, manually launched local sessions only. Keep credentials out of preferences. Windows batch launchers require a standalone executable to use custom arguments.
+- **Agents and CLI** lets you choose a detected agent for **Agent Launcher** and set a program path. Enter optional arguments as a JSON array such as `["--model","example"]`. These are plain arguments for new, manually launched local sessions only. Keep credentials out of preferences. Windows batch launchers require a standalone executable to use custom arguments.
 - **Accounts & quotas**, **Notifications** and **Keyboard shortcuts** manage profiles, budgets, in-app completion and approval alerts, optional system sound and 18 remappable commands. If two commands use the same key, you can swap them.
 - **[Add-ons](extensions.md)** has two searchable tabs. In **Marketplace**, import a local catalog or install and update extensions. In **Installed**, review permissions, enable, disable or uninstall extensions, and apply third-party themes and language packs. Enabled panels also appear in the workspace inspector.
 - **Privacy and security** lets you open the data directory, turn off automatic CLI log reading for new sessions, and review paired devices and extension access. **About Stars** includes the version, GitHub releases and a list of dependency licenses.
@@ -121,23 +121,23 @@ Stars checks your saved path first, then an absolute path in `STARS_BIN_<ID>`, t
 
 ### Accounts and budgets
 
-The default account inherits the system environment. Use the launcher or sidebar account control to create an isolated account. Each account and agent combination gets separate home, XDG, temporary and CLI configuration directories. Sign in through the CLI on first use. Stars does not copy existing keys. Switching accounts affects future launches only. Programs still run with your OS user permissions and may share credentials through the system keychain.
+The default account inherits the system environment. Open the account control in Agent Launcher or the sidebar and choose **New separate account**. Each account and agent combination gets separate home, XDG, temporary and CLI configuration directories. Sign in through the CLI on first use. Stars does not copy existing keys. Switching accounts affects future launches only. Programs still run with your OS user permissions and may share credentials through the system keychain.
 
 The top bar and quota cards prefer CLI-reported usage for the five-hour and seven-day windows. To supply fallback token budgets per agent, enter two space-separated integers in that order on the account page. Use `0` to disable either budget. An asterisk marks a local rolling estimate based on minute buckets. The countdown shows when the oldest usage leaves the window. A dash means the cost or quota is unavailable.
 
-### Observatory
+### Usage & Monitoring
 
-Press **⌘⇧O**. Use **1–6** for overview, today, yesterday, seven days, 30 days and one year. **T**, **C** and **S** select tokens, cost and sessions. Press **R** to refresh or **Esc** to return.
+Select **Usage & Monitoring** in the sidebar or press **⌘⇧O**. Use **1–6** for overview, today, yesterday, seven days, 30 days and one year. **T**, **C** and **S** select tokens, cost and sessions. Press **R** to refresh or **Esc** to return.
 
-Filter by agent, project, account or model. Select a heatmap cell or chart bar for that day's model breakdown. Quotas always reflect current usage. You can copy the annual summary.
+Filter by agent, project, account or model. Select a heatmap cell or chart bar for that day's model breakdown. Quotas always reflect current usage. You can copy the **Annual usage report**.
 
-**Local resources** shows CPU and memory usage, network download and upload speeds, and system disk read and write speeds over the last 1 or 5 minutes. Hover over a chart to inspect a sample. Stars samples about every 1.5 seconds and totals network traffic across all non-loopback interfaces. Used and total space on the system disk refresh about every 30 seconds. A dash (—) marks unavailable data. Stars keeps samples in memory only and makes no additional SSH requests. Usage dates and filters do not affect these charts.
+**System resources** shows CPU and memory usage, network download and upload speeds, and system disk read and write speeds over the last 1 or 5 minutes. Hover over a chart to inspect a sample. Stars samples about every 1.5 seconds and totals network traffic across all non-loopback interfaces. Used and total space on the system disk refresh about every 30 seconds. A dash (—) marks unavailable data. Stars keeps samples in memory only and makes no additional SSH requests. Usage dates and filters do not affect these charts.
 
 Stars calculates usage from changes in cumulative CLI counters. Costs come from reported amounts. Success rates use recorded process exit codes. Response time uses the first token when available, otherwise the first visible reply. Time-series tracking began in the beta release. Older totals without reliable timestamps stay separate from the upgrade day's usage.
 
 ## Chat and code review
 
-### Terminal, Chat and Prompts
+### Terminal, Chat and Prompt History
 
 Select a running agent and press **⌘⇧J** to switch between Terminal and Chat. In a wide pane, use the split control to see both. The views share the same PTY. Click the view you want to type into. Shell sessions stay in Terminal.
 
@@ -146,15 +146,15 @@ Chat shows messages, expandable tool activity, diffs and approval requests. Chec
 - Press **Enter** to send or **Shift+Enter** for a new line. macOS text input supports IMEs and system dictation.
 - Type `@` to find a project file or `@#` to search declarations. **Tab** picks the first result. Symbol search scans changed files first and limits how much it reads.
 - Drag a file into Chat or use **+** to reference an image, PDF or source file. Stars sends a path reference. The receiving CLI decides whether to read the file.
-- Open **Prompts** to see available instructions, newest first. Restore or copy one to edit it. Drafts stay in memory per session and survive a failed terminal write. A successful write confirms delivery to the PTY only.
+- Open **Prompt History** to see available instructions, newest first. Restore or copy one to edit it. Drafts stay in memory per session and survive a failed terminal write. A successful write confirms delivery to the PTY only.
 
-### Hand off, fork or request a review
+### Handoff, session forks and cross-agent reviews
 
-1. From the source session, press **⌘⇧H** for a handoff or **⌘⇧R** for an independent review. Select another installed CLI or a fresh instance of the same one. The new session uses the selected account. The source keeps running. If Stars cannot parse the answer, select the relevant terminal text first.
+1. From the source session, press **⌘⇧H** for a handoff or **⌘⇧R** for a cross-agent review. Select another installed CLI or a fresh instance of the same one. The new session uses the selected account. The source keeps running. If Stars cannot parse the answer, select the relevant terminal text first.
 2. Check the draft before sending. It includes the workspace, changed files and task. A handoff can also include the latest answer, outstanding checks and open notes. The review prompt requests read-only work. Actual access depends on the receiving CLI and OS permissions.
-3. In a review session, choose **Return** to add the latest assistant reply or terminal selection to the parent draft. Sidebar indentation and session IDs show the relationship.
+3. In a review session, choose **Return review** to add the latest assistant reply or terminal selection to the parent draft. Sidebar indentation and session IDs show the relationship.
 
-**Fork** starts a related session from the available context or inserts `/fork` for a CLI that supports it. Related sessions share a worktree by default. Create a separate worktree first if the agents need independent files.
+**Fork session** starts a related session from the available context or inserts `/fork` for a CLI that supports it. Related sessions share a worktree by default. Create a separate worktree first if the agents need independent files.
 
 ### Comment on a diff
 
@@ -193,7 +193,7 @@ stars worktree create --name docs-review --agent codex --prompt 'Review the docu
 stars preview open http://localhost:3000 --screenshot
 ```
 
-One desktop instance or daemon owns the scheduler for each data directory. Local IPC uses private sockets on Unix and named pipes on Windows. Agent sessions with local event support receive `STARS_CLI`, `STARS_SESSION_ID`, `STARS_EVENT_SOCKET` and `STARS_CONTROL_SOCKET`. A worker can report progress, request a decision or mark work complete from inside its assigned session.
+One desktop instance or daemon owns the scheduler for each data directory. Local IPC uses private sockets on Unix and named pipes on Windows. Agent sessions with local event support receive `STARS_CLI`, `STARS_SESSION_ID`, `STARS_EVENT_SOCKET` and `STARS_CONTROL_SOCKET`. An assigned agent can report progress, request a decision or mark work complete from inside its assigned session.
 
 ```sh
 stars worker heartbeat '45% complete. Checked the API.'
@@ -203,7 +203,7 @@ stars worker done 'Verified the flags against the CLI.'
 
 The agent CLI must allow these commands. Completing a task can start dependent work. Handle first-time login, repository trust and permission prompts yourself. Taking over the terminal before the initial automated input cancels that input. A terminal write alone cannot establish that the model accepted the task.
 
-Scheduling runs while the desktop app or daemon is active. Check unfinished runs before resuming after a restart. Approval gates control dispatch. Processes already running keep the permissions of the local account. Only automate trusted repositories and reviewed tasks. See [remote access](remote.md) for mobile approvals.
+Scheduling runs while the desktop app or daemon is active. Check unfinished orchestration runs before resuming after a restart. Manual approvals determine when tasks can start. Processes already running keep the permissions of the local account. Only automate trusted repositories and reviewed tasks. See [Mobile Access](remote.md) for mobile approvals.
 
 ### Initialize worktrees with stars.yaml
 
@@ -220,7 +220,7 @@ setup:
 
 From an independent terminal in the original repository, run `stars recipe show`. Review the file, the scripts it calls and the displayed fingerprint. Authorize with `stars recipe trust <full-SHA-256>`, replacing the placeholder with the full digest. Use `stars recipe revoke` to withdraw trust.
 
-Trust is tied to the original repository's resolved path and recipe contents. A new or changed recipe skips initialization until approved. Review code invoked by setup scripts separately. Ordinary worktrees, runs, races and issue tasks use the same recipe.
+Trust is tied to the original repository's resolved path and the contents of `stars.yaml`. Stars skips initialization for new or changed settings until you approve them. Review code invoked by setup scripts separately. The same settings apply to ordinary worktrees and those created from **Orchestration**, **Compare Agents** and **Issues & Reviews**.
 
 | Field | Behavior |
 | --- | --- |
@@ -230,17 +230,17 @@ Trust is tied to the original repository's resolved path and recipe contents. A 
 
 ## macOS shortcuts
 
-These shortcuts apply in the main workspace. Dialogs, detached windows and the Observatory handle some keys locally.
+These shortcuts apply in the main workspace. Dialogs, detached windows and **Usage & Monitoring** handle some keys locally.
 
 | Keys | Action |
 | --- | --- |
 | **⌘,** / **⌘F** | Open Settings or search within Settings |
 | **⌘O** / **⌘N** / **⌘T** | Open a folder, choose an agent or start a shell |
 | **⌘.** | Cycle through running sessions |
-| **⌥Space** | [Quick launch an agent](#quick-launch-an-agent). Type to search or press a number to launch a preset |
-| **⌘K** | Search hosts, projects, sessions, bots, loaded issues, commands and files. Tab changes categories, arrows select and Enter opens. Prefix a query with `@` for bots only |
-| **⌘M** / **Esc** | Open orchestration or return from an active tool page |
-| **⌘⇧O** | Open Observatory |
+| **⌥Space** | Open [Agent Launcher](#agent-launcher). Type to search or press a number to launch a preset |
+| **⌘K** | Open **Quick Search** to find environments, projects, sessions, bots, loaded issues, commands and files. Tab changes categories, arrows select and Enter opens. Prefix a query with `@` for bots only |
+| **⌘M** / **Esc** | Open **Orchestration** or return from an active tool page |
+| **⌘⇧O** | Open **Usage & Monitoring** |
 | **⌘⇧J** / **⌘⇧H** / **⌘⇧R** | Toggle Terminal and Chat, hand off or request a review |
 | **⌘⇧D** / **⌘⌥⇧D** | Split right or below |
 | **⌘⇧W** | Detach the current running terminal |
@@ -256,7 +256,7 @@ These shortcuts apply in the main workspace. Dialogs, detached windows and the O
 
 **⌘K** searches the current project's already loaded GitHub, Linear, Jira, PR review and CI entries. Type a nonempty query in All or Projects to include files. For terminal programs that capture mouse input, hold **Shift** while dragging to select text. If shell icons are missing, install a compatible Nerd Font such as Hack Nerd Font Mono.
 
-Press **⌘K** in the workspace to open **Quick jump**. Search for **Add-ons**, **Marketplace** or the name of an enabled extension tool. Each run requires confirmation. Results appear in **Settings → Add-ons**.
+Press **⌘K** in the workspace to open **Quick Search**. Search for **Add-ons**, **Marketplace** or the name of an enabled extension tool. Each run requires confirmation. Results appear in **Settings → Add-ons**.
 
 ## What Stars reads and stores
 
@@ -282,9 +282,9 @@ Event types include `tool`, `tool_start`, `tool_result`, `approval`, `diff` and 
 
 Stars uses SQLite in WAL mode. The default macOS database is `~/Library/Application Support/dev.Stars.Stars/stars.sqlite3`. Set `STARS_DATA_DIR` before launch to choose another data directory.
 
-- The database stores projects, host bindings, pairing-token digests, optional push subscriptions, executable paths, account aliases, session relationships, log paths, preview URLs, notes and aggregate metrics.
+- The database stores projects, environment bindings, pairing-token digests, optional push subscriptions, executable paths, account aliases, session relationships, log paths, preview URLs, notes and aggregate metrics.
 - Stars keeps terminal scrollback in memory and omits ordinary conversation bodies and terminal output from the database. Agent CLIs may keep their own logs.
-- Recovery data includes run goals, tasks, human instructions, up to 96 recent redacted reports, race metadata and test results, bot schedules and task summaries. `SOUL.md` and `MEMORY.md` live in separate files.
+- Recovery data includes orchestration goals, tasks, human instructions, up to 96 recent redacted reports, agent comparison metadata and test results, bot schedules and task summaries. `SOUL.md` and `MEMORY.md` live in separate files.
 - **Pause related schedules before removing a project.** Removing the project clears local session, note and usage indexes. Automation records are managed separately. Source files, Git worktrees, branches and CLI logs remain on disk.
 
 The file index lists up to 20,000 items. **Files** can preview and edit UTF-8 text up to 512 KiB. In **Diff**, the working file and the patch can each be up to 2 MiB.
@@ -310,11 +310,11 @@ For a new workspace action, start in `ui/actions.rs` and the relevant feature vi
 | [projects.rs](../src/projects.rs), [projects/edit.rs](../src/projects/edit.rs), [engine/project.rs](../src/engine/project.rs) | File indexing, editing and saving, worktrees, diffs and background scans |
 | [telemetry.rs](../src/telemetry.rs), [telemetry/](../src/telemetry/), [transcript.rs](../src/transcript.rs) | Terminal signals, log discovery, incremental reads, usage and Chat messages |
 | [store.rs](../src/store.rs), [store/schema.sql](../src/store/schema.sql), [store/sessions.rs](../src/store/sessions.rs), [store/profiles.rs](../src/store/profiles.rs), [store/usage.rs](../src/store/usage.rs) | SQLite schema, session links, accounts, quotas and minute buckets |
-| [runs/scheduler.rs](../src/runs/scheduler.rs), [runs/state.rs](../src/runs/state.rs), [bots/dispatch.rs](../src/bots/dispatch.rs), [race/](../src/race/), [integrations.rs](../src/integrations.rs) | Run scheduling and transitions, bot dispatch, candidate comparison and issue providers |
+| [runs/scheduler.rs](../src/runs/scheduler.rs), [runs/state.rs](../src/runs/state.rs), [bots/dispatch.rs](../src/bots/dispatch.rs), [race/](../src/race/), [integrations.rs](../src/integrations.rs) | Task orchestration and scheduling, bot assignments, agent comparisons and issue providers |
 | [collaboration.rs](../src/collaboration.rs), [context.rs](../src/context.rs), [notes.rs](../src/notes.rs) | Handoffs, local events, file references and line notes |
 | [cli.rs](../src/cli.rs), [jobs.rs](../src/jobs.rs), [recipe.rs](../src/recipe.rs) | CLI, local IPC, job events and worktree initialization |
-| [hosts.rs](../src/hosts.rs), [attach.rs](../src/cli/attach.rs) | Host management and remote terminals |
-| [remote.rs](../src/remote.rs), [mobile](../mobile/), [bridge](../bridge/) | Remote API, companion apps and messaging bridges |
+| [hosts.rs](../src/hosts.rs), [attach.rs](../src/cli/attach.rs) | Environment management and remote terminals |
+| [remote.rs](../src/remote.rs), [mobile](../mobile/), [bridge](../bridge/) | Remote API, mobile clients and messaging integrations |
 | [extensions.rs](../src/extensions.rs), [extension assets](../assets/extensions/) | Themes, translations, manifests and adapters |
 | [preview.rs](../src/preview.rs), [preview](../preview/), [build.rs](../build.rs) | Swift AppKit and WebKit helper, media previews and Design Mode |
 
@@ -345,6 +345,6 @@ STARS_TEST_PREVIEW="$PWD/dist/Stars.app/Contents/Helpers/StarsPreview" \
 cargo test --locked --offline -- --include-ignored
 ```
 
-The [1.0 release record](release.md) reports 115 passing tests on Apple Silicon, including database upgrades, ten PTYs, Chinese input, pane and window transfers, task dependencies and approvals, race adoption, schedules, inboxes, recipe authorization, local webhooks, temporary Git repositories and offscreen WebKit screenshots.
+The [1.0 release record](release.md) reports 115 passing tests on Apple Silicon, including database upgrades, ten PTYs, Chinese input, pane and window transfers, task dependencies and approvals, adopting a proposed solution, schedules, inboxes, worktree setup authorization, local webhooks, temporary Git repositories and offscreen WebKit screenshots.
 
 The live Codex check queries its version. Multi-agent tests use local stand-ins, and provider tests use offline fixtures. These checks do not cover live model accounts, third-party issue trackers or remote PR writes. GPUI test windows leave cross-display dragging, occlusion and hover behavior to manual verification. Intel hardware, native Linux and Windows builds, and sustained 120 Hz rendering also need separate validation.

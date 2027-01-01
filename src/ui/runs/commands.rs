@@ -28,7 +28,7 @@ impl Workspace {
                     self.runs.review = Some(r);
                 }
             }
-            Event::Error(msg) => self.error = Some(msg),
+            Event::Error(msg) => self.error = Some(crate::extensions::locale::diagnostic(&msg)),
         }
         cx.notify();
     }
@@ -76,7 +76,7 @@ impl Workspace {
                 )
             }
             Control::Complete(..) => ("人工验收 · 填写已核对的结果以推进依赖", String::new()),
-            Control::Plan(_) => ("替协调器提交任务图 · JSON 数组", String::new()),
+            Control::Plan(_) => ("代规划 Agent 提交任务计划 · JSON 数组", String::new()),
             _ => return,
         };
         self.field(
@@ -134,7 +134,7 @@ impl Workspace {
             Browse => self.runs.editing = false,
             EditGoal => self.edit_run_goal(),
             EditPlan => self.field(
-                &"任务图 · JSON 数组".ui_text(),
+                &"任务依赖图 · JSON 数组".ui_text(),
                 &self.runs.plan.clone(),
                 super::Field::Runs(EditPlan),
             ),

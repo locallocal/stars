@@ -1,7 +1,7 @@
 // Only explicit allowlisted chat members can invoke a small set of typed actions.
 // A card's short reference is resolved against the current authenticated feed.
-const help = 'Stars · bots / feed / @名称 任务 / approve 编号 / reject 编号 原因 / reply 编号 内容'
-const kinds = {gate:'决策', approval:'待审批', native:'请在原生终端确认', question:'待答复', waiting:'等待输入', bot:'星使', done:'完成'}
+const help = 'Stars · bots（任务助手） / feed（动态） / @助手名称 任务 / approve 编号 / reject 编号 原因 / reply 编号 内容'
+const kinds = {gate:'人工审批', approval:'待审批', native:'请在原生终端确认', question:'待答复', waiting:'等待输入', bot:'任务助手', done:'已完成'}
 export const safe = v => String(v ?? '').replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu, ' ')
   .replaceAll('@','＠').replaceAll('<','＜').replaceAll('>','＞').replace(/https?:\/\//gi,'').slice(0,500)
 export const cardText = c => [
@@ -15,11 +15,11 @@ export function action(input, state) {
   const line = input.trim()
   if (!line || line.length > 6000) return {response:help}
   if (/^(feed|状态)$/i.test(line)) return {response:state.feed.slice(0,4).map(cardText).join('\n\n') || '暂无动态'}
-  if (/^(bots|星使)$/i.test(line)) return {response:state.bots.filter(b=>b.enabled).map(b=>'@'+safe(b.name)).join(' · ') || '暂无可用星使'}
+  if (/^(bots|任务助手|星使)$/i.test(line)) return {response:state.bots.filter(b=>b.enabled).map(b=>'@'+safe(b.name)).join(' · ') || '暂无可用的任务助手'}
   const task = /^@(\S+)\s+([\s\S]+)$/.exec(line)
   if (task) {
     const bot = state.bots.find(b=>b.name.toLowerCase()===task[1].toLowerCase() && b.enabled)
-    return bot ? {action:'bot',bot:bot.id,text:task[2]} : {response:'星使不存在或已暂停'}
+    return bot ? {action:'bot',bot:bot.id,text:task[2]} : {response:'任务助手不存在或已暂停'}
   }
   const m = /^(approve|reject|reply|批准|驳回|回复)\s+#?([a-f0-9]{10,24})(?:\s+([\s\S]+))?$/i.exec(line)
   if (!m) return {response:help}
@@ -56,7 +56,7 @@ export function controller({channel, users, api, send, remember=()=>{}, previous
         if(threads.size>128)threads.delete(threads.keys().next().value)
         persist()
       }
-    } catch {return reply('操作未确认，请查看 feed 或检查工作台，不要重复派发。')}
+    } catch {return reply('操作未确认，请查看 feed 或检查工作台，不要重复提交。')}
     return reply(safe(result.message??'已提交'))
   }
   // Only initial pending decisions are sent on the first connection. Avoid

@@ -24,7 +24,7 @@ impl Workspace {
         let header = row()
             .gap(px(10.))
             .child(icon("phone", GOLD, 22.))
-            .child(label("移动接管", MAIN, Role::Page))
+            .child(label("移动端连接", MAIN, Role::Page))
             .child(grow())
             .child(dot(status))
             .child(label(
@@ -42,22 +42,22 @@ impl Workspace {
             .button("remote-power", Act::Remote(power), cx)
             .bg(rgb(RAISED))
             .child(if on {
-                label("停止服务", SUB, Role::Body)
+                label("关闭远程访问", SUB, Role::Body)
             } else {
-                label("开启服务", GOLD, Role::Emphasis)
+                label("开启远程访问", GOLD, Role::Emphasis)
             });
-        let service_hint = "仅监听本机。手机请通过 Tailscale Serve 或可信 HTTPS 反向代理打开伴侣。停止服务会断开接管，会话继续运行。";
+        let service_hint = "仅监听本机。请通过 Tailscale Serve 或可信 HTTPS 反向代理打开 Stars 移动端。关闭远程访问会断开设备连接，会话继续运行。";
         let service = section()
             .child(
                 row()
                     .gap(px(8.))
-                    .child(label("本机服务", MAIN, Role::Heading))
+                    .child(label("远程访问服务", MAIN, Role::Heading))
                     .child(grow())
                     .child(button),
             )
             .child(label(format!("http://{address}"), BLUE, Role::Code))
             .child(hint(service_hint));
-        let pairing_hint = "配对后可查看任务摘要和暂存区 Diff，向 Agent 下发指令，审批任务、切换账号和提交 Git。仅向可信设备提供一次性配对码。";
+        let pairing_hint = "配对后可查看任务摘要和暂存区变更，向 Agent 下发指令，审批任务、切换账号和提交 Git。仅向可信设备提供一次性配对码。";
         let pairing = section()
             .child(
                 row()
@@ -110,13 +110,13 @@ impl Workspace {
                             Act::Remote(Request::Revoke(*id)),
                             cx,
                         )
-                        .child(label("撤销访问", GOLD, Role::Body)),
+                        .child(label("取消设备授权", GOLD, Role::Body)),
                     ),
             );
         }
         let bridge_hint = "微信（企业微信机器人）、Slack、飞书可使用独立桥接进程。配置允许的会话和成员后，用配对码绑定。";
         let bridge = section()
-            .child(label("消息桥接", MAIN, Role::Heading))
+            .child(label("消息平台集成", MAIN, Role::Heading))
             .child(hint(bridge_hint))
             .child(label("docs/bridge.md", BLUE, Role::Code));
         col()

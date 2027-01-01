@@ -40,7 +40,7 @@ async function main(){
     if(!/^\d{8}$/.test(code))throw Error('invalid code')
     const result=await request('pair',{code,name:'IM · '+kind})
     save(file,{token:result.token})
-    console.log('已配对。请单独启动桥接进程。')
+    console.log('已配对。请单独启动消息平台集成服务。')
     return
   }
   if(mode)throw Error('invalid mode')
@@ -53,11 +53,11 @@ async function main(){
     previous:fs.existsSync(memo)?JSON.parse(fs.readFileSync(memo,'utf8')):{},
     remember:data=>save(memo,data)})
   await conn.start(bridge.onMessage)
-  console.log('Stars bridge · '+kind)
+  console.log('Stars · 消息平台集成 · '+kind)
   for(;;){
     try{await bridge.poll()}
     catch {console.error('同步失败，请核对配对与消息通道。')}
     await wait(6000)
   }
 }
-main().catch(()=>{console.error('桥接未启动，请检查 docs/bridge.md 中的配置与授权。');process.exit(1)})
+main().catch(()=>{console.error('消息平台集成未启动，请检查 docs/bridge.md 中的配置与授权。');process.exit(1)})

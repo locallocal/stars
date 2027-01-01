@@ -145,7 +145,7 @@ struct Access {
 }
 impl Access {
     fn issue(&mut self) -> Result<String> {
-        ensure!(self.active, "请先开启移动接管");
+        ensure!(self.active, "请先开启远程访问");
         let value = format!("{:08}", u64::from_le_bytes(random()?) % 100_000_000);
         self.pin = Some(Pin {
             value: value.clone(),
@@ -262,7 +262,7 @@ impl Server {
         let mut reply = None;
         match r {
             Request::Start(addr) => {
-                ensure!(self.listener.is_none(), "接管服务已开启");
+                ensure!(self.listener.is_none(), "远程访问已开启");
                 self.access = Arc::new(Mutex::new(Access {
                     active: true,
                     ..Default::default()
@@ -275,7 +275,7 @@ impl Server {
                 self.listener = None;
             }
             Request::Pair => {
-                ensure!(self.listener.is_some(), "请先开启移动接管");
+                ensure!(self.listener.is_some(), "请先开启远程访问");
                 reply = Some(self.access.lock().unwrap().issue()?);
             }
             Request::Revoke(id) => {
@@ -287,7 +287,7 @@ impl Server {
             Request::Status => {}
         }
         let state = self.publish(db)?;
-        let mut out = state.address.unwrap_or_else(|| "接管已关闭".into());
+        let mut out = state.address.unwrap_or_else(|| "远程访问已关闭".into());
         for (id, name) in state.devices {
             out.push_str(&format!("\n#{id}  {name}"));
         }

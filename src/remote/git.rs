@@ -142,7 +142,7 @@ fn patch(root: &Path, commit: Option<(&str, &str)>) -> Result<Value> {
         cmd(&[
             "update-ref",
             "-m",
-            "Stars Companion commit",
+            "Stars Mobile commit",
             &branch,
             &new,
             &old,

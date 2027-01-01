@@ -132,7 +132,7 @@ impl Workspace {
                 .or_default()
                 .editor
                 .append(&text);
-            self.error = Some(tr!("元素与截图已加入 #{0} 的 Chat 草稿", id));
+            self.error = Some(tr!("元素与截图已加入 #{0} 的对话草稿", id));
         } else if self.library.current == Some(id) {
             self.stage_feedback(&text);
         } else {

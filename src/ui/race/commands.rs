@@ -24,7 +24,7 @@ fn race_notice(text: String) -> String {
         .and_then(|s| s.rsplit_once(" · "))
         && let Some(report) = cleanup_notice(cleanup)
     {
-        return tr!("已采纳 · {0} · {1}", result, report);
+        return tr!("已采纳方案 · {0} · {1}", result, report);
     }
     cleanup_notice(&text).unwrap_or(text)
 }
@@ -52,6 +52,7 @@ impl Workspace {
                 self.race.notice = Some(race_notice(msg));
             }
             Event::Error(msg) => {
+                let msg = crate::extensions::locale::diagnostic(&msg);
                 self.race.loading = false;
                 if matches!(self.deck, Some(Deck::Race)) {
                     self.error = Some(msg);

@@ -72,7 +72,7 @@ impl Workspace {
         }
         let select = heading("会话账号").child(self.pref_button(
             "prefs-add-profile",
-            "新建隔离账号",
+            "新建独立账号",
             Act::Modal(Dialog::AddProfile),
             cx,
         ));
@@ -82,7 +82,7 @@ impl Workspace {
             .child(select)
             .child(profiles)
             .child(hint(
-                "选择账号只影响之后新建的会话。隔离账号使用独立的配置和日志目录，需在对应 CLI 中登录。",
+                "选择账号只影响之后新建的会话。独立账号使用单独的配置和日志目录，需在对应 CLI 中登录。",
             ))
             .child(usage)
             .child(self.account_usage(width))
@@ -131,7 +131,7 @@ impl Workspace {
             .gap(px(8.))
             .min_w_0()
             .flex_wrap()
-            .child(label("本地预算", SUB, Role::Caption))
+            .child(label("本地 Token 预算", SUB, Role::Caption))
             .child(label("5h", MUTED, Role::Key))
             .child(label(budget(profile.short), MAIN, Role::Number))
             .child(label("7d", MUTED, Role::Key))

@@ -18,6 +18,14 @@ mod templates;
 #[cfg(test)]
 mod tests;
 
+fn document_label(doc: Document) -> SharedString {
+    match doc {
+        Document::Soul => "角色设定",
+        Document::Memory => "长期记忆",
+    }
+    .ui_text()
+}
+
 fn schedule_title(label: &str) -> String {
     schedule::PRESETS
         .into_iter()
@@ -31,15 +39,15 @@ fn schedule_title(label: &str) -> String {
 // Keep unknown messages and all inserted names, prompts and diagnostics intact.
 fn bot_notice(text: &str) -> String {
     let fixed = [
-        "已解散 Crew，保留成员和执行记录",
-        "已移除计划",
-        "Bot 已启用",
-        "Bot 已暂停，已派发任务继续运行",
-        "已归档，保留认知文件与运行记录",
-        "计划已启用",
-        "计划已暂停",
+        "已解散群组，保留成员和执行记录",
+        "已移除自动化",
+        "助手已启用",
+        "助手已暂停，已分配的任务继续运行",
+        "已归档，保留角色与记忆文件和执行记录",
+        "自动化已启用",
+        "自动化已暂停",
         "离线期间已错过，不补发",
-        "正在派发",
+        "正在分配",
     ];
     if let Some(key) = fixed.into_iter().find(|&key| key == text) {
         return key.ui_text().to_string();
@@ -47,32 +55,37 @@ fn bot_notice(text: &str) -> String {
     if let Some(bot) = text.strip_prefix("已创建 @") {
         return tr!("已创建 @{0}", bot);
     }
-    if let Some(name) = text.strip_prefix("已创建 Crew · ") {
-        return tr!("已创建 Crew · {0}", name);
+    if let Some(name) = text.strip_prefix("已创建助手群组 · ") {
+        return tr!("已创建助手群组 · {0}", name);
     }
     if let Some(doc) = text
         .strip_prefix("已更新 ")
-        .and_then(|s| s.strip_suffix("，下次派发时生效"))
+        .and_then(|s| s.strip_suffix("，下次分配任务时生效"))
+        .and_then(|name| {
+            [Document::Soul, Document::Memory]
+                .into_iter()
+                .find(|doc| doc.name() == name)
+        })
     {
-        return tr!("已更新 {0}，下次派发时生效", doc);
+        return tr!("已更新 {0}，下次分配任务时生效", document_label(doc));
     }
-    if let Some(ids) = text.strip_prefix("已派发任务 ") {
-        return tr!("已派发任务 {0}", ids);
+    if let Some(ids) = text.strip_prefix("已分配任务 ") {
+        return tr!("已分配任务 {0}", ids);
     }
     if let Some(session) = text.strip_prefix("回复已提交至会话 #") {
         return tr!("回复已提交至会话 #{0}", session);
     }
     if let Some((id, title)) = text
-        .strip_prefix("已启用计划 #")
+        .strip_prefix("已启用自动化 #")
         .and_then(|s| s.split_once(" · "))
     {
-        return tr!("已启用计划 #{0} · {1}", id, schedule_title(title));
+        return tr!("已启用自动化 #{0} · {1}", id, schedule_title(title));
     }
     if let Some(reason) = text.strip_prefix("跳过 · ") {
-        return tr!("跳过 · {0}", reason);
+        return tr!("跳过 · {0}", editor::message(reason));
     }
     if let Some(reason) = text.strip_prefix("规则已停用 · ") {
-        return tr!("规则已停用 · {0}", reason);
+        return tr!("规则已停用 · {0}", editor::message(reason));
     }
     text.to_owned()
 }
@@ -292,15 +305,15 @@ impl Workspace {
             (
                 Page::Team,
                 "bots",
-                "我的星使",
+                "我的助手",
                 Some(state.count()),
                 Action::Home,
             ),
-            (Page::Inbox, "bell", "待处理", Some(needs), Action::Inbox),
+            (Page::Inbox, "bell", "待办请求", Some(needs), Action::Inbox),
             (
                 Page::Crew,
                 "grid",
-                "群组",
+                "助手群组",
                 Some(state.data.crews.len()),
                 Action::Crew,
             ),
@@ -311,7 +324,7 @@ impl Workspace {
                 Some(state.data.plans.len()),
                 Action::Schedule,
             ),
-            (Page::History, "activity", "运行记录", None, Action::History),
+            (Page::History, "activity", "执行记录", None, Action::History),
         ]
         .into_iter()
         .enumerate()
@@ -369,8 +382,15 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .gap(px(3.))
-                    .child(label("星使", MAIN, Role::Page))
-                    .child(label("常驻 AI 助手与自动化", SUB, Role::Hint).whitespace_normal()),
+                    .child(label("任务助手", MAIN, Role::Page))
+                    .child(
+                        label(
+                            "创建具有独立角色和长期记忆的助手，手动或自动执行任务。",
+                            SUB,
+                            Role::Hint,
+                        )
+                        .whitespace_normal(),
+                    ),
             )
             .when(
                 running > 0 && px(width) > Role::Body.width_for(72) + px(100.),
@@ -391,7 +411,7 @@ impl Workspace {
                     .debug_selector(|| "bots-add".into())
                     .h(button_height() + px(4.))
                     .child(icon("plus", CANVAS, 16.))
-                    .child(label("新建星使", CANVAS, Role::Emphasis)),
+                    .child(label("新建助手", CANVAS, Role::Emphasis)),
             )
     }
 

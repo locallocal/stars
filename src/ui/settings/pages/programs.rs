@@ -62,7 +62,7 @@ impl Workspace {
                     ),
             )
             .child(hint(
-                "展开 Agent 可指定可执行程序或设置启动参数。快启器会优先选中已检测到的默认 Agent。",
+                "展开 Agent 可指定可执行程序或设置启动参数。Agent 启动器会优先选中已检测到的默认 Agent。",
             ))
             .child(list)
     }

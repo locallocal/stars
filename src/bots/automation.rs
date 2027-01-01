@@ -36,9 +36,9 @@ impl Desk {
                 "INSERT INTO bot_plan(bot,rule,goal,filter,anchor,next) VALUES(?1,?2,?3,?4,?5,?6)",
                 params![bot, rule, goal, filter, anchor, next],
             )
-            .context("无法保存，请检查是否已有相同计划")?;
+            .context("无法保存，请检查是否已有相同的自动化")?;
         Ok(format!(
-            "已启用计划 #{} · {}",
+            "已启用自动化 #{} · {}",
             self.db.last_insert_rowid(),
             schedule::label(&rule)
         ))
@@ -52,16 +52,16 @@ impl Desk {
         };
         ensure!(
             !enabled || plan.rule.starts_with("event:") || next.is_some(),
-            "规则已到期，请创建新计划"
+            "规则已到期，请创建新的自动化"
         );
         self.db.execute(
             "UPDATE bot_plan SET enabled=?1,next=?2 WHERE id=?3",
             params![enabled, next, id],
         )?;
         Ok(if enabled {
-            "计划已启用"
+            "自动化已启用"
         } else {
-            "计划已暂停"
+            "自动化已暂停"
         }
         .into())
     }
@@ -144,7 +144,7 @@ impl Desk {
                 if skip {
                     "离线期间已错过，不补发".into()
                 } else {
-                    "正在派发".into()
+                    "正在分配".into()
                 }
             });
             // Claim *before* any child can start. A crash between statement and

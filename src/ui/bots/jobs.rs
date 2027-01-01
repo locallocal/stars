@@ -13,17 +13,17 @@ impl Workspace {
             return body.child(if inbox {
                 info(
                     "check",
-                    "没有待处理请求",
-                    "星使发来的问题和授权请求会在此集中显示。",
+                    "暂无待办请求",
+                    "助手发来的问题和授权请求会在此集中显示。",
                 )
             } else {
                 info(
                     "activity",
-                    "尚无运行记录",
-                    "派发任务后，可在这里查看执行状态和回报。",
+                    "暂无执行记录",
+                    "分配任务后，可在这里查看进度和执行结果。",
                 )
                 .when(state.count() == 0, |d| {
-                    d.child(self.bot_main("history-add-bot", Action::New, "新建星使", cx))
+                    d.child(self.bot_main("history-add-bot", Action::New, "新建助手", cx))
                 })
             });
         }
@@ -35,14 +35,17 @@ impl Workspace {
 
     fn bot_job_card(&self, j: &Record, cx: &Cx) -> Div {
         let id = j.id as usize;
+        // Only translate the source label. Stored identifiers and group names stay intact.
         let source = if j.source == "手动" {
             "手动".ui_text().to_string()
+        } else if let Some(name) = j.source.strip_prefix("Crew · ") {
+            tr!("助手群组 · {0}", name)
         } else if let Some((plan, title)) = j
             .source
             .strip_prefix("计划 #")
             .and_then(|s| s.split_once(" · "))
         {
-            tr!("计划 #{0} · {1}", plan, schedule_title(title))
+            tr!("自动化 #{0} · {1}", plan, schedule_title(title))
         } else {
             j.source.clone()
         };
@@ -86,8 +89,17 @@ impl Workspace {
                 if j.waiting() { SUB } else { MAIN },
             ));
         if !j.detail.is_empty() {
+            let detail = match (j.state.as_str(), j.detail.as_str()) {
+                ("running", "已完成原生确认，等待执行结果") => {
+                    "已完成原生确认，等待执行结果".ui_text().to_string()
+                }
+                ("running", "已提交回复，等待执行结果") => {
+                    "已提交回复，等待执行结果".ui_text().to_string()
+                }
+                _ => j.detail.clone(),
+            };
             panel = panel.child(
-                deck_text(j.detail.clone(), MAIN)
+                deck_text(detail, MAIN)
                     .bg(if j.waiting() {
                         tint(ink, 0.08)
                     } else {
@@ -113,7 +125,7 @@ impl Workspace {
                     d.child(self.bot_btn(
                         ("job-copy", id),
                         Action::Copy(j.detail.clone()),
-                        "复制回报",
+                        "复制执行结果",
                         SUB,
                         cx,
                     ))

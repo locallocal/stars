@@ -19,7 +19,7 @@ impl State {
             .iter()
             .any(|cfg| cfg.root == draft.root && cfg.name.eq_ignore_ascii_case(&draft.name))
         {
-            return Some((Edit::Name, "此项目已使用该目标名称"));
+            return Some((Edit::Name, "此项目已使用该环境名称"));
         }
         for &field in input::fields(draft) {
             if field.text(draft).is_empty() {
@@ -126,7 +126,7 @@ impl Workspace {
             Event::Added(id) => {
                 h.selected = Some(id);
                 h.set_draft(None);
-                h.notice = Some(("目标已保存，选择程序后可连接".ui_text().to_string(), GREEN));
+                h.notice = Some(("环境已保存，选择程序后可连接".ui_text().to_string(), GREEN));
             }
             Event::Watching(id, enabled) => {
                 if enabled {
@@ -147,12 +147,13 @@ impl Workspace {
                     samples.push(sample);
                 }
                 Err(e) => {
-                    h.failures.insert(id, e);
+                    h.failures
+                        .insert(id, crate::extensions::locale::diagnostic(&e));
                 }
             },
             Event::Sample(..) => (),
             Event::Error(msg) => {
-                let text = crate::extensions::locale::translate(&msg).unwrap_or(msg);
+                let text = crate::extensions::locale::diagnostic(&msg);
                 h.notice = Some((text, RED));
             }
         }
@@ -174,7 +175,7 @@ impl Workspace {
                 Pending::Remove(id) => {
                     if self.host_active(Some(id)).next().is_some() {
                         self.hosts.notice =
-                            Some(("请先关闭这个目标的活动终端".ui_text().to_string(), GOLD));
+                            Some(("请先关闭此环境中的活动终端".ui_text().to_string(), GOLD));
                     } else {
                         self.send(Cmd::Hosts(Request::Remove(id)));
                     }

@@ -126,7 +126,7 @@ impl Run {
         let t = &mut self.tasks[i];
         ensure!(
             t.stage == Stage::Running && !t.coordinator(),
-            "仅运行中的 Worker 可报告完成"
+            "仅运行中的执行 Agent 可报告完成"
         );
         t.stage = Stage::Done;
         t.percent = 100;
@@ -138,7 +138,7 @@ impl Run {
     /// Prepare a follow-up for the original task and session. The scheduler
     /// rolls the decision back if the command queue refuses the reply.
     pub(super) fn control(&mut self, c: Control) -> Result<Option<jobs::Reply>> {
-        ensure!(!self.terminal(), "Run 已结束");
+        ensure!(!self.terminal(), "编排已结束");
         self.updated = now();
         match c {
             Control::Plan(json) => self.plan(&json)?,
@@ -185,7 +185,7 @@ impl Run {
     fn decide(&mut self, key: &str, choice: Decision, body: &str) -> Result<Option<jobs::Reply>> {
         let i = self.index(key)?;
         let t = &mut self.tasks[i];
-        ensure!(t.pending(), "任务没有待处理的决策");
+        ensure!(t.pending(), "任务没有待审批或待答复的请求");
         let body = safe(body, 1500);
         match choice {
             Decision::Reject => {

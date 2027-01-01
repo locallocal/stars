@@ -30,14 +30,14 @@ impl Core {
                 self.services
                     .runs
                     .send(runs::Request::Cli(c))
-                    .map_err(|_| anyhow::anyhow!("编排服务不可用"))?;
+                    .map_err(|_| anyhow::anyhow!("任务编排服务不可用"))?;
             }
             Some("bot" | "schedule") => {
                 ensure!(c.session.is_none(), "请在工作台或独立终端管理自动化");
                 self.services
                     .bots
                     .send(bots::Request::Cli(c))
-                    .map_err(|_| anyhow::anyhow!("星使服务不可用"))?;
+                    .map_err(|_| anyhow::anyhow!("助手服务不可用"))?;
             }
             Some("trigger") => {
                 ensure!(c.session.is_none(), "请在独立终端触发");
@@ -49,7 +49,7 @@ impl Core {
                         kind.into(),
                         issues::clean(&c.args[2..].join(" ")),
                     ))
-                    .map_err(|_| anyhow::anyhow!("星使服务不可用"))?;
+                    .map_err(|_| anyhow::anyhow!("助手服务不可用"))?;
                 let _ = c.reply.send(Ok("事件已入队".into()));
             }
             Some("issues") => {
@@ -57,7 +57,7 @@ impl Core {
                 self.services
                     .issues
                     .send(issues::Request::Cli(c))
-                    .map_err(|_| anyhow::anyhow!("集成服务不可用"))?;
+                    .map_err(|_| anyhow::anyhow!("外部任务服务不可用"))?;
             }
             Some("preview") if action == Some("open") => self.preview_cli(c)?,
             Some("worktree") if action == Some("create") => self.create_worktree(c)?,
@@ -70,7 +70,7 @@ impl Core {
     }
 
     fn remote_cli(&mut self, c: &Cli) -> Result<String> {
-        ensure!(c.session.is_none(), "请在独立终端管理接管服务");
+        ensure!(c.session.is_none(), "请在独立终端管理远程访问服务");
         if c.args.first().is_some_and(|s| s == "daemon")
             && c.args.get(1).is_some_and(|s| s == "stop")
         {

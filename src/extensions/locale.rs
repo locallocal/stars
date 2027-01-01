@@ -72,6 +72,21 @@ pub fn system_language() -> usize {
         .unwrap_or_else(|| index("en").expect("English is bundled"))
 }
 
+// Installed language packs keep their original manifest and digest.
+// Resolve navigation overrides only when building the in-memory locale.
+const RENAMED_LABELS: &[(&str, &str)] = &[
+    ("观星台", "用量与监控"),
+    ("星阵编排", "任务编排"),
+    ("竞速", "方案对比"),
+    ("星使", "任务助手"),
+    ("任务", "外部任务"),
+    ("Files", "文件"),
+    ("Diff", "变更"),
+    ("Prompts", "提示词历史"),
+    ("Browser", "浏览器"),
+    ("运行记录", "执行记录"),
+];
+
 pub fn customizable(source: &str) -> bool {
     // A community translation cannot change permission, approval, command
     // or destructive-action wording. Those always use the built-in locale.
@@ -79,17 +94,8 @@ pub fn customizable(source: &str) -> bool {
         source,
         "项目"
             | "会话"
-            | "观星台"
             | "主题"
             | "语言"
-            | "Files"
-            | "Diff"
-            | "Prompts"
-            | "Browser"
-            | "星阵编排"
-            | "竞速"
-            | "星使"
-            | "任务"
             | "插件市场"
             | "已安装"
             | "概览"
@@ -113,9 +119,10 @@ pub fn customizable(source: &str) -> bool {
             | "名称"
             | "进度"
             | "工作树"
-            | "运行记录"
             | "默认"
-    )
+    ) || RENAMED_LABELS
+        .iter()
+        .any(|&(old, new)| source == old || source == new)
 }
 type Text = Cow<'static, str>;
 type Table = HashMap<Text, [Text; LANGUAGES.len()]>;
@@ -148,7 +155,14 @@ struct Locale {
 }
 thread_local! { static CURRENT: RefCell<Locale>=RefCell::new(Locale::default()); }
 
-pub fn activate(language: usize, custom: BTreeMap<String, String>) {
+pub fn activate(language: usize, mut custom: BTreeMap<String, String>) {
+    if !custom.is_empty() {
+        for &(old, new) in RENAMED_LABELS {
+            if let Some(value) = custom.remove(old) {
+                custom.entry(new.to_owned()).or_insert(value);
+            }
+        }
+    }
     CURRENT.replace(Locale { language, custom });
 }
 
@@ -166,6 +180,32 @@ pub fn translate(source: &str) -> Option<String> {
         }
         Some(DICTIONARY.get(source)?.get(current.language)?.to_string())
     })
+}
+
+pub fn english(source: &'static str) -> Option<&'static str> {
+    Some(DICTIONARY.get(source)?.get(index("en")?)?.as_ref())
+}
+
+/// The engine supplies fixed diagnostics, optionally followed by an opaque
+/// path or tool error. Never let custom navigation labels rewrite errors.
+pub fn diagnostic(text: &str) -> String {
+    let language = active_index();
+    if language != 0 {
+        if !text.contains('{')
+            && let Some(label) = DICTIONARY.get(text).and_then(|row| row.get(language))
+        {
+            return label.to_string();
+        }
+        let key = text.split_once(": ").map_or(text, |(key, _)| key);
+        let key = key.split_once(" · ").map_or(key, |(key, _)| key);
+        if key.len() < text.len()
+            && !key.contains('{')
+            && let Some(label) = DICTIONARY.get(key).and_then(|row| row.get(language))
+        {
+            return format!("{label}{}", &text[key.len()..]);
+        }
+    }
+    text.to_owned()
 }
 
 /// Only format trusted built-in templates. Insertions are opaque: a path,
@@ -194,6 +234,28 @@ pub fn message(source: &'static str, arguments: &[&dyn Display]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn navigation_overrides_survive_renaming_and_never_override_diagnostics() {
+        for &(old, new) in RENAMED_LABELS {
+            assert!(customizable(old) && customizable(new));
+            assert!(DICTIONARY.contains_key(new), "{new}");
+        }
+        assert!(!customizable("人工审批"));
+        activate(
+            index("en").unwrap(),
+            BTreeMap::from([
+                ("星使".into(), "My bots".into()),
+                ("Diff".into(), "Old".into()),
+                ("变更".into(), "Overrides".into()),
+            ]),
+        );
+        assert_eq!(translate("任务助手").as_deref(), Some("My bots"));
+        assert_eq!(translate("变更").as_deref(), Some("Overrides"));
+        assert_eq!(diagnostic("变更 · 任务助手/{0}"), "Diff · 任务助手/{0}");
+        assert_eq!(diagnostic("Git: 找不到编排"), "Git: 找不到编排");
+        activate(0, Default::default());
+    }
 
     #[test]
     fn system_language_handles_regions_scripts_and_unknown_tags() {

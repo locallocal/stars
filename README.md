@@ -13,7 +13,7 @@
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/workspace.en.md">Workspace guide</a> ·
-  <a href="#mobile-companion">Mobile companion</a> ·
+  <a href="#stars-mobile">Stars Mobile</a> ·
   <a href="#build-and-test">Build and test</a>
 </p>
 
@@ -35,7 +35,7 @@ cargo run --locked -- .
 
 The first build downloads Cargo dependencies and the Ghostty VT framework. You can use the built-in terminal without installing Ghostty or signing in to a model provider.
 
-**Switch languages** in [Settings → General → Interface language](docs/images/languages.png). Choose Simplified Chinese, English, French, German, Japanese or Korean, or follow the system. If Stars opens in Chinese, press **⌘,** on macOS and select **通用 → 界面语言 → English**. The companion saves its own language on each device.
+**Switch languages** in [Settings → General → Interface language](docs/images/languages.png). Choose Simplified Chinese, English, French, German, Japanese or Korean, or follow the system. If Stars opens in Chinese, press **⌘,** on macOS and select **通用 → 界面语言 → English**. Stars Mobile saves its own language on each device.
 
 1. **Open a project.** Press **⌘O** to choose a folder, then **⌘T** to start your shell. In a Git repository, try `git status`.
 2. **Start an agent.** Install and sign in to your preferred CLI separately. Press **⌘N** and choose a CLI with a green dot. If Stars cannot find it, use **Configure → Choose program**.
@@ -50,23 +50,23 @@ Stars has [presets for ten CLIs](docs/workspace.en.md#connect-a-cli). Each CLI h
 | Keep tests visible while an agent works | Open a shell, then press **⌘⇧D** to split right or **⌘⌥⇧D** to split below. |
 | [Edit a text file](docs/workspace.en.md#edit-a-text-file) | Open a file in **Files**, click the pencil and press **⌘S** to save. **Diff** stays read-only. |
 | [Add context to a chat](docs/workspace.en.md#select-and-copy-code) | Select text in **Files**, **Diff** or **Terminal** and click the floating icon. Review the agent’s draft before sending. |
-| Try a change in isolation | Select **Create isolated worktree**. Stars starts a branch at `HEAD` and leaves uncommitted changes in the original directory. |
-| Ask for a second opinion | Press **⌘⇧R** for an independent review or **⌘⇧H** to hand off the task. Check the new session’s draft before sending. |
-| Find a session or file | Press **⌘K** and type a name. Press **⌘.** to cycle through live sessions. |
+| Try a change in isolation | Select **New worktree**. Stars starts a branch at `HEAD` and leaves uncommitted changes in the original directory. |
+| Ask for a second opinion | Press **⌘⇧R** for a cross-agent review or **⌘⇧H** for a handoff. Check the new session’s draft before sending. |
+| Find a session or file | Press **⌘K** to open **Quick Search** and type a name. Press **⌘.** to cycle through live sessions. |
 | Give the terminal more room | Use the bottom sidebar button to keep only icons. Press `⌘\` for [immersive mode](docs/workspace.en.md#switch-sidebar-modes) and hover over a colored strip to switch sessions. |
-| Check usage | Press **⌘⇧O** to open Observatory. Filter by project, agent, account or model. Costs appear when the CLI reports them. |
-| Monitor local resources | In Observatory, select the last 1 or 5 minutes. Hover over a chart to compare CPU, memory, network traffic and system disk activity at the same moment. |
+| Check usage | Press **⌘⇧O** to open **Usage & Monitoring**. Filter by project, agent, account or model. Costs appear when the CLI reports them. |
+| Monitor local resources | In **Usage & Monitoring**, select the last 1 or 5 minutes. Hover over a chart to compare CPU, memory, network traffic and system disk activity at the same moment. |
 
 <details>
-<summary>View live resource charts and agent usage in Observatory</summary>
+<summary>View live resource charts and agent usage in Usage &amp; Monitoring</summary>
 
-![Observatory showing local resource charts, daily token usage, account quotas and a yearly activity heatmap](docs/images/observatory.png)
+![Usage & Monitoring showing local resource charts, daily token usage, account quotas and a yearly activity heatmap](docs/images/observatory.png)
 
 </details>
 
 The [workspace guide](docs/workspace.en.md) covers [code review](docs/workspace.en.md#chat-and-code-review), [CLI commands and worktree setup](docs/workspace.en.md#use-the-stars-cli), [keyboard shortcuts](docs/workspace.en.md#macos-shortcuts) and [local data storage](docs/workspace.en.md#local-data).
 
-## Mobile companion
+## Stars Mobile
 
 Follow running sessions, respond to approval requests and review staged changes before committing from iOS, Android or the web.
 
@@ -82,7 +82,7 @@ Follow running sessions, respond to approval requests and review staged changes 
   <a href="docs/images/companion-diff.png">Staged diff</a>
 </p>
 
-To try the web app **on the same computer**, select **Control → Start service → Generate code** in Stars. Open <http://127.0.0.1:7827/> and enter the eight-digit code within three minutes. Remote access is off by default.
+To try the web app **on the same computer**, select **Mobile Access → Enable remote access → Generate code** in Stars. Open <http://127.0.0.1:7827/> and enter the eight-digit code within three minutes. Remote access is off by default.
 
 For a phone, set up a [private HTTPS endpoint](docs/companion.md) reachable from the device. Pair only trusted devices. A paired device can approve tasks and commit staged changes.
 
@@ -92,10 +92,10 @@ These feature guides are in Simplified Chinese.
 
 | Guide | What you can do |
 | --- | --- |
-| [Orchestration](docs/runs.md) · [Race](docs/race.md) | Break a task into dependent steps or give 2–5 different agents the same starting commit and compare their diffs and test results. |
-| [Issues](docs/integrations.md) · [Bots](docs/bots.md) | Start from GitHub, Linear or Jira issues, review comments or failed CI jobs. Schedule recurring work for a bot. |
-| [Hosts](docs/hosts.md) · [Remote access](docs/remote.md) | Connect an SSH host or container. Run `stars daemon` on an always-on machine for work that needs to continue while your laptop sleeps. |
-| [Companion](docs/companion.md) · [Messaging](docs/bridge.md) | Pair devices or route tasks and approvals through Slack, Feishu or WeCom. |
+| [Orchestration](docs/runs.md) · [Compare Agents](docs/race.md) | Break a task into dependent steps or give 2–5 different agents the same starting commit and compare their diffs and test results. |
+| [Issues & Reviews](docs/integrations.md) · [Bots](docs/bots.md) | Start from GitHub, Linear or Jira issues, review comments or failed CI jobs. Schedule recurring work for a bot. |
+| [Environments](docs/hosts.md) · [Remote Stars Server](docs/remote.md) | Connect an SSH host or container. Run `stars daemon` on an always-on machine for work that needs to continue while your laptop sleeps. |
+| [Mobile Access](docs/companion.md) · [Messaging integrations](docs/bridge.md) | Pair devices or route tasks and approvals through Slack, Feishu or WeCom. |
 | [Add-ons](docs/extensions.md) | Search the marketplace and review permissions in **Settings → Add-ons**. Choose from 16 built-in themes, nine optional background effects and six interface languages in [Settings → General](docs/workspace.en.md#desktop-settings). |
 
 ## Build and test

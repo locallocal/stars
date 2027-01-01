@@ -594,6 +594,58 @@ fn split_retains_file_and_chat_when_focus_moves(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppContext) {
+    use super::{Deck, UiText};
+    use crate::extensions::locale;
+    let (view, cx, _rx) = fixture(cx);
+    act(&view, cx, Act::Modal(Dialog::Jump));
+    for (language, entry) in locale::LANGUAGES.iter().enumerate() {
+        locale::activate(language, Default::default());
+        cx.update(|_, app| {
+            view.update(app, |w, _| {
+                w.dialog.form.text.clear();
+                let mut checked = 0;
+                for (name, action) in w.results() {
+                    let key = match action {
+                        Act::Dashboard => "用量与监控",
+                        Act::Deck(Some(Deck::Runs)) => "任务编排",
+                        Act::Deck(Some(Deck::Race)) => "方案对比",
+                        Act::Deck(Some(Deck::Bots)) => "任务助手",
+                        Act::Deck(Some(Deck::Issues)) => "外部任务 · GitHub / Linear / Jira",
+                        Act::Deck(Some(Deck::Hosts)) => "运行环境",
+                        Act::Deck(Some(Deck::Remote)) => "移动端连接",
+                        Act::Tab(InspectorTab::Browser) => "浏览器",
+                        Act::Tab(InspectorTab::Diff) => "变更",
+                        Act::Tab(InspectorTab::Prompts) => "提示词历史",
+                        Act::Tab(InspectorTab::Files) => "文件",
+                        Act::Modal(Dialog::Create) => "新建工作树",
+                        _ => continue,
+                    };
+                    assert_eq!(name, key.ui_text().as_str(), "{}", entry.code);
+                    if language != 0 {
+                        assert_ne!(name, key, "{}", entry.code);
+                    }
+                    checked += 1;
+                }
+                assert_eq!(checked, 12);
+                for (query, tab) in [
+                    ("diff", InspectorTab::Diff),
+                    ("browser", InspectorTab::Browser),
+                ] {
+                    w.dialog.form.text = query.to_owned();
+                    assert!(
+                        w.results()
+                            .iter()
+                            .any(|(_, a)| matches!(a, Act::Tab(t) if *t == tab))
+                    );
+                }
+            })
+        });
+    }
+    locale::activate(0, Default::default());
+}
+
+#[gpui::test]
 fn ga_jump_filters_hosts_sessions_bots_and_fuzzy_issues(cx: &mut TestAppContext) {
     use super::Deck;
     use crate::integrations::{Item, Source};

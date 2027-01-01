@@ -185,11 +185,7 @@ impl Workspace {
         }
     }
     pub(super) fn operation_failed(&mut self, message: String) {
-        self.error = Some(if self.inspector.pending.is_some() {
-            crate::extensions::locale::translate(&message).unwrap_or(message)
-        } else {
-            message
-        });
+        self.error = Some(crate::extensions::locale::diagnostic(&message));
         self.note_failed();
         self.launcher.loading_project = false;
         self.busy = false;

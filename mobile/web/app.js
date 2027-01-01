@@ -12,7 +12,7 @@ const t=(key,...values)=>translate(language,key,...values)
 function applyLanguage(code){
  language=resolveLanguage(code).code
  document.documentElement.lang=language
- document.title=t('Stars · 伴侣')
+ document.title=t('Stars 移动端')
  $('nav').setAttribute('aria-label',t('主导航'))
  const loading=$('loading')
  if(loading)loading.textContent=t('正在连接工作台…')
@@ -80,9 +80,9 @@ const empty=(name,title,text)=>'<section class="empty"><div class="tile">'+icon(
 const change=v=>'<span class="mono"><span class="green">+'+e(v.added??0)+'</span> <span class="red">−'+e(v.deleted??0)+'</span></span>'
 const count=n=>Number(n||0).toLocaleString(language)
 const need=['gate','question','approval','waiting','native']
-const eventKinds=new Map([['native','需在终端核对'],['gate','决策关卡'],['question','待答复'],['approval','待审批'],['waiting','等待输入'],['done','已完成'],['bot','星使']])
+const eventKinds=new Map([['native','需在终端核对'],['gate','人工审批'],['question','待答复'],['approval','待审批'],['waiting','等待输入'],['done','已完成'],['bot','任务助手']])
 const eventKind=kind=>eventKinds.has(kind)?t(eventKinds.get(kind)):null
-const tabLabels={Feed:'动态',Bots:'星使',Sessions:'会话',Activity:'用量'}
+const tabLabels={Feed:'动态',Bots:'任务助手',Sessions:'会话',Activity:'用量'}
 const name=host=>snapshots.get(host)?.host||new URL(host).host
 function tapTime(unix){
  if(!Number.isFinite(unix)||unix<=0)return ''
@@ -136,7 +136,7 @@ async function vault(mode,value,key='pair'){
 }
 async function api(kind,host,payload={}){
  if(native)return bridge(kind,host,payload)
- if(host!==location.origin || !window.isSecureContext)throw Error(t('请在主机自己的 HTTPS 地址打开伴侣'))
+ if(host!==location.origin || !window.isSecureContext)throw Error(t('请通过主机的 HTTPS 地址打开 Stars 移动端'))
  if(kind==='forget'){await vault('forget');return}
  const headers={'Accept':'application/json'}
  if(kind!=='pair'){
@@ -237,7 +237,7 @@ async function refresh(){
  if(hosts.size)render()
 }
 function pairForm(){
- return '<form data-form="pair">'+(native?'<label>'+t('starsd 主机')+'<input required type="url" name="origin" inputmode="url" placeholder="https://stars.example.com" autocapitalize="off" spellcheck="false"></label>':'<div class="row">'+icon('host')+e(location.host)+'</div>')+
+ return '<form data-form="pair">'+(native?'<label>'+t('Stars 远程服务器')+'<input required type="url" name="origin" inputmode="url" placeholder="https://stars.example.com" autocapitalize="off" spellcheck="false"></label>':'<div class="row">'+icon('host')+e(location.host)+'</div>')+
  '<label>'+t('一次性配对码')+'<input required type="text" name="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" placeholder="'+t('8 位数字')+'"></label>'+
  '<label>'+t('设备名称')+'<input name="device" maxlength="48" placeholder="'+t('例如，我的手机')+'" autocomplete="off"></label><button class="primary">'+icon('shield')+t('配对工作台')+'</button></form>'
 }
@@ -247,7 +247,7 @@ function connect(){
  $('top').innerHTML=languagePicker()
  // Reuse the input nodes so secrets never enter the HTML or storage.
  const inputs=[...main.querySelectorAll('form[data-form="pair"] input')]
- main.innerHTML='<div class="pair"><div class="orbit"><img src="icon.svg" alt=""><h1>'+t('连接 Stars')+'</h1><p>'+t('在运行 starsd 的工作台生成配对码，随时接收任务、审阅变更。')+'</p></div><section class="card">'+pairForm()+'</section></div>'
+ main.innerHTML='<div class="pair"><div class="orbit"><img src="icon.svg" alt=""><h1>'+t('连接 Stars')+'</h1><p>'+t('在桌面端「移动端连接」中生成配对码，或在服务器上运行 stars pair。')+'</p></div><section class="card">'+pairForm()+'</section></div>'
  for(const input of inputs){
    const replacement=main.querySelector('form').elements.namedItem(input.name)
    if(replacement){
@@ -261,6 +261,9 @@ const profile=(s,id)=>s.profiles?.find(p=>p.id===id)?.label||'#'+id
 const title=(head,sub,action='')=>'<div class="heading"><div><h1>'+e(head)+'</h1>'+small(sub)+'</div>'+action+'</div>'
 function feedCard({host,state,v},history=false){
  const urgent=need.includes(v.kind)&&!history
+ const running=v.kind==='bot'&&v.status==='running'
+ const detail=running&&v.text==='已提交回复，等待执行结果'?t('已提交回复，等待执行结果'):
+   running&&v.text==='已完成原生确认，等待执行结果'?t('已完成原生确认，等待执行结果'):v.text
  const ref={host,id:v.id}
  const session=state.sessions.find(s=>s.id===v.session)
  let actions=''
@@ -270,7 +273,7 @@ function feedCard({host,state,v},history=false){
  }
  if(urgent&&!['approval','native'].includes(v.kind))actions+=button('respond',v.kind==='gate'?t('补充指示'):t('回复'),'message',ref,'fill')
  return '<article data-event="'+e(v.id)+'" class="card '+(urgent?'gate':'')+'"><div class="row">'+badge(eventKind(v.kind)||v.kind,urgent?'gold':v.kind==='done'?'green':'blue')+
- '<div class="fill ellipsis sub">'+e(name(host))+'</div>'+change(v)+'</div><h2>'+e(v.title)+'</h2>'+(v.text?'<p class="body">'+e(v.text)+'</p>':'')+
+ '<div class="fill ellipsis sub">'+e(name(host))+'</div>'+change(v)+'</div><h2>'+e(v.title)+'</h2>'+(detail?'<p class="body">'+e(detail)+'</p>':'')+
  (v.time?small(tapTime(v.time)):'')+
  (v.instructions?'<div class="warning">'+t('补充指示')+' · '+e(v.instructions)+'</div>':'')+
  (v.decision==='rejected'?small(t('已驳回，当前任务处于挂起状态')):'')+
@@ -290,7 +293,7 @@ function sessionCard(host,s,v,detail=false){
 }
 function botCard({host,v}){
  return '<article class="card"><div class="row"><div class="tile gold">'+icon('Bots',v.agent)+'</div><div class="fill"><h2>'+e(v.name)+'</h2>'+small(name(host)+' · '+v.agent)+'</div>'+badge(v.enabled?t('已启用'):t('暂停'),v.enabled?'green':'')+'</div>'+
- (v.enabled?button('bot',t('派发任务'),'send',{host,id:v.id},'primary full'):'')+'</article>'
+ (v.enabled?button('bot',t('分配任务'),'send',{host,id:v.id},'primary full'):'')+'</article>'
 }
 function meter(label,value){
  if(value==null)return ''
@@ -302,7 +305,7 @@ function activity(){
  const costs=sessions.filter(v=>v.cost!=null)
  const cell=(text,label)=>'<div class="cell">'+small(label)+'<div class="number">'+text+'</div></div>'
  let body=title(t(tabLabels.Activity),t('已连接会话 · 累计上报'))+'<section class="metrics">'+cell(count(sessions.reduce((a,x)=>a+x.tokens,0)),'Tokens')+
- cell(costs.length?'$'+costs.reduce((a,x)=>a+x.cost,0).toFixed(2):'—',t('已上报费用'))+'</section>'
+ cell(costs.length?'$'+costs.reduce((a,x)=>a+x.cost,0).toFixed(2):'—',t('已统计费用'))+'</section>'
  for(const [host,state] of snapshots){
    if(filter&&host!==filter)continue
    body+='<section class="card"><div class="row"><strong class="fill">'+e(name(host))+'</strong>'+button('profile',profile(state,state.profile),'down',{host})+'</div>'
@@ -328,12 +331,12 @@ function render(){
  let html=''
  if(hosts.size>1)html='<div class="chips">'+['',...hosts.keys()].map(host=>button('filter',host?name(host):t('全部主机'),'',host,host===filter?'selected':'')).join('')+'</div>'
  for(const [host,msg] of errors)if(!filter||host===filter)html+='<div class="alert">'+e(name(host)+' · '+msg)+'</div>'
- if(tab==='Feed')html+=title(t(tabLabels.Feed),urgent?t('待处理 {0}',urgent):t('动态与审批'))+(feed.length?feed.map(item=>feedCard(item)).join(''):empty('check',t('暂无新动态'),t('审批请求和任务结果会显示在这里。')))
+ if(tab==='Feed')html+=title(t(tabLabels.Feed),urgent?t('待办请求 {0}',urgent):t('动态与审批'))+(feed.length?feed.map(item=>feedCard(item)).join(''):empty('check',t('暂无新动态'),t('审批请求和任务结果会显示在这里。')))
  if(tab==='Sessions'){
    const list=rows('sessions').sort((a,b)=>Number(b.v.live)-Number(a.v.live))
    html+=title(t(tabLabels.Sessions),t('在线会话 {0}',list.filter(x=>x.v.live).length))+(list.length?list.map(x=>sessionCard(x.host,x.state,x.v)).join(''):empty('Sessions',t('没有会话'),t('在工作台打开项目并启动 Agent。')))
  }
- if(tab==='Bots'){const list=rows('bots');html+=title(t(tabLabels.Bots),t('向常驻星使分配任务'))+(list.length?list.map(botCard).join(''):empty('Bots',t('暂无星使'),t('在工作台创建一个常驻 Bot。')))}
+ if(tab==='Bots'){const list=rows('bots');html+=title(t(tabLabels.Bots),t('选择助手并分配任务'))+(list.length?list.map(botCard).join(''):empty('Bots',t('暂无任务助手'),t('在桌面端的「任务助手」中创建助手。')))}
  if(tab==='Activity')html+=activity()
  if(previousView!==html){main.innerHTML=html;previousView=html}
 }
@@ -386,7 +389,7 @@ function hostPage(){
     '<div class="row">'+button('repair',t('重新配对'),'refresh',{host},'fill')+button('unpair',t('解除配对'),'',{host},'red fill')+'</div></section>'
  }
  if(native)body+=button('addHost',t('添加主机'),'add',{},'primary')
- else body+=small(t('在其他 starsd 的 HTTPS 地址打开网页，可单独配对其他主机。'))
+ else body+=small(t('要配对其他主机，请打开对应 Stars 远程服务器的 HTTPS 地址。'))
  modal(t('我的主机'),body)
 }
 async function pair(form){
@@ -398,7 +401,7 @@ async function pair(form){
  }
  const code=form.get('code').trim()
  if(!/^\d{8}$/.test(code))throw Error(t('请输入 8 位数字'))
- await api('pair',host,{code,name:form.get('device').trim()||'Stars Companion'})
+ await api('pair',host,{code,name:form.get('device').trim()||t('Stars 移动端')})
  hosts.set(host,Symbol());filter='';tab='Feed';previousView=''
  if(sheet.open)sheet.close()
  await refresh()
@@ -413,7 +416,7 @@ function eventCommand(v,decision,text){
 function showSettings(){
    return modal(t('设置'),languagePicker()+'<h3>'+t('通知与安装')+'</h3><p>'+t('任务结束、审批或等待答复时显示本机通知。')+' '+(native?t('后台检查频率由系统决定。'):t('网页需要保持运行，后台标签页可能暂停。'))+'</p>'+
      button('alerts',notifications?t('关闭本机提醒'):t('开启本机提醒'),'bell',{},'primary')+pushPanel()+
-     (!native?(install?button('install',t('安装 Stars'),'add'):'<p class="sub">'+t('在浏览器菜单选择安装应用，或从分享菜单添加到主屏幕。')+'</p>'):''))
+     (!native?(install?button('install',t('安装 Stars 移动端'),'add'):'<p class="sub">'+t('在浏览器菜单选择安装应用，或从分享菜单添加到主屏幕。')+'</p>'):''))
 }
 async function act(action,data){
  const {host,id,decision}=data||{}
@@ -469,8 +472,8 @@ async function act(action,data){
  }
  if(action==='bot'){
    const bot=state.bots.find(b=>b.id===id&&b.enabled)
-   if(!bot)throw Error(t('此星使已停用'))
-   return composer(t('派发任务'),small(name(host)+' · '+bot.name),t('发送给星使'),text=>perform(host,{action:'bot',bot:id,text}))
+   if(!bot)throw Error(t('此助手已停用'))
+   return composer(t('分配任务'),small(name(host)+' · '+bot.name),t('发送给助手'),text=>perform(host,{action:'bot',bot:id,text}))
  }
  if(action==='reply'&&session){
    return composer(t('回复会话'),small(name(host)+' · '+session.agent+' #'+id),t('发送'),text=>perform(host,{action:'reply',session:id,text}))

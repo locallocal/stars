@@ -4,6 +4,13 @@ import {controller,action,cardText} from './control.mjs'
 import {provider} from './providers.mjs'
 const card={id:'a8e772bcf1abcd0000000000',kind:'gate',run:1,task:'deploy',title:'<@here>',text:'verify',added:5,deleted:1}
 const state={feed:[card],bots:[{name:'dev',enabled:true,id:42}]}
+test('new labels retain the bot command and its previous alias',()=>{
+  for(const term of ['bots','任务助手','星使'])assert.equal(action(term,state).response,'@dev')
+  assert.equal(action('任务助手',{bots:[]}).response,'暂无可用的任务助手')
+  assert.equal(action('@other test',state).response,'任务助手不存在或已暂停')
+  assert.match(cardText(card),/^Stars · 人工审批 /)
+  assert.match(cardText({...card,kind:'bot'}),/^Stars · 任务助手 /)
+})
 test('dispatch only to active bots, replies bound to a unique live event',()=>{
   assert.equal(action('@other hi',state).action,undefined)
   assert.deepEqual(action('@dev check',state),{action:'bot',bot:42,text:'check'})
@@ -21,7 +28,7 @@ test('dispatch only to active bots, replies bound to a unique live event',()=>{
 test('identity allowlist, timestamp, retry deduplication, thread routing and restart',async()=>{
   const sent=[],calls=[]
   let saved
-  const cfg={channel:'C1',users:['U1'],api:async cmd=>{if(!cmd)return state;calls.push(cmd);return {message:'已派发任务 #17'}},
+  const cfg={channel:'C1',users:['U1'],api:async cmd=>{if(!cmd)return state;calls.push(cmd);return {message:'已分配任务 #17'}},
     send:async(...args)=>sent.push(args),remember:data=>{saved=data}}
   const b=controller(cfg)
   const m={channel:'C1',user:'U1',time:Date.now(),id:'evt1',thread:'origin',text:'@dev run'}

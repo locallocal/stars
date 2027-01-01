@@ -110,8 +110,7 @@ impl State {
 }
 
 fn error_message(error: anyhow::Error) -> String {
-    let msg = error.to_string();
-    crate::extensions::locale::translate(&msg).unwrap_or(msg)
+    crate::extensions::locale::diagnostic(&error.to_string())
 }
 
 impl Workspace {

@@ -82,11 +82,11 @@ impl Core {
             ensure!(
                 !live.worker.approval()
                     && !(live.worker.waiting() && matches!(live.owner, Some(Owner::Bot(_)))),
-                "请使用待处理卡片回复"
+                "请使用待办请求卡片回复"
             );
             ensure!(
                 !matches!(live.owner, Some(Owner::Run(_))),
-                "请在对应决策卡中回复"
+                "请在对应的审批卡片中回复"
             );
         }
         let owner = live.owner;

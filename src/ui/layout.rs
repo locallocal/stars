@@ -115,7 +115,7 @@ impl Render for Workspace {
                 .p(px(11.))
                 .child(self.terminal(cx))
         } else {
-            self.main_body(columns, width, height, cx)
+            self.main_body(columns, width, height, window, cx)
         };
         let focus = self.focus.clone();
         let entity = cx.entity();
@@ -226,7 +226,14 @@ impl Workspace {
         self.deck.is_none() && !self.obs.visible
     }
 
-    fn main_body(&mut self, columns: Columns, width: f32, height: f32, cx: &mut Cx) -> Div {
+    fn main_body(
+        &mut self,
+        columns: Columns,
+        width: f32,
+        height: f32,
+        window: &Window,
+        cx: &mut Cx,
+    ) -> Div {
         // Keep the sidebar and its scroll handles mounted across page changes.
         // On small windows, scroll the tool alone rather than hiding navigation.
         let page_width = (width - columns.sidebar).max(MIN_TOOL_WIDTH);
@@ -273,7 +280,7 @@ impl Workspace {
             })
             .child(center);
         if show_drawer {
-            let right = self.inspector(columns.drawer, cx);
+            let right = self.inspector(columns.drawer, window, cx);
             body = if columns.overlay {
                 body.child(
                     div()

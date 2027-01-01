@@ -13,7 +13,7 @@ impl Workspace {
 
     pub(super) fn race_edit_prompt(&mut self) {
         self.field(
-            &"竞速任务 · 原文发送给所有选手".ui_text(),
+            &"对比任务 · 将原文发送给所有参与的 Agent".ui_text(),
             &self.race.prompt.clone(),
             Field::Race(Action::Prompt),
         )
@@ -93,7 +93,7 @@ impl Workspace {
                     .text_color(rgb(if r.prompt.is_empty() { MUTED } else { MAIN }))
                     .typography(Role::Body)
                     .child(if r.prompt.is_empty() {
-                        "输入竞速任务与验收标准…".ui_text().to_string()
+                        "输入对比任务与验收标准…".ui_text().to_string()
                     } else {
                         cut(&r.prompt, 240)
                     }),
@@ -158,7 +158,7 @@ impl Workspace {
                             .h(px(36.))
                             .px(px(16.))
                             .bg(rgb(0x49341c))
-                            .child(label("开始竞速", GOLD, Role::Emphasis))
+                            .child(label("开始并行执行", GOLD, Role::Emphasis))
                             .child(icon("right", GOLD, 14.)),
                     ),
             );

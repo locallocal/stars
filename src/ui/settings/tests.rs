@@ -396,7 +396,7 @@ fn installed_language_packs_can_be_reselected_and_disabled(cx: &mut TestAppConte
     click(cx, "select-language");
     cx.simulate_input("fr-nav");
     cx.simulate_keystrokes("enter");
-    assert_eq!(locale::translate("星使").as_deref(), Some("Assistants"));
+    assert_eq!(locale::translate("任务助手").as_deref(), Some("Assistants"));
     assert_eq!(locale::translate("设置").as_deref(), Some("Réglages"));
     act(
         &view,

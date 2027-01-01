@@ -130,6 +130,22 @@ impl Role {
         px((f32::from(self.size()) * 0.64 * cells as f32).ceil())
     }
 
+    /// Measure localized labels with the same font and cached layout as the rendered text.
+    pub(super) fn text_width(self, text: &str, window: &gpui::Window) -> Pixels {
+        let run = gpui::TextRun {
+            len: text.len(),
+            font: ACTIVE.with_borrow(|scale| self.font(scale)),
+            color: gpui::rgb(0).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        window
+            .text_system()
+            .layout_line(text, self.size(), &[run], None)
+            .width
+    }
+
     fn font(self, scale: &Scale) -> Font {
         static TABULAR: LazyLock<FontFeatures> =
             LazyLock::new(|| FontFeatures(Arc::new(vec![("tnum".into(), 1), ("liga".into(), 0)])));

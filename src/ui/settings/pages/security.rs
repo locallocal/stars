@@ -39,7 +39,7 @@ impl Workspace {
                 cx,
             ));
         }
-        let devices = heading("移动接管").child(self.pref_button(
+        let devices = heading("移动端连接").child(self.pref_button(
             "prefs-devices",
             "管理设备",
             Act::Deck(Some(Deck::Remote)),
@@ -56,7 +56,7 @@ impl Workspace {
         let on = self.remote.address.is_some();
         let address = self.remote.address.as_deref().unwrap_or(DEFAULT_ADDR);
         let service = setting_row(
-            "本机服务",
+            "远程访问服务",
             format!(
                 "{}  ·  {address}",
                 if on {
@@ -76,7 +76,7 @@ impl Workspace {
         }
         if self.remote.devices.is_empty() {
             page = page.child(hint(
-                "尚无已配对设备。开启服务后，可在「管理设备」中生成配对码。",
+                "尚无已配对设备。开启远程访问后，可在「管理设备」中生成配对码。",
             ));
         } else {
             page = page.child(self.device_access(width, cx));
@@ -119,7 +119,7 @@ impl Workspace {
             } else {
                 row().child(self.pref_button(
                     ("prefs-revoke", i),
-                    "撤销访问",
+                    "取消设备授权",
                     more(Action::ConfirmRevoke(Some(*id))),
                     cx,
                 ))

@@ -42,7 +42,7 @@ impl State {
     pub(super) fn name(&self, session: i64) -> Option<SharedString> {
         self.fleet.sessions.get(&session).map(|id| {
             id.and_then(|id| self.get(id))
-                .map_or_else(|| "已移除目标".ui_text(), |cfg| cfg.name.clone().into())
+                .map_or_else(|| "已移除环境".ui_text(), |cfg| cfg.name.clone().into())
         })
     }
 
@@ -148,7 +148,7 @@ fn info(kind: Kind, network: bool) -> &'static str {
             "默认禁用网络。整个工作树以只读方式挂载，包含隐藏文件。容器内修改只写入临时副本，退出即清除。镜像需在本机已存在。"
         }
         Kind::Cloud => {
-            "将运行你指定的本机程序。启动器可访问本机文件，也可能上传项目、创建计费资源。请自行核对配方与服务商的隔离、回收策略。"
+            "将运行你指定的本机程序。启动器可访问本机文件，也可能上传项目、创建计费资源。请自行核对启动配置与服务商的隔离、回收策略。"
         }
     }
 }
@@ -215,12 +215,12 @@ impl Workspace {
         if let Some(id) = id {
             if self.hosts.watching.contains(&id) {
                 if self.hosts.failures.contains_key(&id) {
-                    return ("未采集", GOLD);
+                    return ("监控异常", GOLD);
                 }
                 if self.hosts.samples.get(&id).is_some_and(|s| !s.is_empty()) {
                     return ("在线", GREEN);
                 }
-                return ("采样中", BLUE);
+                return ("监控中", BLUE);
             }
             if self.host_active(Some(id)).next().is_some() {
                 return ("终端活跃", GREEN);
@@ -285,15 +285,7 @@ impl Workspace {
                 .h(px(35.))
                 .gap(px(8.))
                 .child(icon("hosts", NAV_ACCENT, 17.))
-                .child(fitted_label(
-                    if Role::Body.size() > px(15.) {
-                        "主机"
-                    } else {
-                        "主机舰队"
-                    },
-                    MAIN,
-                    Role::Heading,
-                ))
+                .child(fitted_label("运行环境", MAIN, Role::Heading))
                 .child(tag(format!("{}", 1 + state.count()))),
         );
         let mut list = col()
@@ -314,7 +306,7 @@ impl Workspace {
             .border_1()
             .border_color(rgb(if active { NAV_ACCENT } else { LINE }))
             .child(icon("plus", NAV_ACCENT, 16.))
-            .child(fitted_label("添加目标", NAV_ACCENT, Role::Emphasis));
+            .child(fitted_label("添加环境", NAV_ACCENT, Role::Emphasis));
         nav.child(list)
             .child(layout::Sidebar::interactive(add, active))
     }

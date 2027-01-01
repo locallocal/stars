@@ -181,21 +181,21 @@ impl Workspace {
         let mut top = row()
             .gap(px(9.))
             .child(icon("grid", GOLD, 18.))
-            .child(label("星阵编排", MAIN, Role::Page))
+            .child(label("任务编排", MAIN, Role::Page))
             .child(tag(tr!("编排 {0}", self.runs.list.len())))
             .child(grow());
         if !self.runs.list.is_empty() {
             if self.runs.editing {
                 top = top.child(
                     self.button("run-browse", Act::Runs(Action::Browse), cx)
-                        .child(label("返回当前 Run", SUB, Role::Body)),
+                        .child(label("返回当前编排", SUB, Role::Body)),
                 );
             } else {
                 top = top
                     .child(
                         self.button("run-list", Act::Runs(Action::ToggleList), cx)
                             .bg(rgb(RAISED))
-                            .child(label("切换 Run", SUB, Role::Body))
+                            .child(label("切换编排", SUB, Role::Body))
                             .child(icon("down", SUB, 12.)),
                     )
                     .child(

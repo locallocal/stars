@@ -39,7 +39,7 @@ fn header(width: f32) -> Div {
                 .flex_1()
                 .min_w_0()
                 .gap(px(5.))
-                .child(label("添加主机目标", MAIN, Role::Page).truncate())
+                .child(label("添加运行环境", MAIN, Role::Page).truncate())
                 .child(label("为项目或工作树指定运行环境", SUB, Role::Body).whitespace_normal()),
         )
         .when(show_art, |d| d.child(art::illustration()))
@@ -47,9 +47,9 @@ fn header(width: f32) -> Div {
 
 fn field_spec(kind: Kind, field: Edit) -> (&'static str, &'static str, Option<&'static str>) {
     match field {
-        Edit::Name => ("目标名称", "例如  开发机", None),
+        Edit::Name => ("环境名称", "例如  开发机", None),
         Edit::Target => match kind {
-            Kind::Ssh | Kind::Starsd => ("SSH 目标", "dev@build.example.com", Some("terminal")),
+            Kind::Ssh | Kind::Starsd => ("SSH 主机", "dev@build.example.com", Some("terminal")),
             Kind::Docker => ("本地镜像", "例如  devtools:stable", Some("docker")),
             Kind::Cloud => (
                 "启动参数",
@@ -218,7 +218,7 @@ impl Workspace {
             Kind::Cloud => form
                 .child(label(tr!("示例  {0}", r#"["/opt/tools/sandbox", "--project", "{root}", "--cli", "{agent}"]"#),
                     NAV_ACCENT, Role::Code).w_full().whitespace_normal())
-                .child(helper("启动器应安装在项目外。程序内容变化后需要重新添加目标。登录信息请交给服务商的原生登录流程。", SUB)),
+                .child(helper("启动器应安装在项目外。程序内容变化后需要重新添加环境。登录信息请交给服务商的原生登录流程。", SUB)),
         }
         .when(draft.kind != Kind::Ssh, |d| d.child(helper(info(draft.kind, draft.network), SUB)))
     }
@@ -251,7 +251,7 @@ impl Workspace {
                     .child(label("取消", MAIN, Role::Emphasis)),
             )
             .child(
-                self.host_main("host-save", Action::Save, "保存目标", cx)
+                self.host_main("host-save", Action::Save, "保存环境", cx)
                     .debug_selector(|| "host-save".into())
                     .h(px(40.))
                     .px(px(22.))
