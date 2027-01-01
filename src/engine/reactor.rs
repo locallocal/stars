@@ -1,6 +1,6 @@
 //! Bounded blocking receive with deadlines for drawing, telemetry and initial
 //! prompts. Check timers after each command so heavy PTY traffic cannot starve them.
-use super::{Command, Core, Live, Ui, Update, project::Scan};
+use super::{Command, Core, Live, Ui, Update};
 use crate::{
     jobs::{self, Owner},
     session::Message,
@@ -60,6 +60,7 @@ impl Core {
     }
 
     fn poll(&mut self) -> Result<()> {
+        self.refresh.poll(&self.jobs, Instant::now())?;
         #[cfg(feature = "desktop")]
         if let Some(health) = &self.health {
             let _ = health.try_send(());
@@ -85,12 +86,6 @@ impl Core {
         if changed || self.quota_refresh.elapsed() > Duration::from_secs(30) {
             self.quota_refresh = Instant::now();
             self.send(Update::Limits(self.db.limits()?));
-        }
-        if !self.refresh_inflight
-            && let Some(root) = self.refresh.take()
-        {
-            self.jobs.send(Scan::Read(root, false))?;
-            self.refresh_inflight = true;
         }
         Ok(())
     }

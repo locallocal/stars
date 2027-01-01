@@ -307,3 +307,70 @@ read -r finish
     assert!(restored.iter().all(|s| s.pid.is_none()));
     Ok(())
 }
+
+#[test]
+fn desktop_refreshes_external_project_changes() -> Result<()> {
+    use crate::projects::{git, run};
+
+    // Isolate the engine's database, sockets and Git configuration from other tests.
+    let Some(dir) = env::var_os("STARS_REFRESH_TEST_ROOT") else {
+        let temp = tempfile::tempdir()?;
+        let dir = temp.path().canonicalize()?;
+        let output = Child::new(env::current_exe()?)
+            .env("STARS_REFRESH_TEST_ROOT", &dir)
+            .env("STARS_DATA_DIR", dir.join("state"))
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .args([
+                "--exact",
+                "engine::tests::desktop_refreshes_external_project_changes",
+                "--nocapture",
+            ])
+            .output()?;
+        assert!(output.status.success(), "{output:?}");
+        return Ok(());
+    };
+    let root = PathBuf::from(dir).join("workspace");
+    fs::create_dir(&root)?;
+    run(git(&root).args(["init", "-q", "-b", "main"]))?;
+    let (tx, events) = start(Some(root.clone()));
+    // Wait on actual events with a deadline, independent of the reactor's tick phase.
+    let (send, updates) = mpsc::channel();
+    thread::spawn(move || {
+        while let Ok(event) = events.recv_blocking() {
+            if matches!(
+                event,
+                Update::Project(..) | Update::Error(_) | Update::Unavailable(_) | Update::Quit
+            ) && send.send(event).is_err()
+            {
+                break;
+            }
+        }
+    });
+    let next = |seconds| -> Result<Update> {
+        match updates.recv_timeout(Duration::from_secs(seconds))? {
+            Update::Error(message) | Update::Unavailable(message) => anyhow::bail!(message),
+            event => Ok(event),
+        }
+    };
+    assert!(matches!(next(10)?, Update::Project(p, true)
+        if p.root == root && p.branch == "main" && p.files.is_empty()));
+
+    // No session, terminal output, save notification or explicit refresh.
+    let path = root.join("external.txt");
+    fs::write(&path, "first\nsecond\n")?;
+    assert!(matches!(next(12)?, Update::Project(p, false)
+        if p.root == root && p.files == ["external.txt"] && p.added == 2));
+
+    // Reactivation must catch up before another regular poll would be due.
+    tx.send(Command::WindowActive(false))?;
+    fs::remove_file(path)?;
+    run(git(&root).args(["checkout", "-q", "-b", "review"]))?;
+    tx.send(Command::WindowActive(true))?;
+    assert!(matches!(next(4)?, Update::Project(p, false)
+        if p.root == root && p.branch == "review" && p.files.is_empty()
+            && p.changes.is_empty() && p.added == 0));
+    tx.send(Command::Close(None))?;
+    assert!(matches!(next(5)?, Update::Quit));
+    Ok(())
+}

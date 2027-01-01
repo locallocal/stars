@@ -2,7 +2,7 @@
 use super::{Command, Core, Update, project::Scan};
 use crate::{agents::is_agent, jobs, redaction::redact};
 use anyhow::{Result, ensure};
-use std::{ops::ControlFlow, sync::mpsc};
+use std::{ops::ControlFlow, sync::mpsc, time::Instant};
 
 fn forward<T>(tx: &mpsc::Sender<T>, request: T, service: &str) -> Result<()> {
     tx.send(request)
@@ -51,16 +51,18 @@ impl Core {
                 self.send(Update::Seed(id, text));
             }
             Prepared(path, agent, prompt, reply) => self.prepared(path, agent, prompt, reply)?,
-            Inspect(path) => self.jobs.send(Scan::Read(path, true))?,
+            Inspect(path) => self.jobs.send(Scan::Read(path))?,
+            WindowActive(active) => {
+                self.refresh
+                    .window_active(active, &self.jobs, Instant::now())?
+            }
             // A save refreshes the tree without reselecting a project that
             // the user may already have left while the write was in flight.
-            FileSaved(path) => self.refresh = Some(path),
-            Inspected(s, select) => self.inspected(s, select)?,
+            FileSaved(path) => self.refresh.mark(&path),
+            Inspected(s) => self.inspected(s)?,
+            Refreshed(base, snapshot) => self.refreshed(base, snapshot),
             Forget(root) => self.forget(root)?,
-            Failed(e) => {
-                self.refresh_inflight = false;
-                self.error(e);
-            }
+            Failed(e) => self.error(e),
             Preview(path, file, diff) => self.jobs.send(Scan::Preview(path, file, diff))?,
             Create(path, slug) => self.jobs.send(Scan::Create(path, slug))?,
             Symbols(project, q, id) => self.jobs.send(Scan::Symbols(project, q, id))?,

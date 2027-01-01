@@ -3,6 +3,7 @@ mod context;
 mod editor;
 mod pointer;
 mod preview;
+mod refresh;
 mod selection;
 mod syntax;
 mod tree;
@@ -25,6 +26,7 @@ pub(super) struct State {
     pub(super) preview: Option<Preview>,
     pub(super) preview_scroll: UniformListScrollHandle,
     pub(super) pending: Option<(String, bool)>,
+    refreshing: bool,
     pub(super) tab: InspectorTab,
     // Prompts, browser and extensions can temporarily cover the same tree.
     tree_tab: InspectorTab,
@@ -108,26 +110,49 @@ impl State {
         }
         self.pending = None;
         self.park_preview();
+        self.preview = Some(PreviewContents::parse(contents, diff).into_preview(path));
+        self.preview_scroll = UniformListScrollHandle::new();
+        true
+    }
+}
+
+// Line measurement and diff parsing can run off-thread. Only the view owns GPUI state.
+struct PreviewContents {
+    lines: Arc<Vec<String>>,
+    widest: usize,
+    diff_rows: Option<Arc<crate::notes::DiffRows>>,
+    selection: selection::Selection,
+}
+
+impl PreviewContents {
+    fn parse(contents: &str, diff: bool) -> Self {
         let lines = Arc::new(contents.lines().map(str::to_owned).collect::<Vec<_>>());
         let widest = lines
             .iter()
             .enumerate()
             .max_by_key(|(_, line)| preview::display_width(line))
             .map_or(0, |(i, _)| i);
-        self.preview = Some(Preview {
-            path,
-            diff,
+        Self {
             diff_rows: diff.then(|| Arc::new(crate::notes::DiffRows::parse(&lines))),
-            syntax: Default::default(),
             selection: selection::Selection::new(contents),
+            lines,
+            widest,
+        }
+    }
+
+    fn into_preview(self, path: String) -> Preview {
+        Preview {
+            path,
+            diff: self.diff_rows.is_some(),
+            diff_rows: self.diff_rows,
+            selection: self.selection,
+            lines: self.lines,
+            widest: self.widest,
+            syntax: Default::default(),
             pointer: Default::default(),
             editor: None,
             opening: None,
-            lines,
-            widest,
-        });
-        self.preview_scroll = UniformListScrollHandle::new();
-        true
+        }
     }
 }
 

@@ -11,7 +11,9 @@ This guide uses macOS shortcuts. If Stars opens in Chinese, press **⌘,** and c
 1. Press **⌘O** to open a folder. Any folder supports a shell, agents and file previews. A Git repository also shows branches, worktrees and diffs.
 2. Press **⌘T** for your default shell or **⌘N** to choose a detected CLI. A green dot indicates availability. **⌘.** cycles through running sessions and leaves their processes running.
 3. To let two agents edit the same repository independently, choose **New worktree** on the launch screen. Entering `feature_a` creates branch `wt/feature_a` at the current HEAD, checks it out in the sibling folder `<repo>-wt-feature_a`, and switches to that folder. Uncommitted changes stay in the original checkout. The repository needs at least one commit. Names accept 1–64 ASCII letters, digits, hyphens or underscores.
-4. Press **⌘D** to toggle the inspector. Select an entry in **Files** or **Diff** to preview it in the center. Diff includes staged, unstaged and untracked changes. Press **Esc** to return to the terminal or **⌘R** to refresh after an external edit.
+4. Press **⌘D** to toggle the inspector. Select an entry in **Files** or **Diff** to preview it in the center. Diff includes staged, unstaged and untracked changes. Press **Esc** to return to the terminal or **⌘R** to refresh immediately.
+
+While the main window is active, Stars checks the current project's branch, worktrees, files and change counts about every six seconds. Slow scans increase the interval. Returning to the window triggers an immediate check. Read-only file and diff previews follow external changes unless you're editing or have text selected.
 
 ### Agent Launcher
 

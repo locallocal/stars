@@ -10,6 +10,7 @@ mod lifecycle;
 mod project;
 mod protocol;
 mod reactor;
+mod refresh;
 mod router;
 mod terminal;
 #[cfg(all(test, unix))]
@@ -86,8 +87,7 @@ struct Core {
     live: HashMap<i64, Live>,
     views: Views,
     generation: u64,
-    refresh: Option<PathBuf>,
-    refresh_inflight: bool,
+    refresh: refresh::Refresh,
     host: crate::preview::Host,
     run_host: crate::preview::Host,
     host_root: Option<PathBuf>,
@@ -153,8 +153,7 @@ impl Core {
             live: HashMap::new(),
             views: Views::default(),
             generation: 0,
-            refresh: None,
-            refresh_inflight: false,
+            refresh: refresh::Refresh::default(),
             host: Default::default(),
             run_host: crate::preview::Host::docked(),
             host_root: None,
@@ -165,7 +164,7 @@ impl Core {
         core.detect()?;
         core.profiles()?;
         if let Some(path) = initial {
-            core.jobs.send(Scan::Read(path, true))?;
+            core.jobs.send(Scan::Read(path))?;
         }
         Ok(core)
     }

@@ -43,6 +43,10 @@ fn source_byte(text: &str, mut display: usize) -> usize {
 }
 
 impl Pointer {
+    pub(super) fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
     pub(super) fn invalidate_width(&self) {
         self.measured_width.set(px(0.));
         self.split_width.set(None);

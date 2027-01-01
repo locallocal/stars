@@ -277,10 +277,8 @@ impl Core {
             }
             self.services.event(owner, jobs::Event::Exited(code));
         }
+        self.refresh.mark(&live.root);
         if self.views.is_visible(id) {
-            if self.views.active == Some(id) {
-                self.refresh = Some(live.root.clone());
-            }
             self.send(Update::Frame(id, Arc::new(live.vt.frame()?)));
         }
         live.sample(&self.db, &self.ui, id, Some(i64::from(code)))?;
