@@ -47,6 +47,23 @@ fn launcher_overrides_survive_reopen_and_reset_independently() -> Result<()> {
 }
 
 #[test]
+fn retired_presets_remain_in_history_but_cannot_be_relaunched() -> Result<()> {
+    let db = Store::memory()?;
+    let root = Path::new("/work");
+    db.visit(root)?;
+    for id in ["agy", "gemini", "shell"] {
+        db.create(root, id, &Link::default())?;
+    }
+    let visible = db.launchable_sessions()?;
+    assert_eq!(
+        visible.iter().map(|s| s.agent.as_str()).collect::<Vec<_>>(),
+        ["agy", "shell"]
+    );
+    assert_eq!(db.sessions()?[1].agent, "gemini");
+    Ok(())
+}
+
+#[test]
 fn session_view_and_metrics_survive_reopening() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let file = dir.path().join("state.sqlite3");

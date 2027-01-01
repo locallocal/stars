@@ -129,7 +129,7 @@ pub(super) fn state(db: &Store, tx: &Sender) -> Result<Value> {
             .query_map([], |r| r.get(0))?
             .collect::<Result<HashSet<i64>, _>>()?;
     for s in db
-        .sessions()?
+        .launchable_sessions()?
         .into_iter()
         .rev()
         .filter(|s| !remote.contains(&s.id))

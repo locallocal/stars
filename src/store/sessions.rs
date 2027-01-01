@@ -34,6 +34,15 @@ impl Store {
         self.0.execute("DELETE FROM session WHERE id=?1", [id])?;
         Ok(())
     }
+
+    // Keep historical records when a preset is retired, but never offer
+    // those sessions as launch targets on the desktop or companion.
+    pub fn launchable_sessions(&self) -> Result<Vec<Session>> {
+        let mut sessions = self.sessions()?;
+        sessions.retain(|s| crate::agents::is_program(&s.agent));
+        Ok(sessions)
+    }
+
     pub fn sessions(&self) -> Result<Vec<Session>> {
         let mut stmt = self.0.prepare(
             "SELECT id,root,agent,model,tokens,input,output,cache_read,cache_write,cost,

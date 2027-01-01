@@ -83,7 +83,6 @@ public final class Main extends Activity {
                         case "agents/mcode.png":
                         case "agents/zcode.png":
                         case "agents/qoder.png":
-                        case "agents/gemini.png":
                         case "agents/qwen.png":
                             mime = "image/png";
                             break;

@@ -18,7 +18,7 @@ fn session_summary(r: &Report) -> Div {
 impl Workspace {
     fn filter_name(&self, k: usize, value: &str) -> String {
         match k {
-            0 => preset(value).name.to_owned(),
+            0 => recorded_program_name(value).to_owned(),
             1 => name(Path::new(value)),
             2 => self.profile_label(value.parse().unwrap_or_default()),
             _ => value.into(),

@@ -2,7 +2,7 @@
 //! database ID and binding, while every new process gets a fresh generation.
 use super::{Command, Core, Live, Update};
 use crate::{
-    agents::{SHELL, is_agent},
+    agents::{SHELL, is_agent, is_program},
     collaboration::Inbox,
     hosts,
     jobs::{self, Owner},
@@ -94,6 +94,7 @@ impl LaunchPlan {
     }
 
     fn start(mut self, core: &mut Core) -> Result<i64> {
+        ensure!(is_program(&self.agent), "未知的启动程序");
         if let Some(parent) = self.link.parent {
             ensure!(
                 core.db

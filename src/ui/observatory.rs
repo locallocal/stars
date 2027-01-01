@@ -18,6 +18,11 @@ mod usage;
 #[cfg(test)]
 mod tests;
 
+// Usage can outlive a preset. Keep its recorded ID instead of attributing it to Shell.
+fn recorded_program_name(id: &str) -> &str {
+    programs().find(|p| p.id == id).map_or(id, |p| p.name)
+}
+
 fn display_date(day: NaiveDate) -> String {
     tr!(
         "{0}年{1}月{2}日",

@@ -45,7 +45,6 @@ fn mac_helpers_are_specific_to_the_agent_and_desktop_apps_are_not_clis() {
     fixture(home, "Applications/Gemini.app/Contents/Helpers/claude");
     let search = isolated(home, Platform::Mac, &[]);
     assert_eq!(search.find(agent("agy")), Some(agy));
-    assert_eq!(search.find(agent("gemini")), None);
     assert!(search.has_desktop("kimi"));
     assert_eq!(search.find(agent("kimi")), None);
     assert_eq!(search.find(agent("claude")), None);
@@ -57,15 +56,27 @@ fn mac_helpers_are_specific_to_the_agent_and_desktop_apps_are_not_clis() {
 
 #[cfg(unix)]
 #[test]
+fn removed_cli_is_ignored_on_path_and_in_saved_launchers() {
+    let tmp = tempfile::tempdir().unwrap();
+    let path = fixture(tmp.path(), "bin/gemini");
+    let search = isolated(tmp.path(), Platform::Linux, &["bin"]);
+    assert!(search.resolve("gemini", None).is_none());
+    assert!(search.resolve("gemini", Some(&path)).is_none());
+    let found = search.detect(&[("gemini".to_owned(), path)].into());
+    assert!(!found.resolved.contains_key("gemini"));
+}
+
+#[cfg(unix)]
+#[test]
 fn additional_cli_installers_are_detected_without_exporting_private_bins() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path();
     let opencode = fixture(home, ".opencode/bin/opencode");
-    let gemini = fixture(home, ".nvm/versions/node/v22.12.1/bin/gemini");
+    let cursor = fixture(home, ".nvm/versions/node/v22.12.1/bin/cursor-agent");
     let qwen = fixture(home, ".local/bin/qwen");
     fixture(home, ".opencode/bin/qwen");
     let search = isolated(home, Platform::Linux, &[]);
-    assert_eq!(search.find(agent("gemini")), Some(gemini));
+    assert_eq!(search.find(agent("cursor-agent")), Some(cursor));
     assert_eq!(search.find(agent("opencode")), Some(opencode));
     assert_eq!(search.find(agent("qwen")), Some(qwen));
     assert!(!search.into_dirs().contains(&home.join(".opencode/bin")));
@@ -245,7 +256,6 @@ fn windows_finds_standalone_and_package_manager_launchers() {
         ("qoder", "AppData/Local/Microsoft/WinGet/Links/qodercli.exe"),
         ("qwen", "AppData/Local/qwen-code/bin/qwen.cmd"),
         ("cursor-agent", "AppData/Local/cursor-agent/agent.cmd"),
-        ("gemini", "AppData/Roaming/npm/gemini.cmd"),
         ("opencode", ".opencode/bin/opencode.exe"),
     ];
     for (_, relative) in cases {

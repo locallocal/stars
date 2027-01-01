@@ -111,11 +111,10 @@ Stars runs interactive CLIs in separate pseudoterminals (PTYs) and connects to D
 | Grok | `grok` | MiniMax Code | `mcode` |
 | ZCode | `zcode` | Qoder | [Global](https://docs.qoder.com/cli/installation) `qoder` or `qodercli`<br>[China](https://docs.qoder.cn/cli/installation) `qodercn`, `qoderclicn` or `qoder-cn` |
 | TRAE CLI | `traecli` | Pi | `pi` |
-| [Gemini CLI](https://github.com/google-gemini/gemini-cli) | `gemini` | [OpenCode](https://opencode.ai/docs/cli/) | `opencode` |
-| Cursor CLI | `cursor-agent` / `agent` | [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen` |
-| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/acp/acp) | `dsh --profile acp` | | |
+| [OpenCode](https://opencode.ai/docs/cli/) | `opencode` | Cursor CLI | `cursor-agent` / `agent` |
+| [Qwen Code](https://github.com/QwenLM/qwen-code) | `qwen` | [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/tree/master/packages/acp/acp) | `dsh --profile acp` |
 
-Both Cursor CLI commands use `STARS_BIN_CURSOR_AGENT`. Stars only auto-selects an `agent` executable that it can identify as Cursor. Gemini CLI and Antigravity are detected separately.
+Both Cursor CLI commands use `STARS_BIN_CURSOR_AGENT`. Stars only auto-selects an `agent` executable that it can identify as Cursor.
 
 **DeepSeek Harness** requires the official ACP-capable `dsh`. Configure your model in Harness before launching it. Stars supplies `--profile acp` automatically. When choosing a program, select just the executable. Use an absolute path in `STARS_BIN_DSH` for a custom wrapper. Automatic detection excludes the unrelated distributed shell named `dsh`.
 
