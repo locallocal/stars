@@ -78,6 +78,7 @@ pub(crate) struct Launcher<'a> {
     pub id: &'a str,
     pub configured: Option<&'a Path>,
     pub args: &'a [String],
+    pub bot: Option<&'a crate::bots::tools::Runtime>,
 }
 
 pub(crate) fn size((cols, rows): (u16, u16), cell: CellSize) -> PtySize {
@@ -130,13 +131,18 @@ fn isolate(cmd: &mut CommandBuilder, home: &Path) -> Result<()> {
         ("TEMP", "tmp"),
         ("TMP", "tmp"),
     ] {
-        let dir = home.join(name);
-        ensure!(!dir.is_symlink(), "配置目录不能是软链接");
-        std::fs::create_dir_all(&dir)?;
-        ensure!(
-            dir.canonicalize()?.starts_with(home),
-            "配置目录超出了账号范围"
-        );
+        let mut dir = home.to_owned();
+        for part in name.split('/') {
+            dir.push(part);
+            ensure!(!dir.is_symlink(), "配置目录不能是软链接");
+            if !dir.try_exists()? {
+                std::fs::create_dir(&dir)?;
+            }
+            ensure!(
+                dir.is_dir() && dir.canonicalize()? == dir,
+                "配置目录超出了账号范围"
+            );
+        }
         cmd.env(key, dir);
     }
     Ok(())
@@ -154,8 +160,8 @@ impl Pty {
         let (cmd, container) = crate::hosts::build(config, agent)?;
         use crate::hosts::Kind;
         let mut session = match (agent, config.kind) {
-            ("dsh", Kind::Ssh) => acp::start(cmd, &config.directory, emit)?,
-            ("dsh", Kind::Docker) => acp::start(cmd, "/workspace", emit)?,
+            ("dsh", Kind::Ssh) => acp::start(cmd, &config.directory, vec![], emit)?,
+            ("dsh", Kind::Docker) => acp::start(cmd, "/workspace", vec![], emit)?,
             _ => Self::start(cmd, dimensions, emit)?,
         };
         session.container = container;
@@ -167,6 +173,7 @@ impl Pty {
             id,
             configured,
             args,
+            bot,
         }: Launcher<'_>,
         cwd: &Path,
         profile_home: Option<&Path>,
@@ -184,12 +191,17 @@ impl Pty {
         })?;
         ensure!(cwd.is_dir(), "工作目录不存在");
         #[cfg(windows)]
+        let batch = program
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"));
+        #[cfg(unix)]
+        let batch = false;
+        #[cfg(windows)]
         let mut cmd = {
             // CreateProcessW needs the OS command interpreter for npm's
             // .cmd launchers. Only an absolute, checked executable path
             // reaches it. Never interpolate terminal or repository input.
-            let extension = program.extension().unwrap_or_default().to_string_lossy();
-            if matches!(extension.to_ascii_lowercase().as_str(), "cmd" | "bat") {
+            if batch {
                 ensure!(
                     args.is_empty(),
                     "批处理启动器不支持自定义参数，请选择独立可执行文件"
@@ -226,7 +238,26 @@ impl Pty {
             cmd.args(["--profile", "acp"]);
         }
         cmd.args(args);
-        if let Some(home) = profile_home {
+        cmd.env_remove("STARS_BOT_ACCESS");
+        cmd.env_remove("STARS_BOT_HOME");
+        if let Some(scope) = bot {
+            isolate(&mut cmd, &scope.home)?;
+            if !batch && let Some(file) = &scope.mcp {
+                match id {
+                    "claude" => {
+                        cmd.arg("--mcp-config");
+                        cmd.arg(file);
+                    }
+                    "kimi" => {
+                        cmd.arg("--mcp-config-file");
+                        cmd.arg(file);
+                    }
+                    _ => (),
+                }
+            }
+            cmd.env("STARS_BOT_ACCESS", &scope.access);
+            cmd.env("STARS_BOT_HOME", &scope.home);
+        } else if let Some(home) = profile_home {
             isolate(&mut cmd, home)?;
         }
         cmd.cwd(cwd);
@@ -262,6 +293,10 @@ impl Pty {
                 cmd,
                 cwd.to_str()
                     .context("ACP requires a UTF-8 workspace path")?,
+                match bot {
+                    Some(scope) => scope.acp_servers()?,
+                    None => vec![],
+                },
                 emit,
             );
         }

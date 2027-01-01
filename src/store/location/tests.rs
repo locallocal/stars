@@ -28,12 +28,13 @@ fn startup_copies_committed_wal_and_owned_data_but_preserves_git_paths() -> Resu
     let new = prepare(&root.path().join("新 目录"))?;
     let old_tree = base.join("worktrees/repo-123/feature");
     let transcript = Path::new("profiles/1/codex/chat.jsonl");
+    let bot_log = Path::new("bots/bot-1/.codex/sessions/chat.jsonl");
     let external = root.path().join("external.jsonl");
     let db = Store::init(Connection::open(base.join("stars.sqlite3"))?)?;
     let next = Location::load(&base)?.schedule(Some(&new))?;
     // Last-minute changes after the setting was saved must survive the restart.
     db.select_project(&old_tree)?;
-    for path in [base.join(transcript), external.clone()] {
+    for path in [base.join(transcript), external.clone(), base.join(bot_log)] {
         let id = db.create(&old_tree, "codex", &Link::default())?;
         db.0.execute(
             "UPDATE session SET transcript_path=?1 WHERE id=?2",
@@ -44,6 +45,10 @@ fn startup_copies_committed_wal_and_owned_data_but_preserves_git_paths() -> Resu
         "preferences.json",
         "extensions.json",
         "bots/bot-1/SOUL.md",
+        "bots/bot-1/skills/release/SKILL.md",
+        "bots/bot-1/.codex/config.toml",
+        "bots/bot-1/mcp/servers.json",
+        "bots/bot-1/.codex/sessions/chat.jsonl",
         "recipes/approval",
         "sandbox/3/config",
         "profiles/1/codex/chat.jsonl",
@@ -69,6 +74,7 @@ fn startup_copies_committed_wal_and_owned_data_but_preserves_git_paths() -> Resu
     let sessions = copy.sessions()?;
     assert_eq!(sessions[0].metrics.transcript, Some(new.join(transcript)));
     assert_eq!(sessions[1].metrics.transcript, Some(external));
+    assert_eq!(sessions[2].metrics.transcript, Some(new.join(bot_log)));
     assert_eq!(
         db.sessions()?[0].metrics.transcript,
         Some(base.join(transcript))

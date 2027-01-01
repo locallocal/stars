@@ -87,20 +87,18 @@ impl Location {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&copy, fs::Permissions::from_mode(0o600))?;
         }
-        // Only transcripts under managed profiles move. Project roots, linked
-        // worktrees and external CLI transcripts retain their absolute paths.
-        let prefix = |dir: &Path| {
-            format!(
-                "{}{}",
-                dir.join("profiles").display(),
-                std::path::MAIN_SEPARATOR
-            )
-        };
-        Connection::open(copy)?.execute(
-            "UPDATE session SET transcript_path = ?2 || substr(transcript_path, length(?1)+1)
-             WHERE instr(transcript_path, ?1) = 1",
-            params![prefix(&self.current), prefix(target)],
-        )?;
+        // Only managed CLI homes move. Project roots, linked worktrees and
+        // external CLI transcripts retain their absolute paths.
+        let snapshot = Connection::open(copy)?;
+        for scope in ["profiles", "bots"] {
+            let prefix =
+                |dir: &Path| format!("{}{}", dir.join(scope).display(), std::path::MAIN_SEPARATOR);
+            snapshot.execute(
+                "UPDATE session SET transcript_path = ?2 || substr(transcript_path, length(?1)+1)
+                 WHERE instr(transcript_path, ?1) = 1",
+                params![prefix(&self.current), prefix(target)],
+            )?;
+        }
         Ok(())
     }
 }

@@ -5685,9 +5685,12 @@ dependencies = [
  "sys-locale",
  "sysinfo 0.37.2",
  "tempfile",
+ "toml_edit 0.22.27",
  "two-face",
  "unicode-segmentation",
  "unicode-width",
+ "ureq",
+ "url",
  "windows-sys 0.61.2",
 ]
 

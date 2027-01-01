@@ -63,6 +63,7 @@ fn display(text: &str) -> String {
 pub(super) fn start(
     cmd: CommandBuilder,
     cwd: &str,
+    servers: Vec<Value>,
     emit: impl Fn(Event) + Send + Sync + 'static,
 ) -> Result<Pty> {
     let argv = cmd.get_argv();
@@ -131,6 +132,7 @@ pub(super) fn start(
     let cwd = cwd.to_owned();
     thread::spawn(move || {
         let mut client = Client::new(stdin, &*emit);
+        client.servers = servers;
         let result = client.run(&cwd, rx);
         drop(client);
         if let Err(err) = &result {
@@ -159,6 +161,7 @@ struct Client<'a, W> {
     writer: W,
     emit: &'a dyn Fn(Event),
     session: Option<String>,
+    servers: Vec<Value>,
     request: u64,
     busy: bool,
     permission: Option<Permission>,
@@ -172,6 +175,7 @@ impl<'a, W: Write> Client<'a, W> {
             writer,
             emit,
             session: None,
+            servers: vec![],
             request: 0,
             busy: false,
             permission: None,
@@ -263,7 +267,11 @@ impl<'a, W: Write> Client<'a, W> {
         match self.request {
             1 => {
                 ensure!(result["protocolVersion"] == 1, "Unsupported ACP version");
-                self.request("session/new", json!({"cwd":cwd,"mcpServers":[]}))?;
+                let mut servers = std::mem::take(&mut self.servers);
+                if result["agentCapabilities"]["mcpCapabilities"]["http"] != true {
+                    servers.retain(|s| s["type"] != "http");
+                }
+                self.request("session/new", json!({"cwd":cwd,"mcpServers":servers}))?;
             }
             2 => {
                 let id = result["sessionId"]

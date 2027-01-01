@@ -22,7 +22,10 @@ subtle	2.6.1	BSD-3-Clause	https://github.com/dalek-cryptography/subtle
 sys-locale	0.3.2	MIT OR Apache-2.0	https://github.com/1Password/sys-locale
 sysinfo	0.37.2	MIT	https://github.com/GuillaumeGomez/sysinfo
 tempfile	3.27.0	MIT OR Apache-2.0	https://github.com/Stebalien/tempfile
+toml_edit	0.22.27	MIT OR Apache-2.0	https://github.com/toml-rs/toml
 two-face	0.5.3+bat-0.27.0	MIT OR Apache-2.0	https://codeberg.org/CosmicHarper/two-face
 unicode-segmentation	1.14.0	MIT OR Apache-2.0	https://github.com/unicode-rs/unicode-segmentation
 unicode-width	0.2.3	MIT OR Apache-2.0	https://github.com/unicode-rs/unicode-width
+ureq	3.6.1	MIT OR Apache-2.0	https://github.com/algesten/ureq
+url	2.5.9	MIT OR Apache-2.0	https://github.com/servo/rust-url
 windows-sys	0.61.2	MIT OR Apache-2.0	https://github.com/microsoft/windows-rs

@@ -7,9 +7,11 @@ mod dispatch;
 mod management;
 mod memory;
 pub mod schedule;
+mod skills;
 mod storage;
 #[cfg(test)]
 mod tests;
+pub(crate) mod tools;
 
 use crate::{
     engine::{Sender, Update},
@@ -169,6 +171,7 @@ impl Data {
 pub enum Request {
     Refresh,
     Cli(jobs::Cli),
+    Tools(i64, jobs::Cli),
     Trigger(String, String),
     Job(i64, jobs::Event),
     Read(i64, Document),
@@ -262,6 +265,14 @@ struct Desk {
 impl Desk {
     fn handle(&self, req: Request, ui: &Ui) -> Result<bool> {
         match req {
+            Request::Tools(id, cli) => {
+                let result = self
+                    .bot(id)
+                    .and_then(|bot| tools::execute(&bot, &cli.args))
+                    .map_err(|e| redact(&e.to_string()));
+                let _ = cli.reply.send(result);
+                Ok(false)
+            }
             Request::Cli(cli) => {
                 let result = self.cli(&cli).map_err(|e| redact(&format!("{e:#}")));
                 let _ = cli.reply.send(result);

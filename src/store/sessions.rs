@@ -1,12 +1,81 @@
 //! A session and its relationship to a parent or profile are written together.
 use super::Store;
 use crate::session::{Link, Metrics, Session};
-use anyhow::Result;
+use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
 
 impl Store {
+    pub(crate) fn job_bot_id(
+        &self,
+        job: i64,
+        root: &Path,
+        agent: &str,
+        profile: i64,
+    ) -> Result<i64> {
+        self.0
+            .query_row(
+                "SELECT b.id FROM bot_job j JOIN bot_config b ON b.id=j.bot
+                 WHERE j.id=?1 AND j.state='launching' AND j.session IS NULL
+                   AND b.root=?2 AND b.agent=?3 AND b.profile=?4 AND b.archived=0",
+                params![job, root.to_string_lossy(), agent, profile],
+                |row| row.get(0),
+            )
+            .context("助手任务与当前项目、Agent 或账号不匹配")
+    }
+
+    pub(crate) fn session_bot_id(&self, session: i64) -> Result<i64> {
+        // Pre-binding sessions can be recovered only from one unambiguous job.
+        // Never infer an assistant from a name, a project, or the active account.
+        let (bot, legacy): (i64, bool) = self
+            .0
+            .query_row(
+                "SELECT b.id, sb.bot IS NULL FROM session s
+                 JOIN session_detail d ON d.session=s.id
+                 LEFT JOIN session_bot sb ON sb.session=s.id
+                 JOIN bot_config b ON b.id=coalesce(sb.bot, (
+                     SELECT min(bot) FROM bot_job WHERE session=s.id HAVING count(*)=1
+                 ))
+                 WHERE s.id=?1 AND d.kind='bot' AND b.archived=0
+                   AND b.root=s.root AND b.agent=s.agent AND b.profile=d.profile",
+                [session],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .context("无法验证此会话所属的助手")?;
+        if legacy {
+            self.0.execute(
+                "INSERT INTO session_bot(session,bot) VALUES(?1,?2)",
+                [session, bot],
+            )?;
+        }
+        Ok(bot)
+    }
+
     pub fn create(&self, root: &Path, agent: &str, link: &Link) -> Result<i64> {
+        self.insert_session(root, agent, link, None)
+    }
+
+    pub(crate) fn create_bot_session(
+        &self,
+        root: &Path,
+        agent: &str,
+        link: &Link,
+        bot: i64,
+    ) -> Result<i64> {
+        self.insert_session(root, agent, link, Some(bot))
+    }
+
+    fn insert_session(
+        &self,
+        root: &Path,
+        agent: &str,
+        link: &Link,
+        bot: Option<i64>,
+    ) -> Result<i64> {
+        ensure!(
+            (link.kind == "bot") == bot.is_some(),
+            "无法验证此会话所属的助手"
+        );
         let tx = self.0.unchecked_transaction()?;
         tx.execute(
             "INSERT INTO session(root,agent) VALUES(?1,?2)",
@@ -18,6 +87,12 @@ impl Store {
              VALUES(?1,?2,?3,?4,?5)",
             params![id, link.profile, link.parent, link.kind, link.chat],
         )?;
+        if let Some(bot) = bot {
+            tx.execute(
+                "INSERT INTO session_bot(session,bot) VALUES(?1,?2)",
+                [id, bot],
+            )?;
+        }
         tx.commit()?;
         Ok(id)
     }

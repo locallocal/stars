@@ -46,6 +46,7 @@ printf '%s\n' '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}'
     let (tx, rx) = mpsc::channel();
     let pty = Pty::spawn(
         Launcher {
+            bot: None,
             id: "dsh",
             configured: Some(&bin),
             args: &[],
@@ -179,5 +180,28 @@ fn ignores_unrelated_output_and_never_prints_protocol_frames_or_control_sequence
     assert!(
         matches!(&events[0], Event::Output(text) if text.starts_with(b"hello") && !text.contains(&27))
     );
+    Ok(())
+}
+
+#[test]
+fn only_advertised_mcp_transports_enter_the_harness_session() -> Result<()> {
+    for http in [false, true] {
+        let mut client = Client::new(Vec::new(), &|_| {});
+        client.request = 1;
+        client.servers = vec![
+            json!({"name":"local","command":"build","args":[],"env":[]}),
+            json!({"name":"docs","type":"http","url":"https://example.com","headers":[]}),
+        ];
+        client.response(
+            "/",
+            json!({"id":1,"result":{"protocolVersion":1,
+            "agentCapabilities":{"mcpCapabilities":{"http":http}}}}),
+        )?;
+        let frame = &frames(&client)[0];
+        let servers = frame["params"]["mcpServers"].as_array().unwrap();
+        assert_eq!(servers.len(), if http { 2 } else { 1 });
+        assert_eq!(servers[0]["name"], "local");
+        assert!(client.servers.is_empty());
+    }
     Ok(())
 }

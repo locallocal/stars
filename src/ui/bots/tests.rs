@@ -506,3 +506,174 @@ fn new_bot_layout_and_readability_across_themes(cx: &mut TestAppContext) {
         );
     }
 }
+
+fn tool_fixture() -> (tempfile::TempDir, Event) {
+    use std::fs;
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let Event::Snapshot(mut data) = demo() else {
+        unreachable!()
+    };
+    for bot in &mut data.bots {
+        bot.home = base.join(format!("bot-{}", bot.id));
+        bot.agent = "codex".into();
+        bot.goal = "Unrelated template goal".into();
+        let skill = bot.home.join("skills").join(&bot.name);
+        fs::create_dir_all(&skill).unwrap();
+        fs::write(skill.join("SKILL.md"), "Local instructions").unwrap();
+    }
+    (temp, Event::Snapshot(data))
+}
+
+#[gpui::test]
+fn bot_tools_refresh_only_the_selected_home_and_use_normal_task_confirmation(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, recv) = fixture(cx);
+    let (_temp, snapshot) = tool_fixture();
+    cx.simulate_resize(size(px(1760.), px(960.)));
+    view.update(cx, |w, cx| w.bots_event(snapshot, cx));
+    act(&view, cx, Act::Bots(Action::Home));
+    click(cx, "bot-tools-1");
+    let selected = |w: &super::Workspace| {
+        let panel = w.bots.tools.as_ref().unwrap();
+        let items = panel.result.as_ref().unwrap().as_ref().unwrap();
+        (panel.id, items.skills.clone(), items.skills_dir.clone())
+    };
+    let (id, skills, dir) = view.read_with(cx, |w, _| selected(w));
+    assert_eq!(id, 1);
+    assert_eq!(skills, ["Scout"]);
+    assert!(cx.debug_bounds("bot-skills").is_some());
+    assert!(cx.debug_bounds("bot-mcp").is_some());
+    std::fs::create_dir(dir.join("release")).unwrap();
+    std::fs::write(dir.join("release/SKILL.md"), "Review").unwrap();
+    click(cx, "bot-tools-refresh");
+    assert_eq!(
+        view.read_with(cx, |w, _| selected(w).1),
+        ["Scout", "release"]
+    );
+    click(cx, "bot-tools-chat");
+    assert!(view.read_with(cx, |w, _| w.bots.tools.is_none()
+        && w.deck.is_none()
+        && w.library.current == Some(7)));
+    assert!(changes(&recv).is_empty());
+
+    act(&view, cx, Act::Bots(Action::Home));
+    click(cx, "bot-tools-2");
+    let (id, skills, _) = view.read_with(cx, |w, _| selected(w));
+    assert_eq!(id, 2);
+    assert_eq!(skills, ["Atlas"]);
+    click(cx, "bot-tools-chat");
+    assert!(view.read_with(cx, |w, _| w.bots.tools.is_none()
+        && w.dialog.form.text.is_empty()));
+    cx.simulate_input("请添加发布检查技能");
+    cx.simulate_keystrokes("enter");
+    assert!(view.read_with(cx, |w, _| matches!(w.bots.pending, Some(Change::Run(2, _)))));
+    assert!(changes(&recv).is_empty());
+    click(cx, "bot-confirm");
+    assert!(
+        matches!(changes(&recv).as_slice(), [Change::Run(2, text)] if text == "请添加发布检查技能")
+    );
+}
+
+#[gpui::test]
+fn bot_tools_list_only_the_selected_bots_mcp_servers(cx: &mut TestAppContext) {
+    use std::fs;
+    let (view, cx, recv) = fixture(cx);
+    for agent in ["codex", "claude"] {
+        let (_temp, Event::Snapshot(mut data)) = tool_fixture() else {
+            unreachable!()
+        };
+        let install = |home: &std::path::Path, server: &str| {
+            let (file, config) = if agent == "codex" {
+                (
+                    home.join(".codex/config.toml"),
+                    format!("[mcp_servers.{server}]\nurl = 'https://example.invalid/mcp'\n"),
+                )
+            } else {
+                (
+                    home.join("mcp/servers.json"),
+                    serde_json::json!({"mcpServers": {(server): {"command": "demo"}}}).to_string(),
+                )
+            };
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, config).unwrap();
+        };
+        for bot in &mut data.bots {
+            bot.agent = agent.into();
+            install(&bot.home, if bot.id == 1 { "build" } else { "docs" });
+        }
+        let home = data.bots.iter().find(|b| b.id == 1).unwrap().home.clone();
+        view.update(cx, |w, cx| w.bots_event(Event::Snapshot(data), cx));
+        act(&view, cx, Act::Bots(Action::Home));
+        for (id, expected) in [(1, "build"), (2, "docs")] {
+            act(&view, cx, Act::Bots(Action::Tools(id)));
+            let servers = |w: &super::Workspace| {
+                let panel = w.bots.tools.as_ref().unwrap();
+                assert_eq!(panel.id, id);
+                let inventory = panel.result.as_ref().unwrap().as_ref().unwrap();
+                inventory.servers.clone()
+            };
+            assert_eq!(view.read_with(cx, |w, _| servers(w)), [expected], "{agent}");
+            if id == 1 {
+                let file = if agent == "codex" {
+                    home.join(".codex/config.toml")
+                } else {
+                    home.join("mcp/servers.json")
+                };
+                view.read_with(cx, |w, _| {
+                    let panel = w.bots.tools.as_ref().unwrap();
+                    let inventory = panel.result.as_ref().unwrap().as_ref().unwrap();
+                    assert_eq!(inventory.mcp_dir, file.parent().unwrap());
+                });
+                fs::write(file, "broken config: private data").unwrap();
+                click(cx, "bot-tools-refresh");
+                assert!(view.read_with(cx, |w, _| {
+                    matches!(w.bots.tools.as_ref().unwrap().result, Some(Err(())))
+                }));
+                assert!(cx.debug_bounds("bot-tools-error").is_some());
+                install(&home, "issues");
+                click(cx, "bot-tools-refresh");
+                assert_eq!(view.read_with(cx, |w, _| servers(w)), ["issues"], "{agent}");
+            }
+            click(cx, "bot-tools-done");
+        }
+    }
+    assert!(changes(&recv).is_empty());
+}
+
+#[gpui::test]
+fn bot_tools_remain_scrollable_and_dismissible_when_narrow(cx: &mut TestAppContext) {
+    use crate::extensions::locale::{self, LANGUAGES};
+    let (view, cx, recv) = fixture(cx);
+    let (_temp, snapshot) = tool_fixture();
+    cx.simulate_resize(size(px(760.), px(490.)));
+    view.update(cx, |w, cx| {
+        w.change_prefs(cx, |p| p.ui_size = 19);
+        w.bots_event(snapshot, cx);
+    });
+    act(&view, cx, Act::Bots(Action::Home));
+    act(&view, cx, Act::Bots(Action::Tools(2)));
+    for lang in 0..LANGUAGES.len() {
+        view.update(cx, |w, cx| {
+            locale::activate(lang, Default::default());
+            let panel = w.bots.tools.as_mut().unwrap();
+            let items = panel.result.as_mut().unwrap().as_mut().unwrap();
+            items.servers = (0..30).map(|i| format!("build-server-{i:02}")).collect();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let panel = cx.debug_bounds("bot-tools-panel").unwrap();
+        let body = cx.debug_bounds("bot-tools-body").unwrap();
+        let done = cx.debug_bounds("bot-tools-done").unwrap();
+        let chat = cx.debug_bounds("bot-tools-chat").unwrap();
+        assert!(panel.right() <= px(760.) && panel.bottom() <= px(490.));
+        assert!(body.size.height > px(0.) && body.bottom() <= done.top());
+        assert!(panel.contains(&chat.center()) && panel.contains(&done.center()));
+    }
+    locale::activate(0, Default::default());
+    cx.simulate_keystrokes("escape");
+    assert!(view.read_with(cx, |w, _| w.bots.tools.is_none()
+        && w.deck == Some(super::Deck::Bots)));
+    assert!(changes(&recv).is_empty());
+}

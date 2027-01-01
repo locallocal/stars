@@ -10,7 +10,11 @@ use anyhow::bail;
 fn fixture() -> Result<(tempfile::TempDir, Desk, mpsc::Receiver<Command>)> {
     let dir = tempfile::tempdir()?;
     let (tx, rx) = mpsc::sync_channel(32);
-    let desk = Desk::init(Store::memory()?.0, dir.path().join("bots"), tx)?;
+    let desk = Desk::init(
+        Store::memory()?.0,
+        dir.path().canonicalize()?.join("bots"),
+        tx,
+    )?;
     desk.add("Scout", dir.path(), "codex", 0)?;
     desk.add("Atlas", dir.path(), "claude", 0)?;
     Ok((dir, desk, rx))
@@ -440,5 +444,169 @@ fn rejected_answer_restores_the_question_without_overriding_new_input() -> Resul
     desk.job_event(id, report("question", "新的问题"))?;
     assert!(!desk.job_event(id, jobs::Event::ReplyRejected(reply.question))?);
     assert_eq!(desk.jobs(None)?[0].detail, "新的问题");
+    Ok(())
+}
+
+#[test]
+fn new_and_existing_bots_share_skills_only_across_their_own_jobs() -> Result<()> {
+    let (dir, desk, rx) = fixture()?;
+    desk.add("Twin", dir.path(), "codex", 0)?;
+    let scout = desk.bot(1)?;
+    let twin = desk.bot(3)?;
+    assert!(scout.home.join("skills").is_dir());
+    std::fs::remove_dir(twin.home.join("skills"))?;
+    let manifest =
+        "---\r\nname: release\r\ndescription: >\r\n  发布前\r\n  校验版本\r\n---\r\nOnly on demand";
+    skills::install(&scout.home, "release", manifest)?;
+    let command = [
+        "bot",
+        "mcp",
+        "add",
+        "scout-builds",
+        "--",
+        "private-build-command",
+    ];
+    tools::execute(&scout, &command.map(String::from))?;
+    assert_eq!(skills::names(&scout.home)?, ["release"]);
+    desk.add_crew("Team", vec![1, 3])?;
+    desk.group(1, "@everyone 核对发布")?;
+    let (first, own) = launch(&rx)?;
+    let (_, other) = launch(&rx)?;
+    assert!(own.prompt.contains("skills/release/SKILL.md"));
+    assert!(own.prompt.contains("发布前 校验版本"));
+    assert!(own.prompt.contains("scout-builds"));
+    assert!(!other.prompt.contains("scout-builds"));
+    assert!(!own.prompt.contains("private-build-command"));
+    assert!(!own.prompt.contains("Only on demand"));
+    assert!(!other.prompt.contains("skills/release/SKILL.md"));
+    assert!(!other.prompt.contains("校验版本"));
+    assert!(twin.home.join("skills").is_dir());
+    assert!(skills::names(&twin.home)?.is_empty());
+    assert_eq!(own.root, other.root);
+    assert_eq!(own.profile, other.profile);
+    assert_eq!(own.agent, other.agent);
+    desk.job_event(first, report("worker_done", "ok"))?;
+    skills::install(&scout.home, "review", "# Review\nRead this when needed")?;
+    let desk = Desk::init(desk.db, desk.base, desk.tx)?;
+    desk.change(Change::Run(1, "新任务".into()))?;
+    let (_, next) = launch(&rx)?;
+    assert!(next.prompt.contains("skills/release/SKILL.md"));
+    assert!(next.prompt.contains("skills/review/SKILL.md"));
+    assert!(!next.prompt.contains("Read this when needed"));
+    assert!(next.prompt.contains("bot skill install"));
+    assert!(next.prompt.contains("scout-builds"));
+    Ok(())
+}
+
+#[test]
+fn skill_install_reserves_one_directory_and_rejects_untrusted_input() -> Result<()> {
+    let (_dir, desk, _rx) = fixture()?;
+    let home = desk.bot(1)?.home;
+    for name in [
+        "",
+        ".",
+        "..",
+        ".hidden",
+        "../outside",
+        "a/b",
+        "a\\b",
+        "a\n",
+        &"z".repeat(65),
+    ] {
+        assert!(skills::install(&home, name, "body").is_err());
+    }
+    for invalid in [
+        "",
+        "a\x1bb",
+        "api_key=mock-secret-value",
+        &"x".repeat(skills::MAX_SKILL_BYTES + 1),
+    ] {
+        assert!(skills::install(&home, "safe", invalid).is_err());
+    }
+    let root = home.join("skills");
+    assert!(std::fs::read_dir(&root)?.next().is_none());
+    std::fs::create_dir(root.join("unfinished"))?;
+    assert!(skills::install(&home, "unfinished", "overwrite").is_err());
+    assert!(!root.join("unfinished/SKILL.md").exists());
+    skills::install(&home, "发布-1", "original")?;
+    assert!(skills::install(&home, "发布-1", "replacement").is_err());
+    assert_eq!(
+        std::fs::read_to_string(root.join("发布-1/SKILL.md"))?,
+        "original"
+    );
+    assert_eq!(skills::names(&home)?, ["发布-1"]);
+    Ok(())
+}
+
+#[test]
+fn skill_index_is_bounded_and_ignores_unusable_entries_and_private_bodies() -> Result<()> {
+    let (_dir, desk, rx) = fixture()?;
+    let root = desk.bot(1)?.home.join("skills");
+    for (name, body) in [
+        (
+            "alpha",
+            "---\ndescription: api_key=mock-secret-value\n---\nPRIVATE BODY",
+        ),
+        ("beta", "---\ndescription: [[[\n---\nPRIVATE BODY"),
+        ("broken", ""),
+        ("hidden name", "PRIVATE BODY"),
+    ] {
+        let path = root.join(name);
+        std::fs::create_dir(&path)?;
+        std::fs::write(path.join("SKILL.md"), body)?;
+    }
+    for n in 0..64 {
+        let path = root.join(format!("skill-{n}"));
+        std::fs::create_dir(&path)?;
+        std::fs::write(
+            path.join("SKILL.md"),
+            format!(
+                "---\ndescription: {}\n---\nPRIVATE BODY",
+                "发布".repeat(100)
+            ),
+        )?;
+    }
+    desk.change(Change::Run(1, "测试".into()))?;
+    let (_, job) = launch(&rx)?;
+    assert!(job.prompt.contains("skills/alpha/SKILL.md"));
+    assert!(job.prompt.contains("skills/beta/SKILL.md"));
+    assert!(!job.prompt.contains("mock-secret-value"));
+    assert!(!job.prompt.contains("PRIVATE BODY"));
+    assert!(!job.prompt.contains("skills/broken/"));
+    assert!(!job.prompt.contains("hidden name"));
+    assert!(job.prompt.contains("其余技能"));
+    assert!(job.prompt.len() < 16 * 1024);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn skill_links_cannot_expose_another_bot_or_redirect_an_install() -> Result<()> {
+    use std::{fs, os::unix::fs::symlink};
+    let (_dir, desk, rx) = fixture()?;
+    let home = desk.bot(1)?.home;
+    let other = desk.bot(2)?.home;
+    skills::install(
+        &other,
+        "private",
+        "---\ndescription: private-description\n---\nbody",
+    )?;
+    let root = home.join("skills");
+    let outside = other.join("skills/private");
+    symlink(&outside, root.join("linked-dir"))?;
+    fs::create_dir(root.join("linked-file"))?;
+    symlink(outside.join("SKILL.md"), root.join("linked-file/SKILL.md"))?;
+    fs::create_dir(root.join("hard-link"))?;
+    fs::hard_link(outside.join("SKILL.md"), root.join("hard-link/SKILL.md"))?;
+    assert!(skills::names(&home)?.is_empty());
+    assert!(skills::install(&home, "linked-dir", "replacement").is_err());
+    desk.change(Change::Run(1, "核对".into()))?;
+    let (_, launch) = launch(&rx)?;
+    assert!(!launch.prompt.contains("private-description"));
+    fs::rename(&root, home.join("old-skills"))?;
+    symlink(other.join("skills"), &root)?;
+    assert!(skills::install(&home, "escaped", "body").is_err());
+    assert!(!other.join("skills/escaped").exists());
+    assert!(memory::prompt(&desk.base, &desk.bot(1)?, "测试").is_err());
     Ok(())
 }

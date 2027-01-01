@@ -26,6 +26,9 @@ const HELP: &str = r#"Stars · 原生工作台与本地自动化
   stars run gate --run ID --task KEY --decision approve|reject|revise [--message "..."]
   stars worker done|heartbeat|question|approval [text]
   stars bot list | create | run | crew
+  stars bot skill list | install NAME < SKILL.md   (仅当前助手会话)
+  stars bot mcp list | add NAME (--url URL | -- COMMAND ...) | remove NAME
+  stars bot mcp tools NAME | call NAME TOOL < arguments.json   (仅当前助手会话)
   stars schedule add --bot ID --cron "0 9 * * 1-5" --prompt "..."
   stars trigger webhook|github.pr|github.ci|linear.assigned|jira.assigned "..."
   stars preview open <localhost-url 或项目文件> [--screenshot]
@@ -70,6 +73,9 @@ pub fn entry() -> Option<Result<String>> {
         "--help" | "-h" | "help" => Some(Ok(HELP.to_string())),
         "--version" | "-V" => Some(Ok(format!("stars {}", env!("CARGO_PKG_VERSION")))),
         "worker" => Some(worker(&args)),
+        "bot" if matches!(args.get(1).map(String::as_str), Some("skill" | "mcp")) => {
+            Some(crate::bots::tools::request(args, request))
+        }
         "recipe" => Some((|| {
             ensure!(
                 std::env::var_os("STARS_SESSION_ID").is_none()

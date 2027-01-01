@@ -256,6 +256,7 @@ fn interactive_launchers_forward_the_selected_working_directory() -> Result<()> 
             let (tx, rx) = mpsc::channel();
             let _pty = Pty::spawn(
                 Launcher {
+                    bot: None,
                     id,
                     configured: None,
                     args: &[],
