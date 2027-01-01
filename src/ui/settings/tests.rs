@@ -13,6 +13,16 @@ use gpui::{
     point, px, size,
 };
 
+#[gpui::test]
+fn agent_search_accepts_cli_names_and_refreshes_on_open(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    for query in ["agy", "kimi-code", "qodercli", "traecli"] {
+        assert!(Page::Agents.matches(query), "{query}");
+    }
+    act(&view, cx, Act::Settings(Action::Open(Page::Agents)));
+    assert!(rx.try_iter().any(|c| matches!(c, Cmd::Detect)));
+}
+
 fn click(cx: &mut VisualTestContext, name: &'static str) {
     let bounds = cx
         .debug_bounds(name)

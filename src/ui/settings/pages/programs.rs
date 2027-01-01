@@ -1,4 +1,5 @@
 use super::{Action, *};
+use crate::ui::launcher::ProgramStatus;
 
 impl Workspace {
     pub(super) fn agent_preferences(&self, width: f32, cx: &Cx) -> Div {
@@ -10,14 +11,10 @@ impl Workspace {
         let mut list = card();
         for (i, agent) in AGENTS.iter().copied().enumerate() {
             let active = self.settings.pages.expanded == Some(agent.id);
-            let found = self.launcher.available.contains(&agent.id);
+            let status = self.launcher.status(agent.id);
             if i > 0 {
                 list = list.child(divider());
             }
-            let details = self.launcher.launchers.get(agent.id).map_or_else(
-                || agent.id.to_owned(),
-                |path| path.to_string_lossy().into_owned(),
-            );
             let identity = row()
                 .min_w_0()
                 .gap(px(7.))
@@ -39,24 +36,20 @@ impl Workspace {
                         .flex_1()
                         .gap(px(3.))
                         .child(identity)
-                        .child(label(details, MUTED, Role::Code).truncate()),
+                        .child(self.launcher.program_location(agent)),
                 )
-                .child(dot(if found { GREEN } else { MUTED }))
+                .child(dot(status.color()))
                 .when(width >= 355., |r| {
-                    r.child(label(
-                        if found {
-                            "已检测到"
-                        } else {
-                            "未检测到"
-                        },
-                        if found { GREEN } else { MUTED },
-                        Role::Badge,
-                    ))
+                    r.child(
+                        label(status.label(), status.color(), Role::Badge)
+                            .max_w(relative(0.37))
+                            .truncate(),
+                    )
                 })
                 .child(icon(if active { "down" } else { "right" }, SUB, 14.));
             list = list.child(summary);
             if active {
-                list = list.child(self.agent_details(agent, found, cx));
+                list = list.child(self.agent_details(agent, status, cx));
             }
         }
         body()
@@ -74,7 +67,7 @@ impl Workspace {
             .child(list)
     }
 
-    fn agent_details(&self, agent: Preset, found: bool, cx: &Cx) -> Div {
+    fn agent_details(&self, agent: Preset, status: ProgramStatus, cx: &Cx) -> Div {
         let id = agent.id;
         let manual = self.launcher.launchers.contains_key(id);
         let args = self.settings.prefs.terminal.agent_args.get(id);
@@ -86,7 +79,7 @@ impl Workspace {
             .when(manual, |r| {
                 r.child(self.pref_button("prefs-cli-reset", "重置路径", Act::Reset(id), cx))
             })
-            .when(found && !default, |r| {
+            .when(status == ProgramStatus::Ready && !default, |r| {
                 r.child(self.pref_button(
                     "prefs-cli-default",
                     "设为默认",
@@ -94,12 +87,6 @@ impl Workspace {
                     cx,
                 ))
             });
-        let status = match (manual, found) {
-            (true, false) => "指定路径不可用，请重新选择程序或重置路径。",
-            (true, true) => "使用指定的可执行程序。重置后恢复自动查找。",
-            (false, false) => "未找到 CLI。安装后重新检测，或选择本机已安装的程序。",
-            (false, true) => "自动查找本机程序。手动指定的路径优先生效。",
-        };
         let description = args.map_or_else(
             || "未配置".ui_text(),
             |v| format!("{} {}", v.len(), "个参数".ui_text()).into(),
@@ -110,7 +97,7 @@ impl Workspace {
             .min_w_0()
             .bg(rgb(CANVAS))
             .gap(px(10.))
-            .child(hint(status))
+            .child(hint(status.description(manual)))
             .child(actions)
             .child(
                 row()

@@ -74,11 +74,13 @@ impl Workspace {
         let query = self.dialog.query.trim().as_bytes();
         AGENTS.get(index).filter(|agent| {
             query.is_empty()
-                || [agent.id, agent.name].iter().any(|s| {
-                    s.as_bytes()
-                        .windows(query.len())
-                        .any(|part| part.eq_ignore_ascii_case(query))
-                })
+                || std::iter::once(agent.name)
+                    .chain(agent.commands().iter().copied())
+                    .any(|s| {
+                        s.as_bytes()
+                            .windows(query.len())
+                            .any(|part| part.eq_ignore_ascii_case(query))
+                    })
         })
     }
 

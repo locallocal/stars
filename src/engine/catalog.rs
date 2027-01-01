@@ -1,23 +1,18 @@
 //! Assemble desktop snapshots from persisted records and current live data.
 use super::{Core, Update};
-use crate::agents::{available, executable, is_program, programs};
+use crate::agents::{SearchPath, executable, is_program, programs};
 use anyhow::{Result, ensure};
 use std::{collections::BTreeSet, path::PathBuf};
 
 impl Core {
     pub(super) fn detect(&self) -> Result<()> {
         let paths = self.db.launchers()?;
-        self.send(Update::Detected(
-            programs()
-                .filter(|p| {
-                    paths
-                        .get(p.id)
-                        .map_or_else(|| available(p.id), |path| executable(path))
-                })
-                .map(|p| p.id)
-                .collect(),
-            paths,
-        ));
+        let result = SearchPath::new().detect(&paths);
+        let available = programs()
+            .map(|p| p.id)
+            .filter(|id| result.resolved.contains_key(id))
+            .collect();
+        self.send(Update::Detected(available, paths, result));
         Ok(())
     }
     pub(super) fn library(&self) -> Result<()> {

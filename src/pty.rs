@@ -2,10 +2,7 @@
 mod process;
 #[cfg(all(test, unix))]
 mod tests;
-use crate::{
-    agents::{executable, resolve, search_path},
-    terminal_settings::CellSize,
-};
+use crate::{agents::SearchPath, terminal_settings::CellSize};
 use anyhow::{Context, Result, bail, ensure};
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 #[cfg(unix)]
@@ -165,21 +162,17 @@ impl Pty {
         dimensions: PtySize,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Self> {
-        let dirs = search_path();
-        let program = if let Some(path) = configured {
-            ensure!(
-                executable(path),
-                "配置的程序不可用，请重新选择 {id} 的可执行文件"
-            );
-            path.to_owned()
-        } else {
-            resolve(id, &dirs).with_context(|| {
+        let search = SearchPath::new();
+        let program = search.resolve(id, configured).with_context(|| {
+            if configured.is_some() {
+                format!("配置的程序不可用，请重新选择 {id} 的可执行文件")
+            } else {
                 format!(
                     "未找到 {id}，请安装或配置 STARS_BIN_{}",
                     id.to_ascii_uppercase()
                 )
-            })?
-        };
+            }
+        })?;
         ensure!(cwd.is_dir(), "工作目录不存在");
         #[cfg(windows)]
         let mut cmd = {
@@ -226,7 +219,7 @@ impl Pty {
         }
         cmd.cwd(cwd);
         cmd.env("PWD", cwd);
-        let mut dirs = dirs;
+        let mut dirs = search.into_dirs();
         if let Ok(exe) = env::current_exe() {
             if let Some(parent) = exe.parent() {
                 dirs.insert(0, parent.to_path_buf());

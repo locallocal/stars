@@ -110,7 +110,9 @@ fn delivery_receipt_uses_original_text_on_real_pty() -> Result<()> {
 #[ignore = "Opt in to running the installed Codex CLI with --version only"]
 fn local_codex_version_in_terminal() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    let path = resolve("codex", &search_path()).context("Codex is not installed")?;
+    let path = SearchPath::new()
+        .resolve("codex", None)
+        .context("Codex is not installed")?;
     let mut cmd = CommandBuilder::new(path);
     cmd.cwd(temp.path());
     cmd.env("CODEX_HOME", temp.path());
@@ -238,8 +240,9 @@ fn all_ten_launchers_forward_the_selected_working_directory() -> Result<()> {
         let root = std::path::PathBuf::from(root);
         for preset in agents {
             let id = preset.id;
-            let fixture = root.join(id);
-            assert_eq!(resolve(id, &search_path()).as_ref(), Some(&fixture));
+            // Exercise the secondary names while keeping the stable preset IDs.
+            let fixture = root.join(preset.commands().last().unwrap());
+            assert_eq!(SearchPath::new().resolve(id, None).as_ref(), Some(&fixture));
             let (tx, rx) = mpsc::channel();
             let _pty = Pty::spawn(
                 Launcher {
@@ -266,7 +269,7 @@ fn all_ten_launchers_forward_the_selected_working_directory() -> Result<()> {
         std::fs::create_dir(&root)?;
         let mut cmd = Command::new(env::current_exe()?);
         for preset in agents {
-            let path = root.join(preset.id);
+            let path = root.join(preset.commands().last().unwrap());
             std::fs::write(
                 &path,
                 "#!/bin/sh\nprintf '%s;%s;%s;%s!\\n' \"$0\" \"$#\" \"$TERM\" \"$PWD\"\n",

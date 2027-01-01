@@ -5,6 +5,29 @@ use crate::ui::{
 use gpui::{ClipboardItem, EntityInputHandler, TestAppContext};
 
 #[gpui::test]
+fn command_aliases_keep_the_same_agent_in_quick_launch_and_jump(cx: &mut TestAppContext) {
+    let (view, cx, _) = fixture(cx);
+    view.update(cx, |w, _| {
+        w.launcher.available = vec!["kimi", "qoder", "agy"]
+    });
+    for (query, id) in [("KiMi-CoDe", "kimi"), ("QoderCLI", "qoder"), ("agy", "agy")] {
+        cx.simulate_keystrokes("alt-space");
+        cx.simulate_input(query);
+        view.read_with(cx, |w, _| {
+            assert!(
+                matches!(w.quick_action(w.dialog.index), Some(Act::Start(agent)) if agent == id)
+            );
+            assert!(
+                w.results()
+                    .iter()
+                    .any(|(_, a)| matches!(a, Act::Start(agent) if *agent == id))
+            );
+        });
+        cx.simulate_keystrokes("escape");
+    }
+}
+
+#[gpui::test]
 fn number_keys_keep_preset_identity_and_launch_context(cx: &mut TestAppContext) {
     let (view, cx, commands) = fixture(cx);
     view.update(cx, |w, _| {

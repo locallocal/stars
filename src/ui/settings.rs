@@ -152,7 +152,10 @@ impl Page {
         };
         contains(title)
             || terms.iter().any(|t| contains(t))
-            || (self == Self::Agents && AGENTS.iter().any(|a| contains(a.id) || contains(a.name)))
+            || (self == Self::Agents
+                && AGENTS.iter().any(|a| {
+                    contains(a.name) || a.commands().iter().any(|command| contains(command))
+                }))
             || (self == Self::General
                 && (THEMES.iter().any(|(name, _)| contains(name))
                     || background::Kind::ALL
@@ -330,6 +333,9 @@ impl Workspace {
         self.leave_settings();
         self.settings.page = page;
         self.deck = Some(Deck::Settings);
+        if page == Page::Agents {
+            self.send(Cmd::Detect);
+        }
     }
 
     pub(super) fn showing_extensions(&self) -> bool {

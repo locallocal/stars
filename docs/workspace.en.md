@@ -92,16 +92,20 @@ Stars launches each CLI you install in a separate pseudoterminal (PTY). The CLI 
 | Agent | Executable | Agent | Executable |
 | --- | --- | --- | --- |
 | Antigravity | `agy` | Codex | `codex` |
-| Claude Code | `claude` | Kimi Code | `kimi` |
+| Claude Code | `claude` | Kimi Code | `kimi` or `kimi-code` |
 | Grok | `grok` | MiniMax Code | `mcode` |
 | ZCode | `zcode` | Qoder | `qoder` or `qodercli` |
 | TRAE CLI | `traecli` | Pi | `pi` |
 
 The desktop and mobile clients share the same [bundled agent icons](agent-icons.md).
 
-If a program shows **Not found** after launching from Finder, open **New session → Configure → Choose program** and select a trusted executable. This saves the path. Select the agent again to launch it. **Reset** restores automatic detection. Script-based CLIs also need their interpreter available in the launch environment.
+Open **Settings → Agents and CLI** to see local detection results and executable paths. Choose **Scan again** after installing or updating a CLI. Scanning checks files and permissions without running agents or checking sign-in status.
 
-Stars checks the saved path first, then an absolute path in `STARS_BIN_<ID>` such as `STARS_BIN_CODEX=/opt/homebrew/bin/codex`, then the startup `PATH` and common installation directories. Clear a stale override before relying on automatic detection.
+- **Desktop only** means Stars found a desktop app but could not resolve a usable CLI in the current environment. For Kimi Code, follow the [official CLI setup guide](https://www.kimi.com/code/docs/kimi-code-cli/guides/getting-started.html). Script-based CLIs also need their interpreter.
+- For **Not found**, expand the agent and use **Choose program** to select a trusted executable. **Reset path** clears that selection.
+- For **Invalid path**, choose another executable, reset the path or correct the environment variable. An invalid override stops the search to avoid launching a different installation.
+
+Stars checks your saved path first, then an absolute path in `STARS_BIN_<ID>`, the startup `PATH` and common installation directories. Both Kimi Code commands use `STARS_BIN_KIMI`. Automatic detection covers common Node version managers, uv and agent-specific directories. On macOS, Stars also checks for `agy` inside the Gemini app bundle when launched from Finder. SSH and Docker look up commands and aliases on the target's `PATH`. Shell uses the system default.
 
 ### Accounts and budgets
 

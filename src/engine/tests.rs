@@ -84,11 +84,11 @@ read -r finish
     until(&|e| matches!(e,Update::Preview(_,_,_,s) if s=="fn main() {}"))?;
     tx.send(Command::Configure("agy", Some(script.clone())))?;
     until(
-        &|e| matches!(e, Update::Detected(found, paths) if found.contains(&"agy") && paths.get("agy")==Some(&script)),
+        &|e| matches!(e, Update::Detected(found, paths, info) if found.contains(&"agy") && paths.get("agy")==Some(&script) && info.resolved.get("agy")==Some(&script)),
     )?;
     tx.send(Command::Configure("shell", Some(script.clone())))?;
     until(
-        &|e| matches!(e, Update::Detected(found, paths) if found.contains(&"shell") && paths.get("shell")==Some(&script)),
+        &|e| matches!(e, Update::Detected(found, paths, _) if found.contains(&"shell") && paths.get("shell")==Some(&script)),
     )?;
     assert_eq!(Store::open()?.launchers()?["shell"], script);
     let literal = "$(touch unexpected); *";
@@ -119,7 +119,7 @@ read -r finish
     )?;
     tx.send(Command::Close(Some(shell.id)))?;
     tx.send(Command::Configure("shell", None))?;
-    until(&|e| matches!(e, Update::Detected(_, paths) if !paths.contains_key("shell")))?;
+    until(&|e| matches!(e, Update::Detected(_, paths, _) if !paths.contains_key("shell")))?;
     assert!(!Store::open()?.launchers()?.contains_key("shell"));
     let mut ids = vec![];
     for p in AGENTS {
@@ -268,7 +268,7 @@ read -r finish
     )?;
     tx.send(Command::Configure("agy", None))?;
     until(
-        &|e| matches!(e, Update::Detected(found, paths) if !found.contains(&"agy") && !paths.contains_key("agy")),
+        &|e| matches!(e, Update::Detected(found, paths, info) if !found.contains(&"agy") && !paths.contains_key("agy") && !info.resolved.contains_key("agy") && !info.desktop_only.contains(&"agy") && info.invalid_env.contains(&"agy")),
     )?;
     tx.send(Command::Check(None))?;
     until(&|e| matches!(e,Update::Guard(None,ports,false) if ports.is_empty()))?;

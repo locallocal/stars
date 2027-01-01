@@ -1,6 +1,6 @@
 //! Shared modal frame and content for workspace dialogs.
 use super::*;
-use crate::ui::launcher::FILTERS;
+use crate::ui::launcher::{FILTERS, ProgramStatus};
 use crate::ui::settings::shortcuts::Binding;
 
 fn paragraph(s: impl UiText) -> Div {
@@ -250,12 +250,22 @@ impl Workspace {
         body
     }
     fn programs_form(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
-        body = body.child(paragraph(
-            "默认从系统路径查找。也可选择本机已安装、可信的 CLI 程序。更改只影响之后新开的会话。",
-        ));
+        let guidance = if let Some(agent) = AGENTS
+            .iter()
+            .find(|p| self.launcher.status(p.id) == ProgramStatus::InvalidPath)
+        {
+            ProgramStatus::InvalidPath.description(self.launcher.launchers.contains_key(agent.id))
+        } else if AGENTS
+            .iter()
+            .any(|p| self.launcher.status(p.id) == ProgramStatus::DesktopOnly)
+        {
+            ProgramStatus::DesktopOnly.description(false)
+        } else {
+            "默认从系统路径查找。也可选择本机已安装、可信的 CLI 程序。更改只影响之后新开的会话。"
+        };
+        body = body.child(paragraph(guidance));
         for p in AGENTS {
-            let path = self.launcher.launchers.get(p.id);
-            let ready = self.launcher.available.contains(&p.id);
+            let status = self.launcher.status(p.id);
             body = body.child(
                 row()
                     .gap(px(9.))
@@ -266,34 +276,20 @@ impl Workspace {
                         col()
                             .min_w_0()
                             .flex_1()
-                            .child(label(p.name, MAIN, Role::Emphasis))
                             .child(
-                                label(
-                                    path.map_or_else(
-                                        || {
-                                            format!(
-                                                "{} · {}",
-                                                p.id,
-                                                if ready {
-                                                    "已检测到".ui_text()
-                                                } else {
-                                                    "未检测到".ui_text()
-                                                }
-                                            )
-                                        },
-                                        |v| v.to_string_lossy().into_owned(),
+                                row()
+                                    .gap(px(6.))
+                                    .child(fitted_label(p.name, MAIN, Role::Emphasis))
+                                    .child(dot(status.color()))
+                                    .child(
+                                        label(status.label(), status.color(), Role::Badge)
+                                            .max_w(relative(0.45))
+                                            .truncate(),
                                     ),
-                                    if ready { SUB } else { MUTED },
-                                    if path.is_some() {
-                                        Role::Code
-                                    } else {
-                                        Role::Hint
-                                    },
-                                )
-                                .truncate(),
-                            ),
+                            )
+                            .child(self.launcher.program_location(*p)),
                     )
-                    .when(path.is_some(), |d| {
+                    .when(self.launcher.launchers.contains_key(p.id), |d| {
                         d.child(
                             self.button(
                                 SharedString::from(format!("reset-{}", p.id)),
@@ -310,9 +306,17 @@ impl Workspace {
                     ),
             );
         }
-        body = body.child(self.primary("done", "完成", Act::Dismiss, cx));
-
-        body
+        body.child(
+            row()
+                .gap(px(7.))
+                .child(
+                    self.button("programs-detect", Act::Detect, cx)
+                        .child(icon("reload", SUB, 13.))
+                        .child(label("重新检测", SUB, Role::Body)),
+                )
+                .child(grow())
+                .child(self.primary("done", "完成", Act::Dismiss, cx)),
+        )
     }
     fn tree_choices(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
         if let Some(p) = &self.project

@@ -1,13 +1,120 @@
 //! Agent availability, quick-jump matching and the launch screen.
 use super::*;
+use crate::agents::Discovery;
 use crate::extensions::Content;
 use crate::ui::extensions::{Action as Extension, Page as ExtensionPage};
 use crate::ui::settings::shortcuts::Binding;
+
 #[derive(Default)]
 pub(super) struct State {
     pub(super) loading_project: bool,
     pub(super) available: Vec<&'static str>,
-    pub(super) launchers: std::collections::HashMap<String, PathBuf>,
+    pub(super) launchers: HashMap<String, PathBuf>,
+    pub(super) discovery: Discovery,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ProgramStatus {
+    Ready,
+    InvalidPath,
+    DesktopOnly,
+    Missing,
+}
+
+impl ProgramStatus {
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::Ready => "已检测到",
+            Self::InvalidPath => "路径无效",
+            Self::DesktopOnly => "仅桌面版",
+            Self::Missing => "未检测到",
+        }
+    }
+
+    pub(super) fn color(self) -> u32 {
+        match self {
+            Self::Ready => GREEN,
+            Self::InvalidPath => RED,
+            Self::DesktopOnly => GOLD,
+            Self::Missing => MUTED,
+        }
+    }
+
+    pub(super) fn description(self, manual: bool) -> &'static str {
+        match self {
+            Self::Ready if manual => "使用指定的可执行程序。重置后恢复自动查找。",
+            Self::Ready => "自动查找本机程序。手动指定的路径优先生效。",
+            Self::InvalidPath if manual => "指定路径不可用，请重新选择程序或重置路径。",
+            Self::InvalidPath => "STARS_BIN_* 环境变量指定的路径无效。请检查变量或手动选择程序。",
+            Self::DesktopOnly => {
+                "已检测到桌面应用。请单独安装 CLI 后重新检测，或选择已安装的 CLI 程序。"
+            }
+            Self::Missing => "未找到 CLI。安装后重新检测，或选择本机已安装的程序。",
+        }
+    }
+}
+
+impl State {
+    pub(super) fn status(&self, id: &'static str) -> ProgramStatus {
+        if self.available.contains(&id) {
+            ProgramStatus::Ready
+        } else if self.launchers.contains_key(id) || self.discovery.invalid_env.contains(&id) {
+            ProgramStatus::InvalidPath
+        } else if self.discovery.desktop_only.contains(&id) {
+            ProgramStatus::DesktopOnly
+        } else {
+            ProgramStatus::Missing
+        }
+    }
+
+    fn path(&self, id: &str) -> Option<&Path> {
+        self.launchers
+            .get(id)
+            .or_else(|| self.discovery.resolved.get(id))
+            .map(PathBuf::as_path)
+    }
+
+    pub(super) fn program_hint(&self, id: &'static str) -> SharedString {
+        match (self.status(id), self.path(id)) {
+            (ProgramStatus::Ready, Some(path)) => path.to_string_lossy().into_owned().into(),
+            (status, _) => status
+                .description(self.launchers.contains_key(id))
+                .ui_text(),
+        }
+    }
+
+    pub(super) fn program_location(&self, agent: Preset) -> AnyElement {
+        let Some(path) = self.path(agent.id) else {
+            let location = if self.discovery.invalid_env.contains(&agent.id) {
+                format!("STARS_BIN_{}", agent.id.to_ascii_uppercase())
+            } else {
+                agent.commands().join(" / ")
+            };
+            return label(location, MUTED, Role::Code)
+                .truncate()
+                .into_any_element();
+        };
+        // Keep the executable name visible when the parent directory is long.
+        let full = path.to_string_lossy();
+        let file = name(path);
+        let directory = full.strip_suffix(&file).unwrap_or_default().to_owned();
+        row()
+            .id(SharedString::from(format!("program-location-{}", agent.id)))
+            .debug_selector(move || format!("program-location-{}", agent.id))
+            .w_full()
+            .min_w_0()
+            .overflow_hidden()
+            .tooltip(layout::hint(full.into_owned().into(), None))
+            .child(label(directory, MUTED, Role::Code).min_w_0().truncate())
+            .child(
+                label(file, SUB, Role::Code)
+                    .debug_selector(move || format!("program-file-{}", agent.id))
+                    .max_w_full()
+                    .flex_none()
+                    .truncate(),
+            )
+            .into_any_element()
+    }
 }
 
 pub(super) const FILTERS: [&str; 7] = ["全部", "主机", "项目", "会话", "星使", "任务", "命令"];
@@ -142,7 +249,14 @@ impl Workspace {
                 if filter != 0 && filter != group {
                     return None;
                 }
-                Some((score(&text, q)?, text, act))
+                let mut rank = score(&text, q);
+                if let Act::Start(id) = &act {
+                    rank = rank
+                        .into_iter()
+                        .chain(preset(id).commands().iter().filter_map(|cmd| score(cmd, q)))
+                        .min();
+                }
+                Some((rank?, text, act))
             })
             .collect::<Vec<_>>();
         hits.sort_by_key(|(s, _, _)| *s);
@@ -265,7 +379,8 @@ impl Workspace {
             for pair in AGENTS.chunks(columns) {
                 let mut line = row().w_full().gap(px(9.)).mb(px(8.));
                 for p in pair {
-                    let ready = self.launcher.available.contains(&p.id);
+                    let status = self.launcher.status(p.id);
+                    let ready = status == ProgramStatus::Ready;
                     line = line.child(
                         self.button(
                             p.id,
@@ -278,6 +393,7 @@ impl Workspace {
                         )
                         .flex_1()
                         .min_w_0()
+                        .tooltip(layout::hint(self.launcher.program_hint(p.id), None))
                         .h(px(if roomy { 43. } else { 35. }))
                         .px(px(if wide { 13. } else { 8. }))
                         .rounded(px(8.))
@@ -297,10 +413,16 @@ impl Workspace {
                                 Role::Body
                             },
                         ))
-                        .when(ready, |d| d.child(dot(GREEN)))
-                        .when(
+                        .when_else(
                             !ready && wide && px(w) >= Role::Body.width_for(31) + px(150.),
-                            |d| d.child(label("未检测到", MUTED, Role::Caption)),
+                            |d| {
+                                d.child(
+                                    label(status.label(), status.color(), Role::Caption)
+                                        .max_w(relative(0.45))
+                                        .truncate(),
+                                )
+                            },
+                            |d| d.child(dot(status.color())),
                         ),
                     );
                 }
