@@ -433,7 +433,14 @@ impl Workspace {
                         )
                         .child(self.glyph("detect", "reload", Act::Detect, cx)),
                 );
-            let columns = if px(w.min(width)) < Role::Number.width_for(25) + px(68.) {
+            let padding = if wide { 13. } else { 8. };
+            let icon_size = if roomy { 20. } else { 17. };
+            let gap = 9.;
+            // Reserve both borders, two button gaps and the status dot. Keep
+            // names in normal flow so the grid can measure them before paint.
+            let longest = AGENTS.iter().map(|p| p.name.len()).max().unwrap_or(0);
+            let tile = Role::Body.width_for(longest) + px(2. * padding + icon_size + 2. + 14. + 6.);
+            let columns = if px(w.min(width) - gap) < tile * 2. {
                 1
             } else {
                 2
@@ -443,18 +450,13 @@ impl Workspace {
                 .grid_cols(columns)
                 .w_full()
                 .flex_none()
-                .gap_x(px(9.))
+                .gap_x(px(gap))
                 .gap_y(px(8.))
                 .mb(px(8.));
-            let cell_width = if columns == 2 { (w - 9.) / 2. } else { w };
             for p in AGENTS {
                 let status = self.launcher.status(p.id);
                 let ready = status == ProgramStatus::Ready;
-                // Leave room for the icon and the full agent name before
-                // showing the localized detection status beside it.
-                let status_width = Role::Body.width_for(p.name.chars().count())
-                    + Role::Caption.width_for(9)
-                    + px(60.);
+                let default = ready && self.settings.prefs.default_agent == p.id;
                 grid = grid.child(
                     self.button(
                         p.id,
@@ -467,41 +469,29 @@ impl Workspace {
                     )
                     .debug_selector(move || format!("launch-agent-{}", p.id))
                     .min_w_0()
-                    .tooltip(layout::hint(self.launcher.program_hint(p.id), None))
+                    .when(!ready, |d| {
+                        d.tooltip(layout::hint(status.label().ui_text(), None))
+                    })
                     .h(px(if roomy { 43. } else { 35. }))
-                    .px(px(if wide { 13. } else { 8. }))
+                    .px(px(padding))
                     .rounded(px(8.))
                     .bg(rgb(SURFACE))
                     .border_1()
                     .border_color(rgb(if ready { LINE } else { BORDER }))
-                    .when(self.settings.prefs.default_agent == p.id && ready, |d| {
-                        d.border_color(rgb(GOLD))
-                    })
-                    .child(p.icon(if roomy { 20. } else { 17. }))
-                    .child(fitted_label(
-                        p.name,
-                        if ready { MAIN } else { SUB },
-                        if self.settings.prefs.default_agent == p.id && ready {
-                            Role::Emphasis
-                        } else {
-                            Role::Body
-                        },
-                    ))
-                    .when_some(
-                        self.launcher.qoder_choice(p.id).filter(|_| wide),
-                        |d, edition| d.child(tag(edition)),
+                    .when(default, |d| d.border_color(rgb(GOLD)))
+                    .child(p.icon(icon_size))
+                    .child(
+                        label(
+                            p.name,
+                            if ready { MAIN } else { SUB },
+                            if default { Role::Emphasis } else { Role::Body },
+                        )
+                        .debug_selector(move || format!("launch-name-{}", p.id))
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden(),
                     )
-                    .when_else(
-                        !ready && wide && px(cell_width) >= status_width,
-                        |d| {
-                            d.child(
-                                label(status.label(), status.color(), Role::Caption)
-                                    .max_w(relative(0.45))
-                                    .truncate(),
-                            )
-                        },
-                        |d| d.child(dot(status.color())),
-                    ),
+                    .child(dot(status.color())),
                 );
             }
             panel = panel.child(grid);
