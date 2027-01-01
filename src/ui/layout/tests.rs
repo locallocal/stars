@@ -1,6 +1,6 @@
 use super::SidebarMode;
 use crate::ui::{
-    Act, Cmd, Deck, Dialog, Frame, InspectorTab, settings,
+    Act, Cmd, Deck, Dialog, Frame, InspectorTab, Update, settings,
     tests::{act, fixture},
 };
 use gpui::{
@@ -70,6 +70,113 @@ fn double_click(cx: &mut VisualTestContext, name: &'static str) {
         button: MouseButton::Left,
         click_count: 2,
         ..Default::default()
+    });
+}
+
+#[gpui::test]
+fn project_disclosure_collapses_only_its_own_actions_and_sessions(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1440.), px(1200.)));
+    view.update(cx, |w, cx| {
+        w.roots.extend(["/other".into(), "/empty".into()]);
+        let mut nested = w.library.items[0].clone();
+        nested.id = 8;
+        nested.link.parent = Some(7);
+        let mut other = w.library.items[0].clone();
+        other.id = 9;
+        other.root = "/other".into();
+        w.library.items.extend([nested, other]);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let first = bounds(cx, "sidebar-project-0");
+    let second = bounds(cx, "sidebar-project-1");
+    let other_height = bounds(cx, "sidebar-project-2").top() - second.top();
+    let gap = px(super::navigation::SPACE);
+    assert!(bounds(cx, "session-row-7").top() >= first.bottom() + first.size.height * 2.);
+    assert!(bounds(cx, "session-row-8").bottom() < second.top());
+    assert!(other_height > second.size.height + gap);
+
+    click(cx, "toggle-project-0");
+    let folded = bounds(cx, "sidebar-project-1");
+    assert_eq!(folded.top(), first.bottom() + gap);
+    assert_eq!(
+        bounds(cx, "sidebar-project-2").top() - folded.top(),
+        other_height
+    );
+    click(cx, "toggle-project-1");
+    assert_eq!(bounds(cx, "sidebar-project-2").top(), folded.bottom() + gap);
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.library.current, Some(7));
+        assert_eq!(w.library.running(), 3);
+        assert_eq!(w.layout.collapsed_projects.len(), 2);
+    });
+    click(cx, "toggle-project-0");
+    assert_eq!(bounds(cx, "sidebar-project-1"), second);
+    assert_eq!(bounds(cx, "sidebar-project-2").top(), second.bottom() + gap);
+    click(cx, "toggle-project-1");
+    assert_eq!(
+        bounds(cx, "sidebar-project-2").top() - second.top(),
+        other_height
+    );
+    assert!(
+        !rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Inspect(_) | Cmd::Close(_) | Cmd::Forget(_)))
+    );
+}
+
+#[gpui::test]
+fn project_removal_and_navigation_are_separate_from_the_disclosure(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    resize(cx, 1440.);
+    let row = bounds(cx, "sidebar-project-0");
+    cx.simulate_mouse_move(row.center(), None, Modifiers::none());
+    cx.run_until_parked();
+    let remove = bounds(cx, "remove-project-0");
+    assert!(remove.is_contained_within(&row));
+    assert_eq!(remove.right(), row.right());
+    cx.simulate_mouse_move(remove.center(), None, Modifiers::none());
+    click(cx, "remove-project-0");
+    assert!(view.read_with(cx, |w, _| matches!(
+        &w.dialog.active, Some(Dialog::Remove(path)) if path == &w.roots[0]
+    )));
+    assert!(
+        !rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Inspect(_) | Cmd::Forget(_)))
+    );
+    act(&view, cx, Act::Dismiss);
+    click(cx, "sidebar-project-0");
+    assert!(
+        rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Inspect(path) if path == std::path::Path::new("/test")))
+    );
+}
+
+#[gpui::test]
+fn project_disclosure_survives_refresh_and_reordering_but_not_removal(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    resize(cx, 1440.);
+    click(cx, "toggle-project-0");
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            let project = w.project.clone().unwrap();
+            w.update(Update::Project(project.clone(), false), window, cx);
+            let roots = vec!["/other".into(), project.root.clone(), "/third".into()];
+            w.update(Update::Library(roots, w.library.items.clone()), window, cx);
+            assert!(w.layout.collapsed_projects.contains(&project.root));
+            cx.notify();
+        })
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        bounds(cx, "sidebar-project-2").top(),
+        bounds(cx, "sidebar-project-1").bottom() + px(super::navigation::SPACE)
+    );
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            w.update(Update::Library(vec![], vec![]), window, cx);
+            assert!(w.layout.collapsed_projects.is_empty());
+        })
     });
 }
 

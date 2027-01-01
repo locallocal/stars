@@ -27,6 +27,7 @@ pub(super) enum Act {
     History(i64),
     Open,
     Inspect(PathBuf),
+    ToggleProject(PathBuf),
     Remove(PathBuf),
     Refresh,
     New,
@@ -215,8 +216,14 @@ impl Workspace {
             Open => self.open_project_picker(cx),
             Inspect(path) => {
                 self.dismiss_dialog();
+                self.layout.collapsed_projects.remove(&path);
                 self.busy = true;
                 self.send(Cmd::Inspect(path));
+            }
+            ToggleProject(root) => {
+                if !self.layout.collapsed_projects.remove(&root) {
+                    self.layout.collapsed_projects.insert(root);
+                }
             }
             Remove(root) => {
                 self.dialog.active = None;

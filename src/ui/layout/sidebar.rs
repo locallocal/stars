@@ -354,30 +354,43 @@ impl Workspace {
         let mut list = Sidebar::section();
         for (index, root) in self.roots.iter().enumerate() {
             let active = now.is_some_and(|p| &p.root == root);
+            let collapsed = self.layout.collapsed_projects.contains(root);
+            let mut has_children = active;
+            let sessions = if collapsed {
+                // Keep the footer count accurate without building hidden session trees.
+                for session in self.library.items.iter().filter(|s| &s.root == root) {
+                    has_children = true;
+                    running += usize::from(self.session_activity(session).active());
+                }
+                Vec::new()
+            } else {
+                let sessions = panels::tree(&self.library.items, root);
+                has_children |= !sessions.is_empty();
+                sessions
+            };
+            let expanded = has_children && !collapsed;
+            let toggle = if has_children {
+                Act::ToggleProject(root.clone())
+            } else {
+                Act::Inspect(root.clone())
+            };
             let root_name: SharedString = name(root).into();
             let selected = active && self.on_workspace();
-            let mut title = Sidebar::interactive(
-                self.plain_button(("project", index), Act::Inspect(root.clone()), cx),
-                false,
-            )
-            .debug_selector(move || format!("sidebar-project-{index}"))
-            .tooltip(navigation::hint(root_name.clone(), None))
-            .min_w_0()
-            .flex_1()
-            .h(px(ROW))
-            .gap(px(7.))
-            .overflow_hidden()
-            .child(Sidebar::symbol(
-                if active { "down" } else { "right" },
-                false,
-                12.,
-            ))
-            .child(Sidebar::symbol("folder", selected, ICON))
-            .child(fitted_label(
-                root_name,
-                if active { MAIN } else { SUB },
-                Role::Emphasis,
-            ));
+            let mut title = self
+                .plain_button(("project", index), Act::Inspect(root.clone()), cx)
+                .tooltip(navigation::hint(root_name.clone(), None))
+                .min_w_0()
+                .flex_1()
+                .h(px(ROW))
+                .pl_0()
+                .gap(px(7.))
+                .overflow_hidden()
+                .child(Sidebar::symbol("folder", selected, ICON))
+                .child(fitted_label(
+                    root_name,
+                    if active { MAIN } else { SUB },
+                    Role::Emphasis,
+                ));
             if let Some(p) = now.filter(|p| {
                 active && p.is_git && !sidebar.compact && (p.added > 0 || p.deleted > 0)
             }) {
@@ -392,31 +405,43 @@ impl Workspace {
                 }
             }
             list = list.child(
-                row()
-                    .group("proj")
-                    .flex_shrink_0()
-                    .rounded(px(6.))
-                    .when(selected, |r| r.bg(rgb(RAISED)))
-                    .child(title)
-                    .child(
-                        Sidebar::interactive(
-                            self.plain_button(
-                                ("remove", index),
-                                Act::Modal(Dialog::Remove(root.clone())),
-                                cx,
-                            ),
+                Sidebar::interactive(
+                    row()
+                        .id(("project-row", index))
+                        .debug_selector(move || format!("sidebar-project-{index}"))
+                        .flex_shrink_0()
+                        .rounded(px(6.))
+                        .when(selected, |r| r.bg(rgb(RAISED))),
+                    false,
+                )
+                .child(
+                    self.plain_button(("toggle-project", index), toggle, cx)
+                        .debug_selector(move || format!("toggle-project-{index}"))
+                        .h(px(ROW))
+                        .pr(px(7.))
+                        .child(Sidebar::symbol(
+                            if expanded { "down" } else { "right" },
                             false,
-                        )
-                        .invisible()
-                        .group_hover("proj", |b| b.visible())
-                        .size(px(23.))
-                        .px_0()
-                        .justify_center()
-                        .child(Sidebar::symbol("x", false, 12.)),
-                    ),
+                            12.,
+                        )),
+                )
+                .child(title)
+                .child(
+                    self.plain_button(
+                        ("remove", index),
+                        Act::Modal(Dialog::Remove(root.clone())),
+                        cx,
+                    )
+                    .debug_selector(move || format!("remove-project-{index}"))
+                    .invisible()
+                    .group_hover(navigation::NAV_BUTTON, |b| b.visible())
+                    .size(px(23.))
+                    .px_0()
+                    .justify_center()
+                    .child(Sidebar::symbol("x", false, 12.)),
+                ),
             );
-            let sessions = panels::tree(&self.library.items, root);
-            if !active && sessions.is_empty() {
+            if !expanded {
                 continue;
             }
             let mut group = Sidebar::section().relative().flex_shrink_0();
