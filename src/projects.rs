@@ -4,6 +4,7 @@ pub(crate) use edit::{editable_text, save_text};
 
 use crate::redaction::redact;
 use anyhow::{Context, Result, bail, ensure};
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs::{self, OpenOptions},
@@ -157,6 +158,63 @@ pub fn create_worktree(root: &Path, slug: &str) -> Result<Worktree> {
     create_worktree_at(root, slug, "HEAD")
 }
 
+fn valid_worktree_name(slug: &str) -> bool {
+    (1..=64).contains(&slug.len())
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Scoped to the canonical source checkout, even for repositories with the same name.
+fn worktree_directory(root: &Path) -> Result<PathBuf> {
+    let name = root.file_name().context("不支持在根目录创建工作树")?;
+    let label: String = name.to_string_lossy().chars().take(48).collect();
+    let digest = format!("{:x}", Sha256::digest(root.as_os_str().as_encoded_bytes()));
+    Ok(Path::new("worktrees").join(format!("{label}-{}", &digest[..16])))
+}
+
+fn prepare_worktree_directory(data: &Path, root: &Path) -> Result<PathBuf> {
+    const UNAVAILABLE: &str = "工作树目录不可用，请检查应用数据目录中的 worktrees 文件夹。";
+    let mut directory = data.to_owned();
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    // Validate each level before creating its child. A pre-existing symlink
+    // must not redirect a checkout outside the selected data directory.
+    for component in worktree_directory(root)?.iter() {
+        directory.push(component);
+        match builder.create(&directory) {
+            Ok(()) => continue,
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e).context(UNAVAILABLE),
+        }
+        ensure!(
+            directory.symlink_metadata().context(UNAVAILABLE)?.is_dir()
+                && directory.canonicalize().context(UNAVAILABLE)? == directory,
+            UNAVAILABLE
+        );
+    }
+    Ok(directory)
+}
+
+/// The data root can change. Previously registered worktrees stay in place,
+/// including those created next to the source checkout by older versions.
+pub(crate) fn matches_worktree_path(root: &Path, slug: &str, path: &Path) -> Result<bool> {
+    if !valid_worktree_name(slug) {
+        return Ok(false);
+    }
+    let mut previous = root
+        .file_name()
+        .context("不支持在根目录创建工作树")?
+        .to_owned();
+    previous.push(format!("-wt-{slug}"));
+    Ok(path == root.with_file_name(previous)
+        || path.ends_with(worktree_directory(root)?.join(slug)))
+}
+
 /// A race pins one immutable commit before creating any of its candidates.
 pub(crate) fn create_worktree_at(root: &Path, slug: &str, start: &str) -> Result<Worktree> {
     ensure!(
@@ -166,20 +224,13 @@ pub(crate) fn create_worktree_at(root: &Path, slug: &str, start: &str) -> Result
     );
     let slug = slug.strip_prefix("wt/").unwrap_or(slug);
     ensure!(
-        (1..=64).contains(&slug.len())
-            && slug
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
+        valid_worktree_name(slug),
         "工作树名称须为 1–64 位英文字母、数字、短横线或下划线"
     );
     let root = git_root(root)?.context("普通目录无法创建工作树，请选择 Git 项目")?;
     ensure!(has_head(&root), "请先在仓库中创建首个提交");
-    let mut name = root
-        .file_name()
-        .context("不支持在根目录创建工作树")?
-        .to_owned();
-    name.push(format!("-wt-{slug}"));
-    let path = root.with_file_name(name);
+    let data = crate::store::Store::directory()?;
+    let path = prepare_worktree_directory(&data, &root)?.join(slug);
     ensure!(
         matches!(fs::symlink_metadata(&path), Err(e) if e.kind() == ErrorKind::NotFound),
         "目标目录已存在或无法访问，请换一个工作树名称"
@@ -788,6 +839,10 @@ mod tests {
             assert!(create_worktree(&root, bad).is_err());
         }
         let tree = create_worktree(&root, "wt/feature-1")?;
+        let data = crate::store::Store::directory()?;
+        assert!(tree.path.starts_with(data.join("worktrees")));
+        assert!(tree.path.ends_with("feature-1"));
+        assert!(!root.with_file_name("demo repo-wt-feature-1").try_exists()?);
         assert_eq!(tree.branch, "wt/feature-1");
         assert_eq!(fs::read_to_string(tree.path.join("notes"))?, "original");
         assert_eq!(fs::read_to_string(root.join("notes"))?, "unsaved");
@@ -796,6 +851,49 @@ mod tests {
         assert_eq!(state.branch, tree.branch);
         assert_eq!(state.worktrees.len(), 2);
         assert!(state.changes.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn same_named_checkouts_have_independent_worktree_directories() -> Result<()> {
+        let (_a, first) = repository()?;
+        let (_b, second) = repository()?;
+        assert_eq!(first.file_name(), second.file_name());
+        for root in [&first, &second] {
+            fs::write(root.join("source"), root.to_string_lossy().as_bytes())?;
+            commit(root)?;
+        }
+        let left = create_worktree(&first, "same")?;
+        let right = create_worktree(&second, "same")?;
+        assert_ne!(left.path.parent(), right.path.parent());
+        assert_eq!(
+            fs::read_to_string(left.path.join("source"))?,
+            first.to_string_lossy()
+        );
+        assert_eq!(
+            fs::read_to_string(right.path.join("source"))?,
+            second.to_string_lossy()
+        );
+        assert!(!matches_worktree_path(&first, "same", &right.path)?);
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn worktree_parent_symlinks_cannot_redirect_a_checkout() -> Result<()> {
+        let (tmp, root) = repository()?;
+        let data = tmp.path().canonicalize()?.join("data");
+        let outside = tmp.path().canonicalize()?.join("outside");
+        assert!(prepare_worktree_directory(&data, &root).is_err());
+        fs::create_dir(&data)?;
+        fs::create_dir(&outside)?;
+        std::os::unix::fs::symlink(&outside, data.join("worktrees"))?;
+        assert!(prepare_worktree_directory(&data, &root).is_err());
+        assert!(outside.read_dir()?.next().is_none());
+        fs::remove_file(data.join("worktrees"))?;
+        fs::create_dir(data.join("worktrees"))?;
+        std::os::unix::fs::symlink(&outside, data.join(worktree_directory(&root)?))?;
+        assert!(prepare_worktree_directory(&data, &root).is_err());
         Ok(())
     }
 }

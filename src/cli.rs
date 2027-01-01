@@ -205,24 +205,37 @@ impl Drop for Server {
         let _ = UnixStream::connect(&self.path);
     }
 }
+// Startup migration and the running scheduler must exclude each other.
+pub(crate) fn lock_data(root: &std::path::Path) -> Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.create(true).truncate(false).write(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(0);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW).mode(0o600);
+    }
+    let lock = options
+        .open(root.join("control.lock"))
+        .context("该数据目录已有 Stars 实例在运行，或目录不可写")?;
+    #[cfg(unix)]
+    lock.try_lock().context("该数据目录已有 Stars 实例在运行")?;
+    Ok(lock)
+}
+
 #[cfg(unix)]
 pub fn listen(tx: Sender) -> Result<Server> {
-    use std::os::unix::{fs::PermissionsExt, io::AsRawFd};
+    use std::os::unix::fs::PermissionsExt;
     use std::sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
     };
     let root = crate::store::Store::directory()?;
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(root.join("control.lock"))?;
-    // Only one scheduler may own a data directory, even if Finder opens twice.
-    ensure!(
-        unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0,
-        "该数据目录已有 Stars 实例在运行"
-    );
+    let lock = lock_data(&root)?;
     let dir = tempfile::Builder::new()
         .prefix("stars-ipc-")
         .tempdir_in("/tmp")?;

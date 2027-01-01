@@ -6,10 +6,7 @@ use anyhow::{Context, Result, bail, ensure};
 use std::{
     fs,
     io::{self, Write},
-    os::windows::{
-        fs::OpenOptionsExt,
-        io::{AsRawHandle, FromRawHandle, OwnedHandle},
-    },
+    os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
     path::{Path, PathBuf},
     ptr::{null, null_mut},
     sync::{
@@ -317,13 +314,7 @@ pub struct Server {
 }
 pub fn listen(tx: Sender) -> Result<Server> {
     let root = crate::store::Store::directory()?;
-    let lock = fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .share_mode(0)
-        .open(root.join("control.lock"))
-        .context("该数据目录已有 Stars 实例在运行，或目录不可写")?;
+    let lock = super::lock_data(&root)?;
     let listener = listener("control", 4, MAX_REQUEST, || {
         let tx = tx.clone();
         Box::new(move |body| super::dispatch(serde_json::from_slice(body)?, tx.clone()))

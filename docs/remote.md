@@ -15,7 +15,7 @@ export PATH="$HOME/.local/bin:$PATH"
 starsd --root "$PWD"
 ```
 
-在同一用户的另一个终端操作。SSH 登录的非交互式 PATH 也要能找到 `stars`。`STARS_DATA_DIR` 可选择非默认数据目录，服务与本地 CLI 需要一致的值。机器别名可通过 `STARS_HOST_NAME` 指定。Linux 可用仓库提供的[用户服务示例](../scripts/starsd.service)，按需修改 PATH 和工作目录。无人登录时是否保持用户服务取决于系统设置。
+在同一用户的另一个终端操作。SSH 登录的非交互式 PATH 也要能找到 `stars`。服务与本地 CLI 默认使用该用户已生效的[应用数据目录](workspace.md#本地数据)。如用 `STARS_DATA_DIR` 覆盖目录，请为两者设置相同的值。机器别名可通过 `STARS_HOST_NAME` 指定。Linux 可用仓库提供的[用户服务示例](../scripts/starsd.service)，按需修改 PATH 和工作目录。无人登录时是否保持用户服务取决于系统设置。
 
 ```sh
 stars status

@@ -60,6 +60,7 @@ pub(super) enum PathTarget {
     Project,
     Program(&'static str),
     BotProject,
+    DataDirectory,
 }
 
 impl Workspace {
@@ -70,12 +71,12 @@ impl Workspace {
             directories: !program,
             multiple: false,
             prompt: Some(
-                if program {
-                    "选择可执行程序"
-                } else {
-                    "打开项目"
+                match target {
+                    PathTarget::Program(_) => "选择可执行程序",
+                    PathTarget::DataDirectory => "选择应用数据目录",
+                    _ => "打开项目",
                 }
-                .into(),
+                .ui_text(),
             ),
         });
         cx.spawn(async move |weak, cx| {
@@ -90,6 +91,7 @@ impl Workspace {
                                     w.send(Cmd::Inspect(path));
                                 }
                                 PathTarget::BotProject => w.set_bot_root(path),
+                                PathTarget::DataDirectory => w.review_data_directory(path),
                                 PathTarget::Program(id) => w.send(Cmd::Configure(id, Some(path))),
                             }
                         }

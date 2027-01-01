@@ -200,6 +200,8 @@ fn two_worktrees_dispatched_before_completion_then_downstream_and_final_summary(
     assert!(rx.try_recv().is_err());
     assert_ne!(first.root, second.root);
     assert_ne!(first.root, root);
+    let worktrees = Store::directory()?.join("worktrees");
+    assert!(first.root.starts_with(&worktrees) && second.root.starts_with(&worktrees));
     assert!(first.root.join(".git").is_file() && second.root.join(".git").is_file());
     s.event(a, Job::Started(102))?;
     s.event(b, Job::Started(103))?;

@@ -284,6 +284,7 @@ impl Workspace {
                         )),
                     ),
             )
+            .child(self.storage_settings(group(), cx))
     }
 
     fn font_rows(&self, w: f32, title_width: f32, cx: &Cx) -> Div {

@@ -50,7 +50,7 @@ Stars has [10 CLI presets](docs/workspace.en.md#connect-a-cli). Both Qoder editi
 | Keep tests visible while an agent works | Open a shell, then press **⌘⇧D** to split right or **⌘⌥⇧D** to split below. |
 | [Edit a text file](docs/workspace.en.md#edit-a-text-file) | Open a file in **Files**, click the pencil and press **⌘S** to save. **Diff** stays read-only. |
 | [Add context to a chat](docs/workspace.en.md#select-and-copy-code) | Select text in **Files**, **Diff** or **Terminal** and click the floating icon. Review the agent’s draft before sending. |
-| Try a change in isolation | Select **New worktree**. Stars starts a branch at `HEAD` and leaves uncommitted changes in the original directory. |
+| Try a change in isolation | Select **New worktree**. Stars starts a branch at `HEAD` and leaves uncommitted changes in the original directory. Choose where to store new worktrees in [Settings → General → App data directory](docs/workspace.en.md#local-data). |
 | Ask for a second opinion | Press **⌘⇧R** for a cross-agent review or **⌘⇧H** for a handoff. Check the new session’s draft before sending. |
 | Find a session or file | Press **⌘K** to open **Quick Search** and type a name. Press **⌘.** to cycle through live sessions. |
 | Give the terminal more room | Use the bottom sidebar button to keep only icons. Press `⌘\` for [immersive mode](docs/workspace.en.md#switch-sidebar-modes) and hover over a colored strip to switch sessions. |
