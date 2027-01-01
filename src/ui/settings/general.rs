@@ -375,7 +375,7 @@ impl Workspace {
                         div()
                             .h(px(prefs.terminal.font_size as f32 + 3.))
                             .w(px(2.))
-                            .bg(rgb(GOLD)),
+                            .bg(caret::color()),
                     ),
             );
         div()

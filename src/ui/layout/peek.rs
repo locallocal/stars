@@ -125,6 +125,7 @@ impl Workspace {
             .when_some(scroll, |d, handle| {
                 d.child(self.peek_panel(rows, handle, height, cx))
                     .on_mouse_down_out(cx.listener(|w, _, _, cx| w.close_peek(cx)))
+                    .child(self.caret.cover())
                     .child(peek_exit(cx))
             })
     }

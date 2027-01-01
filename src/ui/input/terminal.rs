@@ -250,16 +250,17 @@ impl Workspace {
                 }
                 if live && let Some((x, y)) = frame.cursor {
                     let origin = area.origin + cell.offset(x, y);
-                    let mut color = rgb(GOLD);
-                    if cursor == CursorShape::Block {
-                        color.a = 0.48;
-                    }
-                    window.paint_quad(fill(cell.cursor(origin, cursor), color));
-                    if !marked.is_empty() {
+                    let mut color = caret::color();
+                    if marked.is_empty() {
+                        if cursor == CursorShape::Block {
+                            color.a = 0.48;
+                        }
+                        caret::place_colored(cell.cursor(origin, cursor), color, window, cx);
+                    } else {
                         let run = TextRun {
                             len: marked.len(),
                             font: term_font,
-                            color: rgb(GOLD).into(),
+                            color: color.into(),
                             background_color: None,
                             underline: None,
                             strikethrough: None,

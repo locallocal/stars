@@ -102,6 +102,7 @@ impl Workspace {
             dialog: Default::default(),
             inspector: Default::default(),
             terminal: Default::default(),
+            caret: Default::default(),
             layout: Default::default(),
             launcher: Default::default(),
             event_task: None,

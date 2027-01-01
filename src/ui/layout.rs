@@ -62,6 +62,7 @@ struct Columns {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
+        self.caret.begin_frame();
         self.layout.motion.begin_frame();
         let b = window.bounds();
         let bounds =
@@ -194,6 +195,7 @@ impl Render for Workspace {
                     .bg(rgb(0x3a2129))
                     .border_1()
                     .border_color(rgb(0x7b3b42))
+                    .child(self.caret.cover())
                     .child(icon("info", RED, 16.))
                     .child(div().text_color(rgb(0xffc7c7)).child(cut(err, 180)))
                     .child(icon("x", RED, 14.))
@@ -293,6 +295,7 @@ impl Workspace {
                         .h_full()
                         .occlude()
                         .bg(rgb(SURFACE))
+                        .child(self.caret.cover())
                         .child(right),
                 )
             } else {

@@ -467,6 +467,7 @@ impl Workspace {
             let mut banner = row()
                 .id(("notice", *id as usize))
                 .occlude()
+                .child(self.caret.cover())
                 .w_full()
                 .gap(px(10.))
                 .rounded(px(11.))
