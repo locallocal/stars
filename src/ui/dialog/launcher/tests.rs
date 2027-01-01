@@ -134,6 +134,38 @@ fn second_arc_keeps_search_and_launch_targets_in_sync(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn launchpad_reserves_room_for_names_with_long_cli_paths_and_large_fonts(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    view.update(cx, |w, _| {
+        w.launcher.discovery.resolved.insert(
+            "codex",
+            format!("/{}bin/codex", "long directory/".repeat(12)).into(),
+        );
+    });
+    act(&view, cx, Act::New);
+    for (width, font, two_columns) in [
+        (1560., typography::DEFAULT_SIZE, true),
+        (1100., typography::MAX_SIZE, false),
+    ] {
+        cx.simulate_resize(size(px(width), px(980.)));
+        view.update(cx, |w, cx| w.change_prefs(cx, |p| p.ui_size = font));
+        cx.run_until_parked();
+        let first = bounds(cx, "launch-agent-agy");
+        let second = bounds(cx, "launch-agent-codex");
+        assert_eq!(first.top() == second.top(), two_columns);
+        for (name, button, id) in [
+            ("launch-name-codex", second, "codex"),
+            ("launch-name-dsh", bounds(cx, "launch-agent-dsh"), "dsh"),
+        ] {
+            let label = bounds(cx, name);
+            assert!(label.is_contained_within(&button));
+            let agent = AGENTS.iter().find(|agent| agent.id == id).unwrap();
+            assert!(label.size.width >= typography::Role::Body.width_for(agent.name.len()));
+        }
+    }
+}
+
+#[gpui::test]
 fn launchpad_last_row_stays_aligned_and_scrolls_into_view(cx: &mut TestAppContext) {
     let (view, cx, commands) = fixture(cx);
     view.update(cx, |w, _| w.launcher.available.push("dsh"));
