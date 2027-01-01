@@ -10,7 +10,7 @@ This guide uses macOS shortcuts. If Stars opens in Chinese, press **⌘,** and c
 
 1. Press **⌘O** to open a folder. Any folder supports a shell, agents and file previews. A Git repository also shows branches, worktrees and diffs.
 2. Press **⌘T** for your default shell or **⌘N** to choose a detected CLI. A green dot indicates availability. **⌘.** cycles through running sessions and leaves their processes running.
-3. To let two agents edit the same repository independently, choose **New worktree** on the launch screen. Entering `feature_a` creates branch `wt/feature_a` at the current HEAD, checks it out in the sibling folder `<repo>-wt-feature_a`, and switches to that folder. Uncommitted changes stay in the original checkout. The repository needs at least one commit. Names accept 1–64 ASCII letters, digits, hyphens or underscores.
+3. To let two agents edit the same repository independently, choose **New worktree** on the launch screen. Entering `feature_a` creates branch `wt/feature_a` at the current HEAD and switches to a new worktree in the [app data directory](#local-data). Uncommitted changes stay in the original checkout. The repository needs at least one commit. Names accept 1–64 ASCII letters, digits, hyphens or underscores.
 4. Press **⌘D** to toggle the inspector. Select an entry in **Files** or **Diff** to preview it in the center. Diff includes staged, unstaged and untracked changes. Press **Esc** to return to the terminal or **⌘R** to refresh immediately.
 
 While the main window is active, Stars checks the current project's branch, worktrees, files and change counts about every six seconds. Slow scans increase the interval. Returning to the window triggers an immediate check. Read-only file and diff previews follow external changes unless you're editing or have text selected.
@@ -83,13 +83,14 @@ Click the gear at the bottom of the sidebar. In immersive mode, the gear moves t
 ![General settings in Stars with theme previews and separate interface and terminal fonts](images/settings.png)
 
 - **General** keeps a light and dark palette for system mode. Choose from 16 built-in themes and six languages. Interface and terminal fonts have separate size controls. Changes save locally. Resetting General preserves accounts, shortcuts, extension grants and CLI paths.
+- **General → [App data directory](#local-data)** lets you view, open or change the folder where Stars stores local data and new worktrees.
 - **Startup and quit** can restore the last project you selected and your sidebar layout. An explicit project takes priority. Historical sessions stay dormant until you start them. Port warnings and inconclusive process checks still require confirmation.
 - **Terminal and sessions** controls cursor shape, copying selections, scrolling on input and the default shell. The scrollback memory limit applies to new sessions.
 - **Agents and CLI** lets you choose a detected agent for **Agent Launcher** and set a program path. Enter optional arguments as a JSON array such as `["--model","example"]`. These are plain arguments for new, manually launched local sessions only. Keep credentials out of preferences. Windows batch launchers require a standalone executable to use custom arguments.
 - **Accounts & quotas**, **Notifications** and **Keyboard shortcuts** manage profiles, budgets, in-app completion and approval alerts, optional system sound and 18 remappable commands. If two commands use the same key, you can swap them.
 - **[Add-ons](extensions.md)** has two searchable tabs. In **Marketplace**, import a local catalog or install and update extensions. In **Installed**, review permissions, enable, disable or uninstall extensions, and apply third-party themes and language packs. Enabled panels also appear in the workspace inspector.
 - **[Mobile Access](remote.md)** lets you turn remote access on or off, generate a one-time pairing code and review paired devices. To remove a device, select **Revoke device access** and confirm.
-- **Privacy and security** lets you open the data directory, turn off automatic CLI log reading for new sessions and review extension permissions. **About Stars** includes the version, GitHub releases and a list of dependency licenses.
+- **Privacy and security** lets you turn off automatic CLI log reading for new sessions and review extension permissions. **About Stars** includes the version, GitHub releases and a list of dependency licenses.
 
 Open [General → Interface language](images/languages.png) to choose 简体中文, Français, English, 日本語, 한국어 or Deutsch. Each entry shows a flag and the language’s own name. Search by name or code (such as `fr` or `de`), move with ↑ and ↓, then press Enter to switch or Esc to cancel. **System** picks the first supported language in your system preferences and falls back to English. Changes apply immediately. Sessions keep running, and terminal output, code and drafts stay as written.
 
@@ -297,7 +298,16 @@ Event types include `tool`, `tool_start`, `tool_result`, `approval`, `diff` and 
 
 ### Local data
 
-Stars uses SQLite in WAL mode. The default macOS database is `~/Library/Application Support/dev.Stars.Stars/stars.sqlite3`. Set `STARS_DATA_DIR` before launch to choose another data directory.
+View or open the current folder in **Settings → General → App data directory**. On macOS the default is `~/Library/Application Support/dev.Stars.Stars/`.
+
+1. To change the location, choose an empty, writable folder outside your Git repositories that only you can access and confirm your choice. You can cancel the change here before restarting.
+2. Save your work, quit Stars completely and reopen the desktop app. Stars copies its database, preferences, extension settings, account profiles, bot data, project setup approvals and sandbox data before switching to the new folder. Stars keeps the original folder and won't overwrite existing data at the destination.
+
+New worktrees go under `<data>/worktrees/<repo>-<short-path-hash>/<worktree-name>`. This also applies to worktrees created through the CLI, **Issues & Reviews**, **Orchestration** and **Compare Agents**. The path hash distinguishes repositories with the same name. **Existing worktrees stay in place. Keep their directories intact while you use them.**
+
+Keep `data-location.json` in the default directory. It records the active directory and any pending change. The CLI and daemon use the active directory for the current user. Setting `STARS_DATA_DIR` before launch overrides the location for that process and leaves the saved choice intact. Programs connecting to the same instance need to use the same data directory.
+
+Stars stores its database in `stars.sqlite3` and uses SQLite in WAL mode.
 
 - The database stores projects, environment bindings, pairing-token digests, optional push subscriptions, executable paths, account aliases, session relationships, log paths, preview URLs, notes and aggregate metrics.
 - Stars keeps terminal scrollback in memory and omits ordinary conversation bodies and terminal output from the database. Agent CLIs may keep their own logs.

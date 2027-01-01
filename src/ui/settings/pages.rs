@@ -119,7 +119,7 @@ fn version() -> String {
 }
 
 impl Workspace {
-    fn settings_directory(&self) -> Option<&std::path::Path> {
+    pub(super) fn settings_directory(&self) -> Option<&std::path::Path> {
         self.settings.path.as_deref()?.parent()
     }
 

@@ -225,6 +225,8 @@ impl Workspace {
         if page == Page::General && !hits {
             let failed = self.settings.failure.is_some()
                 || self.extensions.read_only
+                || self.settings.storage.error.is_some()
+                || self.settings.storage.review.is_some()
                 || self.error.is_some();
             header = header
                 .when(
@@ -295,6 +297,8 @@ impl Workspace {
             .child(content);
         let body = if extensions {
             scrollbars::tracked_page_viewport(body, &self.extensions.scroll, cx)
+        } else if page == Page::General && !hits {
+            scrollbars::tracked_page_viewport(body, &self.settings.general_scroll, cx)
         } else {
             scrollbars::page_viewport(body, cx)
         };

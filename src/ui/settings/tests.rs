@@ -854,3 +854,85 @@ fn background_grid_wraps_at_narrow_width_and_presets_are_searchable(cx: &mut Tes
     }
     locale::activate(0, Default::default());
 }
+
+#[gpui::test]
+fn data_directory_change_requires_confirmation_and_supports_undo(cx: &mut TestAppContext) {
+    use crate::store::location::Location;
+    use crate::ui::UiText;
+    let (view, cx, _) = fixture(cx);
+    let base = tempfile::tempdir().unwrap();
+    let dest = tempfile::tempdir().unwrap();
+    let base_path = base.path().canonicalize().unwrap();
+    let next = dest.path().canonicalize().unwrap();
+    cx.simulate_resize(size(px(900.), px(620.)));
+    view.update(cx, |w, _| {
+        w.settings.path = Some(base_path.join("preferences.json"));
+        w.settings.storage.location = Some(Location::load(&base_path).unwrap());
+    });
+    act(&view, cx, open());
+    for lang in 0..locale::LANGUAGES.len() {
+        locale::activate(lang, Default::default());
+        assert!(Page::General.matches(&"应用数据目录".ui_text().to_lowercase()));
+    }
+    locale::activate(0, Default::default());
+    scroll_settings(cx, 3200.);
+    click(cx, "data-copy");
+    assert_eq!(
+        cx.read_from_clipboard().unwrap().text().unwrap(),
+        base_path.to_string_lossy()
+    );
+    assert!(cx.debug_bounds("data-browse").is_some());
+    for (button, save) in [("data-cancel", false), ("data-confirm", true)] {
+        view.update(cx, |w, cx| {
+            w.review_data_directory(next.clone());
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds(button).unwrap().bottom() <= px(620.));
+        assert!(cx.debug_bounds("data-new").is_some());
+        assert!(Location::load(&base_path).unwrap().pending.is_none());
+        click(cx, button);
+        assert_eq!(
+            Location::load(&base_path).unwrap().pending,
+            save.then(|| next.clone())
+        );
+        view.read_with(cx, |w, _| {
+            assert_eq!(w.settings_directory(), Some(base_path.as_path()));
+            assert!(w.settings.storage.review.is_none());
+        });
+    }
+    act(&view, cx, Act::Settings(Action::Open(Page::Privacy)));
+    act(&view, cx, open());
+    scroll_settings(cx, 3200.);
+    assert!(cx.debug_bounds("data-pending").is_some());
+    let pending_height = cx.debug_bounds("settings-content").unwrap().size.height;
+    click(cx, "data-undo");
+    assert!(Location::load(&base_path).unwrap().pending.is_none());
+    view.read_with(cx, |w, _| {
+        let state = &w.settings.storage;
+        assert!(state.error.is_none(), "{:?}", state.error);
+        assert!(state.location.as_ref().unwrap().pending.is_none());
+    });
+    assert!(cx.debug_bounds("settings-content").unwrap().size.height < pending_height);
+}
+
+#[gpui::test]
+fn environment_controlled_data_directory_stays_read_only_at_narrow_width(cx: &mut TestAppContext) {
+    let (view, cx, _) = fixture(cx);
+    cx.simulate_resize(size(px(760.), px(490.)));
+    view.update(cx, |w, _| {
+        let long = std::path::PathBuf::from("应用配置/".repeat(60));
+        w.settings.path = Some(long.join("preferences.json"));
+        w.settings.storage.location = None;
+    });
+    act(&view, cx, open());
+    scroll_settings(cx, 3200.);
+    let panel = cx.debug_bounds("settings-content").unwrap();
+    let path = cx.debug_bounds("data-current").unwrap();
+    let copy = cx.debug_bounds("data-copy").unwrap();
+    assert!(path.left() >= panel.left() && path.right() <= copy.left());
+    assert!(copy.right() <= panel.right());
+    assert!(cx.debug_bounds("data-open").is_some());
+    assert!(cx.debug_bounds("data-browse").is_none());
+    assert!(cx.debug_bounds("data-undo").is_none());
+}

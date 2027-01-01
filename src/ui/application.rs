@@ -36,6 +36,8 @@ fn window_size(available: Size<Pixels>, preference: Option<&str>) -> Size<Pixels
 }
 
 pub(crate) fn run() {
+    // Resolve a pending directory change before even reading restore_recent.
+    let migration = crate::store::location::Location::activate_pending();
     let (tx, events) = if settings::restore_recent() {
         engine::start(initial_project())
     } else {
@@ -67,7 +69,13 @@ pub(crate) fn run() {
                     ..Default::default()
                 },
                 |window, cx| {
-                    let workspace = cx.new(|cx| Workspace::new(tx, events, window, cx));
+                    let workspace = cx.new(|cx| {
+                        let mut workspace = Workspace::new(tx, events, window, cx);
+                        if let Err(err) = migration {
+                            workspace.report_location_error(err);
+                        }
+                        workspace
+                    });
                     cx.new(|cx| background::Desktop::new(workspace, window, cx))
                 },
             )

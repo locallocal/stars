@@ -11,6 +11,7 @@ pub(super) mod notifications;
 pub(super) mod pages;
 mod preferences;
 pub(super) mod shortcuts;
+mod storage;
 #[cfg(test)]
 mod tests;
 mod view;
@@ -69,6 +70,11 @@ impl Page {
                     "界面字体",
                     "终端字体",
                     "字号",
+                    "应用数据目录",
+                    "工作树",
+                    "更改目录",
+                    "打开目录",
+                    "worktree storage folder data directory",
                     "启动与退出",
                     "启动时恢复上次工作区",
                     "有会话运行时，退出前确认",
@@ -211,6 +217,8 @@ pub(super) struct State {
     resetting: bool,
     child: Option<Deck>,
     effects: effects::Slider,
+    storage: storage::State,
+    general_scroll: ScrollHandle,
     pages: pages::State,
     shortcuts: shortcuts::State,
     notifications: notifications::State,
@@ -258,6 +266,8 @@ impl State {
             resetting: false,
             child: None,
             effects: Default::default(),
+            storage: storage::State::new(),
+            general_scroll: ScrollHandle::new(),
             pages: Default::default(),
             shortcuts: Default::default(),
             notifications: Default::default(),
@@ -288,6 +298,7 @@ impl State {
         self.resetting = false;
         self.shortcuts = Default::default();
         self.effects.clear();
+        self.storage.reset_review();
         self.pages = Default::default();
     }
 }
@@ -307,6 +318,7 @@ pub(super) enum Action {
     Size { terminal: bool, delta: i8 },
     Restore,
     ConfirmQuit,
+    Storage(storage::Action),
     More(pages::Action),
     Shortcut(shortcuts::Action),
     Notification(notifications::Action),
@@ -447,6 +459,7 @@ impl Workspace {
             }),
             Restore => self.change_prefs(cx, |p| p.restore = !p.restore),
             ConfirmQuit => self.change_prefs(cx, |p| p.confirm_quit = !p.confirm_quit),
+            Storage(action) => self.storage_action(action, cx),
             More(a) => self.more_action(a, cx),
             Shortcut(a) => self.shortcut_action(a, cx),
             Notification(a) => self.notification_action(a, cx),

@@ -1,5 +1,6 @@
 //! The core owns the session ledger. Orchestration services use independent
 //! WAL connections for their own tables. Terminal output is never persisted.
+pub(crate) mod location;
 mod profiles;
 mod sessions;
 mod usage;
@@ -12,15 +13,7 @@ pub struct Store(pub(crate) Connection);
 
 impl Store {
     pub fn directory() -> Result<PathBuf> {
-        let dir = std::env::var_os("STARS_DATA_DIR")
-            .map(PathBuf::from)
-            .or_else(|| {
-                directories::ProjectDirs::from("dev", "Stars", "Stars")
-                    .map(|d| d.data_local_dir().to_owned())
-            })
-            .context("无法定位应用数据目录")?;
-        std::fs::create_dir_all(&dir)?;
-        Ok(dir.canonicalize()?)
+        location::directory()
     }
     pub fn open() -> Result<Self> {
         Self::init(Connection::open(Self::directory()?.join("stars.sqlite3"))?)

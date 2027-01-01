@@ -167,6 +167,44 @@ fn squash_rejects_stale_previews_and_dirty_base() -> Result<()> {
 }
 
 #[test]
+fn previously_registered_worktrees_remain_reviewable_after_switching_data_roots() -> Result<()> {
+    let f = setup()?;
+    let root = &f.summary.root;
+    let entry = &f.agents[0];
+    let previous = root
+        .with_file_name("previous data")
+        .join(entry.path.strip_prefix(Store::directory()?)?);
+    fs::create_dir_all(previous.parent().unwrap())?;
+    let sibling = root.with_file_name(format!(
+        "demo repo-wt-race-{}-{}",
+        f.summary.id, entry.agent
+    ));
+    let relocate = |entry: &Entry, destination: PathBuf| -> Result<Entry> {
+        crate::projects::run(
+            crate::projects::git(root)
+                .args(["worktree", "move", "--"])
+                .arg(&entry.path)
+                .arg(&destination),
+        )?;
+        Ok(Entry {
+            path: destination,
+            ..entry.clone()
+        })
+    };
+    let historical = relocate(entry, previous)?;
+    assert!(worktree::check_entry(&f.summary, entry).is_err());
+    assert_eq!(
+        worktree::check_entry(&f.summary, &historical)?,
+        f.summary.base
+    );
+    let legacy = relocate(&historical, sibling)?;
+    assert_eq!(worktree::check_entry(&f.summary, &legacy)?, f.summary.base);
+    let unexpected = relocate(&legacy, root.with_file_name("unexpected"))?;
+    assert!(worktree::check_entry(&f.summary, &unexpected).is_err());
+    Ok(())
+}
+
+#[test]
 fn cleanup_skips_active_dirty_ignored_and_keeps_branch() -> Result<()> {
     let f = setup()?;
     let a = &f.agents[0];

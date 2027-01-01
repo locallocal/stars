@@ -12,9 +12,16 @@ impl Workspace {
         let mut page = body().child(section("本地数据"));
         if folder.is_some() {
             page = page.child(
-                setting_row("显示数据目录路径", "仅在此页面显示完整路径。").child(
-                    self.pref_switch("prefs-data-visible", shown, more(Action::ShowPath), cx),
-                ),
+                setting_row(
+                    "显示数据目录路径",
+                    "离开此页后会再次隐藏。可在通用设置中查看和更改目录。",
+                )
+                .child(self.pref_switch(
+                    "prefs-data-visible",
+                    shown,
+                    more(Action::ShowPath),
+                    cx,
+                )),
             );
         }
         let location = col()

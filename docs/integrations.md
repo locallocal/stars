@@ -18,7 +18,7 @@
 
 ```sh
 ./dist/Stars.app/Contents/MacOS/Stars "$PWD"
-# 另一个终端，在与桌面端相同的 STARS_DATA_DIR 下
+# 在另一个终端执行。若桌面端设置了 STARS_DATA_DIR，此处使用相同的值。
 stars issues github
 stars issues linear
 stars issues jira

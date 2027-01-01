@@ -156,7 +156,7 @@ impl Workspace {
             Dialog::Create => {
                 body = body
                     .child(paragraph(
-                        "从当前 HEAD 创建独立目录，未提交的修改保留在原工作区。",
+                        "从当前 HEAD 在应用数据目录的 worktrees 下创建独立工作树，未提交的修改保留在原工作区。",
                     ))
                     .child(self.single_field("名称，例如 auth-refactor", cx))
                     .child(label(

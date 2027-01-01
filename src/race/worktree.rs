@@ -7,7 +7,7 @@ use crate::{
     agents::is_agent,
     engine::{Command, Sender},
     jobs::{Launch, Owner},
-    projects::{create_worktree_at, git, run},
+    projects::{create_worktree_at, git, matches_worktree_path, run},
     redaction::redact,
 };
 use anyhow::{Context, Result, ensure};
@@ -49,12 +49,13 @@ pub(super) fn check_entry(s: &Summary, e: &Entry) -> Result<String> {
     ensure!(e.has_worktree(), "工作树不可用");
     verify_root(&s.root)?;
     verify_root(&e.path)?;
+    let slug = format!("race-{}-{}", s.id, e.agent);
     ensure!(
         e.path != s.root
-            && e.path.parent() == s.root.parent()
+            && matches_worktree_path(&s.root, &slug, &e.path)?
             && common(&s.root)? == common(&e.path)?
             && branch(&e.path)? == e.branch
-            && e.branch == format!("wt/race-{}-{}", s.id, e.agent),
+            && e.branch == format!("wt/{slug}"),
         "工作树或 Agent 分支已变化，请手动检查"
     );
     let id = head(&e.path)?;

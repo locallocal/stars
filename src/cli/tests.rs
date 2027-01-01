@@ -140,8 +140,9 @@ read -r stop
         .unwrap();
     assert!(config(&["trust", "bad"]).is_err());
     config(&["trust", digest])?;
-    let first = call(&["worktree", "create", "--name", "trusted"])?;
-    assert!(PathBuf::from(first).join("prepared").exists());
+    let first = PathBuf::from(call(&["worktree", "create", "--name", "trusted"])?);
+    assert!(first.starts_with(cwd.parent().unwrap().join("data/worktrees")));
+    assert!(first.join("prepared").exists());
     fs::write(cwd.join("stars.yaml"), format!("# changed\n{recipe}"))?;
     let second = call(&["worktree", "create", "--name", "changed"])?;
     assert!(!PathBuf::from(second).join("prepared").exists());
