@@ -376,6 +376,24 @@ Running	En cours	Running	実行中	실행 중	Aktiv
 复制报告	Copier le rapport	Copy report	レポートをコピー	보고서 복사	Bericht kopieren
 已复制	Copié	Copied	コピー済み	복사됨	Kopiert
 当前快照	Instantané actuel	Snapshot	スナップショット	스냅샷	Momentaufnahme
+实时	En direct	Live	リアルタイム	실시간	Live
+内存	Mémoire	Memory	メモリ	메모리	Speicher
+网络	Réseau	Network	ネットワーク	네트워크	Netzwerk
+系统盘	Disque système	System disk	システムディスク	시스템 디스크	Systemlaufwerk
+下载	Réception	Download	受信	수신	Download
+上传	Envoi	Upload	送信	송신	Upload
+读取	Lecture	Read	読込	읽기	Lesen
+写入	Écriture	Write	書込	쓰기	Schreiben
+已用	Utilisé	Used	使用中	사용 중	Belegt
+平均	Moy.	Avg	平均	평균	Ø
+峰值	Pic	Peak	ピーク	최대	Spitze
+1 分钟	1 min	1 min	1 分	1분	1 Min.
+5 分钟	5 min	5 min	5 分	5분	5 Min.
+{0} 秒前	Il y a {0} s	{0} s ago	{0} 秒前	{0}초 전	Vor {0} s
+暂无数据	Aucune donnée	No data	データなし	데이터 없음	Keine Daten
+网络统计包含非回环接口的收发流量。	Les débits reçus et envoyés cumulent toutes les interfaces hors boucle locale.	Download and upload rates include all interfaces except loopback.	ループバックを除く全インターフェースの送受信量を集計します。	루프백을 제외한 모든 인터페이스의 송수신량을 합산합니다.	Die Übertragungsraten umfassen alle Schnittstellen außer Loopback.
+显示系统盘的读写速率和已用容量。	Affiche les débits de lecture et d’écriture et l’espace utilisé sur le disque système.	Shows read and write speeds and space used on the system disk.	システムディスクの読み書き速度と使用容量を表示します。	시스템 디스크의 읽기 및 쓰기 속도와 사용 중인 용량을 표시합니다.	Zeigt Lese- und Schreibraten sowie den belegten Speicherplatz auf dem Systemlaufwerk.
+图表显示本机实时数据，不受用量筛选条件影响。	Les graphiques affichent les données locales en direct, quels que soient les filtres d’utilisation.	Usage filters do not affect these live charts for your computer.	使用量フィルターに関係なく、この端末のリアルタイムデータを表示します。	사용량 필터와 관계없이 이 기기의 실시간 데이터를 표시합니다.	Die Diagramme zeigen lokale Echtzeitdaten unabhängig von den Nutzungsfiltern.
 账号配额与限额	Quotas et limites du compte	Account quotas	アカウント上限	계정 할당량	Kontolimits
 接近上限	Limite proche	Near limit	上限間近	한도 임박	Fast am Limit
 缓存写	Écriture en cache	Cache write	書込	캐시 쓰기	Cache-Schreiben
@@ -842,7 +860,7 @@ Token 数	Jetons	Tokens	トークン	토큰	Token
 缓存命中 {0}	Taux de succès du cache {0}	Cache hit rate {0}	キャッシュヒット率 {0}	캐시 적중률 {0}	Cache-Trefferrate {0}
 输入 {0}   输出 {1}   读 {2}   写 {3}	Entrée {0}   Sortie {1}   Lecture {2}   Écriture {3}	Input {0}   Output {1}   Read {2}   Write {3}	入力 {0}   出力 {1}   読み取り {2}   書き込み {3}	입력 {0}   출력 {1}   읽기 {2}   쓰기 {3}	Eingabe {0}   Ausgabe {1}   Lesen {2}   Schreiben {3}
 * 费用仅含已上报部分 · 点选日期查看模型明细	* Seuls les coûts déclarés sont inclus. Sélectionnez une date pour voir le détail par modèle.	* Only reported costs are included. Select a date for model details.	* 報告済みの費用のみ集計。日付を選ぶとモデル別の内訳が表示されます。	* 보고된 비용만 포함됩니다. 날짜를 선택하면 모델별 내역이 표시됩니다.	* Nur gemeldete Kosten. Wähle ein Datum für die Aufschlüsselung nach Modell.
-点选柱条或上方热力图，查看当日模型明细	Sélectionnez une barre ou un jour sur la carte pour voir la consommation par modèle.	Select a bar or a day on the heatmap to see usage by model.	棒グラフまたは上のヒートマップで日付を選ぶと、モデル別の内訳が表示されます。	막대나 위 히트맵에서 날짜를 선택해 모델별 내역을 확인하세요.	Wähle einen Balken oder einen Tag auf der Heatmap für die Nutzung nach Modell.
+点选柱条或热力图，查看当日模型明细	Sélectionnez une barre ou un jour sur la carte pour voir la consommation par modèle.	Select a bar or a day on the heatmap to see usage by model.	棒グラフまたはヒートマップで日付を選ぶと、モデル別の内訳が表示されます。	막대나 히트맵에서 날짜를 선택해 모델별 내역을 확인하세요.	Wähle einen Balken oder einen Tag auf der Heatmap für die Nutzung nach Modell.
 {0}  ·  模型明细	{0}  ·  Détail par modèle	{0}  ·  Usage by model	{0}  ·  モデル別の内訳	{0}  ·  모델별 내역	{0}  ·  Nutzung nach Modell
 {0} 次会话 · {1} Token	Sessions {0} · Jetons {1}	Sessions {0} · Tokens {1}	セッション {0} 件 · {1} トークン	세션 {0}개 · 토큰 {1}개	Sitzungen {0} · Token {1}
 ✦ Stars · 年度票根\n{0} – {1}\n活跃 {2} 天 · {3} 次会话 · {4} 个 Agent\n{5} Token · 输入 {6} · 输出 {7} · 缓存读 {8} / 写 {9}\n缓存命中 {10} · 已上报费用 {11}\n每个 Agent，各在其位。	✦ Stars · Bilan annuel\n{0} – {1}\nJours actifs {2} · Sessions {3} · Agents {4}\nJetons {5} · Entrée {6} · Sortie {7} · Cache en lecture {8} / en écriture {9}\nTaux de succès du cache {10} · Coût déclaré {11}\nChaque agent à sa place.	✦ Stars · Year in review\n{0} – {1}\nActive days {2} · Sessions {3} · Agents {4}\nTokens {5} · Input {6} · Output {7} · Cache reads {8} / writes {9}\nCache hit rate {10} · Reported cost {11}\nEvery agent in orbit.	✦ Stars · 年間まとめ\n{0} – {1}\nアクティブ日数 {2} 日 · セッション {3} 件 · エージェント {4} 件\n{5} トークン · 入力 {6} · 出力 {7} · キャッシュ読み取り {8} / 書き込み {9}\nキャッシュヒット率 {10} · 報告済み費用 {11}\nエージェントを一つに。	✦ Stars · 연간 요약\n{0} – {1}\n활동일 {2}일 · 세션 {3}개 · 에이전트 {4}개\n토큰 {5}개 · 입력 {6} · 출력 {7} · 캐시 읽기 {8} / 쓰기 {9}\n캐시 적중률 {10} · 보고된 비용 {11}\n모든 에이전트를 한곳에.	✦ Stars · Jahresrückblick\n{0} – {1}\nAktive Tage {2} · Sitzungen {3} · Agenten {4}\nToken {5} · Eingabe {6} · Ausgabe {7} · Cache-Lesen {8} / Schreiben {9}\nCache-Trefferrate {10} · Erfasste Kosten {11}\nAlle Agenten im Blick.

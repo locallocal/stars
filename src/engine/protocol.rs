@@ -105,7 +105,8 @@ pub(crate) enum Update {
     Metrics(i64, Metrics),
     Exited(i64, u32),
     Guard(Option<i64>, Vec<u16>, bool),
-    Health(f32, f64),
+    #[cfg(feature = "desktop")]
+    Health(super::HealthSample),
     Error(String),
     Unavailable(String),
     Quit,

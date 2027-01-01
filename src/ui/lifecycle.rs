@@ -133,7 +133,7 @@ impl Workspace {
             error: None,
             busy: false,
             checking: false,
-            health: vec![],
+            health: Default::default(),
         };
         this.init_settings(cx);
         this.refresh_motion_preference(cx);

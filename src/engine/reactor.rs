@@ -30,7 +30,6 @@ impl Core {
     }
 
     pub(super) fn run(&mut self, rx: Receiver<Command>) {
-        let mut system = sysinfo::System::new();
         let mut tick = Instant::now();
         let mut draw = tick;
         while !self.ui.is_closed() {
@@ -52,7 +51,7 @@ impl Core {
                 draw = Instant::now() + DRAW_INTERVAL;
             }
             if Instant::now() >= tick {
-                if let Err(e) = self.poll(&mut system) {
+                if let Err(e) = self.poll() {
                     self.error(e.to_string());
                 }
                 tick = Instant::now() + POLL_INTERVAL;
@@ -60,13 +59,11 @@ impl Core {
         }
     }
 
-    fn poll(&mut self, system: &mut sysinfo::System) -> Result<()> {
-        system.refresh_cpu_usage();
-        system.refresh_memory();
-        self.send(Update::Health(
-            system.global_cpu_usage(),
-            system.used_memory() as f64 / 1_073_741_824.,
-        ));
+    fn poll(&mut self) -> Result<()> {
+        #[cfg(feature = "desktop")]
+        if let Some(health) = &self.health {
+            let _ = health.try_send(());
+        }
         self.mobile.tick(&self.db)?;
         let mut changed = false;
         for (&id, live) in &mut self.live {

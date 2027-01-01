@@ -159,7 +159,7 @@ struct Workspace {
     error: Option<String>,
     busy: bool,
     checking: bool,
-    health: Vec<(f32, f64)>,
+    health: Rc<std::collections::VecDeque<engine::HealthSample>>,
 }
 #[cfg(test)]
 mod tests;

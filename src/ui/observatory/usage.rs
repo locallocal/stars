@@ -1,11 +1,9 @@
 use super::*;
 
-const INPUT: u32 = 0x637d9e;
-
-fn swatch(color: u32, title: &'static str) -> Div {
+fn swatch(color: Rgba, title: &'static str) -> Div {
     row()
         .gap(px(5.))
-        .child(div().size(px(7.)).rounded(px(2.)).bg(rgb(color)))
+        .child(div().size(px(8.)).rounded(px(2.)).bg(color).flex_none())
         .child(label(title, SUB, Role::Caption))
 }
 
@@ -17,6 +15,7 @@ struct ChartRange {
     left: NaiveDate,
     right: NaiveDate,
     peak: f64,
+    colors: [Rgba; 3],
 }
 
 impl ChartRange {
@@ -28,11 +27,41 @@ impl ChartRange {
             left,
             right,
             peak: r.peak(left, right, state.metric),
+            colors: match state.metric {
+                Metric::Tokens => palette::tokens(),
+                Metric::Sessions => [palette::accent(BLUE); 3],
+                Metric::Cost => [palette::accent(GREEN); 3],
+            },
         }
     }
 
     fn days(&self) -> i64 {
         (self.right - self.left).num_days() + 1
+    }
+}
+
+// Both charts use the same lazy tooltip. No date formatting or localization
+// runs for the hundreds of cells that never receive a pointer event.
+pub(super) fn day_hint(
+    day: NaiveDate,
+    stats: Option<&Stats>,
+    metric: Metric,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + use<> {
+    let sessions = stats.map_or(0, Stats::sessions);
+    let tokens = stats.map_or(0, Stats::tokens);
+    let cost = stats.and_then(|s| s.usd);
+    let partial = stats.is_some_and(|s| s.missing_cost);
+    move |window, cx| {
+        let amount = match metric {
+            Metric::Sessions => tr!("{0} 次会话", sessions),
+            Metric::Tokens if sessions > 0 && tokens == 0 => "未上报".ui_text().to_string(),
+            Metric::Tokens => tr!("{0} Token", tokens),
+            Metric::Cost => cost.map_or_else(
+                || "费用未上报".ui_text().to_string(),
+                |v| format!("${v:.4}{}", if partial { "*" } else { "" }),
+            ),
+        };
+        layout::hint(format!("{}  ·  {amount}", display_date(day)).into(), None)(window, cx)
     }
 }
 
@@ -48,15 +77,16 @@ fn usage_summary(s: &Stats, metric: Metric) -> Div {
         .child(label(total, MAIN, Role::Metric))
         .child(grow())
         .child(
-            label(tr!("缓存命中 {0}", s.hit()), GREEN, Role::Badge)
+            label(tr!("缓存命中 {0}", s.hit()), MAIN, Role::Badge)
+                .text_color(palette::accent(GREEN))
                 .px(px(8.))
                 .py(px(3.))
                 .rounded(px(5.))
-                .bg(rgb(0x112e2b)),
+                .bg(palette::tint(GREEN, 10)),
         )
 }
 
-fn usage_bar(d: Option<&Stats>, metric: Metric, peak: f64) -> Div {
+fn usage_bar(d: Option<&Stats>, metric: Metric, dates: &ChartRange) -> Div {
     let mut bar = col()
         .justify_end()
         .h(px(113.))
@@ -65,24 +95,19 @@ fn usage_bar(d: Option<&Stats>, metric: Metric, peak: f64) -> Div {
         .rounded_t(px(3.))
         .overflow_hidden();
     if let Some(v) = d
-        && peak > 0.
+        && dates.peak > 0.
     {
-        let parts = match metric {
-            Metric::Cost => vec![(v.metric(metric), GREEN)],
-            Metric::Sessions => vec![(v.metric(metric), BLUE)],
-            Metric::Tokens => vec![
-                ((v.read + v.write) as f64, BLUE),
-                (v.output as f64, GOLD),
-                (v.input as f64, INPUT),
-            ],
+        let amounts = match metric {
+            Metric::Tokens => [v.input as f64, v.output as f64, (v.read + v.write) as f64],
+            Metric::Cost | Metric::Sessions => [v.metric(metric), 0., 0.],
         };
-        for (amount, color) in parts {
+        for (amount, color) in amounts.into_iter().zip(dates.colors).rev() {
             if amount > 0. {
                 bar = bar.child(
                     div()
-                        .h(px((112. * amount / peak).max(1.) as f32))
+                        .h(px((112. * amount / dates.peak).max(1.) as f32))
                         .w_full()
-                        .bg(rgb(color)),
+                        .bg(color),
                 );
             }
         }
@@ -92,17 +117,16 @@ fn usage_bar(d: Option<&Stats>, metric: Metric, peak: f64) -> Div {
 
 impl Workspace {
     fn usage_title(&self, cx: &Cx) -> Div {
-        let mut head = row()
-            .gap(px(3.))
-            .child(deck_title("每日用量"))
-            .child(grow());
+        let mut tabs = row().gap(px(3.)).flex_wrap();
         for (k, metric) in Metric::ALL.into_iter().enumerate() {
             let on = self.obs.metric == metric;
-            head = head.child(
-                self.button(("obs-metric", k), Act::Obs(Action::Metric(metric)), cx)
+            tabs = tabs.child(
+                self.plain_button(("obs-metric", k), Act::Obs(Action::Metric(metric)), cx)
                     .h(Role::Body.line_height() + px(6.))
                     .px(px(8.))
-                    .when(on, |d| d.bg(rgb(0x293347)))
+                    .when(on, |d| d.bg(palette::tint(BLUE, 16)))
+                    .hover(|d| d.bg(palette::tint(BLUE, 10)))
+                    .active(|d| d.bg(palette::tint(BLUE, 20)))
                     .child(label(
                         metric.title(),
                         if on { MAIN } else { SUB },
@@ -110,7 +134,12 @@ impl Workspace {
                     )),
             );
         }
-        head
+        row()
+            .gap(px(6.))
+            .flex_wrap()
+            .justify_between()
+            .child(deck_title("每日用量"))
+            .child(tabs)
     }
 
     fn usage_range(&self, r: &Report, dates: &ChartRange, cx: &Cx) -> Div {
@@ -128,17 +157,13 @@ impl Workspace {
         }
         nav = nav.child(grow());
         if self.obs.metric == Metric::Tokens {
-            nav = nav
-                .child(swatch(INPUT, "输入"))
-                .child(swatch(GOLD, "输出"))
-                .child(swatch(BLUE, "缓存读写"));
+            for (color, title) in dates.colors.into_iter().zip(["输入", "输出", "缓存读写"])
+            {
+                nav = nav.child(swatch(color, title));
+            }
         } else {
             nav = nav.child(swatch(
-                if self.obs.metric == Metric::Cost {
-                    GREEN
-                } else {
-                    BLUE
-                },
+                dates.colors[0],
                 if self.obs.metric == Metric::Cost {
                     "已上报费用"
                 } else {
@@ -154,7 +179,7 @@ impl Workspace {
         let day = dates.left + TimeDelta::days(i);
         let d = r.days.get(&day);
         let active = self.obs.day == Some(day);
-        let bar = usage_bar(d, self.obs.metric, dates.peak);
+        let bar = usage_bar(d, self.obs.metric, dates);
         let tick = if days <= 8 {
             short_date(day)
         } else if (i + 1) % 5 == 0 || i == 0 {
@@ -162,7 +187,8 @@ impl Workspace {
         } else {
             String::new()
         };
-        self.button(("usage-day", i as usize), Act::Obs(Action::Day(day)), cx)
+        self.plain_button(("usage-day", i as usize), Act::Obs(Action::Day(day)), cx)
+            .tooltip(day_hint(day, d, self.obs.metric))
             .h(px(116.) + Role::Key.line_height())
             .flex_col()
             .justify_end()
@@ -171,10 +197,13 @@ impl Workspace {
             .flex_1()
             .gap(px(3.))
             .rounded(px(4.))
-            .when(active, |d| d.bg(rgb(0x2d354a)))
+            .when(active, |d| d.bg(palette::tint(GOLD, 15)))
+            .hover(|d| d.bg(palette::tint(GOLD, 10)))
+            .active(|d| d.bg(palette::tint(GOLD, 20)))
             .child(bar)
             .child(
-                label(tick, if active { GOLD } else { MUTED }, Role::Key)
+                label(tick, MAIN, Role::Key)
+                    .text_color(palette::accent(if active { GOLD } else { MUTED }))
                     .h(Role::Key.line_height())
                     .flex_none(),
             )
@@ -232,12 +261,16 @@ impl Workspace {
             for i in (0..=4).rev() {
                 let value = peak * i as f64 / 4.;
                 let tick = match self.obs.metric {
+                    Metric::Cost if peak < 0.04 => format!("${value:.4}"),
                     Metric::Cost => format!("${value:.2}"),
-                    Metric::Sessions if value.fract() > 0. => String::new(),
+                    Metric::Sessions | Metric::Tokens if peak < 4. && value.fract() > 0. => {
+                        String::new()
+                    }
                     _ => number(value.round() as u64),
                 };
                 axis = axis.child(
-                    label(tick, MUTED, Role::Key)
+                    label(tick, MAIN, Role::Key)
+                        .text_color(palette::accent(MUTED))
                         .h(Role::Key.line_height())
                         .text_right(),
                 );
@@ -282,7 +315,7 @@ impl Workspace {
                     if s.missing_cost && s.usd.is_some() {
                         "* 费用仅含已上报部分 · 点选日期查看模型明细"
                     } else {
-                        "点选柱条或上方热力图，查看当日模型明细"
+                        "点选柱条或热力图，查看当日模型明细"
                     },
                     MUTED,
                     Role::Caption,

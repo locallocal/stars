@@ -165,7 +165,7 @@ fn telemetry_reserves_numbers_and_scales_cards_without_overlap(cx: &mut TestAppC
             }),
             ..Default::default()
         }];
-        w.buckets = vec![
+        w.replace_buckets(vec![
             Bucket {
                 run: 42,
                 day: today.to_string(),
@@ -182,7 +182,7 @@ fn telemetry_reserves_numbers_and_scales_cards_without_overlap(cx: &mut TestAppC
                 agent: "kimi".into(),
                 ..Default::default()
             },
-        ];
+        ]);
         w.obs.day = Some(today);
         cx.notify();
     });
@@ -196,7 +196,7 @@ fn telemetry_reserves_numbers_and_scales_cards_without_overlap(cx: &mut TestAppC
         cx.simulate_resize(size(px(width), px(1300.)));
         view.update(cx, |w, cx| {
             w.library.items[0].metrics = Default::default();
-            w.health.clear();
+            w.health = Default::default();
             w.change_prefs(cx, |p| p.ui_size = font);
         });
         cx.run_until_parked();
@@ -226,7 +226,16 @@ fn telemetry_reserves_numbers_and_scales_cards_without_overlap(cx: &mut TestAppC
             metrics.tps = Some(1024.8);
             metrics.cost_usd = Some(12345.67);
             metrics.tokens = 998_750_000;
-            w.health = vec![(99., 255.5)];
+            w.health = std::rc::Rc::new(
+                [crate::engine::HealthSample {
+                    cpu: 99.,
+                    memory_gb: 255.5,
+                    total_memory_gb: 256.,
+                    at: Some(std::time::Instant::now()),
+                    ..Default::default()
+                }]
+                .into(),
+            );
             cx.notify();
         });
         cx.run_until_parked();

@@ -118,6 +118,11 @@ impl AssetSource for Assets {
             "reload" => "M21 10A9 9 0 1 0 19 18M21 4V10H15",
             "clock" => "M12 3A9 9 0 1 1 11.99 3M12 7V12L16 14",
             "activity" => "M2 12H7L10 4L14 20L17 12H22",
+            "memory" => {
+                "M2 5H22V17H2ZM5 9H8V13H5ZM11 9H14V13H11ZM17 9H19V13H17ZM5 17V20M9 17V20M13 17V20M17 17V20"
+            }
+            "network" => "M7 3V20M3 16L7 20L11 16M17 21V4M13 8L17 4L21 8",
+            "disk" => "M2 14L5 5H19L22 14V18Q22 20 20 20H4Q2 20 2 18ZM2 14H22M6 17H6.3M10 17H10.3",
             "cpu" => {
                 "M5 5H19V19H5ZM9 9H15V15H9ZM9 2V5M15 2V5M9 19V22M15 19V22M2 9H5M2 15H5M19 9H22M19 15H22"
             }
@@ -150,6 +155,9 @@ mod tests {
             "host-devices",
             "host-link",
             "host-rack",
+            "network",
+            "memory",
+            "disk",
             "sparkle",
             "cloud",
             "docker",

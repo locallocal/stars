@@ -4,6 +4,8 @@ mod access;
 mod catalog;
 mod cli;
 mod delivery;
+#[cfg(feature = "desktop")]
+mod health;
 mod lifecycle;
 mod project;
 mod protocol;
@@ -34,6 +36,8 @@ use crate::{
     vt::Vt,
 };
 use anyhow::Result;
+#[cfg(feature = "desktop")]
+pub(crate) use health::HealthSample;
 pub(crate) use protocol::{Command, Sender, Update};
 #[cfg(unix)]
 use std::sync::Arc;
@@ -88,6 +92,8 @@ struct Core {
     run_host: crate::preview::Host,
     host_root: Option<PathBuf>,
     quota_refresh: Instant,
+    #[cfg(feature = "desktop")]
+    health: Option<mpsc::SyncSender<()>>,
 }
 
 /// Owned by the engine until the corresponding PTY exits or is closed.
@@ -138,6 +144,8 @@ impl Core {
             mobile: remote::Server::new(mode, tx.clone(), ui.clone(), &db)?,
             services: Services::start(tx.clone(), ui.clone()),
             jobs: project::scanner(tx.clone(), ui.clone()),
+            #[cfg(feature = "desktop")]
+            health: (!mode.headless()).then(|| health::start(ui.clone())),
             server,
             db,
             ui,

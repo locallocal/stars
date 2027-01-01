@@ -21,7 +21,7 @@ Run Codex, Claude Code and your shell in one window. Give each agent its own Git
 
 ![Stars showing a Codex conversation, a shipping calculation fix and the checkout project’s files](docs/images/workspace.png)
 
-*The screenshots use a sample checkout project and simulated usage data.*
+*The screenshots use a sample checkout project with simulated agent usage and system metrics.*
 
 ## Quick start
 
@@ -53,11 +53,12 @@ Stars has [presets for ten CLIs](docs/workspace.en.md#connect-a-cli). Each CLI h
 | Find a session or file | Press **⌘K** and type a name. Press **⌘.** to cycle through live sessions. |
 | Give the terminal more room | Use the bottom sidebar button to keep only icons. Press `⌘\` for [immersive mode](docs/workspace.en.md#switch-sidebar-modes) and hover over a colored strip to switch sessions. |
 | Check usage | Press **⌘⇧O** to open Observatory. Filter by project, agent, account or model. Costs appear when the CLI reports them. |
+| Monitor local resources | In Observatory, select the last 1 or 5 minutes. Hover over a chart to compare CPU, memory, network traffic and system disk activity at the same moment. |
 
 <details>
-<summary>View Observatory with a year of activity and seven days of token usage</summary>
+<summary>View live resource charts and agent usage in Observatory</summary>
 
-![Observatory showing an activity heatmap, daily token usage and account quotas](docs/images/observatory.png)
+![Observatory showing local resource charts, daily token usage, account quotas and a yearly activity heatmap](docs/images/observatory.png)
 
 </details>
 

@@ -21,7 +21,7 @@ impl Workspace {
                 self.profile = id;
             }
             Update::Limits(l) => self.limits = l,
-            Update::Buckets(b) => self.buckets = b,
+            Update::Buckets(b) => self.replace_buckets(b),
             Update::Notes(root, notes) => {
                 if self.root() == Some(root) {
                     self.inspector.notes = notes;
@@ -103,7 +103,7 @@ impl Workspace {
                 self.sync_children(cx);
             }
             Update::Guard(target, ports, unknown) => self.close_checked(target, ports, unknown),
-            Update::Health(cpu, mem) => self.track_health(cpu, mem),
+            Update::Health(sample) => self.track_health(sample),
             Update::Unavailable(e) => {
                 self.disconnected = true;
                 if self.bot_editor_locked() {
@@ -252,14 +252,11 @@ impl Workspace {
         self.library.frames.insert(id, f);
     }
 
-    fn track_health(&mut self, cpu: f32, mem: f64) {
+    fn track_health(&mut self, sample: engine::HealthSample) {
         if self.obs.visible && self.last_report.elapsed().as_secs() >= 4 {
             self.last_report = std::time::Instant::now();
             self.send(Cmd::Dashboard);
         }
-        if self.health.len() >= 24 {
-            self.health.remove(0);
-        }
-        self.health.push((cpu, mem));
+        observatory::record_sample(Rc::make_mut(&mut self.health), sample);
     }
 }
