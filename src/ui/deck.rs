@@ -224,7 +224,8 @@ impl Workspace {
     pub(super) fn run_surface(&self, _cx: &Cx) -> AnyElement {
         let tx = self.tx.clone();
         let last = self.run_bounds.clone();
-        let show = self.dialog.active.is_none();
+        // Native WebKit surfaces sit above GPUI overlays.
+        let show = self.dialog.active.is_none() && self.dropdown.is_none();
         let live = self.run_preview.is_some();
         col()
             .flex_1()

@@ -64,6 +64,7 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Cx) -> impl IntoElement {
         self.caret.begin_frame();
         self.layout.motion.begin_frame();
+        self.dismiss_stale_dropdown();
         let b = window.bounds();
         let bounds =
             [b.origin.x, b.origin.y, b.size.width, b.size.height].map(|n| f32::from(n) as f64);
@@ -184,6 +185,7 @@ impl Render for Workspace {
                     .as_ref()
                     .map(|d| self.modal(d, viewport, cx)),
             )
+            .children(self.dropdown_layer(viewport, cx))
             .children(self.error.as_ref().map(|err| {
                 self.button("error", Act::Acknowledge, cx)
                     .absolute()
@@ -216,6 +218,7 @@ impl Render for Workspace {
 impl Workspace {
     fn can_peek(&self) -> bool {
         self.layout.immersive()
+            && self.dropdown.is_none()
             && !self.layout.sliding()
             && self.deck != Some(Deck::Settings)
             && self.dialog.active.is_none()

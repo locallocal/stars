@@ -10,7 +10,7 @@ pub(super) fn chart(
     has_data: bool,
     cx: &Cx,
 ) -> Stateful<Div> {
-    const HEIGHT: f32 = 48.;
+    let height = px(88.) + Role::Number.line_height();
     let bounds = Rc::new(Cell::new(Bounds::default()));
     let area = bounds.clone();
     let range = timeline.clone();
@@ -20,7 +20,7 @@ pub(super) fn chart(
         .id(("monitor-plot", kind as usize))
         .debug_selector(move || format!("plot-{key}"))
         .w_full()
-        .h(px(HEIGHT))
+        .h(height)
         .flex()
         .flex_col()
         .relative()
@@ -55,10 +55,11 @@ pub(super) fn chart(
                         b.origin + point(px(3.), px(4.)),
                         b.size - size(px(6.), px(8.)),
                     );
-                    for y in [plot.top(), plot.center().y, plot.bottom()] {
+                    for step in 0..=4 {
+                        let y = plot.top() + plot.size.height * (step as f32 / 4.);
                         win.paint_quad(fill(
                             Bounds::new(point(plot.left(), y), size(plot.size.width, px(1.))),
-                            rgb(BORDER),
+                            Hsla::from(rgb(BORDER)).opacity(if step % 2 == 0 { 1. } else { 0.55 }),
                         ));
                     }
                     if let Some(at) = painted.selected.and_then(|i| painted.history[i].at) {
@@ -113,7 +114,7 @@ pub(super) fn chart(
                 },
             )
             .w_full()
-            .h(px(HEIGHT))
+            .h(height)
             .flex_none(),
         )
         .when(!has_data, |d| {
@@ -149,7 +150,7 @@ fn segment(win: &mut Window, points: &[Point<Pixels>], bottom: Pixels, ink: Rgba
         disc(win, start, 1.5, ink);
         return;
     }
-    let mut line = PathBuilder::stroke(px(1.6));
+    let mut line = PathBuilder::stroke(px(1.8));
     let mut area = PathBuilder::fill();
     line.move_to(start);
     area.move_to(point(start.x, bottom));
@@ -161,7 +162,15 @@ fn segment(win: &mut Window, points: &[Point<Pixels>], bottom: Pixels, ink: Rgba
     area.line_to(point(end.x, bottom));
     area.close();
     if let Ok(path) = area.build() {
-        win.paint_path(path, Hsla::from(ink).opacity(0.10));
+        let color = Hsla::from(ink);
+        win.paint_path(
+            path,
+            linear_gradient(
+                180.,
+                linear_color_stop(color.opacity(0.19), 0.),
+                linear_color_stop(color.opacity(0.025), 1.),
+            ),
+        );
     }
     if let Ok(path) = line.build() {
         win.paint_path(path, ink);

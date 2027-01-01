@@ -202,6 +202,40 @@ fn changes(recv: &std::sync::mpsc::Receiver<Cmd>) -> Vec<Change> {
 }
 
 #[gpui::test]
+fn project_popup_stays_inside_a_short_window_and_protects_the_draft(cx: &mut TestAppContext) {
+    let (view, cx, _) = fixture(cx);
+    cx.simulate_resize(size(px(800.), px(480.)));
+    view.update(cx, |w, cx| {
+        w.change_prefs(cx, |p| p.ui_size = 19);
+        w.roots
+            .extend((0..50).map(|i| std::path::PathBuf::from(format!("/repo/{i}"))));
+    });
+    act(&view, cx, Act::Bots(Action::Home));
+    click(cx, "bots-add");
+    cx.simulate_input("Draft");
+    let trigger = cx.debug_bounds("bot-project").unwrap();
+    let agent = cx.debug_bounds("bot-agent-claude").unwrap();
+    click(cx, "bot-project");
+    let panel = cx.debug_bounds("dropdown-panel").unwrap();
+    assert!(
+        panel.top() >= px(9.) && panel.bottom() < trigger.top(),
+        "{panel:?} / {trigger:?}"
+    );
+    assert_eq!(agent, cx.debug_bounds("bot-agent-claude").unwrap());
+    cx.simulate_keystrokes("down backspace");
+    cx.simulate_input("x");
+    assert!(view.read_with(cx, |w, _| w.dropdown.is_some()
+        && w.dialog.form.text == "Draft"));
+    cx.simulate_keystrokes("escape");
+    assert!(view.read_with(cx, |w, _| w.bot_editor_open() && w.dropdown.is_none()));
+    click(cx, "bot-account");
+    assert_eq!(agent, cx.debug_bounds("bot-agent-claude").unwrap());
+    cx.simulate_keystrokes("escape");
+    cx.simulate_input("2");
+    assert!(view.read_with(cx, |w, _| w.dialog.form.text == "Draft2"));
+}
+
+#[gpui::test]
 fn create_from_empty_state_preserves_choices_on_retry_and_never_dispatches(
     cx: &mut TestAppContext,
 ) {

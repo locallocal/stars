@@ -115,7 +115,6 @@ impl Workspace {
             SurfaceTarget(id) => self.select_run_preview(id, false),
             SurfaceAddress(id) => self.select_run_preview(id, true),
             SurfaceClose => self.close_run_preview(),
-            ToggleList => self.runs.history = !self.runs.history,
             Annotate(mark) => {
                 let title = tr!(
                     "发送批注给 {0} · {1} 行 {2}",
@@ -128,7 +127,6 @@ impl Workspace {
             Select(id) => self.runs.select(id),
             New => {
                 self.runs.editing = true;
-                self.runs.history = false;
                 self.runs.full = None;
             }
             Browse => self.runs.editing = false,

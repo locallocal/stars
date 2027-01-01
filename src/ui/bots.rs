@@ -4,7 +4,7 @@ use super::*;
 use crate::bots::{Bot, Change, Data, Document, Event, Plan, Record, Request, schedule};
 use crate::extensions::themes::{self, NAV_ACCENT};
 use deck::button_height;
-pub(super) use editor::Edit;
+pub(super) use editor::{Edit, Picker};
 use templates::{TEMPLATES, Template};
 
 mod automation;

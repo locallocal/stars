@@ -169,8 +169,8 @@ impl Channel {
         match self {
             Self::Cpu => ("cpu", "CPU", GREEN),
             Self::Memory => ("memory", "内存", BLUE),
-            Self::Network => ("network", "网络", BLUE),
-            Self::Disk => ("disk", "系统盘", GOLD),
+            Self::Network => ("network", "网络", GOLD),
+            Self::Disk => ("disk", "系统盘", RED),
         }
     }
 
@@ -188,18 +188,17 @@ impl Channel {
     }
 }
 
-fn reading(stacked: bool, title: &'static str, value: String, color: Option<Rgba>) -> Div {
+fn reading(title: &'static str, value: String, color: Option<Rgba>) -> Div {
     row()
         .gap(px(4.))
         .flex_none()
-        .when(stacked, |r| r.w_full())
+        .w_full()
         .when_some(color, |r, ink| r.child(dot(MUTED).bg(ink)))
-        .child(label(title, SUB, Role::Caption))
-        .when(stacked, |r| r.child(grow()))
+        .child(fitted_label(title, SUB, Role::Caption))
         .child(label(value, MAIN, Role::Number))
 }
 
-fn metric(timeline: &Timeline, kind: Channel, stacked: bool, cx: &Cx) -> Div {
+fn metric(timeline: &Timeline, kind: Channel, cx: &Cx) -> Div {
     let (key, name, tone) = kind.info();
     let current = timeline.sample();
     let mut peak = None;
@@ -213,40 +212,28 @@ fn metric(timeline: &Timeline, kind: Channel, stacked: bool, cx: &Cx) -> Div {
     let missing = || "—".to_owned();
     let percent = |n: f64| format!("{n:.1}%");
     let colors = if kind.dual() {
-        palette::pair()
+        palette::pair(tone)
     } else {
         [palette::accent(tone); 2]
     };
-    let mut summary = row().flex_wrap().gap(px(7.)).justify_between().min_w_0();
+    let mut summary = col().gap(px(5.)).min_w_0();
     let value = match kind {
         Channel::Cpu => {
             let average = (count > 0).then(|| sum / f64::from(count));
             summary = summary
-                .child(reading(
-                    stacked,
-                    "平均",
-                    average.map_or_else(missing, percent),
-                    None,
-                ))
-                .child(reading(
-                    stacked,
-                    "峰值",
-                    peak.map_or_else(missing, percent),
-                    None,
-                ));
+                .child(reading("平均", average.map_or_else(missing, percent), None))
+                .child(reading("峰值", peak.map_or_else(missing, percent), None));
             current.map_or_else(missing, |s| percent(s.cpu.into()))
         }
         Channel::Memory => {
             let known = current.filter(|s| s.total_memory_gb > 0.);
             summary = summary
                 .child(reading(
-                    stacked,
                     "已用",
                     known.map_or_else(missing, |s| format!("{:.1} GiB", s.memory_gb)),
                     None,
                 ))
                 .child(reading(
-                    stacked,
                     "总计",
                     known.map_or_else(missing, |s| format!("{:.1} GiB", s.total_memory_gb)),
                     None,
@@ -262,13 +249,11 @@ fn metric(timeline: &Timeline, kind: Channel, stacked: bool, cx: &Cx) -> Div {
             let rates = current.and_then(|s| kind.values(s));
             summary = summary
                 .child(reading(
-                    stacked,
                     first,
                     rates.map_or_else(missing, |v| rate(v.0)),
                     Some(colors[0]),
                 ))
                 .child(reading(
-                    stacked,
                     second,
                     rates.map_or_else(missing, |v| rate(v.1)),
                     Some(colors[1]),
@@ -290,7 +275,7 @@ fn metric(timeline: &Timeline, kind: Channel, stacked: bool, cx: &Cx) -> Div {
     let title = row()
         .id(("resource-title", kind as usize))
         .gap(px(6.))
-        .child(icon(key, tone, 15.).text_color(palette::accent(tone)))
+        .child(icon(key, tone, 17.).text_color(colors[0]))
         .child(label(name, MAIN, Role::Emphasis))
         .when_some(hint, |d, hint| {
             d.tooltip(layout::hint(hint.ui_text(), None))
@@ -300,23 +285,23 @@ fn metric(timeline: &Timeline, kind: Channel, stacked: bool, cx: &Cx) -> Div {
     } else {
         100.
     };
-    col()
-        .flex_1()
-        .min_w_0()
-        .gap(px(6.))
+    // All four plots share a baseline, even when the units and capacity
+    // require a smaller type size than the CPU and memory percentages.
+    let role = if kind.dual() {
+        Role::Heading
+    } else {
+        Role::Metric
+    };
+    deck_card()
+        .p(px(14.))
+        .gap(px(8.))
         .debug_selector(move || format!("monitor-{key}"))
+        .child(title)
         .child(
             row()
-                .gap(px(5.))
-                .flex_wrap()
-                .justify_between()
-                .when(stacked && kind.dual(), |r| r.flex_col().items_start())
-                .child(title)
-                .child(label(value, MAIN, Role::Number).text_color(if kind.dual() {
-                    rgb(SUB)
-                } else {
-                    colors[0]
-                })),
+                .h(Role::Metric.line_height())
+                .flex_none()
+                .child(label(value, MAIN, role).truncate()),
         )
         .child(plot::chart(timeline, kind, colors, max, peak.is_some(), cx))
         .child(summary)
@@ -386,32 +371,30 @@ impl Workspace {
     pub(super) fn resource_monitor(&self, width: f32, cx: &Cx) -> Div {
         use Channel::*;
         let timeline = Timeline::new(&self.health, &self.obs.monitor);
-        let panel = panel()
+        let panel = col()
+            .flex_none()
+            .min_w_0()
+            .gap(px(10.))
             .debug_selector(|| "observatory-monitor".into())
             .child(self.monitor_header(&timeline, cx));
         if self.obs.monitor.collapsed {
             return panel;
         }
-        let metrics = |channels: &[Channel]| {
-            let compact = px(width)
-                < Role::Number.width_for(30) * channels.len() as f32
-                    + px(30. * channels.len() as f32);
-            let mut strip = div().flex().flex_row().w_full().gap(px(13.));
-            for (idx, &channel) in channels.iter().enumerate() {
-                if idx > 0 {
-                    strip = strip.child(div().w(px(1.)).flex_none().bg(rgb(BORDER)));
-                }
-                strip = strip.child(metric(&timeline, channel, compact, cx));
-            }
-            strip
-        };
-        if px(width) >= Role::Number.width_for(30) * 4. + px(120.) {
-            panel.child(metrics(&[Cpu, Memory, Network, Disk]))
-        } else {
-            panel
-                .child(metrics(&[Cpu, Memory]))
-                .child(div().w_full().h(px(1.)).bg(rgb(BORDER)))
-                .child(metrics(&[Network, Disk]))
-        }
+        let gap = px(deck::GAP);
+        // Keep disk capacity and its units on one line at large UI sizes.
+        let min_card = Role::Heading.width_for(21) + px(30.);
+        let columns = [4, 2]
+            .into_iter()
+            .find(|&n| (min_card + gap) * f32::from(n) <= px(width) + gap)
+            .unwrap_or(1);
+        panel.child(
+            div()
+                .grid()
+                .grid_cols(columns)
+                .gap(gap)
+                .w_full()
+                .flex_none()
+                .children([Cpu, Memory, Network, Disk].map(|kind| metric(&timeline, kind, cx))),
+        )
     }
 }

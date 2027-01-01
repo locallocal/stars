@@ -79,7 +79,6 @@ pub(super) struct State {
     period: Period,
     metric: Metric,
     filters: [Option<String>; 4],
-    menu: Option<usize>,
     day: Option<NaiveDate>,
     page: i64,
     copied: bool,
@@ -91,7 +90,6 @@ impl State {
     pub(super) fn toggle(&mut self) {
         self.visible = !self.visible;
         self.monitor.cursor = None;
-        self.menu = None;
         self.copied = false;
     }
 }
@@ -100,7 +98,6 @@ impl State {
 pub(super) enum Action {
     Period(Period),
     Metric(Metric),
-    Menu(usize),
     Pick(usize, Option<String>),
     Reset,
     Page(i64),
@@ -142,7 +139,6 @@ impl Workspace {
         ) {
             self.obs.report.take();
         }
-        let old = self.obs.menu.take();
         self.obs.copied = false;
         match action {
             Action::Period(k) => {
@@ -151,7 +147,6 @@ impl Workspace {
                 self.obs.page = 0;
             }
             Action::Metric(k) => self.obs.metric = k,
-            Action::Menu(k) => self.obs.menu = (old != Some(k)).then_some(k),
             Action::Pick(k, value) => {
                 self.obs.filters[k] = value;
                 self.obs.day = None;
@@ -180,7 +175,7 @@ impl Workspace {
                 self.obs.copied = true;
             }
             Action::Back => {
-                if old.is_none() && self.obs.day.take().is_none() {
+                if self.obs.day.take().is_none() {
                     self.obs.visible = false;
                 }
             }
@@ -205,6 +200,7 @@ impl Workspace {
 
     fn obs_ticket(&self, r: &Report, cx: &Cx) -> Div {
         panel()
+            .debug_selector(|| "observatory-ticket".into())
             .child(
                 row()
                     .flex_wrap()
@@ -271,9 +267,8 @@ impl Workspace {
             .child(self.obs_periods(width, cx));
         let content_width = width - 2. * deck::INSET;
         let narrow = px(width) < (Role::Number.width_for(100) + px(180.)).max(px(960.));
-        let mut body = deck::body("observatory-page")
-            .child(self.obs_controls(r, content_width, compact, cx))
-            .child(self.resource_monitor(content_width, cx));
+        let mut body =
+            deck::body("observatory-page").child(self.obs_controls(r, content_width, compact, cx));
         let usage = self.obs_usage(r, cx);
         let quotas = self.quota_list();
         body = if narrow {
@@ -323,6 +318,7 @@ impl Workspace {
                     ),
             )
         };
-        page.child(body).into_any_element()
+        page.child(body.child(self.resource_monitor(content_width, cx)))
+            .into_any_element()
     }
 }

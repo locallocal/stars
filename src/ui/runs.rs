@@ -19,7 +19,6 @@ mod tests;
 pub(super) struct State {
     list: Vec<Run>,
     selected: Option<i64>,
-    history: bool,
     editing: bool,
     agent: Option<usize>,
     slots: Option<usize>,
@@ -125,14 +124,12 @@ impl State {
     fn select(&mut self, id: i64) {
         self.clear_selection();
         self.selected = Some(id);
-        self.history = false;
         self.editing = false;
     }
 }
 
 #[derive(Clone)]
 pub(super) enum Action {
-    ToggleList,
     Select(i64),
     New,
     Browse,
@@ -198,8 +195,8 @@ impl Workspace {
             } else {
                 top = top
                     .child(
-                        self.page_secondary("run-list", Act::Runs(Action::ToggleList), cx)
-                            .when(self.runs.history, |d| d.border_color(rgb(NAV_ACCENT)))
+                        self.dropdown_button("run-list", dropdown::Kind::Runs, cx)
+                            .debug_selector(|| "run-list".into())
                             .when(compact, |d| {
                                 d.child(icon("clock", MAIN, 15.))
                                     .tooltip(layout::hint("切换编排".ui_text(), None))
@@ -222,44 +219,31 @@ impl Workspace {
         top
     }
 
-    fn run_history(&self, cx: &Cx) -> Stateful<Div> {
+    pub(super) fn can_switch_runs(&self) -> bool {
+        self.deck == Some(Deck::Runs) && !self.runs.list.is_empty() && !self.runs.editing
+    }
+
+    pub(super) fn run_choices(&mut self) -> Vec<dropdown::Choice> {
+        self.runs.cancel = false;
         let current = self.runs.current().map(|r| r.id);
-        let mut list = card()
-            .id("run-history")
-            .max_h(px(183.))
-            .flex_shrink_0()
-            .overflow_y_scroll()
-            .p(px(7.))
-            .gap(px(2.));
-        for (i, r) in self.runs.list.iter().enumerate() {
-            let (name, c) = phase(r);
-            let selected = current == Some(r.id);
-            list = list.child(
-                layout::Sidebar::interactive(
-                    self.plain_button(("run-pick", i), Act::Runs(Action::Select(r.id)), cx),
-                    selected,
-                )
-                .h(deck::button_height())
-                .child(dot(c))
-                .child(label(format!("#{}", r.id), MAIN, Role::Key))
-                .child(
-                    label(r.goal.clone(), MAIN, Role::Body)
-                        .flex_1()
-                        .min_w_0()
-                        .truncate(),
-                )
-                .child(label(name, c, Role::Badge))
-                .child(label(clock(r.updated), MUTED, Role::Key)),
-            );
-        }
-        list
+        self.runs
+            .list
+            .iter()
+            .map(|r| {
+                let (status, color) = phase(r);
+                let mut item = dropdown::Choice::new(
+                    format!("#{}  {}", r.id, r.goal),
+                    current == Some(r.id),
+                    Act::Runs(Action::Select(r.id)),
+                );
+                item.status = Some((status, color, clock(r.updated)));
+                item
+            })
+            .collect()
     }
 
     pub(super) fn runs_view(&mut self, width: f32, cx: &mut Cx) -> AnyElement {
         let mut page = deck::body("runs-page");
-        if self.runs.history {
-            page = page.child(self.run_history(cx));
-        }
         if let Some(r) = self.runs.current().filter(|_| !self.runs.editing) {
             let stacked =
                 self.layout.compact_runs && px(width) < Role::Body.width_for(76) + px(192.);
@@ -282,7 +266,10 @@ impl Workspace {
                     .child(right_column(inbox, self.layout.compact_runs))
             };
             page = page
-                .child(self.run_header(r, cx))
+                .child(
+                    self.run_header(r, cx)
+                        .debug_selector(|| "run-summary".into()),
+                )
                 .child(middle)
                 .child(self.run_terminals(r, stacked, cx));
         } else {

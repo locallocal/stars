@@ -143,9 +143,9 @@ The top bar and quota cards prefer CLI-reported usage for the five-hour and seve
 
 Select **Usage & Monitoring** in the sidebar or press **⌘⇧O**. Use **1–6** for overview, today, yesterday, seven days, 30 days and one year. **T**, **C** and **S** select tokens, cost and sessions. Press **R** to refresh or **Esc** to return.
 
-Filter by agent, project, account or model. Select a heatmap cell or chart bar for that day's model breakdown. Quotas always reflect current usage. You can copy the **Annual usage report**.
+Click the agent, project, account or model filter to open a list that scrolls independently of the charts. Use **↑** and **↓** to move, **Enter** to select and **Esc** to close the list. Select a heatmap cell or chart bar for that day's model breakdown. Quotas always reflect current usage. You can copy the **Annual usage report**.
 
-**System resources** shows CPU and memory usage, network download and upload speeds, and system disk read and write speeds over the last 1 or 5 minutes. Hover over a chart to inspect a sample. Stars samples about every 1.5 seconds and totals network traffic across all non-loopback interfaces. Used and total space on the system disk refresh about every 30 seconds. A dash (—) marks unavailable data. Stars keeps samples in memory only and makes no additional SSH requests. Usage dates and filters do not affect these charts.
+At the bottom of the page, **System resources** shows four charts for CPU usage, memory usage, network downloads and uploads, and system disk reads and writes. Choose the last 1 or 5 minutes. Hover over any chart to see values for the same moment across all four. Stars samples about every 1.5 seconds and totals network traffic across all non-loopback interfaces. Used and total space on the system disk refresh about every 30 seconds. A dash (—) marks unavailable data. Stars keeps samples in memory only and makes no additional SSH requests. Usage dates and filters do not affect these charts.
 
 Stars calculates usage from changes in cumulative CLI counters. Costs come from reported amounts. Success rates use recorded process exit codes. Response time uses the first token when available, otherwise the first visible reply. Time-series tracking began in the beta release. Older totals without reliable timestamps stay separate from the upgrade day's usage.
 

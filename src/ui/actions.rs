@@ -16,6 +16,7 @@ pub(super) enum Act {
     Pane(panes::Action),
     Note(notes::Action),
     Obs(observatory::Action),
+    Dropdown(dropdown::Kind, Rc<Cell<Bounds<Pixels>>>),
     Dashboard,
     Chat(chat::Action),
     Account(i64),
@@ -130,6 +131,9 @@ impl Workspace {
         self.layout.peek.close();
         self.error = None;
         self.focus.focus(window);
+        if !matches!(action, Dropdown(..)) {
+            self.dropdown = None;
+        }
         if matches!(
             action,
             Session(_)
@@ -181,6 +185,7 @@ impl Workspace {
             Note(a) => self.note_action(a, window, cx),
             Chat(a) => self.chat_action(a, window, cx),
             Obs(a) => self.obs_action(a, cx),
+            Dropdown(kind, bounds) => self.toggle_dropdown(kind, bounds.get()),
             Dashboard => {
                 self.dialog.active = None;
                 self.obs.toggle();

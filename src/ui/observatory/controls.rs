@@ -70,9 +70,10 @@ impl Workspace {
                 .as_ref()
                 .map(|s| self.filter_name(k, s))
                 .unwrap_or_else(|| default.ui_text().to_string());
-            let on = self.obs.menu == Some(k) || self.obs.filters[k].is_some();
+            let kind = dropdown::Kind::Usage(k);
+            let on = self.dropdown_open(kind) || self.obs.filters[k].is_some();
             filters = filters.child(
-                self.page_secondary(("obs-menu", k), Act::Obs(Action::Menu(k)), cx)
+                self.dropdown_button(("obs-menu", k), kind, cx)
                     .debug_selector(move || format!("obs-filter-{k}"))
                     .min_w_0()
                     .w_full()
@@ -105,45 +106,22 @@ impl Workspace {
         bar
     }
 
-    fn obs_choices(&self, r: &Report, k: usize, cx: &Cx) -> Stateful<Div> {
-        let mut menu = col()
-            .id("obs-options")
-            .overflow_y_scroll()
-            .max_h(px(176.))
-            .w_full()
-            .p(px(5.))
-            .rounded(px(8.))
-            .bg(rgb(RAISED));
-        for (i, value) in std::iter::once(None)
+    pub(in crate::ui) fn obs_choices(&self, k: usize) -> Vec<dropdown::Choice> {
+        let Some(r) = self.obs.report.get() else {
+            return Vec::new();
+        };
+        std::iter::once(None)
             .chain(r.options[k].iter().cloned().map(Some))
-            .enumerate()
-        {
-            let selected = self.obs.filters[k] == value;
-            let title = match value.as_deref() {
-                Some(s) if k == 1 => s.to_string(),
-                Some(s) => self.filter_name(k, s),
-                None => FIELDS[k].ui_text().to_string(),
-            };
-            let role = if k == 1 && value.is_some() {
-                Role::Code
-            } else {
-                Role::Body
-            };
-            menu = menu.child(
-                layout::Sidebar::interactive(
-                    self.plain_button(("obs-pick", i), Act::Obs(Action::Pick(k, value)), cx),
-                    selected,
-                )
-                .h((role.line_height() + px(7.)).max(px(29.)))
-                .child(fitted_label(
-                    title,
-                    if selected { NAV_ACCENT } else { MAIN },
-                    role,
-                ))
-                .when(selected, |d| d.child(icon("check", NAV_ACCENT, 13.))),
-            );
-        }
-        menu
+            .map(|value| {
+                let selected = self.obs.filters[k] == value;
+                let title = match value.as_deref() {
+                    Some(s) if k == 1 => s.to_string(),
+                    Some(s) => self.filter_name(k, s),
+                    None => FIELDS[k].ui_text().to_string(),
+                };
+                dropdown::Choice::new(title, selected, Act::Obs(Action::Pick(k, value)))
+            })
+            .collect()
     }
 
     pub(super) fn obs_controls(&self, r: &Report, width: f32, compact: bool, cx: &Cx) -> Div {
@@ -152,6 +130,5 @@ impl Workspace {
             .flex_shrink_0()
             .when(compact, |d| d.child(session_summary(r)))
             .child(self.obs_filters(width, cx))
-            .when_some(self.obs.menu, |d, k| d.child(self.obs_choices(r, k, cx)))
     }
 }

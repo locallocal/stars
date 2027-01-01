@@ -79,7 +79,7 @@ impl Workspace {
                                 return;
                             }
                             w.focus.focus(win);
-                            w.close_bot_picker();
+                            w.dropdown = None;
                             w.marked.clear();
                             w.dialog.form.click_at(index(e.position.x), e.click_count);
                             cx.stop_propagation();
@@ -146,7 +146,7 @@ impl Workspace {
 
     fn bot_picker(&self, kind: Picker, cx: &Cx) -> Div {
         let form = &self.bots.creator;
-        let active = form.picker == Some(kind);
+        let active = self.dropdown_open(dropdown::Kind::Bot(kind));
         let (id, title, symbol, value) = match kind {
             Picker::Project => (
                 "bot-project",
@@ -165,7 +165,7 @@ impl Workspace {
             ),
         };
         let control = self
-            .plain_button(id, edit(Edit::Pick(kind)), cx)
+            .dropdown_button(id, dropdown::Kind::Bot(kind), cx)
             .debug_selector(move || id.into())
             .gap(px(8.))
             .w_full()
@@ -174,7 +174,6 @@ impl Workspace {
             .border_1()
             .border_color(rgb(if active { NAV_ACCENT } else { LINE }))
             .bg(rgb(CODE))
-            .hover(|d| d.border_color(rgb(NAV_ACCENT)))
             .child(icon(symbol, SUB, 15.))
             .child(fitted_label(value, MAIN, Role::Body))
             .child(icon("down", SUB, 15.));
@@ -185,64 +184,45 @@ impl Workspace {
             .child(control)
     }
 
-    fn bot_choices(&self, kind: Picker, cx: &Cx) -> Stateful<Div> {
-        let c = &self.bots.creator;
-        let mut items = col()
-            .id("bot-options")
-            .flex_none()
-            .max_h(px(142.))
-            .overflow_y_scroll()
-            .p(px(4.))
-            .border_1()
-            .border_color(rgb(LINE))
-            .rounded(px(8.))
-            .bg(rgb(SURFACE))
-            .gap(px(3.));
-        let item = |i: usize, selected: bool, symbol: &'static str, value: String, choice: Edit| {
-            let button = self
-                .plain_button(("bot-option", i), edit(choice), cx)
-                .debug_selector(move || format!("bot-option-{i}"))
-                .h(button_height())
-                .child(icon(symbol, SUB, 14.))
-                .child(fitted_label(value, MAIN, Role::Body))
-                .when(selected, |d| d.child(icon("check", NAV_ACCENT, 14.)));
-            layout::Sidebar::interactive(button, selected)
+    pub(in crate::ui) fn bot_choices(&self, kind: Picker) -> Vec<dropdown::Choice> {
+        let form = &self.bots.creator;
+        let mut choices = Vec::new();
+        let mut add = |symbol: &'static str, title, selected, action| {
+            let mut choice = dropdown::Choice::new(title, selected, edit(action));
+            choice.icon = Some(symbol);
+            choices.push(choice);
         };
         match kind {
             Picker::Project => {
-                items = items.child(item(
-                    0,
-                    false,
+                add(
                     "plus",
                     "打开本地项目".ui_text().to_string(),
+                    false,
                     Edit::Browse,
-                ));
-                for (i, root) in self.roots.iter().enumerate() {
-                    items = items.child(item(
-                        i + 1,
-                        c.root.as_ref() == Some(root),
+                );
+                for root in &self.roots {
+                    add(
                         "folder",
                         root.display().to_string(),
+                        form.root.as_ref() == Some(root),
                         Edit::Root(root.clone()),
-                    ));
+                    );
                 }
             }
             Picker::Account => {
-                for (i, id) in std::iter::once(0)
+                for id in std::iter::once(0)
                     .chain(self.profiles.iter().map(|p| p.id).filter(|&id| id != 0))
-                    .enumerate()
                 {
-                    items = items.child(item(
-                        i,
-                        c.profile == id,
+                    add(
                         "profile",
                         self.profile_label(id),
+                        form.profile == id,
                         Edit::Profile(id),
-                    ));
+                    );
                 }
             }
         }
-        items
+        choices
     }
 
     fn bot_template_preview(&self, i: usize) -> Div {
@@ -302,7 +282,6 @@ impl Workspace {
                     .child(self.bot_picker(Picker::Project, cx).flex_1())
                     .child(self.bot_picker(Picker::Account, cx).w(relative(0.33))),
             )
-            .when_some(c.picker, |d, kind| d.child(self.bot_choices(kind, cx)))
             .child(self.bot_agent_picker(cx))
             .when_some(c.template, |d, i| d.child(self.bot_template_preview(i)))
             .when(c.template.is_none(), |d| {
