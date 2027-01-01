@@ -117,7 +117,7 @@ impl Sidebar {
             .gap(px(GROUP))
     }
 
-    pub(in crate::ui) fn brand(self, title: &'static str) -> Div {
+    pub(in crate::ui) fn brand(self, title: &'static str, logo: &super::logo::Logo) -> Div {
         row()
             .debug_selector(|| "sidebar-logo".into())
             .h(px(40.))
@@ -125,7 +125,7 @@ impl Sidebar {
             .flex_shrink_0()
             .gap(px(10.))
             .pl(px(7.))
-            .child(icon("logo", NAV_ACCENT, 27.))
+            .child(logo.mark(27.))
             .child(label("Stars", MAIN, Role::Page).flex_shrink_0())
             .when(!self.compact, |d| {
                 d.child(div().w(px(1.)).h(px(16.)).mx(px(3.)).bg(rgb(LINE)))

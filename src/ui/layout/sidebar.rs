@@ -147,7 +147,7 @@ impl Workspace {
         sidebar
             .frame(false, self.background_options())
             .child(
-                sidebar.brand("工作区").child(
+                sidebar.brand("工作区", &self.layout.logo).child(
                     self.nav_glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)
                         .tooltip(navigation::hint("账号与配额".ui_text(), None)),
                 ),
@@ -230,7 +230,7 @@ impl Workspace {
             .pt(px(10.))
             .pb(px(3.))
             .gap(px(5.))
-            .child(icon("logo", NAV_ACCENT, 22.))
+            .child(self.layout.logo.mark(22.))
             .child(
                 self.nav_glyph("jump", "search", Act::Modal(Dialog::Jump), cx)
                     .tooltip(navigation::hint(

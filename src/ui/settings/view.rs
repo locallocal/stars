@@ -136,7 +136,7 @@ impl Workspace {
             .frame(true, self.background_options())
             .child(
                 sidebar
-                    .brand("设置")
+                    .brand("设置", &self.layout.logo)
                     .window_control_area(WindowControlArea::Drag),
             )
             .child(search)
@@ -284,6 +284,10 @@ impl Workspace {
                 )
             })
             .child(section_content.flex_shrink_0());
+        let approval = extensions.then(|| self.extension_approval(cx)).flatten();
+        if self.settings.resetting || self.settings.menu.is_some() || approval.is_some() {
+            self.layout.logo.suspend();
+        }
         row()
             .size_full()
             .flex_1()
@@ -301,7 +305,7 @@ impl Workspace {
                 ),
             )
             .child(self.resize_handle(layout::Panel::Sidebar, side, cx))
-            .when(extensions, |d| d.children(self.extension_approval(cx)))
+            .children(approval)
             .when_some(self.settings.menu.as_ref(), |d, menu| {
                 d.child(self.preference_menu(menu, cx))
             })

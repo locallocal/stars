@@ -1,6 +1,10 @@
 //! Embedded product artwork and monochrome workspace glyphs. No UI-thread file lookups.
 use gpui::{AssetSource, SharedString};
 use std::borrow::Cow;
+
+const PRIMARY: &str = "M10 1Q11 11 20 12Q11 13 10 23Q9 13 0 12Q9 11 10 1Z";
+const COMPANION: &str = "M19 0Q19.6 4.4 24 5Q19.6 5.6 19 10Q18.4 5.6 14 5Q18.4 4.4 19 0Z";
+
 pub struct Assets;
 impl AssetSource for Assets {
     fn list(&self, _: &str) -> anyhow::Result<Vec<SharedString>> {
@@ -42,13 +46,17 @@ impl AssetSource for Assets {
                 "../../assets/hosts/link.svg"
             ))));
         }
+        let logo;
         let d = match name {
             "globe" => {
                 "M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M3 12H21M12 3C6 8 6 16 12 21C18 16 18 8 12 3"
             }
             "logo" => {
-                "M10 1Q11 11 20 12Q11 13 10 23Q9 13 0 12Q9 11 10 1Z M19 0Q19.6 4.4 24 5Q19.6 5.6 19 10Q18.4 5.6 14 5Q18.4 4.4 19 0Z"
+                logo = format!("{PRIMARY} {COMPANION}");
+                &logo
             }
+            "logo-primary" => PRIMARY,
+            "logo-companion" => COMPANION,
             "settings" => {
                 "M3 6H7M12 6H21M3 18H12M17 18H21M3 12H14M19 12H21M12 6A2.5 2.5 0 1 1 7 6A2.5 2.5 0 1 1 12 6M19 12A2.5 2.5 0 1 1 14 12A2.5 2.5 0 1 1 19 12M17 18A2.5 2.5 0 1 1 12 18A2.5 2.5 0 1 1 17 18"
             }
@@ -139,7 +147,10 @@ impl AssetSource for Assets {
             "shell" => "M4 6L10 12L4 18M12 18H20",
             _ => return Ok(None),
         };
-        let style = if matches!(name, "logo" | "sparkle" | "docker") {
+        let style = if matches!(
+            name,
+            "logo" | "logo-primary" | "logo-companion" | "sparkle" | "docker"
+        ) {
             "fill='white'"
         } else {
             "fill='none' stroke='white' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'"
@@ -166,6 +177,9 @@ mod tests {
             "memory",
             "disk",
             "sparkle",
+            "logo-primary",
+            "logo-companion",
+            "logo",
             "cloud",
             "docker",
         ] {

@@ -89,7 +89,7 @@ In **General → Background effects**, select one preview to apply it across the
 
 **Electronic noise** covers the background with fine, evenly distributed monochrome grain. Each pixel changes brightness at random without drifting across the screen.
 
-Drag the intensity slider from 0% to 100%. Turn on **Reduce motion** for a still background, instant sidebar transitions and static status rings and edge strips. Switch off **Background effects** to hide the background without losing your selection.
+Drag the intensity slider from 0% to 100%. Turn on **Reduce motion** to keep the background, sidebar logo, status rings and edge strips still and switch sidebar modes instantly. Switching off **Background effects** hides only the background and preserves your selection.
 
 Use **General → Fonts** to adjust text throughout the interface. Body text defaults to 13 px with an 18 px line height. Page titles, section headings, hints and captions start at 20, 15, 12 and 11 px. They scale with the body text. Stars uses Inter when installed and otherwise uses the system font. Code, shortcuts and live counters use a fixed-width font. The terminal has an independent font and size, defaulting to 13 px with a 20 px line height.
 
