@@ -104,6 +104,118 @@ fn scroll_settings(cx: &mut VisualTestContext, distance: f32) {
 }
 
 #[gpui::test]
+fn mobile_search_opens_one_settings_page_without_changing_access(cx: &mut TestAppContext) {
+    use crate::ui::UiText;
+    let (view, cx, commands) = fixture(cx);
+    act(&view, cx, open());
+    for lang in 0..locale::LANGUAGES.len() {
+        locale::activate(lang, Default::default());
+        for term in ["手机", "配对码", "设备授权", "远程访问服务"] {
+            let query = term.ui_text().to_lowercase();
+            assert!(Page::Remote.matches(&query), "{query}");
+            assert!(!Page::Privacy.matches(&query), "{query}");
+        }
+    }
+    locale::activate(0, Default::default());
+    act(&view, cx, Act::Settings(Action::Search));
+    cx.simulate_input("配对");
+    assert_eq!(
+        view.read_with(cx, |w, _| w.settings.results()),
+        vec![Page::Remote]
+    );
+    cx.simulate_keystrokes("enter");
+    assert_eq!(view.read_with(cx, |w, _| w.settings.page), Page::Remote);
+    assert!(cx.debug_bounds("remote-power").is_some());
+    assert!(cx.debug_bounds("new-code").is_none());
+    assert!(!commands.try_iter().any(|cmd| matches!(cmd, Cmd::Remote(_))));
+}
+
+#[gpui::test]
+fn mobile_controls_stay_above_a_scrolling_device_list(cx: &mut TestAppContext) {
+    use crate::remote::{DEFAULT_ADDR, Request};
+    let (view, cx, commands) = fixture(cx);
+    cx.simulate_resize(size(px(1360.), px(780.)));
+    act(&view, cx, Act::Settings(Action::Open(Page::Remote)));
+    click(cx, "remote-power");
+    assert!(commands.try_iter().any(
+        |cmd| matches!(cmd, Cmd::Remote(Request::Start(addr)) if addr.to_string() == DEFAULT_ADDR)
+    ));
+    view.update(cx, |w, cx| {
+        w.remote.address = Some(DEFAULT_ADDR.into());
+        w.remote.devices = (1..=24).map(|id| (id, format!("Device {id}"))).collect();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "new-code");
+    assert!(
+        commands
+            .try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Remote(Request::Pair)))
+    );
+    for code in [Some("01234567"), None] {
+        view.update(cx, |w, cx| {
+            w.remote.code = code.map(str::to_owned);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(cx.debug_bounds("pairing-code").is_some(), code.is_some());
+    }
+    let service = cx.debug_bounds("remote-service").unwrap();
+    let power = cx.debug_bounds("remote-power").unwrap();
+    scroll_settings(cx, 180.);
+    assert!(cx.debug_bounds("remote-service").unwrap().top() < service.top());
+    assert_eq!(cx.debug_bounds("remote-power").unwrap(), power);
+    click(cx, "tool-refresh");
+    assert!(
+        commands
+            .try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Remote(Request::Status)))
+    );
+    click(cx, "remote-power");
+    assert!(
+        commands
+            .try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Remote(Request::Stop)))
+    );
+}
+
+#[gpui::test]
+fn mobile_device_rows_support_cancel_and_confirm_while_service_is_off(cx: &mut TestAppContext) {
+    use crate::remote::Request;
+    let (view, cx, commands) = fixture(cx);
+    cx.simulate_resize(size(px(720.), px(900.)));
+    view.update(cx, |w, cx| {
+        w.change_prefs(cx, |p| p.ui_size = crate::ui::typography::MAX_SIZE);
+        w.remote.devices = vec![(42, "Long phone name ".repeat(3))];
+    });
+    act(&view, cx, Act::Settings(Action::Open(Page::Remote)));
+    click(cx, "prefs-revoke-42");
+    let devices = cx.debug_bounds("paired-devices").unwrap();
+    for control in ["prefs-cancel-revoke", "prefs-confirm-revoke"] {
+        assert!(
+            cx.debug_bounds(control)
+                .unwrap()
+                .is_contained_within(&devices)
+        );
+    }
+    click(cx, "prefs-cancel-revoke");
+    // A late confirm event must not revoke a device after cancellation.
+    act(
+        &view,
+        cx,
+        Act::Settings(Action::More(super::pages::Action::Revoke(42))),
+    );
+    click(cx, "prefs-revoke-42");
+    assert!(!commands.try_iter().any(|cmd| matches!(cmd, Cmd::Remote(_))));
+    click(cx, "prefs-confirm-revoke");
+    assert!(
+        commands
+            .try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Remote(Request::Revoke(42))))
+    );
+}
+
+#[gpui::test]
 fn keyboard_search_and_escape_preserve_the_active_session(cx: &mut TestAppContext) {
     let (view, cx, commands) = fixture(cx);
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {

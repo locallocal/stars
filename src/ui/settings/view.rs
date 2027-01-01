@@ -99,6 +99,9 @@ impl Workspace {
                     .when(page == Page::Extensions, |d| {
                         d.debug_selector(|| "settings-extensions".into())
                     })
+                    .when(page == Page::Remote, |d| {
+                        d.debug_selector(|| "settings-remote".into())
+                    })
                     .when(page == Page::General, |d| {
                         d.debug_selector(|| "sidebar-first".into())
                     }),
@@ -247,6 +250,9 @@ impl Workspace {
         let extensions = page == Page::Extensions && !hits;
         if extensions {
             header = header.child(self.extension_imports(w, cx));
+        }
+        if page == Page::Remote && !hits {
+            header = header.child(self.remote_controls(cx));
         }
         // Center the form independently so the scrollbar stays at the window edge.
         let content = col()

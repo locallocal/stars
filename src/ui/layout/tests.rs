@@ -11,14 +11,13 @@ use std::sync::Arc;
 
 const LEFT: &str = "resize-sidebar";
 const RIGHT: &str = "resize-drawer";
-const NAVIGATION: [(&str, Option<Deck>); 7] = [
+const NAVIGATION: [(&str, Option<Deck>); 6] = [
     ("nav-observatory", None),
     ("nav-runs", Some(Deck::Runs)),
     ("nav-race", Some(Deck::Race)),
     ("nav-bots", Some(Deck::Bots)),
     ("nav-issues", Some(Deck::Issues)),
     ("nav-hosts", Some(Deck::Hosts)),
-    ("nav-phone", Some(Deck::Remote)),
 ];
 
 fn resize(cx: &mut VisualTestContext, width: f32) {
@@ -311,6 +310,7 @@ fn navigation_preserves_sidebar_width_and_manual_collapse(cx: &mut TestAppContex
     let expanded = sidebar(cx);
     for wide in [true, false] {
         assert!(cx.debug_bounds("nav-extensions").is_none());
+        assert!(cx.debug_bounds("nav-phone").is_none());
         for (name, deck) in NAVIGATION {
             click(cx, name);
             view.read_with(cx, |w, _| {
@@ -324,6 +324,12 @@ fn navigation_preserves_sidebar_width_and_manual_collapse(cx: &mut TestAppContex
                 assert!(bounds(cx, name).right() <= px(super::RAIL), "{name}");
             }
         }
+        click(cx, "open-settings");
+        click(cx, "settings-remote");
+        assert!(cx.debug_bounds("remote-power").is_some());
+        assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Settings));
+        cx.simulate_keystrokes("escape");
+        assert!(view.read_with(cx, |w, _| w.on_workspace() && w.library.current == Some(7)));
         click(cx, "toggle-rail");
     }
     assert_eq!(sidebar(cx), expanded);

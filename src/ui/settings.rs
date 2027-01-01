@@ -35,11 +35,12 @@ pub(super) enum Page {
     Notifications,
     Shortcuts,
     Extensions,
+    Remote,
     Privacy,
     About,
 }
 impl Page {
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::General,
         Self::Terminal,
         Self::Agents,
@@ -47,6 +48,7 @@ impl Page {
         Self::Notifications,
         Self::Shortcuts,
         Self::Extensions,
+        Self::Remote,
         Self::Privacy,
         Self::About,
     ];
@@ -131,17 +133,27 @@ impl Page {
                     "extensions plugins marketplace",
                 ],
             ),
+            Self::Remote => (
+                "移动端连接",
+                "phone",
+                &[
+                    "手机",
+                    "远程访问服务",
+                    "配对新设备",
+                    "配对码",
+                    "生成配对码",
+                    "已配对设备",
+                    "设备授权",
+                    "管理设备",
+                    "消息平台集成",
+                    "微信 飞书",
+                    "mobile phone remote access pairing device slack wecom feishu",
+                ],
+            ),
             Self::Privacy => (
                 "隐私与安全",
                 "shield",
-                &[
-                    "本地数据",
-                    "设备授权",
-                    "移动端连接",
-                    "远程访问服务",
-                    "日志",
-                    "privacy security",
-                ],
+                &["本地数据", "日志", "privacy security"],
             ),
             Self::About => (
                 "关于 Stars",
@@ -310,7 +322,7 @@ impl Workspace {
     pub(super) fn route_deck(&mut self, next: Option<Deck>) {
         if self.deck == Some(Deck::Settings) {
             self.leave_settings();
-            self.settings.child = next.filter(|d| matches!(d, Deck::Remote | Deck::Hosts));
+            self.settings.child = next.filter(|d| *d == Deck::Hosts);
         } else if next.is_none()
             && self
                 .settings

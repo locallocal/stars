@@ -203,7 +203,10 @@ impl Workspace {
                 Act::Deck(Some(Deck::Issues)),
             ),
             ("运行环境", Act::Deck(Some(Deck::Hosts))),
-            ("移动端连接", Act::Deck(Some(Deck::Remote))),
+            (
+                "移动端连接",
+                Act::Settings(settings::Action::Open(settings::Page::Remote)),
+            ),
             (
                 "管理扩展",
                 Act::Extensions(Extension::Open(ExtensionPage::Installed)),

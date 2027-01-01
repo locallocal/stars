@@ -248,7 +248,6 @@ impl Workspace {
         let content = match self.deck {
             Some(Deck::Settings) => return self.settings_view(width, height, cx),
             Some(Deck::Hosts) => self.hosts_view(page_width, cx),
-            Some(Deck::Remote) => self.remote_view(page_width, cx),
             Some(Deck::Runs) => self.runs_view(page_width, cx),
             Some(Deck::Race) => self.race_view(page_width, cx),
             Some(Deck::Bots) => self.bots_view(page_width, cx),
