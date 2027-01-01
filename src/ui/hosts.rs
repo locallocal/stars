@@ -111,7 +111,7 @@ fn ink(kind: Kind) -> u32 {
 }
 
 fn card() -> Div {
-    deck_card().flex_shrink_0().gap(px(12.))
+    deck::card().flex_shrink_0()
 }
 
 fn heading(s: impl UiText) -> Div {
@@ -182,10 +182,7 @@ impl Workspace {
         color: u32,
         cx: &Cx,
     ) -> Stateful<Div> {
-        self.button(id, Act::Hosts(a), cx)
-            .h(px(29.))
-            .px(px(10.))
-            .bg(rgb(RAISED))
+        self.page_secondary(id, Act::Hosts(a), cx)
             .child(label(text, color, Role::Body))
     }
 
@@ -196,12 +193,8 @@ impl Workspace {
         title: &'static str,
         cx: &Cx,
     ) -> Stateful<Div> {
-        self.plain_button(id, Act::Hosts(a), cx)
-            .px(px(10.))
-            .bg(rgb(NAV_ACCENT))
-            .hover(|s| s.opacity(0.88))
-            .active(|s| s.opacity(0.76))
-            .child(label(title, CODE, Role::Emphasis))
+        self.page_primary(id, Act::Hosts(a), cx)
+            .child(label(title, CANVAS, Role::Emphasis))
     }
 
     fn host_active(&self, id: Option<i64>) -> impl Iterator<Item = &Session> {
@@ -270,52 +263,61 @@ impl Workspace {
     }
 
     fn hosts_nav(&self, width: f32, cx: &Cx) -> Div {
-        let state = &self.hosts;
-        let mut nav = col()
-            .w(px(width))
-            .flex_shrink_0()
-            .bg(self.background_options().surface(SIDE))
-            .h_full()
-            .p(px(12.))
-            .gap(px(10.))
-            .border_r_1()
-            .border_color(rgb(BORDER));
-        nav = nav.child(
-            row()
-                .h(px(35.))
-                .gap(px(8.))
-                .child(icon("hosts", NAV_ACCENT, 17.))
-                .child(fitted_label("运行环境", MAIN, Role::Heading))
-                .child(tag(format!("{}", 1 + state.count()))),
-        );
+        let role = if px(width) < Role::Heading.width_for(18) {
+            Role::Emphasis
+        } else {
+            Role::Heading
+        };
         let mut list = col()
             .id("host-list")
             .overflow_y_scroll()
             .min_h_0()
-            .flex_1()
-            .gap(px(6.))
+            .gap(px(5.))
             .child(self.host_row(None, cx));
-        for cfg in &state.fleet.configs {
+        for cfg in &self.hosts.fleet.configs {
             list = list.child(self.host_row(Some(cfg), cx));
         }
-        let active = state.draft.is_some();
-        let add = self
-            .plain_button("host-new", Act::Hosts(Action::New), cx)
-            .debug_selector(|| "host-new".into())
-            .h(px(38.))
-            .border_1()
-            .border_color(rgb(if active { NAV_ACCENT } else { LINE }))
-            .child(icon("plus", NAV_ACCENT, 16.))
-            .child(fitted_label("添加环境", NAV_ACCENT, Role::Emphasis));
-        nav.child(list)
-            .child(layout::Sidebar::interactive(add, active))
+        card()
+            .debug_selector(|| "host-list-card".into())
+            .w(px(width))
+            .max_h(relative(1.))
+            .min_h_0()
+            .p(px(10.))
+            .gap(px(9.))
+            .child(
+                row()
+                    .flex_none()
+                    .flex_wrap()
+                    .justify_between()
+                    .px(px(7.))
+                    .pt(px(7.))
+                    .gap(px(8.))
+                    .child(label("环境", MAIN, role).whitespace_normal())
+                    .child(tag((1 + self.hosts.count()).to_string())),
+            )
+            .child(list)
     }
 
     pub(super) fn hosts_view(&self, width: f32, cx: &Cx) -> AnyElement {
         let state = &self.hosts;
-        let nav_width = (width * 0.29).clamp(176., 272.).round();
-        let available = width - nav_width;
-        let padding = if available < 620. { 16. } else { 26. };
+        let header = deck::header(
+            "hosts",
+            "运行环境",
+            "管理本机与远程环境，查看连接状态和资源用量。",
+        )
+        .border_b_1()
+        .border_color(rgb(BORDER))
+        .child(self.page_refresh("host-refresh", Act::Hosts(Action::Refresh), cx))
+        .child(
+            self.page_primary("host-new", Act::Hosts(Action::New), cx)
+                .debug_selector(|| "host-new".into())
+                .h(deck::button_height() + px(4.))
+                .child(icon("plus", CANVAS, 16.))
+                .child(label("添加环境", CANVAS, Role::Emphasis)),
+        );
+        let body_width = width - 2. * deck::INSET;
+        let nav_width = (body_width * 0.29).clamp(180., 272.).round();
+        let available = body_width - nav_width - deck::GAP;
         let page_key = if state.draft.is_some() {
             0
         } else {
@@ -323,38 +325,45 @@ impl Workspace {
         };
         let mut content = col()
             .id(("host-page", page_key))
+            .debug_selector(|| "host-detail".into())
             .overflow_y_scroll()
             .flex_1()
             .min_w_0()
             .h_full()
-            .gap(px(14.))
-            .p(px(if state.draft.is_some() { padding } else { 20. }));
+            .gap(px(deck::GAP));
         if let Some(draft) = &state.draft {
             content = content
                 .track_scroll(&state.form_scroll)
-                .items_center()
-                .child(self.host_editor(draft, (available - padding * 2.).min(1000.), cx));
+                .child(self.host_editor(draft, available, cx));
         } else {
             if let Some((message, tone)) = &state.notice {
                 content = content.child(
                     row()
+                        .flex_none()
                         .p(px(10.))
                         .rounded(px(8.))
-                        .bg(rgb(SURFACE))
+                        .bg(Hsla::from(rgb(*tone)).opacity(0.08))
                         .gap(px(8.))
                         .child(icon("info", *tone, 15.))
-                        .child(deck_text(message.clone(), *tone).flex_1())
-                        .child(self.glyph("host-dismiss", "x", Act::Hosts(Action::Dismiss), cx)),
+                        .child(deck_text(message.clone(), *tone).min_w_0().flex_1())
+                        .child(self.nav_glyph(
+                            "host-dismiss",
+                            "x",
+                            Act::Hosts(Action::Dismiss),
+                            cx,
+                        )),
                 );
             }
             let cfg = state.selected.and_then(|id| state.get(id));
-            content = content.child(self.host_detail(cfg, cx));
+            content = content.child(self.host_detail(cfg, available, cx));
         }
-        let mut root = row()
-            .relative()
-            .size_full()
-            .child(self.hosts_nav(nav_width, cx))
-            .child(content);
+        let mut root = deck::page().child(header).child(
+            deck::content()
+                .flex_row()
+                .items_start()
+                .child(self.hosts_nav(nav_width, cx))
+                .child(content),
+        );
         if let (Some(menu), Some(draft)) = (&state.picker, &state.draft) {
             root = root.child(self.host_project_menu(menu, draft, cx));
         }

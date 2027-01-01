@@ -44,91 +44,98 @@ impl Workspace {
         AGENTS[idx]
     }
 
-    fn run_agent_grid(&self, cx: &Cx) -> Div {
+    fn run_agent_grid(&self, width: f32, cx: &Cx) -> Div {
         let agent = self.run_agent();
-        let mut grid = row().gap(px(5.)).flex_wrap();
+        let mut grid = deck::agent_grid(width);
         for (i, a) in AGENTS.iter().enumerate() {
-            let on = a.id == agent.id;
             grid = grid.child(
-                self.button(("run-agent", i), Act::Runs(Action::Agent(i)), cx)
-                    .border_1()
-                    .border_color(rgb(if on { a.color } else { LINE }))
-                    .child(a.icon(14.))
-                    .child(label(a.name, if on { MAIN } else { SUB }, Role::Body))
-                    .when(!self.launcher.available.contains(&a.id), |d| {
-                        d.child(dot(MUTED))
-                    }),
+                self.page_agent(
+                    ("run-agent", i),
+                    Act::Runs(Action::Agent(i)),
+                    *a,
+                    a.id == agent.id,
+                    cx,
+                )
+                .when(!self.launcher.available.contains(&a.id), |d| {
+                    d.child(dot(MUTED))
+                }),
             );
         }
         grid
     }
 
     fn run_parallel_controls(&self, cx: &Cx) -> Div {
-        let mut controls = row().flex_wrap().gap(px(5.)).child(small("并发上限"));
+        let mut controls = row().gap(px(5.)).child(label("并发上限", SUB, Role::Body));
         for n in 1usize..=5 {
             let on = n == self.runs.slots.unwrap_or(3);
             controls = controls.child(
-                self.button(("run-cap", n), Act::Runs(Action::Slots(n)), cx)
-                    .h((Role::Number.line_height() + px(4.)).max(px(25.)))
-                    .when(on, |b| b.bg(rgb(LINE)))
-                    .child(label(
-                        n.to_string(),
-                        if on { GOLD } else { SUB },
-                        Role::Number,
-                    )),
+                layout::Sidebar::interactive(
+                    self.plain_button(("run-cap", n), Act::Runs(Action::Slots(n)), cx),
+                    on,
+                )
+                .size(deck::button_height())
+                .px_0()
+                .justify_center()
+                .child(label(
+                    n.to_string(),
+                    if on { NAV_ACCENT } else { SUB },
+                    Role::Number,
+                )),
             );
         }
-        controls.child(grow()).child(
-            self.button("run-create", Act::Runs(Action::Start), cx)
-                .h(px(33.))
-                .bg(rgb(0x493722))
-                .child(icon("logo", GOLD, 14.))
-                .child(label(
-                    if self.runs.plan.is_empty() {
-                        "自动拆解任务"
-                    } else {
-                        "按依赖关系执行"
-                    },
-                    GOLD,
-                    Role::Emphasis,
-                )),
-        )
+        row()
+            .flex_wrap()
+            .justify_between()
+            .gap(px(10.))
+            .child(controls)
+            .child(
+                self.page_primary("run-create", Act::Runs(Action::Start), cx)
+                    .debug_selector(|| "run-create".into())
+                    .h(deck::button_height() + px(4.))
+                    .child(label(
+                        if self.runs.plan.is_empty() {
+                            "自动拆解任务"
+                        } else {
+                            "按依赖关系执行"
+                        },
+                        CANVAS,
+                        Role::Emphasis,
+                    ))
+                    .child(icon("right", CANVAS, 14.)),
+            )
     }
 
     fn run_plan_controls(&self, cx: &Cx) -> Div {
         let mut plan = row()
+            .flex_wrap()
             .gap(px(9.))
             .child(deck_title("任务依赖"))
             .child(grow());
         if self.runs.plan.is_empty() {
             plan = plan.child(
-                self.button("run-template", Act::Runs(Action::Template), cx)
+                self.page_secondary("run-template", Act::Runs(Action::Template), cx)
                     .child(label("填入只读示例", BLUE, Role::Body)),
             );
         } else {
             plan = plan.child(
-                self.button("run-clear", Act::Runs(Action::Clear), cx)
+                self.page_secondary("run-clear", Act::Runs(Action::Clear), cx)
                     .child(label("改为自动拆解", BLUE, Role::Body)),
             );
         }
         plan.child(
-            self.button("run-plan", Act::Runs(Action::EditPlan), cx)
-                .bg(rgb(RAISED))
+            self.page_secondary("run-plan", Act::Runs(Action::EditPlan), cx)
                 .child(label("编辑 JSON", MAIN, Role::Body)),
         )
     }
 
-    pub(super) fn run_editor(&self, cx: &Cx) -> Div {
-        let mut content = card()
+    pub(super) fn run_editor(&self, page: Stateful<Div>, width: f32, cx: &Cx) -> Stateful<Div> {
+        let goal = card()
             .flex_shrink_0()
-            .w_full()
-            .max_w(px(860.))
-            .p(px(22.))
-            .gap(px(16.))
+            .debug_selector(|| "run-goal-card".into())
             .child(
                 row()
                     .gap(px(9.))
-                    .child(icon("branch", BLUE, 18.))
+                    .child(icon("branch", NAV_ACCENT, 18.))
                     .child(deck_title("新建编排"))
                     .child(grow())
                     .child(small(
@@ -136,46 +143,60 @@ impl Workspace {
                             .as_deref()
                             .map_or_else(|| "未选择项目".ui_text().to_string(), name),
                     ))
-                    .child(tag(self.profile_label(self.profile))),
-            )
-            .child(
-                self.button("run-goal", Act::Runs(Action::EditGoal), cx)
-                    .w_full()
-                    .h(px(52.))
-                    .bg(rgb(CODE))
-                    .border_1()
-                    .border_color(rgb(LINE))
-                    .child(icon("logo", GOLD, 14.))
                     .child(
-                        label(
-                            if self.runs.goal.is_empty() {
-                                "描述目标，例如检查认证流程并补充回归测试"
-                                    .ui_text()
-                                    .to_string()
-                            } else {
-                                self.runs.goal.clone()
-                            },
-                            if self.runs.goal.is_empty() {
-                                MUTED
-                            } else {
-                                MAIN
-                            },
-                            Role::Body,
-                        )
-                        .truncate(),
+                        tag(self.profile_label(self.profile))
+                            .max_w(relative(0.32))
+                            .truncate(),
                     ),
             )
-            .child(deck_title(if self.runs.plan.is_empty() {
-                "规划 Agent · 负责拆解任务"
-            } else {
-                "默认执行 Agent · 可按任务单独指定"
-            }))
-            .child(self.run_agent_grid(cx))
+            .child(
+                layout::Sidebar::interactive(
+                    self.plain_button("run-goal", Act::Runs(Action::EditGoal), cx),
+                    false,
+                )
+                .w_full()
+                .h(px(52.))
+                .bg(rgb(CODE))
+                .border_1()
+                .border_color(rgb(LINE))
+                .child(icon("logo", NAV_ACCENT, 16.))
+                .child(
+                    label(
+                        if self.runs.goal.is_empty() {
+                            "描述目标，例如检查认证流程并补充回归测试"
+                                .ui_text()
+                                .to_string()
+                        } else {
+                            self.runs.goal.clone()
+                        },
+                        if self.runs.goal.is_empty() {
+                            MUTED
+                        } else {
+                            MAIN
+                        },
+                        Role::Body,
+                    )
+                    .truncate(),
+                ),
+            )
+            .child(
+                deck_title(if self.runs.plan.is_empty() {
+                    "规划 Agent · 负责拆解任务"
+                } else {
+                    "默认执行 Agent · 可按任务单独指定"
+                })
+                .whitespace_normal(),
+            )
+            .child(self.run_agent_grid(width, cx));
+        let mut content = card()
+            .flex_shrink_0()
+            .debug_selector(|| "run-plan-card".into())
             .child(self.run_plan_controls(cx));
         if self.runs.plan.is_empty() {
-            content = content.child(small(
+            content = content.child(label(
                 "规划 Agent 会通过 stars run plan 提交任务与依赖。也可以直接提供 JSON 任务依赖图。",
-            ));
+                SUB, Role::Hint,
+            ).whitespace_normal());
         } else {
             content = content.child(
                 div()
@@ -190,10 +211,16 @@ impl Workspace {
                     .child(self.runs.plan.clone()),
             );
         }
-        content
-            .child(small(
-                "每个任务在独立工作树执行。等待人工审批时暂停后续调度，运行中的终端会保留。",
-            ))
-            .child(self.run_parallel_controls(cx))
+        let plan = content
+            .child(
+                label(
+                    "每个任务在独立工作树执行。等待人工审批时暂停后续调度，运行中的终端会保留。",
+                    SUB,
+                    Role::Hint,
+                )
+                .whitespace_normal(),
+            )
+            .child(self.run_parallel_controls(cx));
+        page.child(goal).child(plan)
     }
 }

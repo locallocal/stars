@@ -6,6 +6,38 @@ use crate::ui::{
 use gpui::TestAppContext;
 
 #[gpui::test]
+fn periods_stay_reachable_while_the_dashboard_scrolls(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, ScrollDelta, ScrollWheelEvent, point, px, size};
+
+    let (view, cx, _recv) = fixture(cx);
+    cx.simulate_resize(size(px(720.), px(650.)));
+    act(&view, cx, Act::Dashboard);
+    let header = cx.debug_bounds("tool-header").unwrap();
+    let period = cx.debug_bounds("obs-period-1").unwrap();
+    let first = cx.debug_bounds("obs-filter-0").unwrap();
+    let last = cx.debug_bounds("obs-filter-3").unwrap();
+    let monitor = cx.debug_bounds("observatory-monitor").unwrap();
+    assert!(header.bottom() <= period.top() && period.bottom() <= first.top());
+    assert!(first.bottom() < last.top() && last.bottom() < monitor.top());
+    assert_eq!(first.left(), monitor.left());
+    assert_eq!(last.right(), monitor.right());
+    cx.simulate_click(last.center(), Modifiers::none());
+    assert_eq!(view.read_with(cx, |w, _| w.obs.menu), Some(3));
+    cx.simulate_keystrokes("escape");
+    cx.simulate_event(ScrollWheelEvent {
+        position: first.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-160.))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("observatory-monitor").unwrap().top() < monitor.top());
+    assert_eq!(cx.debug_bounds("tool-header").unwrap(), header);
+    assert_eq!(cx.debug_bounds("obs-period-1").unwrap(), period);
+    cx.simulate_click(period.center(), Modifiers::none());
+    assert_eq!(view.read_with(cx, |w, _| w.obs.period), Period::Today);
+}
+
+#[gpui::test]
 fn dashboard_shortcuts_preserve_drill_down_until_the_user_steps_back(cx: &mut TestAppContext) {
     let (view, cx, _recv) = fixture(cx);
     act(&view, cx, Act::Dashboard);

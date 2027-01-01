@@ -1,71 +1,14 @@
 use super::*;
 
-// The orbit is a tinted mask so it follows both built-in and imported themes.
-fn orbit() -> Div {
-    let mut art = div().relative().w(px(280.)).h(px(124.)).flex_none().child(
-        svg()
-            .path("bot-orbit")
-            .size_full()
-            .text_color(tint(NAV_ACCENT, 0.67)),
-    );
-    for (x, y, agent) in [
-        (140., 62., None),
-        (62., 48., Some("codex")),
-        (177., 19., Some("claude")),
-        (213., 80., Some("agy")),
-    ] {
-        let radius = if agent.is_some() { 17. } else { 26. };
-        let node = row()
-            .absolute()
-            .top(px(y - radius))
-            .left(px(x - radius))
-            .size(px(2. * radius))
-            .justify_center()
-            .bg(rgb(SURFACE))
-            .border_1()
-            .border_color(tint(NAV_ACCENT, 0.33))
-            .rounded_full()
-            .shadow(vec![BoxShadow {
-                color: tint(NAV_ACCENT, 0.17),
-                offset: Point::default(),
-                blur_radius: px(13.),
-                spread_radius: px(2.),
-            }]);
-        art = art.child(match agent {
-            None => node.child(icon("logo", NAV_ACCENT, 28.)),
-            Some(id) => node.child(preset(id).icon(19.)),
-        });
-    }
-    art
-}
-
 fn template_tile(index: usize) -> Div {
     let accent = [BLUE, NAV_ACCENT, RED, GREEN, NAV_ACCENT, BLUE][index];
-    row()
-        .size(px(33.))
-        .flex_none()
-        .rounded(px(9.))
-        .justify_center()
-        .bg(tint(accent, 0.11))
-        .child(icon(TEMPLATES[index].icon, accent, 18.))
+    deck::tile(TEMPLATES[index].icon, accent)
 }
 
 impl Workspace {
     fn bot_intro(&self, width: f32, cx: &Cx) -> Div {
         let show_art = px(width) >= Role::Body.width_for(48) + px(350.);
-        row()
-            .flex_none()
-            .rounded(px(12.))
-            .border_1()
-            .border_color(tint(NAV_ACCENT, 0.24))
-            .bg(linear_gradient(
-                95.,
-                linear_color_stop(Hsla::from(rgb(SURFACE)), 0.),
-                linear_color_stop(Hsla::from(rgb(SURFACE)).blend(tint(NAV_ACCENT, 0.095)), 1.),
-            ))
-            .px(px(22.))
-            .py(px(18.))
-            .gap(px(18.))
+        deck::intro()
             .child(
                 col()
                     .flex_1()
@@ -83,7 +26,12 @@ impl Workspace {
                         ),
                     ),
             )
-            .when(show_art, |d| d.child(orbit()))
+            .when(show_art, |d| {
+                d.child(deck::orbit(
+                    ["codex", "claude", "agy"]
+                        .map(|agent| preset(agent).icon(19.).into_any_element()),
+                ))
+            })
     }
 
     fn bot_gallery(&self, width: f32, cx: &Cx) -> Div {

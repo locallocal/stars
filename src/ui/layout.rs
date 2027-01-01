@@ -244,11 +244,11 @@ impl Workspace {
         let content = match self.deck {
             Some(Deck::Settings) => return self.settings_view(width, height, cx),
             Some(Deck::Hosts) => self.hosts_view(page_width, cx),
-            Some(Deck::Remote) => self.remote_view(cx),
-            Some(Deck::Runs) => self.runs_view(cx),
-            Some(Deck::Race) => self.race_view(cx),
+            Some(Deck::Remote) => self.remote_view(page_width, cx),
+            Some(Deck::Runs) => self.runs_view(page_width, cx),
+            Some(Deck::Race) => self.race_view(page_width, cx),
             Some(Deck::Bots) => self.bots_view(page_width, cx),
-            Some(Deck::Issues) => self.issues_view(cx),
+            Some(Deck::Issues) => self.issues_view(page_width, cx),
             None if self.obs.visible => self.observatory(page_width, height - HEADER, cx),
             None => self.tiling(columns.center, height - HEADER, cx),
         };

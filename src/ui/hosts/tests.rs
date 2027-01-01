@@ -127,6 +127,33 @@ fn click(cx: &mut gpui::VisualTestContext, id: &'static str) {
 }
 
 #[gpui::test]
+fn fleet_list_and_draft_scroll_below_the_fixed_actions(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    cx.simulate_resize(size(px(720.), px(480.)));
+    let mut data = fleet();
+    for id in 5..25 {
+        let mut config = data.configs[0].clone();
+        config.id = id;
+        data.configs.push(config);
+    }
+    view.update(cx, |w, cx| w.hosts_event(Event::Snapshot(data), cx));
+    act(&view, cx, Act::Hosts(Action::Select(None)));
+    let header = cx.debug_bounds("tool-header").unwrap();
+    let add = cx.debug_bounds("host-new").unwrap();
+    let list = cx.debug_bounds("host-list-card").unwrap();
+    let detail = cx.debug_bounds("host-detail").unwrap();
+    assert!(add.is_contained_within(&header));
+    assert!(list.top() > header.bottom() && list.left() == header.left() + px(super::deck::INSET));
+    assert!(list.right() < detail.left() && list.bottom() <= detail.bottom());
+    click(cx, "host-new");
+    act(&view, cx, Act::Hosts(Action::Edit(Edit::Directory)));
+    assert!(view.read_with(cx, |w, _| w.hosts.form_scroll.offset().y < px(0.)));
+    assert_eq!(cx.debug_bounds("host-new").unwrap(), add);
+    assert_eq!(cx.debug_bounds("host-list-card").unwrap(), list);
+    assert!(detail.contains(&cx.debug_bounds("host-text-Directory").unwrap().center()));
+}
+
+#[gpui::test]
 fn inline_editor_binds_a_worktree_and_resumes_by_id_without_a_directory(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     cx.simulate_resize(size(px(1480.), px(960.)));

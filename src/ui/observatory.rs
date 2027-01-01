@@ -1,6 +1,7 @@
 //! Native observatory. Every value comes from observed launch intervals,
 //! minute-ledger deltas or a current local host sample. No guessed prices.
 use super::*;
+use crate::extensions::themes::NAV_ACCENT;
 use crate::ledger::{Bucket, Limits};
 use chrono::{Datelike, Local, NaiveDate, TimeDelta};
 use report::{Report, Stats};
@@ -107,7 +108,7 @@ pub(super) enum Action {
 }
 
 fn panel() -> Div {
-    deck_card().flex_shrink_0()
+    deck::card().flex_shrink_0()
 }
 
 fn number(value: u64) -> String {
@@ -199,21 +200,19 @@ impl Workspace {
 
     fn obs_ticket(&self, r: &Report, cx: &Cx) -> Div {
         panel()
-            .border_color(palette::tint(GOLD, 32))
             .child(
                 row()
+                    .flex_wrap()
                     .gap(px(8.))
-                    .child(icon("logo", GOLD, 16.))
+                    .child(icon("logo", NAV_ACCENT, 16.))
                     .child(deck_title("年度用量报告"))
                     .child(grow())
                     .child(
-                        self.button("copy-report", Act::Obs(Action::Copy(r.ticket())), cx)
-                            .h(Role::Body.line_height() + px(7.))
-                            .bg(rgb(RAISED))
+                        self.page_secondary("copy-report", Act::Obs(Action::Copy(r.ticket())), cx)
                             .child(icon(
                                 if self.obs.copied { "check" } else { "copy" },
-                                GOLD,
-                                12.,
+                                NAV_ACCENT,
+                                14.,
                             ))
                             .child(label(
                                 if self.obs.copied {
@@ -221,7 +220,7 @@ impl Workspace {
                                 } else {
                                     "复制报告"
                                 },
-                                GOLD,
+                                NAV_ACCENT,
                                 Role::Body,
                             )),
                     ),
@@ -261,29 +260,29 @@ impl Workspace {
             .obs
             .report
             .get_or_init(|| Report::new(&self.buckets, &self.obs, today));
+        let compact = deck::compact_tabs(width);
+        let page = deck::page()
+            .child(self.obs_header(r, compact, cx))
+            .child(self.obs_periods(width, cx));
+        let content_width = width - 2. * deck::INSET;
         let narrow = px(width) < (Role::Number.width_for(100) + px(180.)).max(px(960.));
-        let mut page = col()
-            .id("observatory-page")
-            .size_full()
-            .overflow_y_scroll()
-            .p(px(if narrow { 14. } else { 22. }))
-            .gap(px(14.))
-            .child(self.obs_controls(r, width, cx))
-            .child(self.resource_monitor(width - if narrow { 28. } else { 44. }, cx));
+        let mut body = deck::body("observatory-page")
+            .child(self.obs_controls(r, content_width, compact, cx))
+            .child(self.resource_monitor(content_width, cx));
         let usage = self.obs_usage(r, cx);
         let quotas = self.quota_list();
-        page = if narrow {
-            page.child(usage.flex_none()).child(
+        body = if narrow {
+            body.child(usage.flex_none()).child(
                 quotas
                     .h(px(190.) + Role::Number.line_height() * 6.)
                     .flex_none(),
             )
         } else {
-            page.child(
+            body.child(
                 div()
                     .flex()
                     .flex_row()
-                    .gap(px(14.))
+                    .gap(px(deck::GAP))
                     .flex_shrink_0()
                     .child(usage.flex_1())
                     // The graph sets the row height. Scroll any extra accounts
@@ -297,29 +296,28 @@ impl Workspace {
                     ),
             )
         };
-        page = page.child(self.heatmap(r, width, cx));
+        body = body.child(self.heatmap(r, content_width, cx));
         if let Some(day) = self.obs.day {
-            page = page.child(self.day_detail(r, day, cx));
+            body = body.child(self.day_detail(r, day, cx));
         }
-        if narrow {
-            return page
-                .child(self.fleet_strip(cx))
+        body = if narrow {
+            body.child(self.fleet_strip(cx))
                 .child(self.obs_ticket(r, cx).flex_none())
-                .into_any_element();
-        }
-        page.child(
-            div()
-                .flex()
-                .flex_row()
-                .gap(px(14.))
-                .flex_shrink_0()
-                .child(self.fleet_strip(cx).flex_1().min_w_0())
-                .child(
-                    self.obs_ticket(r, cx)
-                        .flex_1()
-                        .max_w(Role::Metric.width_for(23)),
-                ),
-        )
-        .into_any_element()
+        } else {
+            body.child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .gap(px(deck::GAP))
+                    .flex_shrink_0()
+                    .child(self.fleet_strip(cx).flex_1().min_w_0())
+                    .child(
+                        self.obs_ticket(r, cx)
+                            .flex_1()
+                            .max_w(Role::Metric.width_for(23)),
+                    ),
+            )
+        };
+        page.child(body).into_any_element()
     }
 }

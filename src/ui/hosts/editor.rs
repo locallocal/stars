@@ -27,19 +27,25 @@ pub(super) fn control(id: impl Into<ElementId>, active: bool, invalid: bool) -> 
         })
 }
 
-fn header(width: f32) -> Div {
-    let show_art = px(width) >= Role::Body.width_for(42) + px(396.);
-    row()
+fn header(width: f32, compact: bool) -> Div {
+    let show_art = px(width) >= Role::Body.width_for(42) + px(442.);
+    deck::intro()
         .w_full()
-        .gap(px(18.))
-        .min_h(px(if show_art { 68. } else { 54. }))
-        .child(art::server_plus())
+        .when(compact, |d| d.px(px(14.)).py(px(10.)))
+        .when(!compact, |d| d.child(art::server_plus()))
         .child(
             col()
                 .flex_1()
                 .min_w_0()
                 .gap(px(5.))
-                .child(label("添加运行环境", MAIN, Role::Page).truncate())
+                .child(
+                    label(
+                        "添加运行环境",
+                        MAIN,
+                        if compact { Role::Heading } else { Role::Page },
+                    )
+                    .whitespace_normal(),
+                )
                 .child(label("为项目或工作树指定运行环境", SUB, Role::Body).whitespace_normal()),
         )
         .when(show_art, |d| d.child(art::illustration()))
@@ -72,6 +78,11 @@ fn helper(text: impl UiText, color: u32) -> Div {
 impl Workspace {
     fn host_kinds(&self, draft: &Draft, compact: bool, cx: &Cx) -> Div {
         let kinds = [Kind::Ssh, Kind::Starsd, Kind::Docker, Kind::Cloud];
+        let role = if compact {
+            Role::Emphasis
+        } else {
+            Role::Heading
+        };
         let mut grid = col().gap(px(10.)).w_full();
         for group in kinds.chunks(if compact { 2 } else { 4 }) {
             let mut items = row().w_full().gap(px(12.));
@@ -86,10 +97,12 @@ impl Workspace {
                     )
                     .debug_selector(|| format!("host-kind-{kind:?}"))
                     .relative()
-                    .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .h(Role::Heading.line_height() + px(if compact { 60. } else { 76. }))
+                    .when(!compact, |d| d.flex_col())
+                    .h_auto()
+                    .min_h(role.line_height() * 2. + px(if compact { 16. } else { 57. }))
+                    .py(px(7.))
                     .justify_center()
                     .gap(px(8.))
                     .rounded(px(9.))
@@ -99,14 +112,16 @@ impl Workspace {
                     .child(art::kind_icon(
                         kind,
                         selected,
-                        if compact { 25. } else { 30. },
+                        if compact { 20. } else { 30. },
                     ))
                     .child(
-                        label(kind.title(), accent, Role::Heading)
-                            .max_w_full()
-                            .truncate(),
+                        label(kind.title(), accent, role)
+                            .min_w_0()
+                            .whitespace_normal()
+                            .when(compact, |d| d.flex_1())
+                            .when(!compact, |d| d.w_full().text_center()),
                     )
-                    .when(selected, |d| {
+                    .when(selected && !compact, |d| {
                         d.child(
                             row()
                                 .absolute()
@@ -123,11 +138,7 @@ impl Workspace {
             }
             grid = grid.child(items);
         }
-        col()
-            .gap(px(14.))
-            .w_full()
-            .child(label("运行环境", MAIN, Role::Heading))
-            .child(grid)
+        grid
     }
 
     fn host_field(&self, kind: Kind, field: Edit, cx: &Cx) -> Div {
@@ -147,7 +158,11 @@ impl Workspace {
         col()
             .min_w_0()
             .gap(px(7.))
-            .child(label(title, MAIN, Role::Emphasis).truncate())
+            .child(
+                label(title, MAIN, Role::Emphasis)
+                    .w_full()
+                    .whitespace_normal(),
+            )
             .child(input)
             .when_some(invalid, |d, (_, msg)| d.child(helper(msg, RED)))
             .when(
@@ -202,9 +217,6 @@ impl Workspace {
         };
         let mut form = card()
             .w_full()
-            .p(px(if compact { 16. } else { 22. }))
-            .border_color(rgb(LINE))
-            .gap(px(18.))
             .child(identity.w_full())
             .child(div().w_full().h(px(1.)).my(px(3.)).bg(rgb(LINE)))
             .child(label("连接配置", MAIN, Role::Heading));
@@ -239,22 +251,18 @@ impl Workspace {
             .flex_shrink_0()
             .justify_end()
             .child(
-                self.plain_button("host-cancel", Act::Hosts(Action::Close), cx)
+                self.page_secondary("host-cancel", Act::Hosts(Action::Close), cx)
                     .debug_selector(|| "host-cancel".into())
-                    .h(px(40.))
-                    .px(px(22.))
+                    .h(deck::button_height() + px(4.))
+                    .px(px(13.))
                     .justify_center()
                     .min_w(px(92.))
-                    .border_1()
-                    .border_color(rgb(LINE))
-                    .hover(|s| s.bg(rgb(RAISED)))
-                    .child(label("取消", MAIN, Role::Emphasis)),
+                    .child(label("取消", MAIN, Role::Body)),
             )
             .child(
                 self.host_main("host-save", Action::Save, "保存环境", cx)
                     .debug_selector(|| "host-save".into())
-                    .h(px(40.))
-                    .px(px(22.))
+                    .h(deck::button_height() + px(4.))
                     .justify_center()
                     .min_w(px(124.)),
             );
@@ -277,10 +285,10 @@ impl Workspace {
         // Allow for long environment names at larger user-selected font sizes.
         let compact = px(width) < Role::Heading.width_for(14) * 4. + px(108.);
         col()
-            .w(px(width))
+            .w_full()
             .flex_shrink_0()
-            .gap(px(if compact { 20. } else { 26. }))
-            .child(header(width))
+            .gap(px(deck::GAP))
+            .child(header(width, compact))
             .child(self.host_kinds(draft, compact, cx))
             .child(self.host_configuration(draft, compact, cx))
             .when_some(self.hosts.notice.as_ref(), |d, (message, tone)| {

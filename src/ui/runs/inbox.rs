@@ -97,11 +97,11 @@ impl Workspace {
                     .h(line_height)
                     .w(gutter)
                     .px(px(4.))
-                    .bg(rgb(0x342918))
+                    .bg(Hsla::from(rgb(NAV_ACCENT)).opacity(0.10))
                     .justify_end()
                     .child(label(
                         mark.anchor.line.to_string(),
-                        GOLD,
+                        NAV_ACCENT,
                         Role::Key,
                     )),
                 );

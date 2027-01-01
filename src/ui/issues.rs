@@ -1,4 +1,5 @@
 use super::*;
+use crate::extensions::themes::NAV_ACCENT;
 use crate::integrations::{Event, Item, Request, Source};
 
 #[derive(Clone)]
@@ -180,197 +181,352 @@ impl Workspace {
             }
         }
     }
-    pub(super) fn issues_view(&self, cx: &Cx) -> AnyElement {
-        let state = &self.issues;
-        let ready = state.root.is_some() && self.root() == state.root;
-        let mut top = row()
-            .flex_wrap()
-            .gap(px(7.))
-            .flex_shrink_0()
-            .child(label("外部任务", MAIN, Role::Page))
-            .child(div().w(px(12.)));
+    fn issue_sources(&self, width: f32, cx: &Cx) -> Stateful<Div> {
+        let mut tabs = deck::tabs("issue-sources", width);
         for source in Source::ALL {
-            let active = source == state.source;
-            top = top.child(
-                self.button(source.name(), Act::Issues(Action::Load(source)), cx)
-                    .when(active, |el| el.bg(rgb(RAISED)))
-                    .child(label(
-                        source.name(),
-                        if active { BLUE } else { SUB },
-                        Role::Body,
-                    )),
+            let selected = source == self.issues.source;
+            tabs = tabs.child(
+                self.page_tab(
+                    source.name(),
+                    Act::Issues(Action::Load(source)),
+                    selected,
+                    cx,
+                )
+                .debug_selector(move || format!("issue-tab-{source:?}"))
+                .child(deck::tab_label(source.name(), selected)),
             );
         }
-        top = top.child(grow()).child(self.glyph(
-            "sync-issues",
-            "reload",
-            Act::Issues(Action::Load(state.source)),
-            cx,
-        ));
-        let mut list = col()
-            .id("work-items")
-            .w(relative(0.35))
-            .h_full()
-            .min_w_0()
-            .gap(px(5.))
-            .overflow_y_scroll()
-            .pr(px(10.));
-        let mut right = col()
-            .id("issue-detail")
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .p(px(20.))
-            .gap(px(15.))
-            .overflow_y_scroll()
-            .bg(rgb(SURFACE))
-            .rounded(px(12.));
-        if ready && let Some(issue) = state.rows.get(state.selected) {
-            for (i, item) in state.rows.iter().enumerate() {
-                list = list.child(
-                    self.button(("task", i), Act::Issues(Action::Pick(i)), cx)
-                        .h(px(66.))
-                        .px(px(12.))
-                        .when(i == state.selected, |el| el.bg(rgb(RAISED)))
-                        .child(
-                            col()
-                                .min_w_0()
-                                .gap(px(5.))
-                                .child(label(cut(&item.id, 28), BLUE, Role::Key).truncate())
-                                .child(label(item.title.clone(), MAIN, Role::Emphasis).truncate()),
-                        ),
-                );
-            }
-            let mut agents = row().gap(px(4.)).flex_wrap();
-            for id in self
-                .launcher
-                .available
-                .iter()
-                .copied()
-                .filter(|a| *a != "shell")
-            {
-                let p = preset(id);
-                agents = agents.child(
-                    self.button(id, Act::Issues(Action::Agent(id)), cx)
-                        .when(self.issue_agent() == Some(id), |d| d.bg(rgb(RAISED)))
-                        .child(p.icon(14.))
-                        .child(label(p.name, MAIN, Role::Body)),
-                );
-            }
-            right = right
-                .child(label(issue.id.clone(), BLUE, Role::Key).truncate())
-                .child(div().typography(Role::Heading).child(issue.title.clone()))
-                .child(label(issue.url.clone(), SUB, Role::Code).truncate())
-                .child(agents)
-                .child(
-                    row()
-                        .gap(px(6.))
-                        .flex_wrap()
-                        .child(
-                            self.button("branch-issue", Act::Issues(Action::Create), cx)
-                                .bg(rgb(0x153848))
-                                .child(icon("branch", BLUE, 14.))
-                                .child(label(
-                                    if self.busy {
-                                        "创建中…"
-                                    } else {
-                                        "新建工作树并填入草稿"
-                                    },
-                                    BLUE,
-                                    Role::Emphasis,
-                                )),
-                        )
-                        .child(
-                            self.button("draft-issue", Act::Issues(Action::Draft), cx)
-                                .child(label("添加到当前会话草稿", GOLD, Role::Body)),
-                        ),
-                )
-                .child(div().h(px(1.)).bg(rgb(LINE)))
-                .child(
-                    div()
-                        .text_color(rgb(SUB))
-                        .typography(Role::Body)
-                        .child(issue.body.clone()),
-                );
+        tabs
+    }
+
+    fn issue_setup(&self, ready: bool, width: f32, cx: &Cx) -> Div {
+        let state = &self.issues;
+        let message = if state.loading {
+            "同步中…".ui_text()
+        } else if !ready {
+            "选择来源，加载指派给你的外部任务。".ui_text()
         } else {
-            let text = if state.loading {
-                "同步中…".ui_text().to_string()
-            } else if !ready {
-                "选择来源，加载指派给你的外部任务。".ui_text().to_string()
-            } else {
-                state
-                    .error
-                    .clone()
-                    .unwrap_or_else(|| "没有匹配的记录".ui_text().to_string())
-            };
-            list = list.child(label("只读同步", BLUE, Role::Badge)).child(
-                div()
-                    .typography(Role::Hint)
-                    .text_color(rgb(SUB))
-                    .child(text),
-            );
-            let instructions = "在启动 Stars 的环境中提供访问凭证。联接后点击刷新。PR 与 CI 使用当前项目的 GitHub origin。";
-            right = right
-                .child(label(
-                    tr!("连接 {0}", state.source.name()),
-                    MAIN,
-                    Role::Heading,
-                ))
-                .child(label(instructions, SUB, Role::Hint).whitespace_normal())
-                .child(
-                    div()
-                        .typography(Role::Code)
-                        .text_color(rgb(BLUE))
-                        .child(state.source.setup()),
-                )
-                .child(
-                    self.button("read-source", Act::Issues(Action::Load(state.source)), cx)
-                        .bg(rgb(RAISED))
-                        .child(label("加载任务", MAIN, Role::Emphasis)),
-                );
-        }
-        let mut footer = row()
-            .flex_shrink_0()
+            state
+                .error
+                .clone()
+                .map_or_else(|| "没有匹配的记录".ui_text(), Into::into)
+        };
+        let tone = if ready && state.error.is_some() {
+            RED
+        } else {
+            SUB
+        };
+        let instructions = "在启动 Stars 的环境中提供访问凭证。联接后点击刷新。PR 与 CI 使用当前项目的 GitHub origin。";
+        let show_art = px(width - 2. * deck::INSET) >= Role::Body.width_for(48) + px(350.);
+        deck::intro()
             .child(
-                label(
-                    self.root().map_or_else(
-                        || "请打开项目".ui_text().to_string(),
-                        |r| cut(&name(&r), 28),
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(12.))
+                    .child(
+                        row()
+                            .gap(px(10.))
+                            .flex_wrap()
+                            .child(label(
+                                tr!("连接 {0}", state.source.name()),
+                                MAIN,
+                                Role::Page,
+                            ))
+                            .child(tag("只读同步")),
+                    )
+                    .child(deck_text(message, tone))
+                    .child(label(instructions, SUB, Role::Hint).whitespace_normal())
+                    .child(
+                        div()
+                            .bg(rgb(CODE))
+                            .rounded(px(7.))
+                            .px(px(12.))
+                            .py(px(10.))
+                            .typography(Role::Code)
+                            .text_color(rgb(NAV_ACCENT))
+                            .child(state.source.setup()),
+                    )
+                    .child(
+                        row().child(
+                            self.page_primary(
+                                "read-source",
+                                Act::Issues(Action::Load(state.source)),
+                                cx,
+                            )
+                            .debug_selector(|| "read-source".into())
+                            .child(label(
+                                "加载任务",
+                                CANVAS,
+                                Role::Emphasis,
+                            )),
+                        ),
                     ),
-                    SUB,
-                    Role::Hint,
-                )
-                .truncate(),
             )
-            .child(grow());
+            .when(show_art, |d| {
+                d.child(deck::orbit([
+                    icon("branch", BLUE, 16.).into_any_element(),
+                    icon("review", NAV_ACCENT, 16.).into_any_element(),
+                    icon("activity", GREEN, 16.).into_any_element(),
+                ]))
+            })
+    }
+
+    fn issue_list(&self, width: f32, cx: &Cx) -> Stateful<Div> {
+        let mut list = deck::card()
+            .id("work-items")
+            .debug_selector(|| "work-items".into())
+            .w(px(width))
+            .h_full()
+            .flex_none()
+            .p(px(10.))
+            .gap(px(5.))
+            .overflow_y_scroll();
+        for (i, item) in self.issues.rows.iter().enumerate() {
+            let selected = i == self.issues.selected;
+            let button = self.plain_button(("task", i), Act::Issues(Action::Pick(i)), cx);
+            list = list.child(
+                layout::Sidebar::interactive(button, selected)
+                    .debug_selector(move || format!("issue-item-{i}"))
+                    .h(Role::Key.line_height() + Role::Body.line_height() + px(26.))
+                    .px(px(12.))
+                    .rounded(px(9.))
+                    .child(
+                        col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(5.))
+                            .child(
+                                label(
+                                    item.id.clone(),
+                                    if selected { NAV_ACCENT } else { SUB },
+                                    Role::Key,
+                                )
+                                .w_full()
+                                .truncate(),
+                            )
+                            .child(
+                                label(item.title.clone(), MAIN, Role::Emphasis)
+                                    .w_full()
+                                    .truncate(),
+                            ),
+                    ),
+            );
+        }
+        list
+    }
+
+    fn issue_detail(&self, issue: &Item, width: f32, cx: &Cx) -> Stateful<Div> {
+        let current = self.issue_agent();
+        let mut agents = deck::agent_grid(width).flex_none();
+        for id in self
+            .launcher
+            .available
+            .iter()
+            .copied()
+            .filter(|a| *a != "shell")
+        {
+            agents = agents.child(self.page_agent(
+                id,
+                Act::Issues(Action::Agent(id)),
+                preset(id),
+                current == Some(id),
+                cx,
+            ));
+        }
+        // Both localized actions can wrap independently in a narrow detail pane.
+        let action = |button: Stateful<Div>| {
+            button
+                .max_w_full()
+                .h_auto()
+                .min_h(deck::button_height())
+                .py(px(5.))
+        };
+        let actions = row()
+            .gap(px(8.))
+            .flex_wrap()
+            .flex_none()
+            .child(
+                action(self.page_primary("branch-issue", Act::Issues(Action::Create), cx))
+                    .debug_selector(|| "branch-issue".into())
+                    .child(icon("branch", CANVAS, 15.))
+                    .child(
+                        label(
+                            if self.busy {
+                                "创建中…"
+                            } else {
+                                "新建工作树并填入草稿"
+                            },
+                            CANVAS,
+                            Role::Emphasis,
+                        )
+                        .min_w_0()
+                        .whitespace_normal(),
+                    ),
+            )
+            .child(
+                action(self.page_secondary("draft-issue", Act::Issues(Action::Draft), cx))
+                    .debug_selector(|| "draft-issue".into())
+                    .child(
+                        label("添加到当前会话草稿", MAIN, Role::Body)
+                            .min_w_0()
+                            .whitespace_normal(),
+                    ),
+            );
+        deck::card()
+            .id(("issue-detail", self.issues.selected))
+            .debug_selector(|| "issue-detail".into())
+            .flex_1()
+            .h_full()
+            .overflow_y_scroll()
+            .child(
+                label(issue.id.clone(), NAV_ACCENT, Role::Key)
+                    .flex_none()
+                    .w_full()
+                    .truncate(),
+            )
+            .child(
+                deck_title(issue.title.clone())
+                    .flex_none()
+                    .whitespace_normal(),
+            )
+            .child(
+                label(issue.url.clone(), SUB, Role::Code)
+                    .flex_none()
+                    .w_full()
+                    .truncate(),
+            )
+            .when(current.is_some(), |d| d.child(agents))
+            .child(actions)
+            .child(div().flex_none().h(px(1.)).bg(rgb(BORDER)))
+            .child(deck_text(issue.body.clone(), SUB).flex_none())
+    }
+
+    fn issue_footer(&self, cx: &Cx) -> Div {
+        let project = self
+            .root()
+            .map_or_else(|| "请打开项目".ui_text().to_string(), |r| name(&r));
+        let mut footer = row().flex_none().flex_wrap().gap(px(8.)).child(
+            row()
+                .gap(px(7.))
+                .min_w(px(110.))
+                .flex_1()
+                .child(icon("folder", SUB, 15.))
+                .child(fitted_label(project, SUB, Role::Hint)),
+        );
         if self.project.as_ref().is_some_and(|p| !p.changes.is_empty()) {
             for (i, pr, title) in [(0, false, "复制提交摘要"), (1, true, "复制 PR 草稿")]
             {
                 footer = footer.child(
-                    self.button(
+                    self.page_secondary(
                         ("copy-draft", i as usize),
                         Act::Issues(Action::Copy(pr)),
                         cx,
                     )
-                    .child(icon("copy", SUB, 13.))
+                    .child(icon("copy", SUB, 14.))
                     .child(label(title, SUB, Role::Body)),
                 );
             }
         }
-        col()
-            .size_full()
-            .p(px(22.))
-            .gap(px(18.))
-            .child(top)
-            .child(
-                row()
-                    .min_h_0()
-                    .flex_1()
-                    .gap(px(12.))
-                    .child(list)
-                    .child(right),
+        footer
+    }
+
+    pub(super) fn issues_view(&self, width: f32, cx: &Cx) -> AnyElement {
+        let state = &self.issues;
+        let ready = state.root.is_some() && self.root() == state.root;
+        let header = deck::header(
+            "issues",
+            "外部任务",
+            "同步外部任务，交给 Agent 在当前会话或新工作树中处理。",
+        )
+        .child(self.page_refresh(
+            "sync-issues",
+            Act::Issues(Action::Load(state.source)),
+            cx,
+        ));
+        let page = deck::page()
+            .child(header)
+            .child(self.issue_sources(width, cx));
+        if ready && let Some(issue) = state.rows.get(state.selected) {
+            let list_width = ((width - 2. * deck::INSET) * 0.32).min(340.).round();
+            page.child(
+                deck::content()
+                    .child(
+                        row()
+                            .min_h_0()
+                            .flex_1()
+                            .gap(px(deck::GAP))
+                            .child(self.issue_list(list_width, cx))
+                            .child(self.issue_detail(issue, width - list_width - deck::GAP, cx)),
+                    )
+                    .child(self.issue_footer(cx)),
             )
-            .child(footer)
             .into_any_element()
+        } else {
+            page.child(
+                deck::body("issue-setup")
+                    .child(self.issue_setup(ready, width, cx))
+                    .child(self.issue_footer(cx)),
+            )
+            .into_any_element()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Act, Cmd, Deck, Event, Item, Request, Source};
+    use crate::ui::tests::{act, fixture};
+    use gpui::{Modifiers, TestAppContext, px, size};
+
+    #[gpui::test]
+    fn switching_source_and_item_keeps_the_source_tabs_and_cards_aligned(cx: &mut TestAppContext) {
+        let (view, cx, rx) = fixture(cx);
+        cx.simulate_resize(size(px(720.), px(480.)));
+        act(&view, cx, Act::Deck(Some(Deck::Issues)));
+        let tabs = cx.debug_bounds("tool-tabs").unwrap();
+        let linear = cx.debug_bounds("issue-tab-Linear").unwrap();
+        assert!(linear.is_contained_within(&tabs));
+        assert!(cx.debug_bounds("read-source").unwrap().top() > tabs.bottom());
+        cx.simulate_click(linear.center(), Modifiers::none());
+        assert!(
+            rx.try_iter()
+                .any(|cmd| matches!(cmd, Cmd::Issues(Request::Load(_, Source::Linear))))
+        );
+        let rows = (0..24)
+            .map(|i| Item {
+                id: format!("STAR-{i}"),
+                title: format!("Task {i}"),
+                body: "Detail\n".repeat(50),
+                url: String::new(),
+            })
+            .collect();
+        view.update(cx, |w, cx| {
+            w.issues_event(Event("/test".into(), Source::Linear, Ok(rows)));
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let list = cx.debug_bounds("work-items").unwrap();
+        let detail = cx.debug_bounds("issue-detail").unwrap();
+        assert!(list.right() < detail.left() && list.top() > tabs.bottom());
+        assert_eq!(list.top(), detail.top());
+        assert_eq!(list.bottom(), detail.bottom());
+        let item = cx.debug_bounds("issue-item-1").unwrap();
+        cx.simulate_click(item.center(), Modifiers::none());
+        assert_eq!(view.read_with(cx, |w, _| w.issues.selected), 1);
+        assert_eq!(cx.debug_bounds("tool-tabs").unwrap(), tabs);
+        for language in 0..crate::extensions::locale::LANGUAGES.len() {
+            view.update(cx, |w, cx| {
+                crate::extensions::locale::activate(language, Default::default());
+                crate::ui::typography::activate(19, "", &w.settings.fonts);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let detail = cx.debug_bounds("issue-detail").unwrap();
+            for button in ["branch-issue", "draft-issue"] {
+                let action = cx.debug_bounds(button).unwrap();
+                assert!(action.left() >= detail.left() && action.right() <= detail.right());
+            }
+        }
     }
 }

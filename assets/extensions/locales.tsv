@@ -9,6 +9,12 @@
 外部任务	Tickets et revues	Issues & Reviews	課題とレビュー	이슈 및 리뷰	Tickets & Reviews
 运行环境	Environnements	Environments	実行環境	실행 환경	Umgebungen
 移动端连接	Accès mobile	Mobile Access	モバイル接続	모바일 연결	Mobiler Zugriff
+查看 Agent 用量、费用和配额，监控系统资源。	Suivez la consommation, les coûts et les quotas des agents ainsi que les ressources système.	Track agent usage, costs and quotas alongside system resources.	エージェントの使用量、費用、上限とシステムリソースを確認します。	에이전트 사용량, 비용, 할당량과 시스템 리소스를 확인하세요.	Verfolge Nutzung, Kosten und Kontingente der Agenten sowie die Systemauslastung.
+拆分目标、分配 Agent，跟踪任务进度和审批请求。	Décomposez vos objectifs, affectez des agents et suivez les tâches et les demandes d’approbation.	Break goals into tasks, assign agents and track progress and approvals.	目標をタスクに分けてエージェントを割り当て、進捗と承認依頼を確認します。	목표를 작업으로 나누고 에이전트를 지정한 뒤 진행 상황과 승인 요청을 확인하세요.	Teile Ziele in Aufgaben auf, weise Agenten zu und verfolge Fortschritt und Freigaben.
+让多个 Agent 独立完成同一任务，对比代码变更和验证结果。	Confiez la même tâche à plusieurs agents, puis comparez leurs modifications et leurs tests.	Give agents the same task independently and compare their changes and test results.	複数のエージェントに同じタスクを個別に任せ、コードの変更と検証結果を比較します。	여러 에이전트가 같은 작업을 독립적으로 수행한 뒤 코드 변경 사항과 검증 결과를 비교하세요.	Lass mehrere Agenten dieselbe Aufgabe unabhängig lösen und vergleiche Änderungen und Testergebnisse.
+同步外部任务，交给 Agent 在当前会话或新工作树中处理。	Synchronisez les tickets et confiez-les à un agent dans la session actuelle ou un nouvel arbre de travail.	Sync issues and give them to an agent in the current session or a new worktree.	外部の課題を同期し、現在のセッションまたは新しいワークツリーでエージェントに任せます。	외부 이슈를 동기화하고 현재 세션이나 새 워크트리에서 에이전트에게 맡기세요.	Synchronisiere Tickets und übergib sie einem Agenten in der aktuellen Sitzung oder einem neuen Worktree.
+管理本机与远程环境，查看连接状态和资源用量。	Gérez les environnements locaux et distants, leurs connexions et leurs ressources.	Manage local and remote environments and check connectivity and resource usage.	ローカル環境とリモート環境を管理し、接続状態とリソース使用量を確認します。	로컬 및 원격 환경을 관리하고 연결 상태와 리소스 사용량을 확인하세요.	Verwalte lokale und entfernte Umgebungen und prüfe Verbindungen und Ressourcenverbrauch.
+从手机查看会话、发送指令，管理已配对的设备。	Pilotez vos sessions sur mobile et gérez les appareils jumelés.	Control sessions from your phone and manage paired devices.	スマートフォンからセッションを操作し、ペアリング済みの端末を管理します。	휴대폰에서 세션을 확인하고 지시를 보내세요. 연결된 기기도 관리할 수 있습니다.	Steuere Sitzungen vom Smartphone aus und verwalte gekoppelte Geräte.
 扩展	Extensions	Add-ons	拡張	확장	Extras
 打开项目	Ouvrir un projet	Open project	プロジェクトを開く	프로젝트 열기	Projekt öffnen
 打开其他项目	Ouvrir un autre projet	Open another project	別のプロジェクトを開く	다른 프로젝트 열기	Anderes Projekt öffnen
