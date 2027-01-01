@@ -84,6 +84,9 @@ impl Workspace {
         }
     }
     pub(super) fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Cx) {
+        if self.caret.restart() {
+            cx.notify();
+        }
         let k = &event.keystroke;
         let key = k.key.as_str();
         if key == "escape" && self.layout.peek.is_open() {
@@ -434,6 +437,7 @@ impl EntityInputHandler for Workspace {
         (!self.marked.is_empty()).then(|| 0..self.marked.encode_utf16().count())
     }
     fn unmark_text(&mut self, _: &mut Window, cx: &mut Cx) {
+        self.caret.restart();
         self.marked.clear();
         cx.notify();
     }
@@ -444,6 +448,7 @@ impl EntityInputHandler for Workspace {
         _: &mut Window,
         cx: &mut Cx,
     ) {
+        self.caret.restart();
         self.marked.clear();
         if self.editing_file() {
             self.insert_source(text, None, cx);
@@ -463,6 +468,7 @@ impl EntityInputHandler for Workspace {
         if self.host_editor_active() && self.host_caret().is_none() {
             return;
         }
+        self.caret.restart();
         self.marked = s.replace(['\n', '\r'], "");
         if self.bot_editor_open() {
             self.reveal_bot_name();

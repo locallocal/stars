@@ -291,9 +291,9 @@ impl Workspace {
                 d.child(
                     canvas(
                         |_, _, _| (),
-                        move |bounds, _, win, _| {
+                        move |bounds, _, win, cx| {
                             caret.set(bounds);
-                            win.paint_quad(fill(bounds, rgb(NAV_ACCENT)));
+                            caret::place(bounds, win, cx);
                         },
                     )
                     .w(px(1.5))

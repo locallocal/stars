@@ -1,6 +1,6 @@
 //! Editable fields share the same byte offsets for shaping, mouse hits and IME placement.
 use super::*;
-use crate::extensions::themes::{self, NAV_ACCENT};
+use crate::extensions::themes;
 use chat::Editor;
 
 impl Editor {
@@ -138,7 +138,7 @@ impl Editor {
                         if let Some(position) = layout.position_for_index(head) {
                             let caret = Bounds::new(position, size(px(1.5), layout.line_height()));
                             viewport.caret.set(caret);
-                            win.paint_quad(fill(caret, rgb(NAV_ACCENT)));
+                            caret::place(caret, win, cx);
                             if reveal {
                                 single_line::reveal(&scroll, caret, px(3.), win, cx);
                             }

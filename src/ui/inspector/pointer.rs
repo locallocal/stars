@@ -362,7 +362,7 @@ impl Workspace {
                             rect.origin.x += width;
                         }
                         caret.set(Some(rect));
-                        window.paint_quad(fill(rect, rgb(crate::extensions::themes::NAV_ACCENT)));
+                        caret::place(rect, window, cx);
                     });
                 }
                 if reveal.replace(false) || width > px(0.) {

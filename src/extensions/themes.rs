@@ -262,6 +262,7 @@ const SYNTAX_TOKENS: [u32; 5] = [MUTED, GOLD, GREEN, BLUE, RED];
 pub struct SourceColors {
     inks: [u32; SYNTAX_TOKENS.len()],
     pub selection: u32,
+    pub caret: u32,
 }
 
 impl SourceColors {
@@ -298,7 +299,23 @@ impl Palette {
             .unwrap_or(code);
         let inks =
             SYNTAX_TOKENS.map(|token| readable_ink(self.resolve(token), ink, &[code, selection]));
-        SourceColors { inks, selection }
+        let caret = readable_ink(
+            self.resolve(GOLD),
+            ink,
+            &[
+                self.resolve(CANVAS),
+                self.resolve(SIDE),
+                self.resolve(SURFACE),
+                self.resolve(RAISED),
+                code,
+                selection,
+            ],
+        );
+        SourceColors {
+            inks,
+            selection,
+            caret,
+        }
     }
 
     // Compute the actual fills once per theme change. The same ink is used for
@@ -523,6 +540,16 @@ mod tests {
         for (name, palette) in THEMES.into_iter().chain(custom) {
             activate(palette);
             let source = source();
+            for bg in [CANVAS, SIDE, SURFACE, RAISED, CODE]
+                .map(color)
+                .into_iter()
+                .chain([source.selection])
+            {
+                assert!(
+                    contrast(source.caret, bg) >= 4.5,
+                    "{name}: caret on {bg:06x}"
+                );
+            }
             for token in SYNTAX_TOKENS {
                 for bg in [color(CODE), source.selection] {
                     assert!(

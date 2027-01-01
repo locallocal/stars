@@ -12,6 +12,7 @@ mod actions;
 mod application;
 mod background;
 mod bots;
+mod caret;
 mod chat;
 mod components;
 mod deck;
@@ -128,6 +129,7 @@ struct Workspace {
     dialog: dialog::State,
     inspector: inspector::State,
     terminal: input::State,
+    caret: Rc<caret::State>,
     layout: layout::State,
     launcher: launcher::State,
     event_task: Option<Task<()>>,

@@ -11,7 +11,7 @@ impl Workspace {
             CursorShape::Underline => div().w(px(advance)).h(px(2.)).mt(px(size - 1.)),
         }
         .flex_shrink_0()
-        .bg(rgb(GOLD));
+        .bg(caret::color());
         let example = if width > 26. * advance + 42. {
             "git status --short"
         } else {

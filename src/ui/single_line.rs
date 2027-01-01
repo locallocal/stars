@@ -1,7 +1,7 @@
 //! Text geometry shared by single-line fields. Paint, mouse hit testing and
 //! the platform IME all use the same shaped glyph positions.
 use super::*;
-use crate::extensions::themes::{self, NAV_ACCENT};
+use crate::extensions::themes;
 use std::{cell::RefCell, ops::Range};
 
 #[derive(Default)]
@@ -101,7 +101,7 @@ pub(super) fn render(
             let origin = point(left, bounds.center().y - height / 2.);
             let _ = line.paint(origin, height, win, cx);
             if let Some(s) = active {
-                win.paint_quad(fill(s.viewport.caret.get(), rgb(NAV_ACCENT)));
+                caret::place(s.viewport.caret.get(), win, cx);
             }
             painted.replace(Some((line, origin.x)));
         },

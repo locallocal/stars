@@ -181,7 +181,8 @@ impl Handle {
 
 impl Render for Desktop {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (orbit, sidebar) = self.workspace.read(cx).layout.logo.layers(cx.entity_id());
+        let workspace = self.workspace.read(cx);
+        let (orbit, sidebar) = workspace.layout.logo.layers(cx.entity_id());
         div()
             .relative()
             .size_full()
@@ -197,6 +198,7 @@ impl Render for Desktop {
                     .cached(StyleRefinement::default().size_full()),
             )
             .child(sidebar)
+            .child(workspace.caret.layer(cx.entity_id()))
     }
 }
 
