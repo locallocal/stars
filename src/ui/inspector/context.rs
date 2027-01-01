@@ -1,6 +1,29 @@
 //! Selected text is appended to a draft. Sending remains an explicit action.
 use super::*;
 
+const POPUP_SIZE: Pixels = px(30.);
+
+pub(super) fn source_popup_point(
+    start: Point<Pixels>,
+    column: Bounds<Pixels>,
+    title: Bounds<Pixels>,
+) -> Point<Pixels> {
+    let gap = px(4.);
+    let y = start.y.max(column.top()) - POPUP_SIZE - gap;
+    let mut left = column.left() + gap;
+    let mut right = (column.right() - POPUP_SIZE - gap).max(left);
+    // A selection on the first visible line can use the filename area
+    // above the viewport without covering the toolbar's actions.
+    if y < title.bottom() + gap {
+        let lo = left.max(title.left());
+        let hi = right.min(title.right() - POPUP_SIZE);
+        if lo <= hi {
+            (left, right) = (lo, hi);
+        }
+    }
+    point(start.x.clamp(left, right), y)
+}
+
 pub(in crate::ui) fn popup_point(rect: Bounds<Pixels>, bounds: Bounds<Pixels>) -> Point<Pixels> {
     let left = bounds.left() + px(4.);
     let top = bounds.top() + px(4.);
@@ -63,7 +86,7 @@ impl Workspace {
             .child(
                 self.button("add-selection", Act::EditFile(FileAction::AddContext), cx)
                     .debug_selector(|| "add-selection".into())
-                    .size(px(30.))
+                    .size(POPUP_SIZE)
                     .px_0()
                     .justify_center()
                     .occlude()

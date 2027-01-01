@@ -62,6 +62,19 @@ fn drag(cx: &mut VisualTestContext, from: Point<Pixels>, to: Point<Pixels>) {
     cx.run_until_parked();
 }
 
+fn assert_popup_above(cx: &mut VisualTestContext, start: Point<Pixels>) {
+    let button = cx.debug_bounds("add-selection").unwrap();
+    let top = start.y - super::preview::source_row_height() / 2.;
+    assert!(
+        (button.left() - start.x).abs() <= px(1.),
+        "{button:?} / {start:?}"
+    );
+    assert!(
+        (top - button.bottom() - px(4.)).abs() <= px(1.),
+        "{button:?} / {start:?}"
+    );
+}
+
 fn copy(cx: &mut VisualTestContext) -> String {
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-c"
@@ -85,6 +98,7 @@ fn selection_uses_shaped_text_and_copies_the_original_source(cx: &mut TestAppCon
         let from = at(&view, cx, 1, "    let name = \"".len(), None);
         let to = at(&view, cx, 3, "    print".len(), None);
         drag(cx, to, from);
+        assert_popup_above(cx, from);
         assert_eq!(copy(cx), "星空\";\r\n\r\n\tprint");
         let copy_button = cx.debug_bounds("copy-preview").unwrap().center();
         cx.write_to_clipboard(ClipboardItem::new_string("unrelated".into()));
@@ -124,6 +138,7 @@ fn diff_text_drag_does_not_open_a_review_or_cross_columns(cx: &mut TestAppContex
         let from = at(&view, cx, if removed { 1 } else { 2 }, 5, old);
         let to = at(&view, cx, 3, 4, old);
         drag(cx, from, to);
+        assert_popup_above(cx, from);
         assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
         assert_eq!(
             copy(cx),
@@ -156,8 +171,11 @@ fn selection_tracks_scrolled_rows_and_is_replaced_on_refresh(cx: &mut TestAppCon
     cx.run_until_parked();
     let a = at(&view, cx, 90, 8, None);
     let b = at(&view, cx, 91, 10, None);
-    drag(cx, a, b);
-    assert_eq!(copy(cx), "90;\nlet n = 91");
+    for (from, to) in [(a, b), (b, a)] {
+        drag(cx, from, to);
+        assert_popup_above(cx, a);
+        assert_eq!(copy(cx), "90;\nlet n = 91");
+    }
     load(&view, cx, false, "// updated\n");
     assert_eq!(copy(cx), "// updated\n");
     view.read_with(cx, |w, _| {
@@ -165,6 +183,59 @@ fn selection_tracks_scrolled_rows_and_is_replaced_on_refresh(cx: &mut TestAppCon
         assert!(!p.has_selection());
         assert!(!p.syntax.get().unwrap().spans(0).is_empty());
     });
+}
+
+#[gpui::test]
+fn context_icon_follows_the_start_even_while_editing_the_first_line(cx: &mut TestAppContext) {
+    let (view, cx, _) = fixture(cx);
+    let text = "\tlet answer = 42;\n\nlet next = 7;\n";
+    load(&view, cx, false, text);
+    for editing in [false, true] {
+        if editing {
+            view.update(cx, |w, cx| {
+                w.inspector
+                    .preview
+                    .as_mut()
+                    .unwrap()
+                    .start_edit("/test".into(), text.into());
+                cx.notify();
+            });
+            cx.run_until_parked();
+        }
+        let a = at(&view, cx, 0, "    let ".len(), None);
+        let b = at(&view, cx, 0, "    let answer".len(), None);
+        let c = at(&view, cx, 2, 3, None);
+        for (from, to) in [(a, b), (a, c), (c, a)] {
+            drag(cx, from, to);
+            assert_popup_above(cx, a);
+        }
+        assert_eq!(copy(cx), "answer = 42;\n\nlet");
+    }
+}
+
+#[gpui::test]
+fn context_icon_at_the_end_of_a_wide_first_line_leaves_toolbar_buttons_free(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, _) = fixture(cx);
+    let text = "x".repeat(1200);
+    load(&view, cx, false, &text);
+    view.update(cx, |w, cx| {
+        let scroll = &w.inspector.preview_scroll.0.borrow().base_handle;
+        scroll.set_offset(point(-scroll.max_offset().width, px(0.)));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let start = at(&view, cx, 0, text.len() - 3, None);
+    let end = at(&view, cx, 0, text.len(), None);
+    drag(cx, start, end);
+    let popup = cx.debug_bounds("add-selection").unwrap();
+    let edit = cx.debug_bounds("edit-file").unwrap();
+    let copy_button = cx.debug_bounds("copy-preview").unwrap();
+    assert!(start.x > edit.left());
+    assert!(popup.bottom() < start.y && popup.right() < edit.left());
+    cx.simulate_click(copy_button.center(), Modifiers::none());
+    assert_eq!(cx.read_from_clipboard().unwrap().text().unwrap(), "xxx");
 }
 
 #[gpui::test]

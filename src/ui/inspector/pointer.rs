@@ -12,6 +12,7 @@ pub(super) struct Pointer {
     font_size: Cell<Pixels>,
     pub(super) reveal: Rc<Cell<bool>>,
     pub(super) caret: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub(super) title_bounds: Rc<Cell<Bounds<Pixels>>>,
     popup: Rc<Cell<Option<Point<Pixels>>>>,
 }
 
@@ -19,7 +20,8 @@ struct Line {
     index: usize,
     old: Option<bool>,
     layout: TextLayout,
-    endpoint: Option<usize>,
+    cursor: Option<usize>,
+    selection_start: Option<usize>,
 }
 
 struct Drag {
@@ -65,7 +67,8 @@ impl Pointer {
         index: usize,
         old: Option<bool>,
         text: &StyledText,
-        endpoint: Option<usize>,
+        cursor: Option<usize>,
+        selection_start: Option<usize>,
     ) -> impl IntoElement + use<> {
         let painted = self.painted.clone();
         let measured_width = self.measured_width.clone();
@@ -91,7 +94,8 @@ impl Pointer {
                     index,
                     old,
                     layout,
-                    endpoint,
+                    cursor,
+                    selection_start,
                 });
             },
         )
@@ -296,7 +300,6 @@ impl Workspace {
     pub(super) fn source_overlay(&self, p: &Preview, cx: &Cx) -> Div {
         let overlay = div().absolute().inset_0();
         let selected = p.has_selection() && self.marked.is_empty();
-        let head = p.editor.as_ref().map(|_| p.cursor().0);
         let side = p.selection_lines().and_then(|(_, _, side)| side);
         let pointer = &p.pointer;
         pointer.caret.set(None);
@@ -313,6 +316,7 @@ impl Workspace {
         let caret = pointer.caret.clone();
         let reveal = pointer.reveal.clone();
         let popup = pointer.popup.clone();
+        let title = pointer.title_bounds.clone();
         let last = popup.get().filter(|_| selected);
         let marked = self.marked.clone();
         let layer = canvas(
@@ -320,15 +324,6 @@ impl Workspace {
             move |_, _, window, cx| {
                 let bounds = scroll.bounds();
                 let painted = rows.borrow();
-                let position = |row: &Line| {
-                    let point = row.layout.position_for_index(row.endpoint?)?;
-                    Some(Bounds::new(point, size(px(1.6), row.layout.line_height())))
-                };
-                let target = painted
-                    .iter()
-                    .find(|row| Some(row.index) == head)
-                    .and_then(position)
-                    .or_else(|| painted.iter().rev().find_map(position));
                 let mut column = bounds;
                 if let Some(old) = side {
                     column.size.width /= 2.;
@@ -336,14 +331,34 @@ impl Workspace {
                         column.origin.x = bounds.center().x;
                     }
                 }
-                let anchor = target
-                    .filter(|_| selected)
-                    .map(|r| super::context::popup_point(r, column));
+                // Virtual rows are painted top to bottom. A backwards drag
+                // changes the caret, but never the beginning of the highlight.
+                let anchor = if selected {
+                    painted.iter().find_map(|row| {
+                        let byte = row.selection_start?;
+                        let line = row.layout.bounds();
+                        if line.bottom() <= bounds.top() || line.top() >= bounds.bottom() {
+                            return None;
+                        }
+                        let x = row.layout.position_for_index(byte)?.x;
+                        let y = line.center().y - preview::source_row_height() / 2.;
+                        Some(super::context::source_popup_point(
+                            point(x, y),
+                            column,
+                            title.get(),
+                        ))
+                    })
+                } else {
+                    None
+                };
                 if popup.replace(anchor) != anchor {
                     let view = window.current_view();
                     cx.defer(move |cx| cx.notify(view));
                 }
-                let Some(mut rect) = target else {
+                let Some(mut rect) = painted.iter().find_map(|row| {
+                    let point = row.layout.position_for_index(row.cursor?)?;
+                    Some(Bounds::new(point, size(px(1.6), row.layout.line_height())))
+                }) else {
                     return;
                 };
                 let mut width = px(0.);
