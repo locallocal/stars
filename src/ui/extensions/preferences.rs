@@ -150,15 +150,18 @@ impl Workspace {
                                 )),
                         )
                         .child(
-                            div()
-                                .id("ext-output")
-                                .debug_selector(|| "ext-output".into())
-                                .rounded(px(7.))
-                                .p(px(10.))
-                                .bg(rgb(CODE))
-                                .max_h(px(185.))
-                                .overflow_y_scroll()
-                                .child(deck_text(output.clone(), MAIN).typography(Role::Code)),
+                            scrollbars::page_viewport(
+                                div()
+                                    .id("ext-output")
+                                    .debug_selector(|| "ext-output".into())
+                                    .rounded(px(7.))
+                                    .p(px(10.))
+                                    .bg(rgb(CODE))
+                                    .child(deck_text(output.clone(), MAIN).typography(Role::Code)),
+                                cx,
+                            )
+                            .flex_auto()
+                            .max_h(px(185.)),
                         ),
                 )
             })

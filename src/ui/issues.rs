@@ -272,16 +272,12 @@ impl Workspace {
             })
     }
 
-    fn issue_list(&self, width: f32, cx: &Cx) -> Stateful<Div> {
+    fn issue_list(&self, width: f32, cx: &Cx) -> Div {
         let mut list = deck::card()
             .id("work-items")
             .debug_selector(|| "work-items".into())
-            .w(px(width))
-            .h_full()
-            .flex_none()
             .p(px(10.))
-            .gap(px(5.))
-            .overflow_y_scroll();
+            .gap(px(5.));
         for (i, item) in self.issues.rows.iter().enumerate() {
             let selected = i == self.issues.selected;
             let button = self.plain_button(("task", i), Act::Issues(Action::Pick(i)), cx);
@@ -313,10 +309,13 @@ impl Workspace {
                     ),
             );
         }
-        list
+        scrollbars::page_viewport(list, cx)
+            .flex_basis(px(width))
+            .h_full()
+            .flex_none()
     }
 
-    fn issue_detail(&self, issue: &Item, width: f32, cx: &Cx) -> Stateful<Div> {
+    fn issue_detail(&self, issue: &Item, width: f32, cx: &Cx) -> Div {
         let current = self.issue_agent();
         let mut agents = deck::agent_grid(width).flex_none();
         for id in self
@@ -373,12 +372,9 @@ impl Workspace {
                             .whitespace_normal(),
                     ),
             );
-        deck::card()
+        let content = deck::card()
             .id(("issue-detail", self.issues.selected))
             .debug_selector(|| "issue-detail".into())
-            .flex_1()
-            .h_full()
-            .overflow_y_scroll()
             .child(
                 label(issue.id.clone(), NAV_ACCENT, Role::Key)
                     .flex_none()
@@ -399,7 +395,8 @@ impl Workspace {
             .when(current.is_some(), |d| d.child(agents))
             .child(actions)
             .child(div().flex_none().h(px(1.)).bg(rgb(BORDER)))
-            .child(deck_text(issue.body.clone(), SUB).flex_none())
+            .child(deck_text(issue.body.clone(), SUB).flex_none());
+        scrollbars::page_viewport(content, cx).h_full()
     }
 
     fn issue_footer(&self, cx: &Cx) -> Div {
@@ -463,12 +460,11 @@ impl Workspace {
             )
             .into_any_element()
         } else {
-            page.child(
-                deck::body("issue-setup")
-                    .child(self.issue_setup(ready, width, cx))
-                    .child(self.issue_footer(cx)),
-            )
-            .into_any_element()
+            let body = deck::body("issue-setup")
+                .child(self.issue_setup(ready, width, cx))
+                .child(self.issue_footer(cx));
+            page.child(scrollbars::page_viewport(body, cx))
+                .into_any_element()
         }
     }
 }
@@ -477,7 +473,7 @@ impl Workspace {
 mod tests {
     use super::{Act, Cmd, Deck, Event, Item, Request, Source};
     use crate::ui::tests::{act, fixture};
-    use gpui::{Modifiers, TestAppContext, px, size};
+    use gpui::{Modifiers, TestAppContext, point, px, size};
 
     #[gpui::test]
     fn switching_source_and_item_keeps_the_source_tabs_and_cards_aligned(cx: &mut TestAppContext) {
@@ -512,7 +508,29 @@ mod tests {
         assert_eq!(list.top(), detail.top());
         assert_eq!(list.bottom(), detail.bottom());
         let item = cx.debug_bounds("issue-item-1").unwrap();
+        let branch = cx.debug_bounds("branch-issue").unwrap();
+        let inset = super::scrollbars::TRACK / 2.;
+        cx.simulate_click(
+            point(detail.right() - inset, detail.bottom() - inset),
+            Modifiers::none(),
+        );
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("branch-issue").unwrap().top() < branch.top());
+        assert_eq!(cx.debug_bounds("issue-item-1").unwrap(), item);
         cx.simulate_click(item.center(), Modifiers::none());
+        assert_eq!(view.read_with(cx, |w, _| w.issues.selected), 1);
+        assert_eq!(cx.debug_bounds("branch-issue").unwrap(), branch);
+        cx.simulate_click(
+            point(list.right() - inset, list.bottom() - inset),
+            Modifiers::none(),
+        );
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("issue-item-23")
+                .unwrap()
+                .is_contained_within(&list)
+        );
+        assert_eq!(cx.debug_bounds("branch-issue").unwrap(), branch);
         assert_eq!(view.read_with(cx, |w, _| w.issues.selected), 1);
         assert_eq!(cx.debug_bounds("tool-tabs").unwrap(), tabs);
         for language in 0..crate::extensions::locale::LANGUAGES.len() {

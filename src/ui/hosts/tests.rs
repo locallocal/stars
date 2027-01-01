@@ -1,6 +1,6 @@
 use super::{Act, Action, Cmd, Edit, Event, Fleet, Kind, PathBuf, Request};
 use crate::ui::tests::{act, fixture};
-use gpui::{TestAppContext, px, size};
+use gpui::{Modifiers, MouseButton, TestAppContext, point, px, size};
 
 fn fleet() -> Fleet {
     let mut data = Fleet::default();
@@ -141,16 +141,55 @@ fn fleet_list_and_draft_scroll_below_the_fixed_actions(cx: &mut TestAppContext) 
     let header = cx.debug_bounds("tool-header").unwrap();
     let add = cx.debug_bounds("host-new").unwrap();
     let list = cx.debug_bounds("host-list-card").unwrap();
+    let rows = cx.debug_bounds("host-list").unwrap();
     let detail = cx.debug_bounds("host-detail").unwrap();
     assert!(add.is_contained_within(&header));
     assert!(list.top() > header.bottom() && list.left() == header.left() + px(super::deck::INSET));
     assert!(list.right() < detail.left() && list.bottom() <= detail.bottom());
+    assert!(rows.is_contained_within(&list));
+    assert!(
+        cx.debug_bounds("host-pick-0")
+            .unwrap()
+            .is_contained_within(&rows)
+    );
+    let x = rows.right() - super::scrollbars::TRACK / 2.;
+    let end = point(x, rows.bottom() - px(1.));
+    cx.simulate_mouse_down(
+        point(x, rows.top() + px(6.)),
+        MouseButton::Left,
+        Modifiers::none(),
+    );
+    assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_some()));
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    let last = cx.debug_bounds("host-pick-24").unwrap();
+    assert!(last.is_contained_within(&rows));
+    assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_none()));
+    assert!(last.right() < x);
+    assert!(view.read_with(cx, |w, _| w.hosts.selected.is_none()));
     click(cx, "host-new");
     act(&view, cx, Act::Hosts(Action::Edit(Edit::Directory)));
     assert!(view.read_with(cx, |w, _| w.hosts.form_scroll.offset().y < px(0.)));
     assert_eq!(cx.debug_bounds("host-new").unwrap(), add);
     assert_eq!(cx.debug_bounds("host-list-card").unwrap(), list);
     assert!(detail.contains(&cx.debug_bounds("host-text-Directory").unwrap().center()));
+    let x = detail.right() - super::scrollbars::TRACK / 2.;
+    cx.simulate_click(point(x, detail.top() + px(1.)), Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |w, _| w.hosts.form_scroll.offset().y),
+        px(0.)
+    );
+    assert_eq!(cx.debug_bounds("host-pick-24").unwrap(), last);
+    view.update(cx, |w, cx| {
+        w.hosts_event(Event::Snapshot(Fleet::default()), cx)
+    });
+    cx.run_until_parked();
+    let rows = cx.debug_bounds("host-list").unwrap();
+    let local = cx.debug_bounds("host-pick-0").unwrap();
+    assert!(local.is_contained_within(&rows));
+    assert_eq!(rows.size.height, local.size.height);
 }
 
 #[gpui::test]

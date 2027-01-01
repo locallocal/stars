@@ -135,10 +135,11 @@ impl Workspace {
                     .child(icon("x", SUB, 15.)),
             );
         }
-        panel = panel.child(match &r.board {
+        let body = match &r.board {
             None => self.race_form(width, cx),
             Some(b) => self.race_board(b, cx),
-        });
+        };
+        panel = panel.child(scrollbars::page_viewport(body, cx));
         if let Some(pending) = &r.pending {
             panel = panel.child(self.race_confirm(pending, cx));
         }

@@ -277,7 +277,7 @@ impl Workspace {
         }
         deck::page()
             .child(self.run_top(width, cx))
-            .child(page)
+            .child(scrollbars::page_viewport(page, cx))
             .into_any_element()
     }
 }

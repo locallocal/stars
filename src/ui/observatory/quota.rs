@@ -125,14 +125,9 @@ impl Workspace {
         item
     }
 
-    pub(super) fn quota_list(&self) -> Div {
+    pub(super) fn quota_list(&self, cx: &Cx) -> Div {
         let now = Local::now().timestamp();
-        let mut list = col()
-            .id("obs-limits")
-            .flex_1()
-            .min_h_0()
-            .gap(px(8.))
-            .overflow_y_scroll();
+        let mut list = col().id("obs-limits").flex_1().min_h_0().gap(px(8.));
         for q in &self.limits {
             list = list.child(self.quota_card(q, now));
         }
@@ -170,6 +165,6 @@ impl Workspace {
                 )
                 .whitespace_normal(),
             )
-            .child(list)
+            .child(scrollbars::page_viewport(list.pr(scrollbars::TRACK), cx))
     }
 }

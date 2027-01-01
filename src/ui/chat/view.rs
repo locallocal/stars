@@ -201,10 +201,6 @@ impl Workspace {
         };
         let mut cards = col()
             .id(("feed", s.id as usize))
-            .track_scroll(&f.scroll)
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
             .px(px(if w > 610. { 28. } else { 12. }))
             .py(px(15.))
             .gap(px(11.));
@@ -260,7 +256,11 @@ impl Workspace {
                 );
             }
         }
-        let panel = col().size_full().min_w_0().overflow_hidden().child(cards);
+        let panel = col()
+            .size_full()
+            .min_w_0()
+            .overflow_hidden()
+            .child(scrollbars::tracked_page_viewport(cards, &f.scroll, cx));
         if s.pid.is_none() || s.agent == "shell" {
             let (title, a) = if s.agent == "shell" {
                 ("在终端操作 Shell", Action::Terminal)
@@ -485,6 +485,39 @@ mod tests {
     use super::{Act, Action, Message};
     use crate::ui::tests::{act, fixture};
     use gpui::{Modifiers, TestAppContext, point, px, size};
+
+    #[gpui::test]
+    fn conversation_scrollbar_keeps_the_composer_fixed(cx: &mut TestAppContext) {
+        let (view, cx, _) = fixture(cx);
+        cx.simulate_resize(size(px(1200.), px(620.)));
+        view.update(cx, |w, _| {
+            let feed = w.library.feeds.entry(7).or_default();
+            feed.receive(
+                (0..30)
+                    .map(|i| Message {
+                        role: "assistant".into(),
+                        text: format!("Message {i}"),
+                        ..Default::default()
+                    })
+                    .collect(),
+            );
+        });
+        act(&view, cx, Act::Chat(Action::Chat));
+        let editor = cx.debug_bounds("compose-lines").unwrap();
+        let track = cx.debug_bounds("page-scrollbar").unwrap();
+        let handle = view.read_with(cx, |w, _| w.feed().unwrap().scroll.clone());
+        assert_eq!(track.right(), handle.bounds().right());
+        assert!(track.bottom() <= editor.top());
+        assert!(handle.max_offset().height > px(0.));
+        for (y, offset) in [
+            (track.top() + px(1.), px(0.)),
+            (track.bottom() - px(1.), -handle.max_offset().height),
+        ] {
+            cx.simulate_click(point(track.center().x, y), Modifiers::none());
+            assert_eq!(handle.offset().y, offset);
+            assert_eq!(cx.debug_bounds("compose-lines").unwrap(), editor);
+        }
+    }
 
     #[gpui::test]
     fn expanded_chat_diff_scrolls_to_the_full_width_of_its_last_line(cx: &mut TestAppContext) {

@@ -68,9 +68,7 @@ impl Workspace {
         }
         let mut patch = col()
             .id("run-patch")
-            .flex_1()
-            .min_h_0()
-            .overflow_scroll()
+            .overflow_x_scroll()
             .bg(rgb(CODE))
             .rounded(px(6.))
             .p(px(7.));
@@ -113,19 +111,14 @@ impl Workspace {
         card()
             .child(head)
             .child(small(format!("{} · {}", p.task, p.summary)))
-            .child(patch)
+            .child(scrollbars::page_viewport(patch.pr(scrollbars::TRACK), cx))
     }
 
     pub(super) fn run_inbox(&self, r: &Run, cx: &Cx) -> Div {
         if let Some(p) = self.runs.review.as_ref().filter(|p| p.run == r.id) {
             return self.run_review(r, p, cx);
         }
-        let mut list = col()
-            .id(("run-inbox", r.id as usize))
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .gap(px(7.));
+        let mut list = col().id(("run-inbox", r.id as usize)).gap(px(7.));
         if r.inbox.is_empty() {
             list = list.child(small("等待执行 Agent 汇报进度、问题与结果"));
         }
@@ -141,6 +134,6 @@ impl Workspace {
                     .child(grow())
                     .child(tag(r.inbox.len().to_string())),
             )
-            .child(list)
+            .child(scrollbars::page_viewport(list.pr(scrollbars::TRACK), cx))
     }
 }

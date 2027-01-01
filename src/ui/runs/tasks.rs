@@ -235,12 +235,7 @@ impl Workspace {
 
     pub(super) fn run_tasks(&self, r: &Run, cx: &Cx) -> Div {
         let count = r.tasks.iter().filter(|t| t.stage == Stage::Done).count();
-        let mut list = col()
-            .id(("run-tasks", r.id as usize))
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .gap(px(8.));
+        let mut list = col().id(("run-tasks", r.id as usize)).gap(px(8.));
         if r.mode == Mode::Recovery {
             let warning = "上次退出时仍有未完成任务。恢复任务调度会在原工作树重新启动中断的任务，请先核对已有改动。";
             list = list.child(
@@ -268,6 +263,6 @@ impl Workspace {
                     .child(grow())
                     .child(tag(tr!("{0}/{1} 已完成", count, r.tasks.len()))),
             )
-            .child(list)
+            .child(scrollbars::page_viewport(list.pr(scrollbars::TRACK), cx))
     }
 }

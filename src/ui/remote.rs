@@ -163,12 +163,13 @@ impl Workspace {
         };
         deck::page()
             .child(self.remote_header(self.remote.address.is_some(), cx))
-            .child(
+            .child(scrollbars::page_viewport(
                 deck::body("remote-page")
                     .child(self.remote_service(available))
                     .child(cards)
                     .child(self.remote_devices(cx)),
-            )
+                cx,
+            ))
             .into_any_element()
     }
 }

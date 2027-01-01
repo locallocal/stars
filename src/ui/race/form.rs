@@ -89,7 +89,7 @@ impl Workspace {
         )
     }
 
-    pub(super) fn race_form(&self, width: f32, cx: &Cx) -> AnyElement {
+    pub(super) fn race_form(&self, width: f32, cx: &Cx) -> Stateful<Div> {
         let r = &self.race;
         let target = self
             .project
@@ -156,9 +156,6 @@ impl Workspace {
                             .child(icon("right", CANVAS, 14.)),
                     ),
             );
-        deck::body("race-form")
-            .child(task)
-            .child(agents)
-            .into_any_element()
+        deck::body("race-form").child(task).child(agents)
     }
 }

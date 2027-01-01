@@ -327,6 +327,82 @@ fn layout_is_restored_only_when_enabled(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn shortcuts_scroll_at_the_window_edge_and_short_results_do_not(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    cx.simulate_resize(size(px(800.), px(480.)));
+    act(&view, cx, Act::Settings(Action::Open(Page::Shortcuts)));
+    let header = cx.debug_bounds("settings-header").unwrap();
+    let content = cx.debug_bounds("settings-content").unwrap();
+    let track = cx.debug_bounds("page-scrollbar").unwrap();
+    assert_eq!(header.left(), content.left());
+    assert_eq!(header.right(), content.right());
+    assert_eq!(content.top(), header.bottom());
+    assert!(content.bottom() > track.bottom());
+    assert!(track.left() > content.right());
+    assert_eq!(track.right(), px(800.));
+    assert_eq!(track.top(), header.bottom());
+    assert_eq!(track.bottom(), px(480.));
+
+    let start = point(track.center().x, track.top() + px(5.));
+    let end = point(track.center().x, track.bottom() - px(1.));
+    scroll_settings(cx, 80.);
+    assert!(cx.debug_bounds("settings-content").unwrap().top() < content.top());
+    scroll_settings(cx, -80.);
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_some()));
+    cx.simulate_mouse_move(end, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_none()));
+    assert_eq!(cx.debug_bounds("settings-header").unwrap(), header);
+    let scrolled = cx.debug_bounds("settings-content").unwrap();
+    assert!(
+        (scrolled.bottom() - track.bottom()).abs() <= px(1.),
+        "before {content:?}, after {scrolled:?}, track {track:?}"
+    );
+
+    act(&view, cx, Act::Settings(Action::Search));
+    cx.simulate_input("no-matching-setting");
+    let hits = cx.debug_bounds("settings-content").unwrap();
+    assert_eq!(hits.top(), header.bottom());
+    assert!(hits.bottom() < track.bottom());
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::none());
+    assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_none()));
+    cx.simulate_mouse_up(start, MouseButton::Left, Modifiers::none());
+    assert_eq!(cx.debug_bounds("settings-content").unwrap(), hits);
+}
+
+#[gpui::test]
+fn extension_scrollbar_uses_the_market_scroll_handle_below_the_search(cx: &mut TestAppContext) {
+    use crate::ui::extensions::{Action as Extension, Page as ExtensionPage};
+
+    let (view, cx, _rx) = fixture(cx);
+    cx.simulate_resize(size(px(820.), px(520.)));
+    act(
+        &view,
+        cx,
+        Act::Extensions(Extension::Open(ExtensionPage::Market)),
+    );
+    let track = cx.debug_bounds("page-scrollbar").unwrap();
+    let search = cx.debug_bounds("ext-search").unwrap();
+    let scroll = view.read_with(cx, |w, _| w.extensions.scroll.clone());
+    assert!(search.bottom() <= track.top());
+    assert_eq!(scroll.bounds().right(), track.right());
+    assert!(scroll.max_offset().height > px(0.));
+    cx.simulate_click(track.center(), Modifiers::none());
+    cx.run_until_parked();
+    assert!(scroll.offset().y < px(0.));
+    assert!(view.read_with(cx, |w, _| w.layout.scrollbar.is_none()));
+    assert_eq!(cx.debug_bounds("ext-search").unwrap(), search);
+    act(&view, cx, Act::Extensions(Extension::ClearSearch));
+    assert_eq!(scroll.offset().y, px(0.));
+    assert_eq!(
+        cx.debug_bounds("settings-content").unwrap().top(),
+        track.top()
+    );
+}
+
+#[gpui::test]
 fn all_pages_render_at_minimum_size_without_sending_terminal_input(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     cx.simulate_resize(size(px(720.), px(480.)));

@@ -529,13 +529,14 @@ impl Workspace {
                 )
                 .child(label("支持普通目录与 Git 仓库", MUTED, Role::Hint).mt(px(14.)));
         }
-        div().id("launchpad").size_full().overflow_y_scroll().child(
+        let body = div().id("launchpad").size_full().child(
             col()
                 .min_h_full()
                 .items_center()
                 .justify_center()
                 .py(px(15.))
                 .child(panel),
-        )
+        );
+        scrollbars::page_viewport(body, cx).size_full()
     }
 }

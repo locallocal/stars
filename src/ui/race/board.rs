@@ -50,7 +50,7 @@ impl Workspace {
             )
     }
 
-    pub(super) fn race_board(&self, b: &Board, cx: &Cx) -> AnyElement {
+    pub(super) fn race_board(&self, b: &Board, cx: &Cx) -> Stateful<Div> {
         let s = &b.summary;
         let verified = b
             .cards
@@ -117,6 +117,5 @@ impl Workspace {
                         .truncate(),
                     ),
             )
-            .into_any_element()
     }
 }

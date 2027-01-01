@@ -239,6 +239,7 @@ impl Workspace {
             cx,
         );
         layout::Sidebar::interactive(button, current)
+            .debug_selector(move || format!("host-pick-{}", id.unwrap_or(0)))
             .h((Role::Body.line_height() + Role::Caption.line_height() + px(21.)).max(px(60.)))
             .w_full()
             .px(px(12.))
@@ -270,8 +271,8 @@ impl Workspace {
         };
         let mut list = col()
             .id("host-list")
-            .overflow_y_scroll()
-            .min_h_0()
+            .debug_selector(|| "host-list".into())
+            .pr(scrollbars::TRACK)
             .gap(px(5.))
             .child(self.host_row(None, cx));
         for cfg in &self.hosts.fleet.configs {
@@ -283,6 +284,7 @@ impl Workspace {
             .max_h(relative(1.))
             .min_h_0()
             .p(px(10.))
+            .pr_0()
             .gap(px(9.))
             .child(
                 row()
@@ -290,12 +292,13 @@ impl Workspace {
                     .flex_wrap()
                     .justify_between()
                     .px(px(7.))
+                    .mr(scrollbars::TRACK)
                     .pt(px(7.))
                     .gap(px(8.))
                     .child(label("环境", MAIN, role).whitespace_normal())
                     .child(tag((1 + self.hosts.count()).to_string())),
             )
-            .child(list)
+            .child(scrollbars::page_viewport(list, cx).flex_auto())
     }
 
     pub(super) fn hosts_view(&self, width: f32, cx: &Cx) -> AnyElement {
@@ -326,15 +329,14 @@ impl Workspace {
         let mut content = col()
             .id(("host-page", page_key))
             .debug_selector(|| "host-detail".into())
-            .overflow_y_scroll()
-            .flex_1()
-            .min_w_0()
-            .h_full()
+            .pr(scrollbars::TRACK)
             .gap(px(deck::GAP));
-        if let Some(draft) = &state.draft {
-            content = content
-                .track_scroll(&state.form_scroll)
-                .child(self.host_editor(draft, available, cx));
+        let content = if let Some(draft) = &state.draft {
+            scrollbars::tracked_page_viewport(
+                content.child(self.host_editor(draft, available, cx)),
+                &state.form_scroll,
+                cx,
+            )
         } else {
             if let Some((message, tone)) = &state.notice {
                 content = content.child(
@@ -355,14 +357,15 @@ impl Workspace {
                 );
             }
             let cfg = state.selected.and_then(|id| state.get(id));
-            content = content.child(self.host_detail(cfg, available, cx));
-        }
+            scrollbars::page_viewport(content.child(self.host_detail(cfg, available, cx)), cx)
+        };
         let mut root = deck::page().child(header).child(
             deck::content()
                 .flex_row()
                 .items_start()
+                .pr(px(deck::INSET) - scrollbars::TRACK)
                 .child(self.hosts_nav(nav_width, cx))
-                .child(content),
+                .child(content.h_full()),
         );
         if let (Some(menu), Some(draft)) = (&state.picker, &state.draft) {
             root = root.child(self.host_project_menu(menu, draft, cx));

@@ -49,23 +49,28 @@ pub(super) struct Drag {
 }
 
 impl Drag {
+    fn start(axis: Axis, position: Point<Pixels>, scroll: &ScrollHandle, bar: &Bar) -> Self {
+        let within = position.along(axis) - bar.thumb.origin.along(axis);
+        let grab = if (px(0.)..=bar.thumb.size.along(axis)).contains(&within) {
+            within
+        } else {
+            bar.thumb.size.along(axis) / 2.
+        };
+        let drag = Self {
+            axis,
+            grab,
+            scroll: scroll.clone(),
+        };
+        drag.update(position);
+        drag
+    }
+
     fn begin(position: Point<Pixels>, scroll: &ScrollHandle) -> Option<Self> {
         for axis in [Axis::Horizontal, Axis::Vertical] {
             if let Some(bar) = bar(axis, scroll)
                 && bar.track.contains(&position)
             {
-                let grab = if bar.thumb.contains(&position) {
-                    position.along(axis) - bar.thumb.origin.along(axis)
-                } else {
-                    bar.thumb.size.along(axis) / 2.
-                };
-                let drag = Self {
-                    axis,
-                    grab,
-                    scroll: scroll.clone(),
-                };
-                drag.update(position);
-                return Some(drag);
+                return Some(Self::start(axis, position, scroll, &bar));
             }
         }
         None
@@ -104,14 +109,16 @@ impl Workspace {
     }
 }
 
+fn paint_thumb(thumb: Bounds<Pixels>, window: &mut Window) {
+    let hovered = thumb.contains(&window.mouse_position());
+    let color = Hsla::from(rgb(if hovered { SUB } else { MUTED }));
+    window.paint_quad(fill(thumb.inset(px(2.)), color.opacity(0.78)).corner_radii(px(3.)));
+}
+
 fn paint_bars(scroll: &ScrollHandle, window: &mut Window) {
     for axis in [Axis::Horizontal, Axis::Vertical] {
         if let Some(bar) = bar(axis, scroll) {
-            let hovered = bar.thumb.contains(&window.mouse_position());
-            let color = Hsla::from(rgb(if hovered { SUB } else { MUTED }));
-            window.paint_quad(
-                fill(bar.thumb.inset(px(2.)), color.opacity(0.78)).corner_radii(px(3.)),
-            );
+            paint_thumb(bar.thumb, window);
         }
     }
 }
@@ -164,6 +171,93 @@ pub(super) fn scrollbar_layer(scroll: ScrollHandle, cx: &Cx) -> Div {
             )
             .size_full(),
         )
+}
+
+// Keep the same lifetime and identity as the original scrollable div. Different
+// tabs get independent offsets without retaining handles for unmounted pages.
+#[derive(IntoElement)]
+struct PageBody {
+    content: Stateful<Div>,
+    workspace: Entity<Workspace>,
+}
+
+impl RenderOnce for PageBody {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let id = Element::id(&self.content).expect("scrollable page requires an id");
+        let handle = window.use_keyed_state(id, cx, |_, _| ScrollHandle::new());
+        let scroll = handle.read(cx).clone();
+        self.workspace
+            .update(cx, |_, cx| tracked_page_viewport(self.content, &scroll, cx))
+    }
+}
+
+pub(super) fn page_viewport(content: Stateful<Div>, cx: &Cx) -> Div {
+    col().flex_1().min_w_0().min_h_0().child(PageBody {
+        content,
+        workspace: cx.entity(),
+    })
+}
+
+pub(super) fn tracked_page_viewport(content: Stateful<Div>, scroll: &ScrollHandle, cx: &Cx) -> Div {
+    let pressed = scroll.clone();
+    let wheel = scroll.clone();
+    let track = div()
+        .debug_selector(|| "page-scrollbar".into())
+        .size_full()
+        // Leave move and release events visible to the workspace drag handler.
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(move |w, e: &MouseDownEvent, _, cx| {
+                if let Some(bar) = bar(Axis::Vertical, &pressed) {
+                    w.layout.scrollbar =
+                        Some(Drag::start(Axis::Vertical, e.position, &pressed, &bar));
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+            }),
+        )
+        .on_scroll_wheel(cx.listener(move |_, e, window, cx| scroll_wheel(&wheel, e, window, cx)));
+    let handle = scroll.clone();
+    // The content is prepainted first. Only mount a hit target when it actually
+    // overflows, and pin it to the visible edge of horizontally clipped tools.
+    let layer = canvas(
+        move |_, window, cx| {
+            let mut bar = bar(Axis::Vertical, &handle)?;
+            let visible = handle.bounds().intersect(&window.content_mask().bounds);
+            if visible.is_empty() || visible.size.width < TRACK {
+                return None;
+            }
+            bar.track.origin.x = visible.right() - TRACK;
+            bar.thumb.origin.x = bar.track.origin.x;
+            let mut track = track.into_any_element();
+            track.prepaint_as_root(
+                bar.track.origin,
+                bar.track.size.map(AvailableSpace::Definite),
+                window,
+                cx,
+            );
+            Some((track, bar.thumb))
+        },
+        |_, state, window, cx| {
+            if let Some((mut track, thumb)) = state {
+                track.paint(window, cx);
+                paint_thumb(thumb, window);
+            }
+        },
+    );
+    col()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .min_w_0()
+        .child(
+            content
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(scroll),
+        )
+        .child(layer.absolute().inset_0())
 }
 
 /// The sidebar's right inset leaves room for a track outside the rows and
