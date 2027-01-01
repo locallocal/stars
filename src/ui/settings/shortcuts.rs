@@ -33,10 +33,10 @@ const GROUPS: &[(&str, &[Entry])] = &[
     (
         "工作区",
         &[
-            (Jump, "快速跳转", "secondary-k"),
+            (Jump, "快速搜索", "secondary-k"),
             (Quick, "快速启动 Agent", "alt-space"),
-            (Runs, "星阵编排", "secondary-m"),
-            (Dashboard, "观星台", "secondary-shift-o"),
+            (Runs, "任务编排", "secondary-m"),
+            (Dashboard, "用量与监控", "secondary-shift-o"),
             (Open, "打开项目", "secondary-o"),
             // Ctrl+R belongs to reverse search in a terminal.
             (
@@ -56,8 +56,8 @@ const GROUPS: &[(&str, &[Entry])] = &[
             (New, "新建会话", "secondary-n"),
             (Shell, "打开 Shell", "secondary-t"),
             (Cycle, "切换活跃会话", "secondary-."),
-            (Chat, "Terminal ↔ Chat", "secondary-shift-j"),
-            (Handoff, "阶段交接", "secondary-shift-h"),
+            (Chat, "终端 ↔ 对话", "secondary-shift-j"),
+            (Handoff, "会话交接", "secondary-shift-h"),
             (Review, "跨 Agent 审查", "secondary-shift-r"),
         ],
     ),

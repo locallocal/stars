@@ -332,7 +332,7 @@ impl Workspace {
             UseSelection => {
                 if !self.can_insert_selection() {
                     self.error = Some(
-                        "请先选择当前项目中运行的 Agent，选区将保留在 Browser 中"
+                        "请先选择当前项目中运行的 Agent，选区将保留在浏览器中"
                             .ui_text()
                             .to_string(),
                     );
@@ -386,7 +386,7 @@ impl Workspace {
                     .unwrap_or_default();
                 if answer.is_empty() {
                     self.error = Some(
-                        "还没有可回传的回复。也可以在终端选中报告后回传。"
+                        "暂无可发回的回复。也可以在终端选中报告后发回。"
                             .ui_text()
                             .to_string(),
                     );

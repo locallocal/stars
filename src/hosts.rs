@@ -35,7 +35,7 @@ impl Kind {
     pub fn title(self) -> &'static str {
         match self {
             Self::Ssh => "SSH",
-            Self::Starsd => "远端 starsd",
+            Self::Starsd => "Stars 远程服务器",
             Self::Docker => "Docker",
             Self::Cloud => "云沙箱",
         }
@@ -96,7 +96,7 @@ impl Config {
     fn validate(&self) -> Result<()> {
         ensure!(
             self.root.is_absolute() && self.root.is_dir() && self.root.canonicalize()? == self.root,
-            "绑定目录已变动，请重新创建目标"
+            "绑定目录已变动，请重新添加环境"
         );
         let root = self.root.to_str().context("工作目录需要 UTF-8 路径")?;
         ensure!(!root.contains(char::is_control), "工作目录包含控制字符");
@@ -106,7 +106,7 @@ impl Config {
         );
         ensure!(
             !self.target.is_empty() && self.target.len() <= 8192,
-            "请填写有效目标"
+            "请填写有效的环境配置"
         );
         for value in [&self.name, &self.target, &self.directory, &self.session] {
             ensure!(!unsafe_text(value), "配置含凭据、控制字符或方向控制符");
@@ -122,7 +122,7 @@ impl Config {
         if self.kind.remote() {
             command::validate_ssh(self)?;
         } else {
-            ensure!(self.directory.is_empty(), "非 SSH 目标不接受远端目录");
+            ensure!(self.directory.is_empty(), "非 SSH 环境不接受远端目录");
             if self.kind == Kind::Docker {
                 command::validate_image(&self.target)?;
                 ensure!(
@@ -202,7 +202,7 @@ pub fn load(store: &Store, id: i64) -> Result<Config> {
             [id],
             read_row,
         )
-        .context("运行目标不可用，请在舰队中重新选择")?;
+        .context("运行环境不可用，请重新选择环境")?;
     cfg.validate()?;
     Ok(cfg)
 }
@@ -215,7 +215,7 @@ pub fn remember(store: &Store, session: i64, host: i64) -> Result<()> {
         WHERE s.id=?1 AND h.id=?2",
             params![session, host]
         )? == 1,
-        "会话和运行目标绑定的项目不一致"
+        "会话和运行环境绑定的项目不一致"
     );
     Ok(())
 }
@@ -232,7 +232,7 @@ pub fn for_session(store: &Store, session: i64) -> Result<Option<Config>> {
         .optional()?;
     match host {
         None => Ok(None),
-        Some(None) => bail!("此会话原先的运行目标已移除，请在舰队中重新选择"),
+        Some(None) => bail!("此会话原先的运行环境已移除，请重新选择环境"),
         Some(Some(id)) => load(store, id).map(Some),
     }
 }
@@ -304,13 +304,13 @@ fn serve(store: &Store, requests: mpsc::Receiver<Request>, ui: &Ui) -> Result<()
                             .0
                             .execute("DELETE FROM host_config WHERE id=?1", [id])?
                             == 1,
-                        "目标已移除"
+                        "环境已移除"
                     );
                     publish(ui, Event::Watching(id, false));
                 }
                 Request::Watch(id, enabled) => {
                     if enabled && !watchers.contains_key(&id) {
-                        ensure!(watchers.len() < 6, "同时采样的运行目标不能超过 6 个");
+                        ensure!(watchers.len() < 6, "同时监控的运行环境不能超过 6 个");
                         let config = load(store, id)?;
                         ensure!(
                             config.kind != Kind::Cloud,
@@ -362,7 +362,7 @@ pub fn start(_tx: Sender, ui: Ui) -> mpsc::Sender<Request> {
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
         if let Err(e) = Store::open().and_then(|db| serve(&db, rx, &ui)) {
-            publish(&ui, Event::Error(redact(&format!("舰队不可用 · {e}"))));
+            publish(&ui, Event::Error(redact(&format!("运行环境不可用 · {e}"))));
         }
     });
     tx

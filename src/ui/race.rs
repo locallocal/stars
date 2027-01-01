@@ -70,7 +70,7 @@ impl Workspace {
                 self.button("race-new", Act::Race(Action::Select(None)), cx)
                     .when(r.board.is_none(), |b| b.bg(rgb(0x39291c)))
                     .child(icon("plus", GOLD, 14.))
-                    .child(label("新建竞速", GOLD, Role::Emphasis)),
+                    .child(label("新建对比", GOLD, Role::Emphasis)),
             );
         for s in &r.recent {
             let active = r.board.as_ref().is_some_and(|b| b.summary.id == s.id);
@@ -107,7 +107,7 @@ impl Workspace {
             .bg(self.background_options().surface(SIDE))
             .child(self.glyph("back-race", "back", Act::Race(Action::Back), cx))
             .child(icon("grid", GOLD, 16.))
-            .child(label("Race · 竞速", MAIN, Role::Page))
+            .child(label("方案对比", MAIN, Role::Page))
             .child(grow())
             .when(self.race.loading, |d| {
                 d.child(label("处理中…", BLUE, Role::Badge))

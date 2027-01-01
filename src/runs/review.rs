@@ -40,7 +40,7 @@ fn patch(root: &Path, base: &str, path: &str, untracked: bool) -> Result<String>
 
 impl Run {
     pub(super) fn review(&self, key: &str) -> Result<Review> {
-        let task = self.task(key).context("找不到 Worker")?;
+        let task = self.task(key).context("找不到执行 Agent")?;
         let tree = task.tree.as_deref().context("尚未创建工作树")?;
         let check = super::scheduler::attached_tree(tree, &task.branch)?
             .context("工作树已被移动或切换分支")?;

@@ -63,16 +63,16 @@ impl Workspace {
             .child(dot(color))
             .child(label(status, color, Role::Badge))
             .child(
-                deck_title(format!("Run #{} · {}", r.id, cut(&r.goal, 62)))
+                deck_title(format!("{} · {}", tr!("编排 #{0}", r.id), cut(&r.goal, 62)))
                     .flex_1()
                     .min_w_0()
                     .truncate(),
             );
         if !r.terminal() {
             let (action, text) = if r.mode == Mode::Live {
-                (Control::Pause, "暂停调度")
+                (Control::Pause, "暂停任务调度")
             } else {
-                (Control::Resume, "恢复调度")
+                (Control::Resume, "恢复任务调度")
             };
             top = top.child(
                 self.button("run-toggle", Act::Runs(Action::Signal(r.id, action)), cx)

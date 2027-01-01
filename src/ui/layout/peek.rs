@@ -280,7 +280,7 @@ impl Workspace {
                 d.child(
                     div()
                         .id(("peek-handoff", id as usize))
-                        .tooltip(hint("建议交接".ui_text(), None))
+                        .tooltip(hint("建议交接会话".ui_text(), None))
                         .child(icon("handoff", SUB, 15.).text_color(ink(AMBER))),
                 )
             })

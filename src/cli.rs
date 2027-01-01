@@ -65,7 +65,7 @@ pub fn entry() -> Option<Result<String>> {
         "attach" => Some(attach::client(args)),
         #[cfg(windows)]
         "attach" => Some(Err(anyhow::anyhow!(
-            "请在 Unix starsd 主机上使用 attach，或从主机舰队连接"
+            "请在 Unix starsd 主机上使用 attach，或从运行环境页面连接"
         ))),
         "--help" | "-h" | "help" => Some(Ok(HELP.to_string())),
         "--version" | "-V" => Some(Ok(format!("stars {}", env!("CARGO_PKG_VERSION")))),
@@ -74,7 +74,7 @@ pub fn entry() -> Option<Result<String>> {
             ensure!(
                 std::env::var_os("STARS_SESSION_ID").is_none()
                     || args.get(1).is_none_or(|s| s == "show"),
-                "请从独立终端授权项目配方"
+                "请从独立终端授权项目初始化配置"
             );
             crate::recipe::configure(&std::env::current_dir()?, &args[1..])
         })()),

@@ -37,7 +37,7 @@ pub(super) fn github(root: &Path) -> Option<String> {
 }
 
 fn ready_to_adopt(s: &Summary) -> Result<()> {
-    ensure!(s.winner.is_none(), "本次竞速已有采纳结果");
+    ensure!(s.winner.is_none(), "本次对比已有采纳方案");
     verify_root(&s.root)?;
     ensure!(
         head(&s.root)? == s.base && branch(&s.root)? == s.branch,
@@ -194,7 +194,7 @@ pub(super) fn adopt(db: &Connection, approval: &Approval) -> Result<String> {
     let entry = entries(db, s.id)?
         .into_iter()
         .find(|e| e.id == approval.entry)
-        .context("选手不属于本次竞速")?;
+        .context("该 Agent 未参与本次对比")?;
     let patch = inspect(&s, &entry)?;
     ensure!(
         !patch.raw.is_empty() && patch.review.problem.is_empty(),

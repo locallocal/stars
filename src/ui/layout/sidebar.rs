@@ -34,7 +34,7 @@ impl Workspace {
         };
         (
             item(new_session, "plus", "新建会话", new_active),
-            item(observatory, "activity", "观星台", self.obs.visible),
+            item(observatory, "activity", "用量与监控", self.obs.visible),
         )
     }
 
@@ -88,7 +88,7 @@ impl Workspace {
         let sidebar = Sidebar::new(width);
         let search = Sidebar::search(
             self.plain_button("quick-search", Act::Modal(Dialog::Jump), cx),
-            "快速跳转".ui_text(),
+            "快速搜索".ui_text(),
             false,
         );
         let (new_session, observatory) = self.primary_links(true, cx);
@@ -263,7 +263,7 @@ impl Workspace {
             .child(
                 self.nav_glyph("jump", "search", Act::Modal(Dialog::Jump), cx)
                     .tooltip(navigation::hint(
-                        "快速跳转".ui_text(),
+                        "快速搜索".ui_text(),
                         Some(self.shortcut_label(Binding::Jump)),
                     )),
             )
@@ -501,16 +501,16 @@ impl Workspace {
         let selected = self.on_workspace() && self.library.current == Some(s.id);
         let live = s.pid.is_some();
         let relation = match (s.link.parent, s.link.kind.as_str()) {
-            (Some(n), "handoff") => tr!("接棒 #{0}", n),
+            (Some(n), "handoff") => tr!("接续自 #{0}", n),
             (Some(n), "review") => tr!("审查 #{0}", n),
-            (Some(n), "fork") => tr!("分叉 #{0}", n),
+            (Some(n), "fork") => tr!("分支自 #{0}", n),
             _ if self
                 .library
                 .items
                 .iter()
                 .any(|c| c.link.parent == Some(s.id) && c.link.kind == "handoff") =>
             {
-                "已交棒".ui_text().to_string()
+                "已交接".ui_text().to_string()
             }
             _ => String::new(),
         };

@@ -121,7 +121,7 @@ pub(super) fn chart(
                 row().absolute().inset_0().justify_center().child(
                     label(
                         if timeline.history.len() < 2 {
-                            "采样中"
+                            "监控中"
                         } else {
                             "暂无数据"
                         },

@@ -34,7 +34,7 @@ impl Workspace {
         let mut details = card()
             .child(label("绑定工作目录", MUTED, Role::Caption))
             .child(label(cfg.root.display().to_string(), MAIN, Role::Code).whitespace_normal())
-            .child(label("目标", MUTED, Role::Caption))
+            .child(label("环境", MUTED, Role::Caption))
             .child(label(cfg.target.clone(), MAIN, Role::Code).whitespace_normal());
         if !cfg.directory.is_empty() {
             details = details
@@ -53,7 +53,7 @@ impl Workspace {
             actions = actions.child(self.host_button(
                 "host-watch",
                 Action::Watch(cfg.id),
-                if on { "停止采样" } else { "监测资源" },
+                if on { "停止监控" } else { "开始监控" },
                 BLUE,
                 cx,
             ));
@@ -62,7 +62,7 @@ impl Workspace {
             .child(self.host_button(
                 "host-copy",
                 Action::Duplicate(cfg.id),
-                "复制为新目标",
+                "复制为新环境",
                 SUB,
                 cx,
             ))
@@ -109,7 +109,7 @@ impl Workspace {
                 );
             }
             start = start.child(options).child(deck_text(
-                "程序需已安装在目标环境中。连接时不会自动发送提示词或本机账号凭据。",
+                "程序需已安装在所选环境中。连接时不会自动发送提示词或本机账号凭据。",
                 MUTED,
             ));
         }
@@ -118,7 +118,7 @@ impl Workspace {
 
     fn local_host(&self, view: Div, cx: &Cx) -> Div {
         let mut local = card()
-            .child(heading("本机资源"))
+            .child(heading("系统资源"))
             .child(self.host_metrics(None));
         if let Some(root) = self.root() {
             local = local
@@ -127,7 +127,7 @@ impl Workspace {
                     self.button("host-local", Act::New, cx)
                         .bg(rgb(RAISED))
                         .child(icon("terminal", GOLD, 14.))
-                        .child(label("本机启动器", GOLD, Role::Emphasis)),
+                        .child(label("本地启动程序", GOLD, Role::Emphasis)),
                 );
         } else {
             local = local.child(
@@ -138,7 +138,7 @@ impl Workspace {
             );
         }
         let options = "用 SSH 登录开发机，连接可持续运行的 starsd 会话，或将工作树带入临时 Docker 容器和自定义云沙箱。";
-        let scope = "每个运行目标只绑定一个项目或工作树。默认启动和自动化保持本机运行。";
+        let scope = "每个运行环境只绑定一个项目或工作树。默认启动和自动化均在本机运行。";
         view.child(local).child(
             card()
                 .child(heading("在其他环境工作"))
@@ -186,16 +186,16 @@ impl Workspace {
                 info(cfg.kind, cfg.network),
             ),
             Pending::Watch(_) => (
-                "监测资源".ui_text().to_string(),
-                "开始采样",
+                "开始监控".ui_text().to_string(),
+                "开始监控",
                 if cfg.kind == Kind::Docker {
-                    "每 15 秒向本机 Docker 查询该目标在本次运行中创建的容器资源。停止采样或退出 Stars 即结束。"
+                    "每 15 秒向本机 Docker 查询该环境在本次运行中创建的容器资源。停止监控或退出 Stars 即结束。"
                 } else {
-                    "将每 15 秒建立只读 SSH 连接，读取 Linux 的 CPU 与内存计数。仅使用已受信任的主机和非交互式登录。采样设置不会跨重启保留。"
+                    "将每 15 秒建立只读 SSH 连接，读取 Linux 的 CPU 与内存计数。仅使用已受信任的主机和非交互式登录。监控设置不会跨重启保留。"
                 },
             ),
             Pending::Remove(_) => (
-                "移除目标".ui_text().to_string(),
+                "移除环境".ui_text().to_string(),
                 "移除",
                 "不更改项目和远端资源。原先绑定的终端记录会保留，无法再从旧记录重连。",
             ),

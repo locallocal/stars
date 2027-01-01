@@ -23,7 +23,7 @@ impl Workspace {
             .enumerate()
         {
             let selected = self.bots.creator.template == index;
-            let (symbol, text) = index.map_or(("plus", "从空白开始"), |i| {
+            let (symbol, text) = index.map_or(("plus", "自定义助手"), |i| {
                 (TEMPLATES[i].icon, TEMPLATES[i].name)
             });
             let button = self
@@ -59,7 +59,7 @@ impl Workspace {
             .gap(px(7.))
             .child(
                 row()
-                    .child(field_label("星使名称"))
+                    .child(field_label("助手名称"))
                     .child(grow())
                     .child(label(
                         format!("{chars}/24"),
@@ -282,7 +282,7 @@ impl Workspace {
             .border_b_1()
             .border_color(rgb(BORDER))
             .child(icon("bots", NAV_ACCENT, 21.))
-            .child(label("新建星使", MAIN, Role::Page))
+            .child(label("新建助手", MAIN, Role::Page))
             .child(grow())
             .child(self.nav_glyph("bot-close", "x", Act::Dismiss, cx));
         let fields = col()
@@ -308,7 +308,7 @@ impl Workspace {
             .when(c.template.is_none(), |d| {
                 d.child(
                     deck_text(
-                        "创建后可编辑 SOUL.md 设置角色，在 MEMORY.md 中记录项目经验。",
+                        "创建后可在「角色设定」中定义职责，在「长期记忆」中记录项目经验。",
                         SUB,
                     )
                     .flex_none()
@@ -344,7 +344,7 @@ impl Workspace {
             row()
                 .gap(px(10.))
                 .child(
-                    label("创建后不会自动派发任务或启用计划。", SUB, Role::Hint)
+                    label("创建助手不会自动分配任务或启用自动化。", SUB, Role::Hint)
                         .flex_1()
                         .min_w_0()
                         .whitespace_normal(),
@@ -365,7 +365,7 @@ impl Workspace {
                             if c.saving {
                                 "创建中…"
                             } else {
-                                "创建星使"
+                                "创建助手"
                             },
                             CANVAS,
                             Role::Emphasis,

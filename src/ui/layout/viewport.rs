@@ -42,7 +42,7 @@ impl Workspace {
                         })
                         .child(icon("chat", if show_chat { BLUE } else { SUB }, 14.))
                         .on_drag(panes::Tab(s.id, p), |t, _, _, cx| cx.new(|_| *t))
-                        .when(w > 510., |el| el.child(label("聊天", MAIN, Role::Body))),
+                        .when(w > 510., |el| el.child(label("对话", MAIN, Role::Body))),
                 )
                 .when(w > 650., |d| {
                     d.child(self.glyph("pair", "pair", Act::Chat(Chat::Split), cx))
@@ -90,19 +90,28 @@ impl Workspace {
                 bar = bar.child(
                     self.button("return", Act::Chat(Chat::Return), cx)
                         .px(px(4.))
-                        .child(label("回传", BLUE, Role::Body)),
+                        .child(label("发回审查报告", BLUE, Role::Body)),
                 );
             }
             for (key, title, symbol) in [
-                ("handoff", if warn { "建议交接" } else { "交接" }, "handoff"),
+                (
+                    "handoff",
+                    if warn {
+                        "建议交接会话"
+                    } else {
+                        "会话交接"
+                    },
+                    "handoff",
+                ),
                 ("review", "审查", "review"),
-                ("fork", "分叉", "branch"),
+                ("fork", "分支会话", "branch"),
             ] {
                 if w < 490. || (key == "fork" && w < 630.) {
                     continue;
                 }
                 bar = bar.child(
                     self.button(key, Act::Modal(Dialog::Branch(key)), cx)
+                        .tooltip(hint(title.ui_text(), None))
                         .px(px(4.))
                         .child(icon(
                             symbol,

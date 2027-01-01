@@ -13,18 +13,18 @@ impl Core {
     pub(super) fn dispatch(&mut self, cmd: Command) -> Result<ControlFlow<()>> {
         use Command::*;
         match cmd {
-            Hosts(r) => forward(&self.services.hosts, r, "主机")?,
-            Runs(r) => forward(&self.services.runs, r, "编排")?,
+            Hosts(r) => forward(&self.services.hosts, r, "运行环境")?,
+            Runs(r) => forward(&self.services.runs, r, "任务编排")?,
             Bots(r @ crate::bots::Request::Change(crate::bots::Change::Create { .. })) => {
-                if let Err(error) = forward(&self.services.bots, r, "星使") {
+                if let Err(error) = forward(&self.services.bots, r, "助手") {
                     self.send(Update::Bots(crate::bots::Event::Created(Err(
                         error.to_string()
                     ))));
                 }
             }
-            Bots(r) => forward(&self.services.bots, r, "星使")?,
-            Race(r) => forward(&self.services.race, r, "竞速")?,
-            Issues(r) => forward(&self.services.issues, r, "集成")?,
+            Bots(r) => forward(&self.services.bots, r, "助手")?,
+            Race(r) => forward(&self.services.race, r, "方案对比")?,
+            Issues(r) => forward(&self.services.issues, r, "外部任务")?,
             Remote(r) => {
                 self.mobile.run(r, &self.db)?;
             }

@@ -23,13 +23,13 @@ impl Workspace {
             return body.child(
                 info(
                     "clock",
-                    "还没有自动任务",
-                    "先新建一位星使，再选择定时或事件触发。",
+                    "暂无自动化",
+                    "先创建一个助手，再选择定时或事件触发。",
                 )
                 .child(self.bot_main(
                     "schedule-add-bot",
                     Action::New,
-                    "新建星使",
+                    "新建助手",
                     cx,
                 )),
             );
@@ -69,7 +69,7 @@ impl Workspace {
                         .max_w(relative(0.36))
                         .truncate(),
                 )
-                .when(!target.enabled, |d| d.child(pill("星使已暂停", MUTED))),
+                .when(!target.enabled, |d| d.child(pill("助手已暂停", MUTED))),
         )
     }
 
@@ -196,7 +196,7 @@ impl Workspace {
                     ),
             )
             .child(deck_text(
-                "仅在 Stars 打开且星使启用时触发。离线期间错过的任务不会补发。",
+                "仅在 Stars 打开且助手启用时触发。离线期间错过的任务不会补发。",
                 SUB,
             ))
     }
@@ -207,7 +207,7 @@ impl Workspace {
         let status = if !p.enabled {
             "已停用".ui_text().to_string()
         } else if !bot.enabled {
-            "星使已暂停".ui_text().to_string()
+            "助手已暂停".ui_text().to_string()
         } else {
             p.next.map_or_else(
                 || "等待事件".ui_text().to_string(),
@@ -230,7 +230,7 @@ impl Workspace {
                     } else {
                         "clock"
                     },
-                    "计划",
+                    "自动化",
                 )
                 .child(
                     label(schedule_title(schedule::label(&p.rule)), SUB, Role::Code)

@@ -53,7 +53,7 @@ impl Desk {
                         && b.name.eq_ignore_ascii_case(key.trim_start_matches('@')))
             })
             .map(|b| b.id)
-            .context("未找到 Bot，请使用 stars bot list 查看编号")
+            .context("未找到助手，请使用 stars bot list 查看编号")
     }
     pub(super) fn cli(&self, c: &jobs::Cli) -> Result<String> {
         let args = &c.args;

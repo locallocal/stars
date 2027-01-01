@@ -223,7 +223,7 @@ pub(super) fn action(db: &Store, tx: &Sender, v: &Value) -> Result<Value> {
             let card = event("gate")?;
             ensure!(
                 v["run"] == card["run"] && v["task"] == card["task"],
-                "决策目标不匹配"
+                "审批目标不匹配"
             );
             let run = id("run")?.to_string();
             let mut args = vec![

@@ -71,14 +71,14 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .gap(px(9.))
-                    .child(label("创建你的第一位星使", MAIN, Role::Page).whitespace_normal())
+                    .child(label("创建你的第一个任务助手", MAIN, Role::Page).whitespace_normal())
                     .child(deck_text(
-                        "为常用任务绑定项目、Agent 和账号。每位星使都有独立的角色和长期记忆。",
+                        "为常用任务绑定项目、Agent 和账号。每个助手都有独立的角色和长期记忆。",
                         SUB,
                     ))
                     .child(
                         row().pt(px(4.)).child(
-                            self.bot_btn("bot-blank", Action::New, "从空白开始", NAV_ACCENT, cx)
+                            self.bot_btn("bot-blank", Action::New, "自定义助手", NAV_ACCENT, cx)
                                 .child(icon("right", NAV_ACCENT, 14.)),
                         ),
                     ),
@@ -181,9 +181,9 @@ impl Workspace {
                 .bg(tint(GOLD, 0.09))
                 .h(button_height() + px(10.))
                 .child(dot(GOLD))
-                .child(label(tr!("待处理请求  {0}", needs), GOLD, Role::Emphasis))
+                .child(label(tr!("待办请求  {0}", needs), GOLD, Role::Emphasis))
                 .child(grow())
-                .child(label("查看收件箱", GOLD, Role::Body))
+                .child(label("查看待办", GOLD, Role::Body))
                 .child(icon("right", GOLD, 15.)),
             );
         }
@@ -195,7 +195,7 @@ impl Workspace {
             .flex_none()
             .gap(px(9.))
             .child(icon("grid", NAV_ACCENT, 16.))
-            .child(title("常用模板"))
+            .child(title("助手模板"))
             .child(tag(TEMPLATES.len().to_string()))
             .child(fitted_label(
                 "选择模板，预览角色和建议任务",
@@ -246,7 +246,7 @@ impl Workspace {
         let mut actions = row().flex_wrap().gap(px(6.));
         if b.enabled && active.is_none() {
             actions =
-                actions.child(self.bot_main(("bot-run", id), Action::Run(b.id), "派发任务", cx));
+                actions.child(self.bot_main(("bot-run", id), Action::Run(b.id), "分配任务", cx));
         } else if let Some(j) = active {
             if j.waiting() {
                 actions =
@@ -264,18 +264,21 @@ impl Workspace {
             ("bot-soul", Document::Soul),
             ("bot-memory", Document::Memory),
         ] {
-            actions = actions.child(self.bot_btn(
-                (key, id),
-                Action::Read(b.id, doc),
-                doc.name(),
-                MAIN,
-                cx,
-            ));
+            actions = actions.child(
+                self.bot_btn(
+                    (key, id),
+                    Action::Read(b.id, doc),
+                    document_label(doc),
+                    MAIN,
+                    cx,
+                )
+                .tooltip(layout::hint(doc.name().into(), None)),
+            );
             if let Some(text) = self.bots.unsaved.get(&(b.id, doc)) {
                 actions = actions.child(self.bot_btn(
                     SharedString::from(format!("bot-draft-{id}-{key}")),
                     Action::Copy(text.clone()),
-                    tr!("复制 {0} 未保存草稿", doc.name()),
+                    tr!("复制 {0} 未保存草稿", document_label(doc)),
                     GOLD,
                     cx,
                 ));
@@ -285,14 +288,14 @@ impl Workspace {
             .child(self.bot_btn(
                 ("bot-plans", id),
                 Action::Target(b.id),
-                "添加计划",
+                "添加自动化",
                 BLUE,
                 cx,
             ))
             .child(self.bot_btn(
                 ("bot-home", id),
                 Action::Copy(b.home.display().to_string()),
-                "复制目录",
+                "复制目录路径",
                 SUB,
                 cx,
             ))

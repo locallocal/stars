@@ -33,7 +33,7 @@ impl Scheduler {
             .db
             .0
             .query_row("SELECT plan FROM rc_runs WHERE id=?1", [id], |r| r.get(0))
-            .context("找不到 Run")?;
+            .context("找不到编排")?;
         Ok(serde_json::from_str(&body)?)
     }
     fn store(c: &Connection, run: &Run) -> Result<()> {
@@ -41,7 +41,7 @@ impl Scheduler {
             "UPDATE rc_runs SET closed=?2,plan=?3 WHERE id=?1",
             params![run.id, run.terminal(), serde_json::to_string(run)?],
         )?;
-        ensure!(count == 1, "Run 不存在");
+        ensure!(count == 1, "编排不存在");
         Ok(())
     }
     pub(super) fn save(&self, run: &Run) -> Result<()> {

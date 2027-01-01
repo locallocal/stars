@@ -226,7 +226,7 @@ impl Report {
 
     pub(super) fn ticket(&self) -> String {
         tr!(
-            "✦ Stars · 年度票根\n{0} – {1}\n活跃 {2} 天 · {3} 次会话 · {4} 个 Agent\n{5} Token · 输入 {6} · 输出 {7} · 缓存读 {8} / 写 {9}\n缓存命中 {10} · 已上报费用 {11}\n每个 Agent，各在其位。",
+            "✦ Stars · 年度用量报告\n{0} – {1}\n活跃 {2} 天 · {3} 次会话 · {4} 个 Agent\n{5} Token · 输入 {6} · 输出 {7} · 缓存读 {8} / 写 {9}\n缓存命中 {10} · 已上报费用 {11}\n每个 Agent，各在其位。",
             super::display_date(self.today - TimeDelta::days(364)),
             super::display_date(self.today),
             self.active_days,

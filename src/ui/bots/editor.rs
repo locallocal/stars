@@ -36,7 +36,7 @@ pub(super) struct Creator {
 
 fn create_dialog() -> Dialog {
     Dialog::Field(
-        "新建星使".ui_text().to_string(),
+        "新建助手".ui_text().to_string(),
         Field::Bots(Action::Create),
     )
 }
@@ -45,18 +45,7 @@ fn edit(action: Edit) -> Act {
     Act::Bots(Action::Edit(action))
 }
 
-pub(super) fn message(text: &str) -> String {
-    // Lookup only static scheduler diagnostics, not filenames or returned details.
-    let (key, rest) = text.split_once(": ").unwrap_or((text, ""));
-    let Some(localized) = crate::extensions::locale::translate(key) else {
-        return text.to_owned();
-    };
-    if rest.is_empty() {
-        localized
-    } else {
-        format!("{localized} · {rest}")
-    }
-}
+pub(super) use crate::extensions::locale::diagnostic as message;
 
 impl Workspace {
     pub(in crate::ui) fn bot_name_caret(&self) -> Bounds<Pixels> {
@@ -218,7 +207,7 @@ impl Workspace {
             .iter()
             .any(|b| b.name.eq_ignore_ascii_case(name))
         {
-            return Err("星使名称已存在".ui_text().to_string());
+            return Err("助手名称已存在".ui_text().to_string());
         }
         let root = c
             .root

@@ -28,7 +28,7 @@ scripts/release-macos.sh --universal --official
 ## Windows、Linux 与手机
 
 - [Windows 与 Linux](release-windows-linux.md) 分别说明 MSVC、ConPTY、Inno Setup、Authenticode、GNU/Linux 的 X11 与 Wayland、归档、Debian 包与独立验签。
-- [移动伴侣构建与安装](companion.md) 包含 iOS 工程、Android 构建、PWA 和模拟器验证方式。本地 APK 为开发签名，iOS 模拟器包不能安装到真机。商店发行另需签名与发布账号。
+- [Stars 移动端构建与安装](companion.md) 包含 iOS 工程、Android 构建、PWA 和模拟器验证方式。本地 APK 为开发签名，iOS 模拟器包不能安装到真机。商店发行另需签名与发布账号。
 - [无头运行](remote.md) 可分开构建，无需安装 GPUI。移动 API 与 PWA 资源编入二进制。
 
 ## 本机验证记录
@@ -37,7 +37,7 @@ scripts/release-macos.sh --universal --official
 | --- | --- | --- |
 | macOS | Apple Silicon 启动、115 项 Rust 测试、Clippy、真实离屏 WebKit、双架构编译与本地验签 | Intel 硬件运行、正式签名公证、120 Hz 持续性能 |
 | 运行时 | 隔离 PTY 和 starsd 重连、权限校验、模拟云启动器、工作树绑定 | 真实 SSH、Docker 引擎和付费云环境 |
-| 接管 | 临时仓库配对、拒绝重放、审批、局部暂存保护、撤销、Web Push 本地接收、桥接离线测试 | 私网 HTTPS、厂商投递、真实机器人及用户账号 |
+| 移动端连接 | 临时仓库配对、拒绝重放、审批、局部暂存保护、撤销、Web Push 本地接收、桥接离线测试 | 私网 HTTPS、厂商投递、真实机器人及用户账号 |
 | 手机 | iOS、Android 模拟器安装冷启动，Chrome 交互与模拟推送 | 真机语音、节电和后台投递 |
 | Windows、Linux | Windows IPC 模块目标架构类型检查，Linux 临时签名和篡改校验，打包脚本与工作流 | 目标系统原生构建安装、显示后端、发行证书和签名包 |
 

@@ -4,7 +4,7 @@ pub(super) const EXAMPLE: &str = r#"[{"id":"code","prompt":"只读检查代码�
 impl Workspace {
     pub(super) fn edit_run_goal(&mut self) {
         self.field(
-            &"编排目标".ui_text(),
+            &"任务目标".ui_text(),
             &self.runs.goal.clone(),
             Field::Runs(Action::EditGoal),
         )
@@ -85,9 +85,9 @@ impl Workspace {
                 .child(icon("logo", GOLD, 14.))
                 .child(label(
                     if self.runs.plan.is_empty() {
-                        "启动协调器"
+                        "自动拆解任务"
                     } else {
-                        "按任务图执行"
+                        "按依赖关系执行"
                     },
                     GOLD,
                     Role::Emphasis,
@@ -129,7 +129,7 @@ impl Workspace {
                 row()
                     .gap(px(9.))
                     .child(icon("branch", BLUE, 18.))
-                    .child(deck_title("新建 Run"))
+                    .child(deck_title("新建编排"))
                     .child(grow())
                     .child(small(
                         self.root()
@@ -166,15 +166,15 @@ impl Workspace {
                     ),
             )
             .child(deck_title(if self.runs.plan.is_empty() {
-                "Coordinator · 选择负责拆解的 Agent"
+                "规划 Agent · 负责拆解任务"
             } else {
-                "默认 Worker · 各任务可单独指定 Agent"
+                "默认执行 Agent · 可按任务单独指定"
             }))
             .child(self.run_agent_grid(cx))
             .child(self.run_plan_controls(cx));
         if self.runs.plan.is_empty() {
             content = content.child(small(
-                "协调器会通过 stars run plan 提交任务与依赖。也可以直接提供 JSON 任务图。",
+                "规划 Agent 会通过 stars run plan 提交任务与依赖。也可以直接提供 JSON 任务依赖图。",
             ));
         } else {
             content = content.child(
@@ -192,7 +192,7 @@ impl Workspace {
         }
         content
             .child(small(
-                "每个任务在独立工作树执行。门禁暂停后续调度，运行中的终端会保留。",
+                "每个任务在独立工作树执行。等待人工审批时暂停后续调度，运行中的终端会保留。",
             ))
             .child(self.run_parallel_controls(cx))
     }

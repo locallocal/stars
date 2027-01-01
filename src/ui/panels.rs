@@ -179,7 +179,7 @@ impl Workspace {
                     )
                     .child(
                         self.button(("cap", p.id as usize), Act::Modal(Dialog::Budget(p.id)), cx)
-                            .child(label("本地预算", BLUE, Role::Body)),
+                            .child(label("本地 Token 预算", BLUE, Role::Body)),
                     ),
             );
         }
@@ -189,12 +189,12 @@ impl Workspace {
                 .h(px(36.))
                 .justify_center()
                 .child(icon("plus", GOLD, 15.))
-                .child(label("新建隔离账号", GOLD, Role::Emphasis)),
+                .child(label("新建独立账号", GOLD, Role::Emphasis)),
         )
         .child(
             self.button("open-usage", Act::Dashboard, cx)
                 .child(icon("activity", BLUE, 14.))
-                .child(label("到观星台查看配额与用量", SUB, Role::Body)),
+                .child(label("查看配额与用量", SUB, Role::Body)),
         )
     }
     pub(super) fn branch_panel(&self, kind: &'static str, cx: &Cx) -> Div {
@@ -203,11 +203,13 @@ impl Workspace {
         };
         let details = match kind {
             "review" => {
-                "向另一个 Agent 发起独立只读审查。完成后可在子会话将报告回传。只读要求写入提示词，实际权限由 CLI 控制。"
+                "请另一个 Agent 独立进行只读审查。完成后可将报告放入原会话草稿。只读要求写入提示词，实际权限由 CLI 控制。"
             }
-            "fork" => "创建关联分支会话，在同一工作树从已有结论探索其他方案。",
+            "fork" => {
+                "从当前结论创建分支会话，继续探索其他方案。两个会话共用同一工作树，不创建 Git 分支。"
+            }
             _ => {
-                "将当前目标、最新结论、变更文件和未解决批注整理成可编辑的交接包。原会话会继续运行。"
+                "将当前目标、最新结论、变更文件和未解决批注整理成可编辑的交接摘要。原会话会继续运行。"
             }
         };
         let mut body = col()
@@ -321,7 +323,7 @@ impl Workspace {
             .child(
                 control("close-host", Act::HideBrowser, "关闭浮窗", SUB, Role::Body).flex_auto(),
             );
-        let hint = "在浮窗启用 Design，选择页面元素。确认后，选择器、结构、样式和截图路径将加入 Chat 草稿。";
+        let hint = "在浮窗点击「选取元素」进入设计模式。确认后，选择器、结构、样式和截图路径将加入对话草稿。";
         let mut panel = col()
             .id("browser-inspector")
             .flex_1()
@@ -335,7 +337,7 @@ impl Workspace {
                     .gap(px(7.))
                     .child(icon("browser", BLUE, 15.))
                     .child(
-                        label("预览与 Design Mode", MAIN, Role::Heading)
+                        label("预览与设计模式", MAIN, Role::Heading)
                             .min_w_0()
                             .whitespace_normal(),
                     ),

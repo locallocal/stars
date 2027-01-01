@@ -52,20 +52,20 @@ impl Workspace {
     fn bot_confirmation(&self, change: &Change) -> (&'static str, String, &'static str) {
         match change {
             Change::Run(id, goal) => (
-                "派发任务",
+                "分配任务",
                 format!("{}\n\n{}", self.bot_context(*id), goal),
                 "启动并发送",
             ),
             Change::Group(id, goal) => {
                 let members = self.bot_group_context(*id, goal);
                 (
-                    "派发联合任务",
+                    "分配群组任务",
                     tr!(
                         "各成员将使用绑定的项目与账号独立运行。\n{0}\n\n{1}",
                         members,
                         goal
                     ),
-                    "派发",
+                    "分配",
                 )
             }
             Change::Reply(id, reply) => {
@@ -78,7 +78,7 @@ impl Workspace {
                     .map(|j| format!("@{} · {}", j.name, j.detail))
                     .unwrap_or_default();
                 (
-                    "回复星使",
+                    "回复助手",
                     tr!("任务 #{0}  {1}\n\n{2}", id, question, reply),
                     "发送回复",
                 )
@@ -103,35 +103,35 @@ impl Workspace {
                     },
                     goal
                 ),
-                "启用计划",
+                "启用自动化",
             ),
             Change::Archive(id) => (
-                "归档星使",
+                "归档助手",
                 tr!(
-                    "{0}\n将移除该星使的计划，保留认知文件和执行记录。",
+                    "{0}\n将移除该助手的自动化，保留角色与记忆文件和执行记录。",
                     self.bot_context(*id)
                 ),
                 "归档",
             ),
             Change::Disband(id) => (
-                "解散 Crew",
+                "解散群组",
                 tr!("群组 #{0} 将解散，成员和执行记录保留。", id),
                 "解散",
             ),
             Change::Fire(id) => (
                 "立即运行一次",
                 tr!(
-                    "独立执行计划 #{0}，不会改变原定触发时间。\n{1}",
+                    "单独执行自动化 #{0}，不会改变原定触发时间。\n{1}",
                     id,
                     self.bot_plan_context(*id)
                 ),
-                "立即派发",
+                "立即执行",
             ),
             Change::Remove(id) => (
-                "移除计划",
+                "移除自动化",
                 format!(
                     "{}\n{}",
-                    tr!("将停止并移除计划 #{0}，不影响已派发任务。", id),
+                    tr!("将停止并移除自动化 #{0}，不影响已分配的任务。", id),
                     self.bot_plan_context(*id)
                 ),
                 "移除",

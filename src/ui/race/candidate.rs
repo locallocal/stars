@@ -9,9 +9,12 @@ fn entry_state(state: &str) -> SharedString {
             ("失败", reason) => tr!("失败 · {0}", reason).into(),
             ("已退出", code) => tr!("已退出 · {0}", code).into(),
             ("已清理", "保留分支") => "已清理 · 保留分支".ui_text(),
-            ("未派发", "就绪不足两人") => "未派发 · 就绪不足两人".ui_text(),
+            ("未派发", "就绪不足两人") => "未启动 · 就绪的 Agent 不足两个".ui_text(),
             _ => state.to_owned().into(),
         };
+    }
+    if matches!(state, "已交付" | "已完成") {
+        return "已完成".ui_text();
     }
     [
         "准备中",
@@ -20,7 +23,6 @@ fn entry_state(state: &str) -> SharedString {
         "启动失败",
         "已停止",
         "运行中",
-        "已交付",
         "等待答复",
     ]
     .into_iter()
@@ -164,7 +166,7 @@ impl Workspace {
             .child(grow())
             .when(selected, |d| {
                 d.child(icon("check", GREEN, 14.))
-                    .child(label("已采纳", GREEN, Role::Badge))
+                    .child(label("已采纳方案", GREEN, Role::Badge))
             });
         if !e.removed {
             if let Some(id) = e
@@ -234,7 +236,7 @@ impl Workspace {
         } else {
             bottom = bottom.child(label(
                 if selected {
-                    "已采纳此方案"
+                    "已采纳方案"
                 } else if b.summary.winner.is_some() {
                     "保留原始分支"
                 } else if b.checking {
@@ -314,5 +316,22 @@ impl Workspace {
                 cx,
             ))
             .child(self.race_candidate_actions(b, c, cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{UiText, entry_state};
+    use crate::extensions::locale;
+
+    #[test]
+    fn recorded_comparison_status_uses_the_current_language() {
+        for language in 0..locale::LANGUAGES.len() {
+            locale::activate(language, Default::default());
+            assert_eq!(entry_state("已交付"), "已完成".ui_text());
+            assert_eq!(entry_state("已完成"), "已完成".ui_text());
+            assert!(entry_state("失败 · user/星使").ends_with("user/星使"));
+        }
+        locale::activate(0, Default::default());
     }
 }

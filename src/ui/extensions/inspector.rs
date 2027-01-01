@@ -166,11 +166,11 @@ impl Workspace {
                                     project.branch.clone(),
                                     Role::Code,
                                 ))
-                                .child(metric("Files", project.files.len().to_string()));
+                                .child(metric("文件", project.files.len().to_string()));
                         }
                         Section::Changes => {
                             panel = panel.child(heading("变更")).child(metric(
-                                "Diff",
+                                "变更",
                                 format!("+{}  −{}", project.added, project.deleted),
                             ));
                             for c in project

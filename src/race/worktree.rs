@@ -55,11 +55,11 @@ pub(super) fn check_entry(s: &Summary, e: &Entry) -> Result<String> {
             && common(&s.root)? == common(&e.path)?
             && branch(&e.path)? == e.branch
             && e.branch == format!("wt/race-{}-{}", s.id, e.agent),
-        "工作树或选手分支已变化，请手动检查"
+        "工作树或 Agent 分支已变化，请手动检查"
     );
     let id = head(&e.path)?;
     git_text(&e.path, &["merge-base", "--is-ancestor", &s.base, &id])
-        .context("选手分支不再基于原始提交")?;
+        .context("Agent 分支不再基于原始提交")?;
     Ok(id)
 }
 
@@ -74,7 +74,7 @@ fn validate(agents: &[String], prompt: &str) -> Result<()> {
         !prompt.trim().is_empty()
             && prompt.len() <= 96 * 1024
             && !prompt.chars().any(|c| c.is_control() && c != '\n'),
-        "请填写不含控制字符的竞速任务"
+        "请填写不含控制字符的对比任务"
     );
     Ok(())
 }

@@ -127,7 +127,7 @@ impl Workspace {
             .overflow_y_scroll()
             .gap(px(7.));
         if r.inbox.is_empty() {
-            list = list.child(small("等待 Worker 报告进度、问题与结果"));
+            list = list.child(small("等待执行 Agent 汇报进度、问题与结果"));
         }
         for item in r.inbox.iter().rev() {
             list = list.child(inbox_item(item));
@@ -137,7 +137,7 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .child(icon("chat", BLUE, 16.))
-                    .child(deck_title("执行者收件箱").truncate())
+                    .child(deck_title("任务消息").truncate())
                     .child(grow())
                     .child(tag(r.inbox.len().to_string())),
             )

@@ -335,7 +335,7 @@ impl Workspace {
                 SUB,
                 13.,
             ))
-            .child(deck_title("本机资源"))
+            .child(deck_title("系统资源"))
             .tooltip(layout::hint(
                 "图表显示本机实时数据，不受用量筛选条件影响。".ui_text(),
                 None,
@@ -349,7 +349,7 @@ impl Workspace {
         } else if timeline.sample().is_some() {
             (GREEN, "实时".ui_text().to_string())
         } else {
-            (MUTED, "采样中".ui_text().to_string())
+            (MUTED, "监控中".ui_text().to_string())
         };
         let mut periods = row().rounded(px(7.)).p(px(2.)).bg(rgb(SIDE)).gap(px(2.));
         for (size, name, id) in [

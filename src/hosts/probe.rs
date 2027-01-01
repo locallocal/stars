@@ -32,7 +32,7 @@ pub(super) fn bounded(mut command: Command) -> Result<String> {
     let deadline = Instant::now() + Duration::from_secs(9);
     loop {
         if let Some(status) = child.try_wait()? {
-            ensure!(status.success(), "连接未就绪，请在终端完成登录并核对目标");
+            ensure!(status.success(), "连接未就绪，请在终端完成登录并核对环境");
             break;
         }
         if Instant::now() >= deadline {

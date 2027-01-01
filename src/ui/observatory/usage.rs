@@ -165,7 +165,7 @@ impl Workspace {
             nav = nav.child(swatch(
                 dates.colors[0],
                 if self.obs.metric == Metric::Cost {
-                    "已上报费用"
+                    "已统计费用"
                 } else {
                     "活跃会话"
                 },

@@ -15,6 +15,9 @@ const chrome=process.env.CHROME || (process.platform==='darwin'?'/Applications/G
 const agentFiles=['codex.png','agy.png','claude.svg','kimi.png','grok.svg','mcode.png','zcode.png','qoder.png','traecli.svg','pi.svg'].map(file=>'agents/'+file)
 const knownAgents=agentFiles.map(file=>file.split('/')[1].split('.')[0])
 const languages=['zh-CN','fr','en','ja','ko','de']
+const titles=['Stars 移动端','Stars Mobile','Stars Mobile','Stars モバイル','Stars 모바일','Stars Mobile']
+const botTabs=['任务助手','Assistants','Bots','タスクアシスタント','작업 도우미','Assistenten']
+const approvals=['人工审批','Approbation manuelle','Manual approval','手動承認','수동 승인','Manuelle Freigabe']
 const flags=['cn','fr','us','jp','kr','de'].map(code=>'flags/'+code+'.svg')
 // The native shells read this local file independently of the web view.
 const nativeStrings=JSON.parse(await readFile(new URL('native.json',web),'utf8'))
@@ -30,15 +33,16 @@ const feed=[
  {id:'plan',kind:'gate',run:14,task:'api',session:7,title:'Checkout · 迁移前确认',text:'接口检查通过。确认后生成数据库迁移计划。',added:37,deleted:6},
  {id:'waiting',kind:'waiting',session:7,title:'Codex · 等待答复',text:'是否继续执行单元测试？',added:8,deleted:1},
  {id:'question',kind:'question',job:10,title:'需要选择环境',text:'应使用哪个测试环境？',added:8,deleted:1},
- {id:'approval',kind:'approval',job:11,title:'星使等待授权',text:'运行本地构建',added:0,deleted:0},
+ {id:'approval',kind:'approval',job:11,title:'任务助手等待授权',text:'运行本地构建',added:0,deleted:0},
  {id:'native',kind:'native',job:12,session:7,title:'原生安全确认',text:'<img src=x onerror=alert(1)>',added:0,deleted:0},
+ {id:'job',kind:'bot',job:13,status:'running',title:'@dev',text:'已提交回复，等待执行结果'},
  {id:'done',kind:'done',title:'测试完成',text:'全部通过',added:0,deleted:0}
 ]
 const state={
  host:'Studio',pushEnabled:false,pushKey:Buffer.from([4,...Array(64).fill(123)]).toString('base64url'),profiles:[{id:1,label:'Work'},{id:2,label:'Personal'}],profile:1,
  quota:[{profile:1,agent:'codex',five:18,week:24.5}],
  sessions:[{id:7,agent:'codex',project:'checkout',status:'等待输入',live:true,profile:1,tokens:243863,cost:.39,summary:'服务端适配已完成',added:37,deleted:6},
-   ...knownAgents.slice(1).concat(untrusted).map((agent,i)=>({id:i+8,agent,project:'checkout',status:'休眠',live:false,profile:1,tokens:0}))],
+   ...knownAgents.slice(1).concat(untrusted).map((agent,i)=>({id:i+8,agent,project:'checkout',status:'已停止',live:false,profile:1,tokens:0}))],
  bots:[{id:1,name:'审查助手',agent:'claude',enabled:true},{id:2,name:'备用助手',agent:'constructor',enabled:false}],
  feed,activity:[feed.at(-1)]}
 const received=[],failures=[]
@@ -51,7 +55,9 @@ const server=createServer(async(req,res)=>{
     let raw='';for await (const chunk of req)raw+=chunk
     if(req.method==='POST'&&req.headers.origin!==origin)throw Error('Unexpected POST origin '+req.headers.origin)
     if(req.url==='/api/pair'){
-      if(JSON.parse(raw).code!=='12345678'){res.statusCode=403;return json({error:'配对失败'})}
+      const pair=JSON.parse(raw)
+      if(pair.code!=='12345678'){res.statusCode=403;return json({error:'配对失败'})}
+      assert.equal(pair.name,titles[0])
       paired=true
       return json({token:'temporary-fixture',host:'Studio'})
     }
@@ -123,6 +129,7 @@ async function language(code){
  await until('document.documentElement.lang==='+JSON.stringify(code)+'&&document.querySelector(".language img")?.naturalWidth>0')
  assert.equal(await evaluate(query('.language img')+'.getAttribute("src")'),flags[languages.indexOf(code)])
  assert.equal(await evaluate(query(select)+'.value'),code)
+ assert.equal(await evaluate('document.title'),titles[languages.indexOf(code)])
  assert(await evaluate('document.body.scrollWidth<=innerWidth'))
 }
 async function shot(name){
@@ -178,6 +185,18 @@ try{
  await until('document.body.innerText.includes("配对失败")')
  await put('input[name=code]','12345678');await click('main button.primary')
  await until('document.querySelectorAll("nav button").length===4')
+ await cdp('Emulation.setDeviceMetricsOverride',{width:320,height:680,deviceScaleFactor:1,mobile:true})
+ await action('settings')
+ for(const [i,code] of languages.entries()){
+   await language(code)
+   assert.equal(await evaluate(query('nav button',1)+'.textContent'),botTabs[i])
+   assert.equal(await evaluate(query('[data-event=plan] .badge')+'.textContent'),approvals[i])
+   if(code==='en')assert.equal(await evaluate(query('[data-event=job] .body')+'.textContent'),'Reply sent. Waiting for results.')
+   assert(await evaluate('document.querySelector("nav").scrollWidth<=innerWidth'),code)
+   assert.equal(await evaluate('document.querySelector("nav button").offsetHeight'),51,code)
+ }
+ await language('zh-CN');await action('close')
+ await cdp('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true})
  await checkIcons('main article',['agents/codex.png','agents/codex.png'])
  await checkType('article h2',17,24,600)
  await checkType('article .body',15,22,400)
@@ -195,6 +214,8 @@ try{
  await action('decision',2)
  assert.equal(received.at(-1).event,'approval')
  await tab(1);await checkIcons('main article',['agents/claude.svg'])
+ assert.equal(await evaluate('document.querySelector("main h1").textContent'),botTabs[0])
+ assert.equal(await evaluate('document.querySelector("[data-act=bot]").textContent'),'分配任务')
  await action('bot');await field('运行审查');await submit()
  assert.deepEqual(received.at(-1),{action:'bot',bot:1,text:'运行审查'})
  await tab(2);await checkIcons('main article',agentFiles)

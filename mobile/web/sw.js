@@ -1,6 +1,6 @@
 // Cache only known static resources. Never intercept API traffic or credentials.
 importScripts('./i18n.js')
-const cacheName = 'stars-companion-v6'
+const cacheName = 'stars-companion-v7'
 const shell = [
  './','./app.js','./i18n.js','./style.css','./icon.svg','./icon-192.png','./icon-512.png','./manifest.webmanifest',
  ...StarsLocale.languages.map(item=>'./'+item.flag),

@@ -161,7 +161,7 @@ impl Workspace {
             );
         if p.diff {
             let mut modes = row().rounded(px(7.)).p(px(2.)).bg(rgb(SURFACE));
-            for (split, id, title) in [(false, "Unified", "统一视图"), (true, "Split", "分栏")]
+            for (split, id, title) in [(false, "Unified", "统一视图"), (true, "Split", "分栏视图")]
             {
                 let active = self.inspector.note_ui.split == split;
                 modes = modes.child(

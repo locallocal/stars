@@ -143,13 +143,12 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .child(icon("hosts", BLUE, 16.))
-                    .child(heading("主机舰队"))
-                    .child(label("Constellation Fleet", MUTED, Role::Hint))
+                    .child(heading("运行环境"))
                     .child(grow())
                     .child(self.host_button(
                         "fleet-open",
                         Action::Select(None),
-                        "管理运行目标",
+                        "管理运行环境",
                         BLUE,
                         cx,
                     )),

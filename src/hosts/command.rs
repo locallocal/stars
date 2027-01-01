@@ -83,10 +83,10 @@ pub fn validate_image(image: &str) -> Result<()> {
 /// dedicated, external program is trusted. Never execute arbitrary shell text.
 pub fn recipe(cfg: &Config) -> Result<Vec<String>> {
     let args: Vec<String> = serde_json::from_str(&cfg.target)
-        .context("云配方需要 JSON 字符串数组，第一项为启动器绝对路径")?;
+        .context("云沙箱启动配置需要 JSON 字符串数组，第一项为启动器绝对路径")?;
     ensure!(
         (2..=32).contains(&args.len()),
-        "云配方应含启动程序和 1–31 项参数"
+        "云沙箱启动配置应含启动程序和 1–31 项参数"
     );
     let bin = Path::new(&args[0]);
     ensure!(
@@ -155,7 +155,7 @@ pub fn recipe(cfg: &Config) -> Result<Vec<String>> {
                 ]
                 .iter()
                 .any(|key| lc.contains(key)),
-            "云配方仅支持普通参数。不要在参数中传递凭据、脚本或 shell 表达式"
+            "云沙箱启动配置仅支持普通参数。不要在参数中传递凭据、脚本或 shell 表达式"
         );
     }
     Ok(args)

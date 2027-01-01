@@ -71,7 +71,7 @@ impl Crew {
                     members
                         .iter()
                         .find(|b| b.name.eq_ignore_ascii_case(name))
-                        .context("@ 的 Bot 不在本组")?
+                        .context("@ 的助手不在本组")?
                         .id,
                 );
             }
@@ -351,10 +351,10 @@ pub fn start(tx: Sender, ui: Ui) -> mpsc::Sender<Request> {
                 err.downcast_ref::<std::fs::TryLockError>(),
                 Some(std::fs::TryLockError::WouldBlock)
             ) {
-                "另一个 Stars 实例正在管理星使。请在该实例中操作，或退出后重新打开 Stars。"
+                "另一个 Stars 实例正在管理任务助手。请在该实例中操作，或退出后重新打开 Stars。"
                     .to_owned()
             } else {
-                clean(&format!("星使服务已停止: {err:#}"), 400)
+                clean(&format!("助手服务已停止: {err:#}"), 400)
             };
             send(&ui, Event::Stopped(reason));
         }

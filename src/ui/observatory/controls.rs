@@ -126,7 +126,7 @@ impl Workspace {
         let mut head = row()
             .gap(px(9.))
             .child(icon("logo", GOLD, 22.))
-            .child(label("观星台", MAIN, Role::Page));
+            .child(label("用量与监控", MAIN, Role::Page));
         if stacked || px(width) > Role::Body.width_for(88) + px(245.) {
             head = head.child(
                 label(

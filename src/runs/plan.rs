@@ -72,7 +72,7 @@ impl Spec {
         ensure!(!self.prompt.is_empty(), "任务 {} 缺少有效内容", self.id);
         self.gate = if let Some(text) = self.gate.take() {
             let reason = safe(&text, 500);
-            ensure!(!reason.is_empty(), "任务 {} 的门禁说明为空", self.id);
+            ensure!(!reason.is_empty(), "任务 {} 的审批说明为空", self.id);
             Some(reason)
         } else {
             risk(&self.prompt)
@@ -84,12 +84,12 @@ impl Spec {
     }
 }
 pub(super) fn validate_plan(json: &str, default_agent: &str) -> Result<Vec<Task>> {
-    ensure!(json.len() <= 128 * 1024, "任务图超过 128 KiB");
+    ensure!(json.len() <= 128 * 1024, "任务依赖图超过 128 KiB");
     let mut specs: Vec<Spec> =
-        serde_json::from_str(json).context("任务图须为 JSON 数组，每项含 id 和 prompt")?;
+        serde_json::from_str(json).context("任务依赖图须为 JSON 数组，每项含 id 和 prompt")?;
     ensure!(
         (1..=MAX_TASKS).contains(&specs.len()),
-        "每个 Run 支持 1–32 个 Worker"
+        "每个编排支持 1–32 个执行 Agent"
     );
     let mut ids = BTreeSet::new();
     for spec in &mut specs {
@@ -121,7 +121,7 @@ pub(super) fn validate_plan(json: &str, default_agent: &str) -> Result<Vec<Task>
                 done.insert(s.id.as_str());
             }
         }
-        ensure!(done.len() > before, "任务图存在循环依赖");
+        ensure!(done.len() > before, "任务依赖图存在循环依赖");
     }
     Ok(specs.into_iter().map(Task::new).collect())
 }
@@ -179,14 +179,14 @@ impl Run {
     pub(super) fn plan(&mut self, json: &str) -> Result<()> {
         ensure!(
             self.tasks.len() == 1 && self.tasks[0].coordinator(),
-            "计划已提交，请另建 Run"
+            "任务计划已提交，请新建编排"
         );
         ensure!(
             matches!(
                 self.tasks[0].stage,
                 Stage::Running | Stage::Failed | Stage::Interrupted
             ),
-            "协调器尚未就绪"
+            "规划 Agent 尚未就绪"
         );
         let tasks = validate_plan(json, &self.agent)?;
         self.tasks[0].stage = Stage::Done;

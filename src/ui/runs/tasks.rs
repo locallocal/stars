@@ -74,7 +74,7 @@ impl Workspace {
                 row()
                     .gap(px(7.))
                     .child(icon("shield", GOLD, 16.))
-                    .child(label("决策门禁", GOLD, Role::Heading))
+                    .child(label("人工审批", GOLD, Role::Heading))
                     .child(label(key.clone(), MAIN, Role::Code).truncate())
                     .child(grow())
                     .child(label(metric(t).0, GOLD, Role::Badge)),
@@ -161,7 +161,7 @@ impl Workspace {
                         Action::Field(r.id, Control::Plan(String::new())),
                         cx,
                     )
-                    .child(label("提交任务图", GOLD, Role::Emphasis)),
+                    .child(label("提交任务计划", GOLD, Role::Emphasis)),
                 );
             } else if t.stage == Stage::Running {
                 top = top.child(
@@ -245,7 +245,7 @@ impl Workspace {
             .overflow_y_scroll()
             .gap(px(8.));
         if r.mode == Mode::Recovery {
-            let warning = "上次退出时仍有未完成任务。恢复调度会在原工作树重新启动中断的任务，请先核对已有改动。";
+            let warning = "上次退出时仍有未完成任务。恢复任务调度会在原工作树重新启动中断的任务，请先核对已有改动。";
             list = list.child(
                 div()
                     .typography(Role::Hint)
@@ -267,7 +267,7 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .child(icon("runs", BLUE, 16.))
-                    .child(deck_title("协调器").truncate())
+                    .child(deck_title("规划 Agent").truncate())
                     .child(grow())
                     .child(tag(tr!("{0}/{1} 已完成", count, r.tasks.len()))),
             )

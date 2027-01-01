@@ -82,7 +82,7 @@ impl Workspace {
                     .gap(px(8.))
                     .h((Role::Heading.line_height() + px(4.)).max(px(27.)))
                     .flex_shrink_0()
-                    .child(label(format!("Race #{}", s.id), GOLD, Role::Heading))
+                    .child(label(tr!("对比 #{0}", s.id), GOLD, Role::Heading))
                     .child(label(name(&s.root), MAIN, Role::Emphasis).truncate())
                     .child(icon("branch", MUTED, 13.))
                     .child(label(s.branch.clone(), SUB, Role::Code).truncate())
@@ -93,7 +93,7 @@ impl Workspace {
                     })
                     .child(
                         self.button("clean-race", Act::Race(Action::Cleanup), cx)
-                            .child(label("清理工作树", SUB, Role::Body)),
+                            .child(label("清理未采纳的工作树", SUB, Role::Body)),
                     ),
             )
             .child(self.race_checks(b.checking, cx));

@@ -45,14 +45,14 @@ impl Workspace {
     fn classify_session<'s>(&self, s: &'s Session) -> (Activity, Caption<'s>) {
         use Activity::*;
         if s.pid.is_none() && s.metrics.transcript.is_some() && s.exit.unwrap_or(0) == 0 {
-            return (Stopped, Caption::Key("休眠 · 回看"));
+            return (Stopped, Caption::Key("已停止 · 查看历史"));
         }
         if let Some(code) = s.exit {
             let state = if code == 0 { Stopped } else { Failed };
             return (state, Caption::Exit(code));
         }
         if s.pid.is_none() {
-            return (Stopped, Caption::Key("休眠 · 点击重启"));
+            return (Stopped, Caption::Key("已停止 · 点击重启"));
         }
         let turn = self.observed_turn(s.id);
         let (state, text) = match s.metrics.status.as_str() {

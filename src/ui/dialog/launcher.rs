@@ -229,7 +229,7 @@ impl Workspace {
             .border_b_1()
             .border_color(rgb(LINE))
             .child(
-                s.text("STAR LAUNCHER", MAIN, Role::Heading)
+                s.text("快速启动 Agent", MAIN, Role::Heading)
                     .font_weight(FontWeight::BOLD),
             )
             .child(s.text("·", SUB, Role::Heading))

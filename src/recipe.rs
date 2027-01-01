@@ -79,7 +79,7 @@ pub fn configure(root: &Path, args: &[String]) -> Result<String> {
         if trusted.try_exists()? {
             fs::remove_file(trusted)?
         }
-        return Ok("已撤销配方授权".into());
+        return Ok("已撤销项目初始化配置授权".into());
     }
     let (_, hash, body) = read(&root)?.context("找不到 stars.yaml")?;
     match args.first().map(String::as_str) {
@@ -89,7 +89,7 @@ pub fn configure(root: &Path, args: &[String]) -> Result<String> {
                 "请先用 stars recipe show 核对完整内容与指纹"
             );
             fs::write(trusted, hash)?;
-            Ok("已授权此版本的项目初始化配方".into())
+            Ok("已授权此版本的项目初始化配置".into())
         }
         None | Some("show") => {
             let ok = fs::read_to_string(trusted).ok() == Some(hash.clone());

@@ -54,7 +54,7 @@ impl Desk {
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
                 && !sensitive(&handle),
-            "星使模板无效"
+            "助手模板无效"
         );
         let goal = if goal.is_empty() {
             goal
@@ -93,7 +93,7 @@ impl Desk {
              ON CONFLICT(name) DO NOTHING",
             params![id, name, path, agent, profile],
         )?;
-        ensure!(inserted == 1, "Bot 名称重复，归档名称也会保留");
+        ensure!(inserted == 1, "助手名称重复，已归档的助手仍保留原名称");
         if !handle.is_empty() || !goal.is_empty() {
             t.execute(
                 "INSERT INTO bot_template(bot,handle,goal) VALUES(?1,?2,?3)",
@@ -118,19 +118,19 @@ impl Desk {
         let name = validate_name(name)?;
         ids.sort_unstable();
         ids.dedup();
-        ensure!((2..=16).contains(&ids.len()), "请选择 2–16 位不同的 Bot");
+        ensure!((2..=16).contains(&ids.len()), "请选择 2–16 个不同的助手");
         for id in &ids {
             self.bot(*id)?;
         }
         let t = self.db.unchecked_transaction()?;
         t.execute("INSERT INTO bot_crew(name) VALUES(?1)", [name])
-            .context("已有同名 Crew")?;
+            .context("已有同名助手群组")?;
         let id = t.last_insert_rowid();
         for bot in ids {
             t.execute("INSERT INTO bot_member VALUES(?1,?2)", params![id, bot])?;
         }
         t.commit()?;
-        Ok(format!("已创建 Crew · {name}"))
+        Ok(format!("已创建助手群组 · {name}"))
     }
     pub(super) fn change(&self, change: Change) -> Result<String> {
         Ok(match self.apply(change)? {
@@ -172,7 +172,7 @@ impl Desk {
                 return Ok(Receipt::Saved(
                     bot,
                     doc,
-                    format!("已更新 {}，下次派发时生效", doc.name()),
+                    format!("已更新 {}，下次分配任务时生效", doc.name()),
                 ));
             }
             Change::Run(id, goal) => self.launch(vec![self.bot(id)?], &goal, "手动", None, None),
@@ -182,9 +182,9 @@ impl Desk {
             Change::Disband(id) => {
                 ensure!(
                     self.db.execute("DELETE FROM bot_crew WHERE id=?1", [id])? == 1,
-                    "Crew 不存在"
+                    "助手群组不存在"
                 );
-                Ok("已解散 Crew，保留成员和执行记录".into())
+                Ok("已解散群组，保留成员和执行记录".into())
             }
             Change::Schedule {
                 bot,
@@ -196,9 +196,9 @@ impl Desk {
             Change::Remove(id) => {
                 ensure!(
                     self.db.execute("DELETE FROM bot_plan WHERE id=?1", [id])? == 1,
-                    "计划不存在"
+                    "自动化不存在"
                 );
-                Ok("已移除计划".into())
+                Ok("已移除自动化".into())
             }
             Change::Fire(id) => self.fire(&self.plan(id)?, None),
         }?;
@@ -227,9 +227,9 @@ impl Desk {
         )?;
         t.commit()?;
         Ok(if enabled {
-            "Bot 已启用"
+            "助手已启用"
         } else {
-            "Bot 已暂停，已派发任务继续运行"
+            "助手已暂停，已分配的任务继续运行"
         }
         .into())
     }
@@ -239,7 +239,7 @@ impl Desk {
         ensure!(!self.busy(id)?, "还有未完成任务，请先处理或关闭对应会话");
         ensure!(
             !self.crews()?.iter().any(|c| c.members.contains(&id)),
-            "请先解散包含此 Bot 的 Crew"
+            "请先解散包含该助手的群组"
         );
         let t = self.db.unchecked_transaction()?;
         t.execute("DELETE FROM bot_plan WHERE bot=?1", [id])?;
@@ -248,6 +248,6 @@ impl Desk {
             [id],
         )?;
         t.commit()?;
-        Ok("已归档，保留认知文件与运行记录".into())
+        Ok("已归档，保留角色与记忆文件和执行记录".into())
     }
 }

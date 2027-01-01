@@ -204,7 +204,7 @@ impl Workspace {
                 row()
                     .gap(px(8.))
                     .child(icon("logo", GOLD, 16.))
-                    .child(deck_title("年度票根"))
+                    .child(deck_title("年度用量报告"))
                     .child(grow())
                     .child(
                         self.button("copy-report", Act::Obs(Action::Copy(r.ticket())), cx)

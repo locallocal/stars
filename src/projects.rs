@@ -170,19 +170,19 @@ pub(crate) fn create_worktree_at(root: &Path, slug: &str, start: &str) -> Result
             && slug
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
-        "星轨名须为 1–64 位英文字母、数字、短横线或下划线"
+        "工作树名称须为 1–64 位英文字母、数字、短横线或下划线"
     );
-    let root = git_root(root)?.context("普通目录无法创建星轨，请选择 Git 项目")?;
+    let root = git_root(root)?.context("普通目录无法创建工作树，请选择 Git 项目")?;
     ensure!(has_head(&root), "请先在仓库中创建首个提交");
     let mut name = root
         .file_name()
-        .context("不支持在根目录创建星轨")?
+        .context("不支持在根目录创建工作树")?
         .to_owned();
     name.push(format!("-wt-{slug}"));
     let path = root.with_file_name(name);
     ensure!(
         matches!(fs::symlink_metadata(&path), Err(e) if e.kind() == ErrorKind::NotFound),
-        "目标目录已存在或无法访问，请换一个星轨名"
+        "目标目录已存在或无法访问，请换一个工作树名称"
     );
     let branch = format!("wt/{slug}");
     // No force, checkout, or reset of the original worktree. Git creates a

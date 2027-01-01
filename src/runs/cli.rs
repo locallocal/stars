@@ -64,7 +64,7 @@ impl Scheduler {
         if session.is_some() {
             ensure!(
                 matches!(cmd, "plan" | "status"),
-                "Agent 仅可查询本 Run 或提交协调器计划，人工决策须在桌面端或独立 CLI 操作"
+                "Agent 仅可查询当前编排或提交规划 Agent 的任务计划，人工审批须在桌面端或独立 CLI 中操作"
             );
         }
         let id = c
@@ -77,7 +77,7 @@ impl Scheduler {
             })
             .map(str::parse::<i64>)
             .transpose()
-            .context("Run 编号须为整数")?;
+            .context("编排编号须为整数")?;
         if cmd == "status" && id.is_none() && session.is_none() {
             let summary:Vec<_>=self.list(false)?.iter().map(|r|serde_json::json!({
                 "id":r.id,"goal":r.goal,"mode":r.mode,"blocked":r.blocked(),"tasks":r.tasks.len(),
@@ -96,10 +96,10 @@ impl Scheduler {
                 .tasks
                 .iter()
                 .find(|t| t.session == Some(sid))
-                .context("无权访问其他 Run")?;
+                .context("无权访问其他编排")?;
             ensure!(
                 cmd == "status" || (t.coordinator() && t.stage == Stage::Running),
-                "仅本 Run 的运行中协调器可提交计划"
+                "仅当前编排中正在运行的规划 Agent 可提交任务计划"
             );
         }
         if cmd == "status" {

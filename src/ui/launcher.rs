@@ -117,7 +117,15 @@ impl State {
     }
 }
 
-pub(super) const FILTERS: [&str; 7] = ["全部", "主机", "项目", "会话", "星使", "任务", "命令"];
+pub(super) const FILTERS: [&str; 7] = [
+    "全部",
+    "运行环境",
+    "项目",
+    "会话",
+    "任务助手",
+    "外部任务",
+    "命令",
+];
 fn score(name: &str, query: &str) -> Option<usize> {
     if query.is_empty() {
         return Some(0);
@@ -141,18 +149,18 @@ impl Workspace {
         let mut commands: Vec<(&'static str, Act)> = vec![
             ("打开项目", Act::Open),
             ("设置", settings::open()),
-            ("Needs You · 待处理", Act::Bots(bots::Action::Inbox)),
+            ("待办请求", Act::Bots(bots::Action::Inbox)),
             ("新建会话", Act::New),
-            ("Observatory · 观星台", Act::Dashboard),
-            ("Constellation · 星阵编排", Act::Deck(Some(Deck::Runs))),
-            ("Race · 多 Agent 竞速", Act::Deck(Some(Deck::Race))),
-            ("@ Bots · 常驻星使", Act::Deck(Some(Deck::Bots))),
+            ("用量与监控", Act::Dashboard),
+            ("任务编排", Act::Deck(Some(Deck::Runs))),
+            ("方案对比", Act::Deck(Some(Deck::Race))),
+            ("任务助手", Act::Deck(Some(Deck::Bots))),
             (
-                "任务 · GitHub / Linear / Jira",
+                "外部任务 · GitHub / Linear / Jira",
                 Act::Deck(Some(Deck::Issues)),
             ),
-            ("Hosts · 宿主机与云沙箱", Act::Deck(Some(Deck::Hosts))),
-            ("Remote · 移动接管", Act::Deck(Some(Deck::Remote))),
+            ("运行环境", Act::Deck(Some(Deck::Hosts))),
+            ("移动端连接", Act::Deck(Some(Deck::Remote))),
             (
                 "管理扩展",
                 Act::Extensions(Extension::Open(ExtensionPage::Installed)),
@@ -163,28 +171,25 @@ impl Workspace {
             ),
             ("左右分屏", Act::Pane(panes::Action::Split(false))),
             ("上下分屏", Act::Pane(panes::Action::Split(true))),
-            ("独立副窗", Act::Pane(panes::Action::Detach)),
+            ("独立窗口", Act::Pane(panes::Action::Detach)),
             ("账号与配额", Act::Modal(Dialog::Profiles)),
-            ("Browser · 网页预览", Act::Tab(InspectorTab::Browser)),
-            ("Prompts · 提示词", Act::Tab(InspectorTab::Prompts)),
-            ("Files · 浏览文件", Act::Tab(InspectorTab::Files)),
-            ("Diff · 查看变更", Act::Tab(InspectorTab::Diff)),
+            ("浏览器", Act::Tab(InspectorTab::Browser)),
+            ("提示词历史", Act::Tab(InspectorTab::Prompts)),
+            ("文件", Act::Tab(InspectorTab::Files)),
+            ("变更", Act::Tab(InspectorTab::Diff)),
         ];
         if self.project.as_ref().is_some_and(|p| p.is_git) {
-            commands.push(("新建 Worktree", Act::Modal(Dialog::Create)));
+            commands.push(("新建工作树", Act::Modal(Dialog::Create)));
         }
         if self.library.active().is_some() {
             commands.extend([
                 ("终端 ↔ 对话", Act::Chat(chat::Action::Toggle)),
-                ("交棒 · Handoff", Act::Modal(Dialog::Branch("handoff"))),
-                ("独立审查", Act::Modal(Dialog::Branch("review"))),
-                ("分叉会话", Act::Modal(Dialog::Branch("fork"))),
+                ("会话交接", Act::Modal(Dialog::Branch("handoff"))),
+                ("发起跨 Agent 审查", Act::Modal(Dialog::Branch("review"))),
+                ("新建分支会话", Act::Modal(Dialog::Branch("fork"))),
             ]);
         }
-        let mut entries = commands
-            .into_iter()
-            .map(|(title, action)| (title.ui_text().to_string(), action))
-            .collect::<Vec<_>>();
+        let mut entries = Vec::new();
         let local = "本机".ui_text();
         for s in &self.library.items {
             entries.push((
@@ -241,9 +246,17 @@ impl Workspace {
                     .map(|f| (f.clone(), Act::File(f.clone(), false))),
             );
         }
-        let mut hits = entries
+        // Keep technical commands like Diff and Browser searchable after
+        // translation. Never use project or session names as language keys.
+        let mut hits = commands
             .into_iter()
-            .filter_map(|(text, act)| {
+            .map(|(title, action)| (title.ui_text().to_string(), action, Some(title)))
+            .chain(
+                entries
+                    .into_iter()
+                    .map(|(text, action)| (text, action, None)),
+            )
+            .filter_map(|(text, act, command)| {
                 let group = match &act {
                     Act::Hosts(_) => 1,
                     Act::Inspect(_) | Act::File(..) => 2,
@@ -255,7 +268,10 @@ impl Workspace {
                 if filter != 0 && filter != group {
                     return None;
                 }
-                let mut rank = score(&text, q);
+                let mut rank = score(&text, q).or_else(|| {
+                    let alias = crate::extensions::locale::english(command?)?;
+                    score(alias, q)
+                });
                 if let Act::Start(id) = &act {
                     rank = rank
                         .into_iter()
@@ -433,7 +449,7 @@ impl Workspace {
                     self.button("isolated", Act::Modal(Dialog::Create), cx)
                         .mt(px(8.))
                         .child(icon("branch", BLUE, 14.))
-                        .child(label("新建隔离工作树", BLUE, Role::Body)),
+                        .child(label("新建工作树", BLUE, Role::Body)),
                 );
             }
         } else {

@@ -31,7 +31,7 @@ impl Workspace {
                 self.bots.notice = Some((bot_notice(&msg), GREEN));
                 self.bots.unsaved.remove(&(id, doc));
             }
-            Event::Error(msg) => self.bots.notice = Some((msg, RED)),
+            Event::Error(msg) => self.bots.notice = Some((editor::message(&msg), RED)),
             Event::Stopped(reason) => {
                 self.bots.stopped = Some(editor::message(&reason));
                 self.bot_created(Err(reason));
@@ -45,7 +45,7 @@ impl Workspace {
                         .map(|b| b.name.clone())
                         .unwrap_or_default();
                     self.field(
-                        &tr!("@{0} · 编辑 {1}", bot, doc.name()),
+                        &tr!("@{0} · 编辑 {1}", bot, document_label(doc)),
                         &body,
                         Field::Bots(Action::Write(id, doc, body.clone())),
                     );
@@ -102,7 +102,7 @@ impl Workspace {
                     let title = [
                         "群组成员已改变，请刷新",
                         "请在 @成员 后写明任务",
-                        "@ 的 Bot 不在本组",
+                        "@ 的助手不在本组",
                         "请使用 @everyone 或 @成员 开头，随后写明任务",
                     ]
                     .into_iter()
@@ -125,7 +125,7 @@ impl Workspace {
             self.bots.notice = Some(("请先勾选至少两名成员".ui_text().to_string(), GOLD));
         } else {
             self.field(
-                &"新建 Crew · 输入群组名称".ui_text(),
+                &"创建助手群组 · 输入群组名称".ui_text(),
                 "",
                 Field::Bots(Action::NewCrew),
             );
@@ -210,7 +210,7 @@ impl Workspace {
             NewCrew => self.bot_new_crew(),
             SendGroup(id, member) => {
                 self.field(
-                    &"联合任务 · @everyone 或 @成员 开头".ui_text(),
+                    &"群组任务 · 以 @everyone 或 @成员 开头".ui_text(),
                     &format!("@{member} "),
                     Field::Bots(SendGroup(id, member)),
                 );
@@ -240,7 +240,7 @@ impl Workspace {
                 Field::Bots(Filter),
             ),
             Goal(id, rule, filter) => self.field(
-                &"自动任务 · 触发后发送的提示词".ui_text(),
+                &"自动化 · 触发后发送的提示词".ui_text(),
                 &self
                     .bots
                     .data
@@ -249,7 +249,7 @@ impl Workspace {
                     .unwrap_or_default(),
                 Field::Bots(Goal(id, rule, filter)),
             ),
-            Reply(id) => self.field(&"回答星使的问题".ui_text(), "", Field::Bots(Reply(id))),
+            Reply(id) => self.field(&"回答助手的问题".ui_text(), "", Field::Bots(Reply(id))),
             Apply(change) => self.bot_submit(change),
             Ask(change) => self.bots.pending = Some(change),
             Confirm => {

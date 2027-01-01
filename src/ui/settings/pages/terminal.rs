@@ -173,10 +173,10 @@ impl Workspace {
             .child(section("新建会话"))
             .child(shell)
             .child(
-                setting_row("主机", "为项目或工作树指定运行环境").child(
+                setting_row("运行环境", "为项目或工作树指定运行环境").child(
                     self.pref_button(
                         "prefs-hosts",
-                        "管理运行目标",
+                        "管理运行环境",
                         Act::Deck(Some(Deck::Hosts)),
                         cx,
                     )

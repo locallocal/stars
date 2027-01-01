@@ -84,7 +84,7 @@ impl Workspace {
             "assistant" => (agent.name, BLUE),
             "approval" => ("需要确认", GOLD),
             "tool" => ("工具", GREEN),
-            "diff" => ("Diff", GREEN),
+            "diff" => ("变更", GREEN),
             _ => ("事件", SUB),
         };
         let mut head = row()
@@ -250,7 +250,7 @@ impl Workspace {
                         .rounded(px(9.))
                         .gap(px(6.))
                         .flex_shrink_0()
-                        .child(label("Terminal · 实时画面", MUTED, Role::Badge))
+                        .child(label("终端 · 实时画面", MUTED, Role::Badge))
                         .child(
                             div()
                                 .typography(Role::Code)

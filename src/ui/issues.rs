@@ -58,7 +58,7 @@ impl Workspace {
                 self.issue_cache.insert((path, source), rows.clone());
                 self.issues.rows = rows;
             }
-            Err(e) => self.issues.error = Some(e),
+            Err(e) => self.issues.error = Some(crate::extensions::locale::diagnostic(&e)),
         }
     }
     fn issue_agent(&self) -> Option<&'static str> {
@@ -187,7 +187,7 @@ impl Workspace {
             .flex_wrap()
             .gap(px(7.))
             .flex_shrink_0()
-            .child(label("任务", MAIN, Role::Page))
+            .child(label("外部任务", MAIN, Role::Page))
             .child(div().w(px(12.)));
         for source in Source::ALL {
             let active = source == state.source;
@@ -274,7 +274,7 @@ impl Workspace {
                                     if self.busy {
                                         "创建中…"
                                     } else {
-                                        "新建星轨并填入草稿"
+                                        "新建工作树并填入草稿"
                                     },
                                     BLUE,
                                     Role::Emphasis,
@@ -282,7 +282,7 @@ impl Workspace {
                         )
                         .child(
                             self.button("draft-issue", Act::Issues(Action::Draft), cx)
-                                .child(label("填入当前 Agent", GOLD, Role::Body)),
+                                .child(label("添加到当前会话草稿", GOLD, Role::Body)),
                         ),
                 )
                 .child(div().h(px(1.)).bg(rgb(LINE)))
@@ -296,7 +296,7 @@ impl Workspace {
             let text = if state.loading {
                 "同步中…".ui_text().to_string()
             } else if !ready {
-                "选择一个来源，读取指派给你的任务。".ui_text().to_string()
+                "选择来源，加载指派给你的外部任务。".ui_text().to_string()
             } else {
                 state
                     .error
@@ -326,7 +326,7 @@ impl Workspace {
                 .child(
                     self.button("read-source", Act::Issues(Action::Load(state.source)), cx)
                         .bg(rgb(RAISED))
-                        .child(label("读取任务", MAIN, Role::Emphasis)),
+                        .child(label("加载任务", MAIN, Role::Emphasis)),
                 );
         }
         let mut footer = row()

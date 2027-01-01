@@ -56,8 +56,8 @@ impl Notice {
     fn description(&self) -> String {
         match &self.target {
             Target::Session(id, agent) => format!("{agent}  ·  #{id}"),
-            Target::Bot(id) => format!("Star Bots  ·  #{id}"),
-            Target::Run(id, _) => format!("{}  ·  Run #{id}", "星阵编排".ui_text()),
+            Target::Bot(id) => tr!("助手任务 #{0}", id),
+            Target::Run(id, _) => tr!("编排 #{0}", id),
             Target::Preview => "此通知仅在当前窗口显示".ui_text().to_string(),
         }
     }
@@ -524,19 +524,21 @@ impl Workspace {
             .gap(px(12.))
             .child(section("应用内通知"))
             .child(
-                setting_row("任务完成", "Agent 本轮结束、星使任务或星阵编排完成时提醒。").child(
-                    self.pref_switch(
-                        "notify-completion",
-                        prefs.completion,
-                        act(Action::Completion),
-                        cx,
-                    ),
-                ),
+                setting_row(
+                    "任务完成",
+                    "Agent 完成本轮操作、助手完成任务或任务编排结束时提醒。",
+                )
+                .child(self.pref_switch(
+                    "notify-completion",
+                    prefs.completion,
+                    act(Action::Completion),
+                    cx,
+                )),
             )
             .child(
                 setting_row(
                     "审批与回复",
-                    "Agent 请求确认、星使等待答复或编排进入决策门时提醒。",
+                    "Agent 请求确认、助手等待答复或编排任务需要人工审批时提醒。",
                 )
                 .child(self.pref_switch(
                     "notify-approval",

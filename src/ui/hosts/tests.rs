@@ -27,17 +27,17 @@ fn fleet() -> Fleet {
 fn locale_switch_translates_removed_targets_but_preserves_host_names(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
     let mut data = fleet();
-    data.configs[0].name = "已移除目标".into();
+    data.configs[0].name = "已移除环境".into();
     data.sessions.insert(8, None);
     view.update(cx, |w, cx| w.hosts_event(Event::Snapshot(data), cx));
     for (language, removed) in [
-        (2, "Target removed"),
-        (5, "Ziel entfernt"),
-        (0, "已移除目标"),
+        (2, "Environment removed"),
+        (5, "Entfernte Umgebung"),
+        (0, "已移除环境"),
     ] {
         crate::extensions::locale::activate(language, Default::default());
         view.read_with(cx, |w, _| {
-            assert_eq!(w.hosts.name(7).unwrap().as_str(), "已移除目标");
+            assert_eq!(w.hosts.name(7).unwrap().as_str(), "已移除环境");
             assert_eq!(w.hosts.name(8).unwrap().as_str(), removed);
             assert!(w.hosts.name(9).is_none());
         });

@@ -107,7 +107,12 @@ impl Workspace {
         }
         item
     }
-    pub(in crate::ui) fn inspector(&self, width: f32, cx: &Cx) -> impl IntoElement {
+    pub(in crate::ui) fn inspector(
+        &self,
+        width: f32,
+        window: &Window,
+        cx: &Cx,
+    ) -> impl IntoElement {
         let mut drawer = col()
             .relative()
             .w(px(width))
@@ -117,7 +122,24 @@ impl Workspace {
             .border_l_1()
             .border_color(rgb(BORDER));
         let count = self.project.as_ref().map_or(0, |p| p.changes.len());
-        let compact = px(width) < Role::Body.width_for(24) + px(54.);
+        let items = [
+            ("files", "文件", InspectorTab::Files),
+            ("diff", "变更", InspectorTab::Diff),
+            ("prompts", "提示词历史", InspectorTab::Prompts),
+            ("browser", "浏览器", InspectorTab::Browser),
+        ]
+        .map(|(key, title, tab)| (key, title.ui_text(), tab));
+        // Reserve both insets, four gaps and the refresh button. The active
+        // tab can change, so budget the emphasized width for every title.
+        let mut needed = px(12. + 8. + 28.);
+        for (key, title, _) in &items {
+            let mut tab_width = Role::Emphasis.text_width(title, window) + px(8.);
+            if *key == "diff" && count > 0 {
+                tab_width += Role::Number.width_for(count.ilog10() as usize + 1) + px(3.);
+            }
+            needed += tab_width.max(px(28.));
+        }
+        let compact = px(width) < needed.max(Role::Body.width_for(24) + px(54.));
         let mut tabs = row()
             .h((Role::Body.line_height() + px(16.)).max(px(44.)))
             .flex_shrink_0()
@@ -125,17 +147,13 @@ impl Workspace {
             .px(px(6.))
             .border_b_1()
             .border_color(rgb(BORDER));
-        for (key, title, tab) in [
-            ("files", "Files", InspectorTab::Files),
-            ("diff", "Diff", InspectorTab::Diff),
-            ("prompts", "Prompts", InspectorTab::Prompts),
-            ("browser", "Browser", InspectorTab::Browser),
-        ] {
+        for (key, title, tab) in items {
             let active = self.inspector.tab == tab;
             let tint = if active { MAIN } else { SUB };
             let symbol = if key == "prompts" { "chat" } else { key };
             tabs = tabs.child(
                 self.button(key, Act::Tab(tab), cx)
+                    .tooltip(layout::hint(title.clone(), None))
                     .px(px(4.))
                     .gap(px(3.))
                     .justify_center()
@@ -143,7 +161,9 @@ impl Workspace {
                     .min_w(px(28.))
                     .flex_auto()
                     .when(active, |b| b.bg(rgb(0x252d40)))
-                    .when(compact && !active, |b| b.child(icon(symbol, tint, 15.)))
+                    .when(compact && !active, |b| {
+                        b.flex_shrink_0().child(icon(symbol, tint, 15.))
+                    })
                     .when(!compact || active, |b| {
                         b.child(
                             label(

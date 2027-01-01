@@ -54,7 +54,7 @@ impl Desk {
             options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
         }
         let lock = options.open(base.join("scheduler.lock"))?;
-        lock.try_lock().context("无法锁定星使数据目录")?;
+        lock.try_lock().context("无法锁定助手数据目录")?;
         let db = Store::open()?.0;
         Ok((Self::init(db, base, tx)?, lock))
     }
@@ -102,7 +102,7 @@ impl Desk {
         self.bots()?
             .into_iter()
             .find(|b| b.id == id)
-            .context("未找到此 Bot")
+            .context("未找到该助手")
     }
     pub(super) fn crews(&self) -> Result<Vec<Crew>> {
         let mut q = self
@@ -148,7 +148,7 @@ impl Desk {
         self.plans()?
             .into_iter()
             .find(|p| p.id == id)
-            .context("未找到该计划")
+            .context("未找到该自动化")
     }
     pub(super) fn jobs(&self, batch: Option<i64>) -> Result<Vec<Record>> {
         let mut q = self.db.prepare(
@@ -196,7 +196,7 @@ impl Desk {
             let verdict = if item.pending {
                 "协作中"
             } else if done == jobs.len() {
-                "全部已回报"
+                "已收到全部结果"
             } else {
                 "部分成员未完成，请核查"
             };

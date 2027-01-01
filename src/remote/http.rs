@@ -21,9 +21,9 @@ impl Drop for Listener {
 pub(super) fn listen(addr: SocketAddr, access: Arc<Mutex<Access>>, tx: Sender) -> Result<Listener> {
     ensure!(
         addr.ip().is_loopback(),
-        "接管只接受本机回环地址。跨设备请使用 HTTPS 反向代理"
+        "远程访问只接受本机回环地址。跨设备请使用 HTTPS 反向代理"
     );
-    let socket = TcpListener::bind(addr).context("接管端口不可用")?;
+    let socket = TcpListener::bind(addr).context("远程访问端口不可用")?;
     let address = socket.local_addr()?;
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
@@ -223,7 +223,7 @@ fn handle(
     let db = Store::open()?;
     if path == "/api/pair" {
         let code = data["code"].as_str().context("需要配对码")?;
-        let name = data["name"].as_str().unwrap_or("Stars Companion");
+        let name = data["name"].as_str().unwrap_or("Stars Mobile");
         let token = access.lock().unwrap().exchange(&db, code, name);
         return Ok(match token {
             Ok(token) => Response::json(json!({"host":api::hostname(),"token":token})),

@@ -32,7 +32,7 @@ impl Workspace {
                 if live {
                     "在本机 WebKit 中预览"
                 } else {
-                    "选择 Worker 并打开本机页面"
+                    "选择执行 Agent 并打开本机页面"
                 },
                 SUB,
                 Role::Hint,
@@ -79,12 +79,12 @@ impl Workspace {
             .id("workspace-page-links")
             .flex_shrink_0();
         for (deck, symbol, title, needs) in [
-            (Deck::Runs, "runs", "星阵编排", self.runs.needs()),
-            (Deck::Race, "race", "竞速", 0),
-            (Deck::Bots, "bots", "星使", self.bots.needs()),
-            (Deck::Issues, "issues", "任务", 0),
-            (Deck::Hosts, "hosts", "主机", 0),
-            (Deck::Remote, "phone", "接管", 0),
+            (Deck::Runs, "runs", "任务编排", self.runs.needs()),
+            (Deck::Race, "race", "方案对比", 0),
+            (Deck::Bots, "bots", "任务助手", self.bots.needs()),
+            (Deck::Issues, "issues", "外部任务", 0),
+            (Deck::Hosts, "hosts", "运行环境", 0),
+            (Deck::Remote, "phone", "移动端连接", 0),
         ] {
             let selected = self.deck == Some(deck);
             let action = if deck == Deck::Bots && needs > 0 && !selected {

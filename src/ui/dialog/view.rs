@@ -411,7 +411,7 @@ impl Workspace {
         body
     }
     fn jump_choices(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
-        body = body.child(self.single_field("搜索主机、项目、会话、星使、任务或命令…", cx));
+        body = body.child(self.single_field("搜索环境、项目、会话、任务助手、外部任务或命令…", cx));
         let results = self.results();
         if results.is_empty() {
             body = body.child(label("没有匹配结果", SUB, Role::Body));
@@ -449,7 +449,7 @@ impl Workspace {
                         .child(keycap("Tab"))
                         .child(label(
                             if self.dialog.form.text.starts_with('@') {
-                                "星使"
+                                "任务助手"
                             } else {
                                 FILTERS[self.dialog.jump_filter]
                             },
@@ -459,21 +459,28 @@ impl Workspace {
                 )
                 .child(label(count.to_string(), SUB, Role::Number))
                 .child(grow())
-                .child(label("↵ 打开    Esc 关闭    ↑↓ 移动    @ 星使", SUB, Role::Key).truncate()),
+                .child(
+                    label(
+                        "↵ 打开    Esc 关闭    ↑↓ 移动    @ 任务助手",
+                        SUB,
+                        Role::Key,
+                    )
+                    .truncate(),
+                ),
         );
 
         body
     }
     fn about_stars(&self, mut body: Stateful<Div>) -> Stateful<Div> {
-        let about = "会话直接启动本机 CLI。SQLite 保存本地项目、批注、用量、编排任务、Bot 计划与工作摘要。休眠记录重新启动进程，历史对话由各 CLI 管理。";
+        let about = "会话直接启动本机 CLI。SQLite 保存本地项目、批注、用量、编排任务、助手自动化与工作摘要。重新启动已停止的会话会创建新进程，历史对话由各 CLI 管理。";
         body = body
             .child(paragraph("Rust  ·  GPUI  ·  Ghostty VT"))
             .child(paragraph(about));
         for (title, key) in [
             ("终端 ↔ 对话", Binding::Chat),
-            ("阶段交接", Binding::Handoff),
+            ("会话交接", Binding::Handoff),
             ("跨 Agent 审查", Binding::Review),
-            ("星阵编排", Binding::Runs),
+            ("任务编排", Binding::Runs),
             ("左右分屏", Binding::Split),
             ("上下分屏", Binding::Stack),
             ("移至独立窗口", Binding::Detach),
@@ -481,7 +488,7 @@ impl Workspace {
             ("打开项目", Binding::Open),
             ("打开 Shell", Binding::Shell),
             ("切换活跃会话", Binding::Cycle),
-            ("快速跳转", Binding::Jump),
+            ("快速搜索", Binding::Jump),
             ("切换沉浸模式", Binding::Side),
             ("文件与变更", Binding::Drawer),
             ("关闭当前会话", Binding::Close),
@@ -515,7 +522,7 @@ impl Workspace {
                         .child(label("设置新会话账号与预算", BLUE, Role::Body)),
                 );
             if !m.effort.is_empty() {
-                body = body.child(label(tr!("推理档位 · {0}", m.effort), SUB, Role::Hint));
+                body = body.child(label(tr!("推理强度 · {0}", m.effort), SUB, Role::Hint));
             }
             body = body.child(
                 label(
@@ -562,7 +569,7 @@ impl Workspace {
             .child(
                 self.button("go-dashboard", Act::Dashboard, cx)
                     .bg(rgb(RAISED))
-                    .child(label("打开观星台", BLUE, Role::Emphasis)),
+                    .child(label("查看用量与监控", BLUE, Role::Emphasis)),
             )
             .child(paragraph(
                 "配额来自 CLI 或标 * 的本地预算。未提供的数据以横线表示。",
