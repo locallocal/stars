@@ -39,34 +39,20 @@ impl Workspace {
         }
     }
 
-    fn race_agents(&self, cx: &Cx) -> Div {
+    fn race_agents(&self, width: f32, cx: &Cx) -> Div {
         let r = &self.race;
-        let mut choices = row().flex_wrap().gap(px(8.)).w_full();
+        let mut choices = deck::agent_grid(width);
         for p in AGENTS {
             let ready = self.launcher.available.contains(&p.id);
             let selected = r.selected.iter().any(|s| s == p.id);
-            let tint = if selected {
-                GOLD
-            } else if ready {
-                MAIN
-            } else {
-                MUTED
-            };
             choices = choices.child(
-                self.button(
+                self.page_agent(
                     SharedString::from(format!("race-{}", p.id)),
                     Act::Race(Action::Toggle(p.id.into())),
+                    *p,
+                    selected,
                     cx,
                 )
-                .w((Role::Body.width_for(12) + px(54.)).max(px(150.)))
-                .h(px(44.))
-                .rounded(px(8.))
-                .border_1()
-                .border_color(rgb(if selected { 0x866327 } else { LINE }))
-                .bg(rgb(if selected { 0x2e241b } else { CODE }))
-                .child(p.icon(15.).when(!ready, |logo| logo.opacity(0.55)))
-                .child(label(p.name, tint, Role::Body).flex_1().truncate())
-                .when(selected, |d| d.child(icon("check", GOLD, 14.)))
                 .when(!ready, |d| d.child(icon("open", MUTED, 12.))),
             );
         }
@@ -75,32 +61,35 @@ impl Workspace {
 
     fn race_prompt_button(&self, cx: &Cx) -> Stateful<Div> {
         let r = &self.race;
-        self.button("race-prompt", Act::Race(Action::Prompt), cx)
-            .h(px(105.))
-            .w_full()
-            .items_start()
-            .bg(rgb(CODE))
-            .border_1()
-            .border_color(rgb(LINE))
-            .p(px(14.))
-            .rounded(px(8.))
-            .overflow_hidden()
-            .child(icon("logo", GOLD, 16.))
-            .child(
-                div()
-                    .min_w_0()
-                    .flex_1()
-                    .text_color(rgb(if r.prompt.is_empty() { MUTED } else { MAIN }))
-                    .typography(Role::Body)
-                    .child(if r.prompt.is_empty() {
-                        "输入对比任务与验收标准…".ui_text().to_string()
-                    } else {
-                        cut(&r.prompt, 240)
-                    }),
-            )
+        layout::Sidebar::interactive(
+            self.plain_button("race-prompt", Act::Race(Action::Prompt), cx),
+            false,
+        )
+        .h(Role::Body.line_height() * 4. + px(28.))
+        .w_full()
+        .items_start()
+        .bg(rgb(CODE))
+        .border_1()
+        .border_color(rgb(LINE))
+        .p(px(14.))
+        .rounded(px(8.))
+        .overflow_hidden()
+        .child(icon("logo", NAV_ACCENT, 16.))
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .text_color(rgb(if r.prompt.is_empty() { MUTED } else { MAIN }))
+                .typography(Role::Body)
+                .child(if r.prompt.is_empty() {
+                    "输入对比任务与验收标准…".ui_text().to_string()
+                } else {
+                    cut(&r.prompt, 240)
+                }),
+        )
     }
 
-    pub(super) fn race_form(&self, cx: &Cx) -> AnyElement {
+    pub(super) fn race_form(&self, width: f32, cx: &Cx) -> AnyElement {
         let r = &self.race;
         let target = self
             .project
@@ -108,20 +97,17 @@ impl Workspace {
             .filter(|p| p.is_git)
             .map(|p| format!("{}   ·   {}", name(&p.root), p.branch))
             .unwrap_or_else(|| "打开 Git 仓库".ui_text().to_string());
-        let body = deck_card()
-            .w_full()
-            .max_w(px(850.))
+        let task = deck::card()
             .flex_shrink_0()
-            .p(px(21.))
-            .gap(px(15.))
+            .debug_selector(|| "race-task-card".into())
             .child(
                 row()
                     .gap(px(10.))
-                    .child(icon("branch", BLUE, 16.))
-                    .child(label(target, MAIN, Role::Heading).truncate().flex_1())
-                    .child(self.button("race-root", Act::Open, cx).child(label(
+                    .child(icon("branch", NAV_ACCENT, 18.))
+                    .child(fitted_label(target, MAIN, Role::Heading))
+                    .child(self.page_secondary("race-root", Act::Open, cx).child(label(
                         "选择项目",
-                        BLUE,
+                        MAIN,
                         Role::Body,
                     ))),
             )
@@ -133,44 +119,46 @@ impl Workspace {
                 )
                 .whitespace_normal(),
             )
-            .child(self.race_prompt_button(cx))
+            .child(self.race_prompt_button(cx));
+        let agents = deck::card()
+            .flex_shrink_0()
+            .debug_selector(|| "race-agents-card".into())
             .child(
                 row()
-                    .child(label(
-                        tr!("选择 2–5 个 Agent   ·   已选 {0}", r.selected.len()),
-                        MAIN,
-                        Role::Emphasis,
-                    ))
-                    .child(grow())
+                    .gap(px(10.))
                     .child(
-                        self.button("race-programs", Act::Modal(Dialog::Programs), cx)
+                        label(
+                            tr!("选择 2–5 个 Agent   ·   已选 {0}", r.selected.len()),
+                            MAIN,
+                            Role::Heading,
+                        )
+                        .flex_1()
+                        .min_w_0()
+                        .whitespace_normal(),
+                    )
+                    .child(
+                        self.page_secondary("race-programs", Act::Modal(Dialog::Programs), cx)
                             .child(label("配置 CLI", SUB, Role::Body)),
                     ),
             )
-            .child(self.race_agents(cx))
+            .child(self.race_agents(width, cx))
             .child(
                 row()
+                    .flex_wrap()
+                    .justify_between()
                     .gap(px(8.))
                     .child(label("灰色选项尚未检测到 CLI", MUTED, Role::Hint))
-                    .child(grow())
                     .child(
-                        self.button("race-submit", Act::Race(Action::Create), cx)
-                            .h(px(36.))
-                            .px(px(16.))
-                            .bg(rgb(0x49341c))
-                            .child(label("开始并行执行", GOLD, Role::Emphasis))
-                            .child(icon("right", GOLD, 14.)),
+                        self.page_primary("race-submit", Act::Race(Action::Create), cx)
+                            .debug_selector(|| "race-submit".into())
+                            .h(deck::button_height() + px(4.))
+                            .child(label("开始并行执行", CANVAS, Role::Emphasis))
+                            .child(icon("right", CANVAS, 14.)),
                     ),
             );
-        col()
-            .id("race-form")
-            .size_full()
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .items_center()
-            .p(px(18.))
-            .child(body)
+        deck::body("race-form")
+            .child(task)
+            .child(agents)
             .into_any_element()
     }
 }

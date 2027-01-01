@@ -135,6 +135,7 @@ impl Workspace {
         let a = preset(&t.spec.agent);
         let top = row()
             .gap(px(6.))
+            .flex_wrap()
             .child(a.icon(16.))
             .child(label(t.spec.id.clone(), MAIN, Role::Code).truncate())
             .child(grow())
@@ -212,15 +213,16 @@ impl Workspace {
         )
     }
 
-    pub(super) fn run_terminals(&self, r: &Run, cx: &Cx) -> Div {
+    pub(super) fn run_terminals(&self, r: &Run, stacked: bool, cx: &Cx) -> Div {
         let ids = self.runs.visible();
         let dock = !self.layout.compact_runs && self.runs.show_surface();
+        let height = px(if self.runs.full.is_some() { 475. } else { 254. });
         let mut panes = div()
             .flex()
-            .flex_row()
             .flex_shrink_0()
-            .gap(px(10.))
-            .h(px(if self.runs.full.is_some() { 475. } else { 254. }));
+            .gap(px(deck::GAP))
+            .when(stacked, |d| d.flex_col())
+            .when(!stacked, |d| d.h(height));
         if ids.is_empty() {
             return card()
                 .flex_shrink_0()
@@ -238,7 +240,10 @@ impl Workspace {
             let Some(t) = r.tasks.iter().find(|t| t.session == Some(id)) else {
                 continue;
             };
-            panes = panes.child(self.run_monitor(t, id, i, dock, cx));
+            panes = panes.child(
+                self.run_monitor(t, id, i, dock, cx)
+                    .when(stacked, |d| d.flex_none().h(height)),
+            );
         }
         if dock {
             panes = panes.child(self.run_preview_panel(r, cx));

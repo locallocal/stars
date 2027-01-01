@@ -25,28 +25,25 @@ impl Workspace {
             Action::Signal(r.id, action(Decision::Approve))
         };
         let mut actions = row().flex_wrap().gap(px(6.)).child(
-            self.button(("gate-approve", i), Act::Runs(approve), cx)
-                .bg(rgb(0x493722))
-                .child(icon("check", GOLD, 13.))
+            self.page_primary(("gate-approve", i), Act::Runs(approve), cx)
+                .child(icon("check", CANVAS, 13.))
                 .child(label(
                     if answer {
                         "答复并继续"
                     } else {
                         "批准继续"
                     },
-                    GOLD,
+                    CANVAS,
                     Role::Emphasis,
                 )),
         );
         if t.stage != Stage::Rejected {
             actions = actions.child(
-                self.button(
+                self.page_secondary(
                     ("gate-reject", i),
                     Act::Runs(Action::Signal(r.id, action(Decision::Reject))),
                     cx,
                 )
-                .border_1()
-                .border_color(rgb(0x684537))
                 .child(label("驳回并挂起", RED, Role::Body)),
             );
         }
@@ -66,15 +63,15 @@ impl Workspace {
             .gap(px(7.))
             .p(px(11.))
             .flex_shrink_0()
-            .bg(rgb(0x251f19))
+            .bg(Hsla::from(rgb(NAV_ACCENT)).opacity(0.07))
             .rounded(px(8.))
             .border_1()
-            .border_color(rgb(0xa36d1b))
+            .border_color(Hsla::from(rgb(NAV_ACCENT)).opacity(0.5))
             .child(
                 row()
                     .gap(px(7.))
-                    .child(icon("shield", GOLD, 16.))
-                    .child(label("人工审批", GOLD, Role::Heading))
+                    .child(icon("shield", NAV_ACCENT, 16.))
+                    .child(label("人工审批", NAV_ACCENT, Role::Heading))
                     .child(label(key.clone(), MAIN, Role::Code).truncate())
                     .child(grow())
                     .child(label(metric(t).0, GOLD, Role::Badge)),
@@ -204,9 +201,9 @@ impl Workspace {
             .border_1()
             .p(px(8.))
             .flex_shrink_0()
-            .border_color(rgb(if on { BLUE } else { BORDER }))
+            .border_color(rgb(if on { NAV_ACCENT } else { BORDER }))
             .bg(rgb(CODE))
-            .hover(|s| s.border_color(rgb(0x376887)))
+            .hover(|s| s.border_color(rgb(NAV_ACCENT)))
             .child(self.run_task_header(r, t, i, cx))
             .child(small(format!("{deps}{}", t.spec.prompt)).w_full());
         let focus = key.clone();

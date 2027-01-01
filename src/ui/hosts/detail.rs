@@ -1,37 +1,35 @@
 use super::*;
 
 impl Workspace {
-    pub(super) fn host_detail(&self, config: Option<&Config>, cx: &Cx) -> Div {
+    pub(super) fn host_detail(&self, config: Option<&Config>, width: f32, cx: &Cx) -> Div {
         let id = config.map(|c| c.id);
         let title = config.map_or_else(|| "本机终端".ui_text(), |c| c.name.clone().into());
         let (status, tone) = self.host_status(id);
-        let mut view = col().flex_shrink_0().gap(px(14.)).min_w_0().child(
+        let overview = card().child(
             row()
                 .gap(px(9.))
                 .child(icon(
                     if id.is_none() { "cpu" } else { "hosts" },
-                    config.map_or(GOLD, |c| ink(c.kind)),
-                    20.,
+                    config.map_or(NAV_ACCENT, |c| ink(c.kind)),
+                    17.,
                 ))
-                .child(label(title, MAIN, Role::Page).truncate())
-                .child(tag(config.map_or("本机", |c| c.kind.title())))
-                .child(grow())
+                .child(fitted_label(title, MAIN, Role::Heading))
+                .when_some(config, |d, c| d.child(tag(c.kind.title())))
                 .child(dot(tone))
-                .child(label(status, tone, Role::Badge))
-                .child(self.glyph("host-refresh", "reload", Act::Hosts(Action::Refresh), cx)),
+                .child(label(status, tone, Role::Badge)),
         );
-        if let Some(cfg) = config {
-            view = view
-                .child(self.host_config(cfg, cx))
-                .child(self.host_launch(cfg, cx));
+        let view = col().flex_none().gap(px(deck::GAP)).min_w_0();
+        let view = if let Some(cfg) = config {
+            view.child(self.host_config(overview, cfg, cx))
+                .child(self.host_launch(cfg, cx))
         } else {
-            view = self.local_host(view, cx);
-        }
+            self.local_host(view, overview, width, cx)
+        };
         view.child(self.host_sessions(id, cx))
     }
 
-    fn host_config(&self, cfg: &Config, cx: &Cx) -> Div {
-        let mut details = card()
+    fn host_config(&self, overview: Div, cfg: &Config, cx: &Cx) -> Div {
+        let mut details = overview
             .child(label("绑定工作目录", MUTED, Role::Caption))
             .child(label(cfg.root.display().to_string(), MAIN, Role::Code).whitespace_normal())
             .child(label("环境", MUTED, Role::Caption))
@@ -97,13 +95,11 @@ impl Workspace {
             let mut options = row().flex_wrap().gap(px(7.));
             for (idx, p) in programs().enumerate() {
                 options = options.child(
-                    self.button(
+                    self.page_secondary(
                         ("host-agent", idx),
                         Act::Hosts(Action::Launch(cfg.id, p.id)),
                         cx,
                     )
-                    .bg(rgb(RAISED))
-                    .h(px(34.))
                     .child(p.icon(15.))
                     .child(label(p.name, MAIN, Role::Body)),
                 );
@@ -116,35 +112,37 @@ impl Workspace {
         start
     }
 
-    fn local_host(&self, view: Div, cx: &Cx) -> Div {
-        let mut local = card()
-            .child(heading("系统资源"))
+    fn local_host(&self, view: Div, overview: Div, width: f32, cx: &Cx) -> Div {
+        let mut local = overview
+            .child(label("系统资源", SUB, Role::Caption))
             .child(self.host_metrics(None));
-        if let Some(root) = self.root() {
-            local = local
-                .child(label(root.display().to_string(), SUB, Role::Code).whitespace_normal())
-                .child(
-                    self.button("host-local", Act::New, cx)
-                        .bg(rgb(RAISED))
-                        .child(icon("terminal", GOLD, 14.))
-                        .child(label("本地启动程序", GOLD, Role::Emphasis)),
-                );
+        let action = if let Some(root) = self.root() {
+            local =
+                local.child(label(root.display().to_string(), SUB, Role::Code).whitespace_normal());
+            self.page_secondary("host-local", Act::New, cx)
+                .child(icon("terminal", NAV_ACCENT, 15.))
+                .child(label("本地启动程序", NAV_ACCENT, Role::Emphasis))
         } else {
-            local = local.child(
-                self.button("host-local-open", Act::Open, cx)
-                    .bg(rgb(RAISED))
-                    .child(icon("folder", GOLD, 14.))
-                    .child(label("打开本地项目", GOLD, Role::Emphasis)),
-            );
-        }
+            self.page_secondary("host-local-open", Act::Open, cx)
+                .child(icon("folder", NAV_ACCENT, 15.))
+                .child(label("打开本地项目", NAV_ACCENT, Role::Emphasis))
+        };
+        local = local.child(row().child(action));
         let options = "用 SSH 登录开发机，连接可持续运行的 starsd 会话，或将工作树带入临时 Docker 容器和自定义云沙箱。";
         let scope = "每个运行环境只绑定一个项目或工作树。默认启动和自动化均在本机运行。";
-        view.child(local).child(
-            card()
-                .child(heading("在其他环境工作"))
-                .child(deck_text(options, SUB))
-                .child(label(scope, MUTED, Role::Hint).whitespace_normal()),
-        )
+        let show_art = px(width) >= Role::Body.width_for(42) + px(402.);
+        let guide = deck::intro()
+            .child(
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(9.))
+                    .child(heading("在其他环境工作"))
+                    .child(deck_text(options, SUB))
+                    .child(label(scope, SUB, Role::Hint).whitespace_normal()),
+            )
+            .when(show_art, |d| d.child(art::illustration()));
+        view.child(local).child(guide)
     }
 
     fn host_sessions(&self, id: Option<i64>, cx: &Cx) -> Div {
@@ -161,14 +159,16 @@ impl Workspace {
         for s in active {
             let p = preset(&s.agent);
             sessions = sessions.child(
-                self.button(("host-session", s.id as usize), Act::Session(s.id), cx)
-                    .h(px(35.))
-                    .child(p.icon(16.))
-                    .child(label(p.name, MAIN, Role::Body))
-                    .child(label(name(&s.root), SUB, Role::Hint).truncate())
-                    .child(grow())
-                    .child(keycap(format!("#{}", s.id)))
-                    .child(icon("right", MUTED, 13.)),
+                layout::Sidebar::interactive(
+                    self.plain_button(("host-session", s.id as usize), Act::Session(s.id), cx),
+                    false,
+                )
+                .h(deck::button_height() + px(4.))
+                .child(p.icon(16.))
+                .child(label(p.name, MAIN, Role::Body))
+                .child(fitted_label(name(&s.root), SUB, Role::Hint))
+                .child(keycap(format!("#{}", s.id)))
+                .child(icon("right", MUTED, 13.)),
             );
         }
         sessions

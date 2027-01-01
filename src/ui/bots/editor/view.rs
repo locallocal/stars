@@ -358,7 +358,7 @@ impl Workspace {
                     .child(label("取消", SUB, Role::Body)),
                 )
                 .child(
-                    self.bot_primary("bot-create-submit", Act::Submit, cx)
+                    self.page_primary("bot-create-submit", Act::Submit, cx)
                         .debug_selector(|| "bot-create-submit".into())
                         .when(c.saving, |d| d.opacity(0.65))
                         .child(label(

@@ -121,17 +121,13 @@ impl Workspace {
         for (k, metric) in Metric::ALL.into_iter().enumerate() {
             let on = self.obs.metric == metric;
             tabs = tabs.child(
-                self.plain_button(("obs-metric", k), Act::Obs(Action::Metric(metric)), cx)
-                    .h(Role::Body.line_height() + px(6.))
-                    .px(px(8.))
-                    .when(on, |d| d.bg(palette::tint(BLUE, 16)))
-                    .hover(|d| d.bg(palette::tint(BLUE, 10)))
-                    .active(|d| d.bg(palette::tint(BLUE, 20)))
-                    .child(label(
-                        metric.title(),
-                        if on { MAIN } else { SUB },
-                        if on { Role::Emphasis } else { Role::Body },
-                    )),
+                layout::Sidebar::interactive(
+                    self.plain_button(("obs-metric", k), Act::Obs(Action::Metric(metric)), cx),
+                    on,
+                )
+                .h(Role::Body.line_height() + px(6.))
+                .px(px(8.))
+                .child(deck::tab_label(metric.title(), on)),
             );
         }
         row()

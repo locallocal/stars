@@ -152,8 +152,8 @@ impl Workspace {
     }
 
     pub(super) fn race_confirm(&self, pending: &Confirmation, cx: &Cx) -> Stateful<Div> {
-        deck_overlay("race-confirm").bg(rgba(0x04060cc0)).child(
-            deck_card()
+        deck_overlay("race-confirm").child(
+            deck::card()
                 .id("race-approve")
                 .w(px(480.))
                 .max_w(relative(0.94))
@@ -161,12 +161,16 @@ impl Workspace {
                 .overflow_y_scroll()
                 .p(px(20.))
                 .gap(px(15.))
-                .border_color(rgb(0x785832))
                 .child(
                     row()
                         .gap(px(9.))
-                        .child(icon("shield", GOLD, 16.))
-                        .child(label(pending.title.clone(), MAIN, Role::Heading).truncate()),
+                        .child(icon("shield", NAV_ACCENT, 16.))
+                        .child(
+                            label(pending.title.clone(), MAIN, Role::Heading)
+                                .min_w_0()
+                                .flex_1()
+                                .whitespace_normal(),
+                        ),
                 )
                 .child(
                     div()
@@ -176,16 +180,16 @@ impl Workspace {
                 )
                 .child(
                     row()
+                        .flex_wrap()
                         .justify_end()
                         .gap(px(7.))
                         .child(
-                            self.button("race-cancel", Act::Race(Action::Cancel), cx)
+                            self.page_secondary("race-cancel", Act::Race(Action::Cancel), cx)
                                 .child(label("取消", SUB, Role::Body)),
                         )
                         .child(
-                            self.button("race-adopt", Act::Race(Action::Confirm), cx)
-                                .bg(rgb(0x463619))
-                                .child(label(pending.submit, GOLD, Role::Emphasis)),
+                            self.page_primary("race-adopt", Act::Race(Action::Confirm), cx)
+                                .child(label(pending.submit, CANVAS, Role::Emphasis)),
                         ),
                 ),
         )

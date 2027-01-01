@@ -205,6 +205,50 @@ fn navigation_preserves_sidebar_width_and_manual_collapse(cx: &mut TestAppContex
 }
 
 #[gpui::test]
+fn tool_pages_share_the_assistant_header_and_content_geometry(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    for (width, font, lang, theme) in [(1360., 13, 0, 0), (720., 19, 5, 8)] {
+        resize(cx, width);
+        view.update(cx, |w, cx| {
+            w.extensions.settings.choose_theme(theme);
+            w.extensions.settings.choose_language(Some(lang));
+            w.extensions.settings.apply();
+            w.change_prefs(cx, |p| p.ui_size = font);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let mut origin = None;
+        for (name, deck) in NAVIGATION {
+            click(cx, name);
+            assert_eq!(view.read_with(cx, |w, _| w.deck), deck, "{name}");
+            let page = bounds(cx, "tool-content");
+            let header = bounds(cx, "tool-header");
+            let heading = bounds(cx, "tool-heading");
+            let refresh = bounds(cx, "tool-refresh");
+            let body = bounds(cx, "tool-body");
+            assert_eq!(header.origin, page.origin, "{name}");
+            assert_eq!(header.right(), page.right(), "{name}");
+            assert_eq!(
+                heading.origin,
+                *origin.get_or_insert(heading.origin),
+                "{name}"
+            );
+            assert!(refresh.is_contained_within(&header), "{name}");
+            assert!(heading.right() < refresh.left(), "{name}");
+            if matches!(deck, None | Some(Deck::Bots | Deck::Issues)) {
+                let tabs = bounds(cx, "tool-tabs");
+                assert_eq!(tabs.top(), header.bottom(), "{name}");
+                assert_eq!(tabs.bottom(), body.top(), "{name}");
+            } else {
+                assert_eq!(body.top(), header.bottom(), "{name}");
+            }
+            assert_eq!(body.bottom(), page.bottom(), "{name}");
+            assert_eq!(body.size.width, page.size.width, "{name}");
+        }
+    }
+}
+
+#[gpui::test]
 fn new_session_returns_from_each_page_without_sending_terminal_input(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     resize(cx, 1440.);

@@ -139,7 +139,7 @@ impl Workspace {
         let current = self.library.items.iter().find(|s| s.id == session)?;
         if current.pid.is_some() && job.state == "approval" {
             return Some(
-                self.bot_primary(("job-session", id), Act::Session(session), cx)
+                self.page_primary(("job-session", id), Act::Session(session), cx)
                     .child(icon("shield", CANVAS, 15.))
                     .child(label("在原生会话确认", CANVAS, Role::Emphasis)),
             );

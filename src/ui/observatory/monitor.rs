@@ -358,11 +358,17 @@ impl Workspace {
         ] {
             let active = state.window == size;
             periods = periods.child(
-                self.button(id, Act::Obs(Action::MonitorWindow(size)), cx)
-                    .debug_selector(move || id.into())
-                    .h(Role::Caption.line_height() + px(6.))
-                    .when(active, |d| d.bg(palette::tint(BLUE, 16)))
-                    .child(label(name, if active { MAIN } else { SUB }, Role::Badge)),
+                layout::Sidebar::interactive(
+                    self.plain_button(id, Act::Obs(Action::MonitorWindow(size)), cx),
+                    active,
+                )
+                .debug_selector(move || id.into())
+                .h(Role::Caption.line_height() + px(6.))
+                .child(label(
+                    name,
+                    if active { NAV_ACCENT } else { SUB },
+                    Role::Badge,
+                )),
             );
         }
         row()
@@ -382,7 +388,6 @@ impl Workspace {
         let timeline = Timeline::new(&self.health, &self.obs.monitor);
         let panel = panel()
             .debug_selector(|| "observatory-monitor".into())
-            .py(px(11.))
             .child(self.monitor_header(&timeline, cx));
         if self.obs.monitor.collapsed {
             return panel;

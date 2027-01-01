@@ -45,7 +45,11 @@ impl Workspace {
         col()
             .min_w_0()
             .gap(px(7.))
-            .child(label("绑定项目或工作树", MAIN, Role::Emphasis).truncate())
+            .child(
+                label("绑定项目或工作树", MAIN, Role::Emphasis)
+                    .w_full()
+                    .whitespace_normal(),
+            )
             .child(trigger)
             .child(
                 label(path.clone(), SUB, Role::Code)

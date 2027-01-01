@@ -1,8 +1,10 @@
 //! Constellation view. Edits use the shared text field, and terminals are
 //! projections of the same engine sessions used by the main cockpit.
 use super::*;
+use crate::extensions::themes::NAV_ACCENT;
 use crate::runs::{Control, Decision, Dispatch, Event, Mode, Request, Review, Run, Stage, Task};
 use chrono::{DateTime, Local};
+use deck::card;
 
 mod commands;
 mod editor;
@@ -156,10 +158,6 @@ pub(super) enum Action {
     Open(i64, &'static str),
 }
 
-fn card() -> Div {
-    deck_card().rounded(px(11.)).p(px(13.)).gap(px(9.))
-}
-
 fn right_column(panel: Div, compact: bool) -> Div {
     panel
         .w(relative(0.37))
@@ -177,108 +175,123 @@ fn clock(ts: i64) -> String {
 }
 
 impl Workspace {
-    fn run_top(&self, cx: &Cx) -> Div {
-        let mut top = row()
-            .gap(px(9.))
-            .child(icon("grid", GOLD, 18.))
-            .child(label("任务编排", MAIN, Role::Page))
-            .child(tag(tr!("编排 {0}", self.runs.list.len())))
-            .child(grow());
+    fn run_top(&self, width: f32, cx: &Cx) -> Div {
+        let compact = deck::compact_tabs(width);
+        let mut top = deck::header(
+            "runs",
+            "任务编排",
+            "拆分目标、分配 Agent，跟踪任务进度和审批请求。",
+        )
+        .border_b_1()
+        .border_color(rgb(BORDER))
+        .when(!compact, |d| {
+            d.child(tag(tr!("编排 {0}", self.runs.list.len())))
+        })
+        .child(self.page_refresh("run-refresh", Act::Runs(Action::Refresh), cx));
         if !self.runs.list.is_empty() {
             if self.runs.editing {
                 top = top.child(
-                    self.button("run-browse", Act::Runs(Action::Browse), cx)
-                        .child(label("返回当前编排", SUB, Role::Body)),
+                    self.page_secondary("run-browse", Act::Runs(Action::Browse), cx)
+                        .child(icon("back", SUB, 15.))
+                        .child(label("返回当前编排", MAIN, Role::Body)),
                 );
             } else {
                 top = top
                     .child(
-                        self.button("run-list", Act::Runs(Action::ToggleList), cx)
-                            .bg(rgb(RAISED))
-                            .child(label("切换编排", SUB, Role::Body))
+                        self.page_secondary("run-list", Act::Runs(Action::ToggleList), cx)
+                            .when(self.runs.history, |d| d.border_color(rgb(NAV_ACCENT)))
+                            .when(compact, |d| {
+                                d.child(icon("clock", MAIN, 15.))
+                                    .tooltip(layout::hint("切换编排".ui_text(), None))
+                            })
+                            .when(!compact, |d| d.child(label("切换编排", MAIN, Role::Body)))
                             .child(icon("down", SUB, 12.)),
                     )
                     .child(
-                        self.button("run-new", Act::Runs(Action::New), cx)
-                            .bg(rgb(RAISED))
-                            .child(icon("plus", GOLD, 13.))
-                            .child(label("新建", GOLD, Role::Emphasis)),
+                        self.page_primary("run-new", Act::Runs(Action::New), cx)
+                            .h(deck::button_height() + px(4.))
+                            .child(icon("plus", CANVAS, 16.))
+                            .child(label(
+                                if compact { "新建" } else { "新建编排" },
+                                CANVAS,
+                                Role::Emphasis,
+                            )),
                     );
             }
         }
-        top.child(self.glyph("run-refresh", "reload", Act::Runs(Action::Refresh), cx))
+        top
     }
 
     fn run_history(&self, cx: &Cx) -> Stateful<Div> {
         let current = self.runs.current().map(|r| r.id);
-        let mut list = col()
+        let mut list = card()
             .id("run-history")
             .max_h(px(183.))
             .flex_shrink_0()
             .overflow_y_scroll()
             .p(px(7.))
-            .gap(px(2.))
-            .bg(rgb(SURFACE))
-            .rounded(px(8.));
+            .gap(px(2.));
         for (i, r) in self.runs.list.iter().enumerate() {
             let (name, c) = phase(r);
             let selected = current == Some(r.id);
             list = list.child(
-                self.button(("run-pick", i), Act::Runs(Action::Select(r.id)), cx)
-                    .when(selected, |d| d.bg(rgb(LINE)))
-                    .child(dot(c))
-                    .child(label(format!("#{}", r.id), MAIN, Role::Key))
-                    .child(
-                        label(r.goal.clone(), MAIN, Role::Body)
-                            .flex_1()
-                            .min_w_0()
-                            .truncate(),
-                    )
-                    .child(label(name, c, Role::Badge))
-                    .child(label(clock(r.updated), MUTED, Role::Key)),
+                layout::Sidebar::interactive(
+                    self.plain_button(("run-pick", i), Act::Runs(Action::Select(r.id)), cx),
+                    selected,
+                )
+                .h(deck::button_height())
+                .child(dot(c))
+                .child(label(format!("#{}", r.id), MAIN, Role::Key))
+                .child(
+                    label(r.goal.clone(), MAIN, Role::Body)
+                        .flex_1()
+                        .min_w_0()
+                        .truncate(),
+                )
+                .child(label(name, c, Role::Badge))
+                .child(label(clock(r.updated), MUTED, Role::Key)),
             );
         }
         list
     }
 
-    pub(super) fn runs_view(&mut self, cx: &mut Cx) -> AnyElement {
-        let mut page = col()
-            .id("runs-page")
-            .size_full()
-            .overflow_y_scroll()
-            .p(px(14.))
-            .gap(px(10.))
-            .child(self.run_top(cx));
+    pub(super) fn runs_view(&mut self, width: f32, cx: &mut Cx) -> AnyElement {
+        let mut page = deck::body("runs-page");
         if self.runs.history {
             page = page.child(self.run_history(cx));
         }
         if let Some(r) = self.runs.current().filter(|_| !self.runs.editing) {
-            let middle = div()
-                .flex()
-                .flex_row()
-                .flex_shrink_0()
-                .h(px(327.))
-                .gap(px(10.))
-                .child(self.run_tasks(r, cx))
-                .child(right_column(
-                    self.run_inbox(r, cx),
-                    self.layout.compact_runs,
-                ));
+            let stacked =
+                self.layout.compact_runs && px(width) < Role::Body.width_for(76) + px(192.);
+            let tasks = self.run_tasks(r, cx);
+            let inbox = self.run_inbox(r, cx);
+            let middle = if stacked {
+                col()
+                    .flex_none()
+                    .gap(px(deck::GAP))
+                    .child(tasks.flex_none().h(px(327.)))
+                    .child(inbox.h(px(232.)))
+            } else {
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_none()
+                    .h(px(327.))
+                    .gap(px(deck::GAP))
+                    .child(tasks)
+                    .child(right_column(inbox, self.layout.compact_runs))
+            };
             page = page
                 .child(self.run_header(r, cx))
                 .child(middle)
-                .child(self.run_terminals(r, cx));
+                .child(self.run_terminals(r, stacked, cx));
         } else {
-            page = page.child(
-                col()
-                    .w_full()
-                    .flex_shrink_0()
-                    .items_center()
-                    .pt(px(24.))
-                    .child(self.run_editor(cx)),
-            );
+            page = self.run_editor(page, width, cx);
         }
-        page.into_any_element()
+        deck::page()
+            .child(self.run_top(width, cx))
+            .child(page)
+            .into_any_element()
     }
 }
 

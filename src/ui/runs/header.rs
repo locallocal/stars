@@ -60,6 +60,7 @@ impl Workspace {
         let (status, color) = phase(r);
         let mut top = row()
             .gap(px(8.))
+            .flex_wrap()
             .child(dot(color))
             .child(label(status, color, Role::Badge))
             .child(
@@ -75,8 +76,7 @@ impl Workspace {
                 (Control::Resume, "恢复任务调度")
             };
             top = top.child(
-                self.button("run-toggle", Act::Runs(Action::Signal(r.id, action)), cx)
-                    .bg(rgb(LINE))
+                self.page_secondary("run-toggle", Act::Runs(Action::Signal(r.id, action)), cx)
                     .child(label(text, MAIN, Role::Body)),
             );
             let stop = if self.runs.cancel {
@@ -84,15 +84,18 @@ impl Workspace {
             } else {
                 Action::CancelConfirm
             };
-            top = top.child(self.button("run-stop", Act::Runs(stop), cx).child(label(
-                if self.runs.cancel {
-                    "确认停止 · 保留终端"
-                } else {
-                    "停止"
-                },
-                RED,
-                Role::Body,
-            )));
+            top = top.child(
+                self.page_secondary("run-stop", Act::Runs(stop), cx)
+                    .child(label(
+                        if self.runs.cancel {
+                            "确认停止 · 保留终端"
+                        } else {
+                            "停止"
+                        },
+                        RED,
+                        Role::Body,
+                    )),
+            );
         }
         card().flex_shrink_0().child(top).child(self.run_totals(r))
     }

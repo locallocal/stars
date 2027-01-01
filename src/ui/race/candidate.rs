@@ -31,26 +31,27 @@ fn entry_state(state: &str) -> SharedString {
 }
 
 fn race_diff_line(text: &str) -> Div {
+    let tint = |ink| Hsla::from(rgb(CODE)).blend(Hsla::from(rgb(ink)).opacity(0.1));
     let (bg, fg) = if text.starts_with("diff --git")
         || text.starts_with("index ")
         || text.starts_with("--- ")
         || text.starts_with("+++ ")
     {
-        (SURFACE, SUB)
+        (Hsla::from(rgb(SURFACE)), SUB)
     } else if text.starts_with("@@") {
-        (0x15253a, BLUE)
+        (tint(BLUE), BLUE)
     } else if text.starts_with('+') {
-        (0x112724, 0x8bebc8)
+        (tint(GREEN), GREEN)
     } else if text.starts_with('-') {
-        (0x2b1923, 0xff9c9c)
+        (tint(RED), RED)
     } else {
-        (CODE, 0xc9d5e9)
+        (Hsla::from(rgb(CODE)), SUB)
     };
     row()
         .h(Role::Code.line_height() + px(1.))
         .min_w_full()
         .px(px(10.))
-        .bg(rgb(bg))
+        .bg(bg)
         .child(label(text.to_owned(), fg, Role::Code).flex_shrink_0())
 }
 
@@ -199,7 +200,7 @@ impl Workspace {
         let selected = b.summary.winner == Some(e.id);
         let review = &c.review;
         let mut bottom = row()
-            .h(px(46.))
+            .h(deck::button_height() + px(16.))
             .flex_shrink_0()
             .px(px(9.))
             .gap(px(5.))
@@ -211,27 +212,19 @@ impl Workspace {
             && !b.checking
         {
             for mode in [Method::Merge, Method::Squash, Method::Pr] {
-                bottom = bottom.child(
-                    self.button(
-                        (mode.name(), key),
-                        Act::Race(Action::Choose(e.id, mode)),
-                        cx,
-                    )
-                    .bg(rgb(if mode == Method::Merge {
-                        0x44321d
-                    } else {
-                        RAISED
-                    }))
-                    .child(label(
+                let id = (mode.name(), key);
+                let action = Act::Race(Action::Choose(e.id, mode));
+                let button = if mode == Method::Merge {
+                    self.page_primary(id, action, cx).child(label(
                         mode.name(),
-                        if mode == Method::Merge { GOLD } else { SUB },
-                        if mode == Method::Merge {
-                            Role::Emphasis
-                        } else {
-                            Role::Body
-                        },
-                    )),
-                );
+                        CANVAS,
+                        Role::Emphasis,
+                    ))
+                } else {
+                    self.page_secondary(id, action, cx)
+                        .child(label(mode.name(), SUB, Role::Body))
+                };
+                bottom = bottom.child(button);
             }
         } else {
             bottom = bottom.child(label(
@@ -290,14 +283,14 @@ impl Workspace {
                         .child(cut(&review.problem, 110)),
                 )
             });
-        deck_card()
+        deck::card()
             .p_0()
             .gap_0()
-            .min_w(px(320.))
+            .min_w((Role::Body.width_for(23) + px(104.)).max(px(320.)))
             .h_full()
             .flex_1()
             .overflow_hidden()
-            .border_color(rgb(if selected { 0x836031 } else { LINE }))
+            .border_color(rgb(if selected { NAV_ACCENT } else { BORDER }))
             .child(
                 div()
                     .w_full()
