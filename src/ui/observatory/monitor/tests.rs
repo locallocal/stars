@@ -3,7 +3,9 @@ use super::{
     WindowSize, capacity, memory_pct, rate, record_sample,
 };
 use crate::ui::tests::{act, fixture};
-use gpui::{Modifiers, TestAppContext, px, size};
+use gpui::{
+    Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext, point, px, size,
+};
 
 fn sample(at: Instant, n: u64) -> HealthSample {
     HealthSample {
@@ -84,6 +86,22 @@ fn formatters_keep_transfer_rates_distinct_from_capacity() {
     assert_eq!(memory_pct(&sample(Instant::now(), 0)), Some(50.));
 }
 
+fn scroll_to_monitor(cx: &mut VisualTestContext) {
+    let body = cx.debug_bounds("tool-body").unwrap();
+    // Scroll the page gutter so nested usage and account lists don't take the event.
+    cx.simulate_event(ScrollWheelEvent {
+        position: point(body.left() + px(6.), body.center().y),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-4_000.))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("plot-disk")
+            .unwrap()
+            .is_contained_within(&body)
+    );
+}
+
 #[gpui::test]
 fn monitor_scrubs_all_series_and_stays_independent_of_ledger_filters(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
@@ -104,8 +122,10 @@ fn monitor_scrubs_all_series_and_stays_independent_of_ledger_filters(cx: &mut Te
         })
     });
     cx.run_until_parked();
+    scroll_to_monitor(cx);
     let area = cx.debug_bounds("plot-network").unwrap();
-    assert_eq!(area.size.height, px(48.));
+    assert!(area.is_contained_within(&cx.debug_bounds("tool-body").unwrap()));
+    assert!(area.size.height >= px(96.));
     cx.simulate_mouse_move(area.center(), None, Modifiers::none());
     view.read_with(cx, |w, _| {
         let timeline = Timeline::new(&w.health, &w.obs.monitor);
@@ -133,6 +153,7 @@ fn monitor_scrubs_all_series_and_stays_independent_of_ledger_filters(cx: &mut Te
     cx.run_until_parked();
     assert!(view.read_with(cx, |w, _| w.obs.monitor.collapsed));
     assert!(cx.debug_bounds("observatory-monitor").unwrap().size.height < expanded / 2.);
+    let toggle = cx.debug_bounds("monitor-toggle").unwrap().center();
     cx.simulate_mouse_move(toggle, None, Modifiers::none());
     cx.simulate_click(toggle, Modifiers::none());
     cx.run_until_parked();
@@ -146,7 +167,13 @@ fn monitor_scrubs_all_series_and_stays_independent_of_ledger_filters(cx: &mut Te
 fn resource_plots_align_for_large_fonts_and_narrow_windows(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
     act(&view, cx, Act::Dashboard);
-    for (width, font) in [(720., 19), (1080., 13), (1360., 13), (1500., 11)] {
+    for (width, font, columns) in [
+        (720., 19, 1),
+        (720., 13, 2),
+        (980., 13, 2),
+        (1360., 13, 4),
+        (1500., 11, 4),
+    ] {
         cx.simulate_resize(size(px(width), px(1080.)));
         view.update(cx, |w, cx| {
             w.health = Rc::new(History::from([sample(Instant::now(), 44)]));
@@ -154,16 +181,34 @@ fn resource_plots_align_for_large_fonts_and_narrow_windows(cx: &mut TestAppConte
             cx.notify();
         });
         cx.run_until_parked();
-        let card = cx.debug_bounds("observatory-monitor").unwrap();
-        let [cpu, memory, net, disk] = ["plot-cpu", "plot-memory", "plot-network", "plot-disk"]
+        scroll_to_monitor(cx);
+        let section = cx.debug_bounds("observatory-monitor").unwrap();
+        let cards = [
+            "monitor-cpu",
+            "monitor-memory",
+            "monitor-network",
+            "monitor-disk",
+        ]
+        .map(|name| cx.debug_bounds(name).unwrap());
+        let plots = ["plot-cpu", "plot-memory", "plot-network", "plot-disk"]
             .map(|name| cx.debug_bounds(name).unwrap());
-        assert_eq!(cpu.top(), memory.top());
-        assert_eq!(net.top(), disk.top());
-        assert!(net.left() >= card.left() && disk.right() <= card.right());
-        assert!(net.right() < disk.left() && disk.bottom() < card.bottom());
-        assert!(net.left() > memory.right() || net.top() > memory.bottom());
-        if width >= 1360. {
-            assert_eq!(memory.top(), net.top());
+        for (i, card) in cards.iter().enumerate() {
+            assert!(
+                card.is_contained_within(&section),
+                "{width}: {card:?} / {section:?}"
+            );
+            assert!(plots[i].is_contained_within(card));
+            assert!(plots[i].size.height >= px(96.));
+            if i % columns != 0 {
+                assert!(cards[i - 1].right() < card.left(), "{width}: {cards:?}");
+                assert_eq!(plots[i - 1].top(), plots[i].top());
+            } else if i > 0 {
+                assert!(
+                    cards[i - columns].bottom() < card.top(),
+                    "{width}: {cards:?}"
+                );
+                assert_eq!(cards[i - columns].left(), card.left());
+            }
         }
     }
 }

@@ -21,8 +21,11 @@ fn periods_stay_reachable_while_the_dashboard_scrolls(cx: &mut TestAppContext) {
     assert!(first.bottom() < last.top() && last.bottom() < monitor.top());
     assert_eq!(first.left(), monitor.left());
     assert_eq!(last.right(), monitor.right());
+    assert!(monitor.top() > cx.debug_bounds("observatory-ticket").unwrap().bottom());
     cx.simulate_click(last.center(), Modifiers::none());
-    assert_eq!(view.read_with(cx, |w, _| w.obs.menu), Some(3));
+    assert!(view.read_with(cx, |w, _| {
+        w.dropdown_open(crate::ui::dropdown::Kind::Usage(3))
+    }));
     cx.simulate_keystrokes("escape");
     cx.simulate_event(ScrollWheelEvent {
         position: first.center(),
@@ -38,6 +41,98 @@ fn periods_stay_reachable_while_the_dashboard_scrolls(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn filter_popups_leave_charts_in_place_and_scroll_independently(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, ScrollDelta, ScrollWheelEvent, point, px, size};
+    let (view, cx, _commands) = fixture(cx);
+    cx.simulate_resize(size(px(1270.), px(680.)));
+    view.update(cx, |w, _| {
+        w.replace_buckets(
+            (0..75)
+                .map(|i| Bucket {
+                    day: chrono::Local::now().date_naive().to_string(),
+                    run: i,
+                    agent: "codex".into(),
+                    root: format!("/work/{i:02}"),
+                    model: format!("model-{i:02}"),
+                    ..Default::default()
+                })
+                .collect(),
+        );
+    });
+    act(&view, cx, Act::Dashboard);
+    let chart = cx.debug_bounds("observatory-usage").unwrap();
+    for name in [
+        "obs-filter-0",
+        "obs-filter-1",
+        "obs-filter-2",
+        "obs-filter-3",
+    ] {
+        let field = cx.debug_bounds(name).unwrap();
+        cx.simulate_click(field.center(), Modifiers::none());
+        let list = cx.debug_bounds("dropdown-panel").unwrap();
+        assert!(
+            list.top() >= field.bottom() && list.left() <= field.left() + px(1.),
+            "{name}: trigger {field:?}, popup {list:?}"
+        );
+        assert!(list.right() <= px(1270.) && list.bottom() < px(680.));
+        assert_eq!(chart, cx.debug_bounds("observatory-usage").unwrap());
+        assert!(
+            cx.debug_bounds("obs-pick-0")
+                .unwrap()
+                .is_contained_within(&list)
+        );
+    }
+    let list = cx.debug_bounds("dropdown-panel").unwrap();
+    cx.simulate_event(ScrollWheelEvent {
+        position: list.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-600.))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("obs-pick-20")
+            .unwrap()
+            .is_contained_within(&list)
+    );
+    assert_eq!(chart, cx.debug_bounds("observatory-usage").unwrap());
+    cx.simulate_keystrokes("end");
+    assert!(
+        cx.debug_bounds("obs-pick-75")
+            .unwrap()
+            .is_contained_within(&list)
+    );
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |w, _| {
+        assert!(w.dropdown.is_none());
+        assert_eq!(w.obs.filters, [None, None, None, Some("model-74".into())]);
+    });
+    let field = cx.debug_bounds("obs-filter-3").unwrap();
+    cx.simulate_click(field.center(), Modifiers::none());
+    cx.simulate_keystrokes("home");
+    let clear = cx.debug_bounds("obs-pick-0").unwrap();
+    cx.simulate_click(clear.center(), Modifiers::none());
+    assert!(view.read_with(cx, |w, _| w.obs.filters[3].is_none()));
+    let agent = cx.debug_bounds("obs-filter-0").unwrap();
+    cx.simulate_click(agent.center(), Modifiers::none());
+    assert!(view.read_with(cx, |w, _| w.dropdown.is_some()));
+    cx.simulate_click(agent.center(), Modifiers::none());
+    assert!(view.read_with(cx, |w, _| w.dropdown.is_none()));
+    cx.simulate_click(agent.center(), Modifiers::none());
+    let header = cx.debug_bounds("tool-header").unwrap();
+    cx.simulate_click(header.center(), Modifiers::none());
+    assert!(view.read_with(cx, |w, _| w.dropdown.is_none()));
+    cx.simulate_click(agent.center(), Modifiers::none());
+    cx.simulate_event(ScrollWheelEvent {
+        position: agent.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-120.))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |w, _| w.dropdown.is_none()));
+    assert!(cx.debug_bounds("observatory-usage").unwrap().top() < chart.top());
+}
+
+#[gpui::test]
 fn dashboard_shortcuts_preserve_drill_down_until_the_user_steps_back(cx: &mut TestAppContext) {
     let (view, cx, _recv) = fixture(cx);
     act(&view, cx, Act::Dashboard);
@@ -48,11 +143,13 @@ fn dashboard_shortcuts_preserve_drill_down_until_the_user_steps_back(cx: &mut Te
     });
     let day = NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
     act(&view, cx, Act::Obs(Action::Day(day)));
-    act(&view, cx, Act::Obs(Action::Menu(2)));
+    let filter = cx.debug_bounds("obs-filter-2").unwrap();
+    cx.simulate_click(filter.center(), gpui::Modifiers::none());
+    assert!(cx.debug_bounds("dropdown-panel").is_some());
     cx.simulate_keystrokes("escape");
     view.read_with(cx, |w, _| {
         assert_eq!(w.obs.day, Some(day));
-        assert!(w.obs.menu.is_none());
+        assert!(w.dropdown.is_none());
     });
     cx.simulate_keystrokes("escape");
     view.read_with(cx, |w, _| {

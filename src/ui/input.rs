@@ -104,6 +104,11 @@ impl Workspace {
         if !self.marked.is_empty() && !cmd {
             return;
         }
+        if self.dropdown.is_some() {
+            self.dropdown_key(key, window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if self.bot_editor_locked() {
             cx.stop_propagation();
             return;
@@ -133,7 +138,6 @@ impl Workspace {
                 return;
             }
             match key {
-                "escape" if self.close_bot_picker() => (),
                 "escape" => self.apply(Act::Dismiss, window, cx),
                 "enter"
                     if m.shift
@@ -448,6 +452,9 @@ impl EntityInputHandler for Workspace {
         _: &mut Window,
         cx: &mut Cx,
     ) {
+        if self.dropdown.is_some() && self.marked.is_empty() {
+            return;
+        }
         self.caret.restart();
         self.marked.clear();
         if self.editing_file() {
@@ -465,7 +472,9 @@ impl EntityInputHandler for Workspace {
         _: &mut Window,
         cx: &mut Cx,
     ) {
-        if self.host_editor_active() && self.host_caret().is_none() {
+        if (self.dropdown.is_some() && self.marked.is_empty())
+            || (self.host_editor_active() && self.host_caret().is_none())
+        {
             return;
         }
         self.caret.restart();

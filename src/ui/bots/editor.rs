@@ -14,7 +14,6 @@ pub(in crate::ui) enum Picker {
 pub(in crate::ui) enum Edit {
     Template(Option<usize>),
     Agent(&'static str),
-    Pick(Picker),
     Browse,
     Root(PathBuf),
     Profile(i64),
@@ -28,7 +27,6 @@ pub(super) struct Creator {
     profile: i64,
     template: Option<usize>,
     suggested_name: String,
-    picker: Option<Picker>,
     configuring: bool,
     saving: bool,
     error: Option<(String, String)>,
@@ -71,10 +69,6 @@ impl Workspace {
         self.deck == Some(Deck::Bots) && self.bots.pending.is_some()
     }
 
-    pub(in crate::ui) fn close_bot_picker(&mut self) -> bool {
-        self.bot_editor_open() && self.bots.creator.picker.take().is_some()
-    }
-
     pub(in crate::ui) fn dismiss_bot_panel(&mut self) -> bool {
         if self.bots.creator.configuring && matches!(self.dialog.active, Some(Dialog::Programs)) {
             self.bots.creator.configuring = false;
@@ -98,7 +92,7 @@ impl Workspace {
         }
         // Keep one extra character so a long paste is rejected, never saved as a truncated name.
         if self.dialog.form.insert_limited(value, 25, false) {
-            self.bots.creator.picker = None;
+            self.dropdown = None;
             self.reveal_bot_name();
         }
     }
@@ -177,12 +171,10 @@ impl Workspace {
             return;
         }
         let form = &mut self.bots.creator;
-        let last = form.picker.take();
         form.error = None;
         match action {
             Edit::Template(index) => self.choose_template(index),
             Edit::Agent(id) => form.agent = Some(id),
-            Edit::Pick(pick) => form.picker = (last != Some(pick)).then_some(pick),
             Edit::Root(root) => self.set_bot_root(root),
             Edit::Browse => self.choose_path(PathTarget::BotProject, cx),
             Edit::Profile(id) => form.profile = id,
@@ -237,7 +229,7 @@ impl Workspace {
         if self.bots.creator.saving || !self.marked.is_empty() {
             return;
         }
-        self.bots.creator.picker = None;
+        self.dropdown = None;
         let change = match self.bot_request() {
             Ok(change) => change,
             Err(e) => {

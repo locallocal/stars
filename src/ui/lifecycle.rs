@@ -50,8 +50,11 @@ impl Workspace {
     pub(super) fn for_window(tx: engine::Sender, window: &mut Window, cx: &mut Cx) -> Self {
         let focus = cx.focus_handle();
         focus.focus(window);
-        cx.observe_window_bounds(window, |_, _, cx| cx.notify())
-            .detach();
+        cx.observe_window_bounds(window, |w, _, cx| {
+            w.dropdown = None;
+            cx.notify();
+        })
+        .detach();
         let handle = cx.weak_entity();
         window.on_window_should_close(cx, move |_, cx| {
             handle
@@ -76,6 +79,7 @@ impl Workspace {
                 w.refresh_motion_preference(cx);
             }
             if !window.is_window_active() {
+                w.dropdown = None;
                 w.layout.peek.close();
                 w.finish_background_intensity(cx);
                 w.finish_resize(cx);
@@ -105,6 +109,7 @@ impl Workspace {
             settings: settings::State::load(cx),
             library: Default::default(),
             dialog: Default::default(),
+            dropdown: None,
             inspector: Default::default(),
             terminal: Default::default(),
             caret: Default::default(),

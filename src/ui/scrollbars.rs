@@ -139,7 +139,7 @@ fn scroll_wheel(scroll: &ScrollHandle, event: &ScrollWheelEvent, window: &Window
     }
 }
 
-fn scrollbar_layer(scroll: ScrollHandle, cx: &Cx) -> Div {
+pub(super) fn scrollbar_layer(scroll: ScrollHandle, cx: &Cx) -> Div {
     let wheel = scroll.clone();
     let pressed = scroll.clone();
     div()

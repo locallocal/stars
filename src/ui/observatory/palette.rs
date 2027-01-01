@@ -36,13 +36,12 @@ fn distance(a: u32, b: u32) -> u32 {
         .sum()
 }
 
-// An imported accent may be identical to the theme's blue. Prefer blue but
-// switch to green if it separates two series more clearly.
-fn pair_colors() -> [u32; 2] {
-    let accent = ink(GOLD);
+// An imported accent may be identical to the theme's blue. Switch to
+// green or the foreground if that separates the two series more clearly.
+fn companion(accent: u32) -> u32 {
     let blue = ink(BLUE);
     let green = ink(GREEN);
-    let primary = if distance(blue, accent) >= 90 * 90 {
+    if distance(blue, accent) >= 90 * 90 {
         blue
     } else if distance(green, accent) >= 60 * 60 {
         green
@@ -51,16 +50,17 @@ fn pair_colors() -> [u32; 2] {
             .into_iter()
             .max_by_key(|&c| distance(c, accent))
             .unwrap_or(blue)
-    };
-    [primary, accent]
+    }
 }
 
-pub(super) fn pair() -> [Rgba; 2] {
-    pair_colors().map(gpui::rgb)
+pub(super) fn pair(primary: u32) -> [Rgba; 2] {
+    let first = ink(primary);
+    [first, companion(first)].map(gpui::rgb)
 }
 
 pub(super) fn tokens() -> [Rgba; 3] {
-    let [cached, output] = pair_colors();
+    let output = ink(GOLD);
+    let cached = companion(output);
     let distinct = |c: &u32| {
         [cached, output]
             .into_iter()
@@ -128,6 +128,15 @@ mod tests {
         for (name, theme) in THEMES.into_iter().chain(cases) {
             activate(theme);
             let surface = color(SURFACE);
+            for token in [GOLD, crate::extensions::themes::RED] {
+                let [a, b] = pair(token).map(raw);
+                assert_ne!(a, b, "{name}: duplicate monitor lines");
+                assert!(contrast(surface, a) >= 4.5, "{name}: {a:x}");
+                assert!(contrast(surface, b) >= 4.5, "{name}: {b:x}");
+            }
+            for token in [GREEN, BLUE] {
+                assert!(contrast(surface, raw(accent(token))) >= 4.5, "{name}");
+            }
             let series = tokens().map(raw);
             for (i, line) in series.into_iter().enumerate() {
                 assert!(contrast(surface, line) >= 4.5, "{name}: {line:x}");

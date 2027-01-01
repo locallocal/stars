@@ -90,6 +90,29 @@ fn changing_runs_clears_the_previous_workers_selection_and_review() {
 }
 
 #[gpui::test]
+fn history_floats_above_the_run_and_escape_only_closes_the_list(cx: &mut TestAppContext) {
+    let (view, cx, _) = fixture(cx);
+    cx.simulate_resize(size(px(1250.), px(780.)));
+    view.update(cx, |w, _| {
+        w.runs.replace_runs(vec![checkout_run(8), checkout_run(7)])
+    });
+    act(&view, cx, Act::Deck(Some(Deck::Runs)));
+    let summary = cx.debug_bounds("run-summary").unwrap();
+    let trigger = cx.debug_bounds("run-list").unwrap();
+    view.update(cx, |w, _| w.runs.cancel = true);
+    cx.simulate_click(trigger.center(), gpui::Modifiers::none());
+    assert_eq!(summary, cx.debug_bounds("run-summary").unwrap());
+    assert!(cx.debug_bounds("dropdown-panel").unwrap().top() >= trigger.bottom());
+    cx.simulate_keystrokes("escape");
+    assert!(view.read_with(cx, |w, _| w.dropdown.is_none()
+        && !w.runs.cancel
+        && w.deck == Some(Deck::Runs)));
+    cx.simulate_click(trigger.center(), gpui::Modifiers::none());
+    cx.simulate_keystrokes("down enter");
+    assert!(view.read_with(cx, |w, _| w.runs.current().unwrap().id == 7));
+}
+
+#[gpui::test]
 fn two_monitors_pending_gate_and_human_takeover(cx: &mut TestAppContext) {
     let (view, cx, recv) = fixture(cx);
     let run = checkout_run(14);

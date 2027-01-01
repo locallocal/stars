@@ -17,6 +17,7 @@ mod chat;
 mod components;
 mod deck;
 mod dialog;
+mod dropdown;
 mod events;
 mod extensions;
 mod hosts;
@@ -127,6 +128,7 @@ struct Workspace {
     settings: settings::State,
     library: sessions::State,
     dialog: dialog::State,
+    dropdown: Option<dropdown::Menu>,
     inspector: inspector::State,
     terminal: input::State,
     caret: Rc<caret::State>,
