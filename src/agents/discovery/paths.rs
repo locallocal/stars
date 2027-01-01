@@ -99,6 +99,8 @@ impl SearchPath {
             ("mcode", "MCODE_INSTALL_DIR", "bin"),
             ("zcode", "ZCODE_DIST_BIN_DIR", ""),
             ("codex", "CODEX_HOME", "packages/standalone/current/bin"),
+            ("qwen", "QWEN_INSTALL_BIN_DIR", ""),
+            ("qwen", "QWEN_INSTALL_ROOT", "bin"),
         ] {
             if let Some(dir) = get(key) {
                 push_dir(private.entry(id).or_default(), dir.join(suffix));
@@ -134,6 +136,7 @@ impl SearchPath {
                 ("qodercn", ".qoder-cn/bin"),
                 ("traecli", ".trae/bin"),
                 ("pi", ".pi/bin"),
+                ("opencode", ".opencode/bin"),
             ] {
                 push_dir(private.entry(id).or_default(), home.join(dir));
             }
@@ -189,11 +192,25 @@ impl SearchPath {
                         push_dir(&mut dirs, root.join(dir));
                     }
                     push_dir(private.entry("agy").or_default(), root.join("agy/bin"));
+                    push_dir(
+                        private.entry("qwen").or_default(),
+                        root.join("qwen-code/bin"),
+                    );
+                    push_dir(
+                        private.entry("cursor-agent").or_default(),
+                        root.join("cursor-agent"),
+                    );
                     apps.push(root.join("Programs"));
                 }
                 if let Some(root) = get("ProgramFiles") {
                     push_dir(&mut dirs, root.join("nodejs"));
                     apps.push(root);
+                }
+                for root in &apps {
+                    push_dir(
+                        private.entry("dsh").or_default(),
+                        root.join("DeepSeek Harness/resources/runtime/cli/bin"),
+                    );
                 }
                 if let Some(dir) = get("NVM_SYMLINK") {
                     push_dir(&mut dirs, dir);

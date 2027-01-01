@@ -183,6 +183,7 @@ impl Core {
                     l.pty.write(&reply)?;
                 }
             }
+            pty::Event::Record(row) => l.stats.record(&row),
             pty::Event::Delivered(text) => {
                 let notes = l.outbox.take().and_then(|pending| pending.notes);
                 self.send(Update::Sent(id, text));

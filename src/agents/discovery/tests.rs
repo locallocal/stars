@@ -45,6 +45,7 @@ fn mac_helpers_are_specific_to_the_agent_and_desktop_apps_are_not_clis() {
     fixture(home, "Applications/Gemini.app/Contents/Helpers/claude");
     let search = isolated(home, Platform::Mac, &[]);
     assert_eq!(search.find(agent("agy")), Some(agy));
+    assert_eq!(search.find(agent("gemini")), None);
     assert!(search.has_desktop("kimi"));
     assert_eq!(search.find(agent("kimi")), None);
     assert_eq!(search.find(agent("claude")), None);
@@ -52,6 +53,96 @@ fn mac_helpers_are_specific_to_the_agent_and_desktop_apps_are_not_clis() {
     let search = isolated(home, Platform::Mac, &[]);
     assert_eq!(search.find(agent("kimi")), Some(kimi));
     assert!(search.into_dirs().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn additional_cli_installers_are_detected_without_exporting_private_bins() {
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    let opencode = fixture(home, ".opencode/bin/opencode");
+    let gemini = fixture(home, ".nvm/versions/node/v22.12.1/bin/gemini");
+    let qwen = fixture(home, ".local/bin/qwen");
+    fixture(home, ".opencode/bin/qwen");
+    let search = isolated(home, Platform::Linux, &[]);
+    assert_eq!(search.find(agent("gemini")), Some(gemini));
+    assert_eq!(search.find(agent("opencode")), Some(opencode));
+    assert_eq!(search.find(agent("qwen")), Some(qwen));
+    assert!(!search.into_dirs().contains(&home.join(".opencode/bin")));
+
+    let custom = fixture(home, "custom-qwen/cli/qwen");
+    let fallback = fixture(home, "custom-qwen/bin/qwen");
+    let mut search =
+        SearchPath::build(Platform::Linux, None, std::iter::empty(), |key| match key {
+            "QWEN_INSTALL_BIN_DIR" => Some(home.join("custom-qwen/cli")),
+            "QWEN_INSTALL_ROOT" => Some(home.join("custom-qwen")),
+            _ => None,
+        });
+    search.dirs.clear();
+    assert_eq!(search.find(agent("qwen")), Some(custom.clone()));
+    fs::remove_file(custom).unwrap();
+    assert_eq!(search.find(agent("qwen")), Some(fallback));
+}
+
+#[cfg(unix)]
+#[test]
+fn cursor_alias_requires_the_cli_and_ignores_editor_dispatchers() {
+    use std::os::unix::fs::symlink;
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    fixture(home, "Applications/Cursor.app/Contents/Info.plist");
+    let editor = fixture(
+        home,
+        "Applications/Cursor.app/Contents/Resources/app/bin/cursor",
+    );
+    let unrelated = fixture(home, "first/agent");
+    let shim = home.join("first/cursor-agent");
+    symlink(editor, &shim).unwrap();
+    let alias = home.join(".local/bin/agent");
+    fs::create_dir_all(alias.parent().unwrap()).unwrap();
+    let search = isolated(home, Platform::Mac, &["first"]);
+    assert!(search.has_desktop("cursor-agent"));
+    assert_eq!(search.find(agent("cursor-agent")), None);
+    assert_eq!(
+        search.resolve("cursor-agent", Some(&unrelated)),
+        Some(unrelated)
+    );
+    let cli = fixture(home, ".local/share/cursor-agent/versions/v1/cursor-agent");
+    symlink(&cli, &alias).unwrap();
+    assert_eq!(search.find(agent("cursor-agent")), Some(alias.clone()));
+    let canonical = alias.with_file_name("cursor-agent");
+    symlink(&cli, &canonical).unwrap();
+    assert_eq!(search.find(agent("cursor-agent")), Some(canonical));
+    assert_eq!(bin_var("cursor-agent"), "STARS_BIN_CURSOR_AGENT");
+}
+
+#[cfg(unix)]
+#[test]
+fn deepseek_uses_its_own_launcher_even_with_an_earlier_distributed_shell() {
+    use std::os::unix::fs::symlink;
+    let tmp = tempfile::tempdir().unwrap();
+    let home = tmp.path();
+    let other = fixture(home, "system/bin/dsh");
+    fs::write(&other, b"\x7fELF\0@deepseek-ai/dsh").unwrap();
+    let npm = fixture(home, "lib/node_modules/@deepseek-ai/dsh/lib/bin.js");
+    let bin = home.join("bin/dsh");
+    fs::create_dir_all(home.join("bin")).unwrap();
+    let search = isolated(home, Platform::Linux, &["system/bin"]);
+    assert_eq!(search.find(agent("dsh")), None);
+    assert_eq!(search.resolve("dsh", Some(&other)), Some(other));
+    symlink(npm, &bin).unwrap();
+    assert_eq!(search.find(agent("dsh")), Some(bin.clone()));
+    fs::remove_file(&bin).unwrap();
+    let desktop = fixture(
+        home,
+        "Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh",
+    );
+    assert_eq!(
+        isolated(home, Platform::Mac, &[]).find(agent("dsh")),
+        Some(desktop.clone())
+    );
+    symlink(desktop, &bin).unwrap();
+    assert_eq!(search.find(agent("dsh")), Some(bin));
 }
 
 #[cfg(unix)]
@@ -152,14 +243,34 @@ fn windows_finds_standalone_and_package_manager_launchers() {
         ("traecli", "AppData/Local/pnpm/traecli.bat"),
         ("mcode", ".minimax-code/mcode.cmd"),
         ("qoder", "AppData/Local/Microsoft/WinGet/Links/qodercli.exe"),
+        ("qwen", "AppData/Local/qwen-code/bin/qwen.cmd"),
+        ("cursor-agent", "AppData/Local/cursor-agent/agent.cmd"),
+        ("gemini", "AppData/Roaming/npm/gemini.cmd"),
+        ("opencode", ".opencode/bin/opencode.exe"),
     ];
     for (_, relative) in cases {
         fixture(home, relative);
     }
     let cn = fixture(home, "AppData/Roaming/npm/qodercn.cmd");
+    fixture(home, "AppData/Local/pnpm/agent.cmd");
+    fixture(home, "AppData/Local/pnpm/dsh.exe");
+    let dsh = fixture(home, "AppData/Roaming/npm/dsh.cmd");
+    fs::write(
+        &dsh,
+        r#"node "%dp0%\node_modules\@deepseek-ai\dsh\lib\bin.js" %*"#,
+    )
+    .unwrap();
     fixture(home, "AppData/Local/Programs/Grok Build/Grok Build.exe");
     fixture(home, "AppData/Roaming/npm/grok.ps1");
     let search = isolated(home, Platform::Windows, &[]);
+    assert_eq!(search.find(agent("dsh")), Some(dsh.clone()));
+    fs::remove_file(dsh).unwrap();
+    let desktop = fixture(
+        home,
+        "AppData/Local/Programs/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd",
+    );
+    let desktop_search = isolated(home, Platform::Windows, &[]);
+    assert_eq!(desktop_search.find(agent("dsh")), Some(desktop));
     for (id, relative) in cases {
         assert_eq!(search.find(agent(id)), Some(home.join(relative)));
     }

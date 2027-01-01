@@ -72,7 +72,7 @@ mod tests {
             act(&view, cx, Act::Deck(Some(deck)));
             let first = bounds(cx, "page-agent-agy");
             let end = bounds(cx, "page-agent-grok");
-            let last = bounds(cx, "page-agent-pi");
+            let last = bounds(cx, "page-agent-dsh");
             assert_eq!(first.top(), end.top());
             assert_eq!(end.right(), last.right());
             assert!(last.top() > first.bottom());

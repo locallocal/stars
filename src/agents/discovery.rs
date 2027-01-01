@@ -119,7 +119,7 @@ impl SearchPath {
                     "qoder" => result.qoder.global_desktop || result.qoder.cn_desktop,
                     _ => self.has_desktop(id),
                 };
-                if env::var_os(override_key(id)).is_some() {
+                if env::var_os(bin_var(id)).is_some() {
                     result.invalid_env.push(id);
                 } else if desktop {
                     result.desktop_only.push(id);
@@ -132,7 +132,7 @@ impl SearchPath {
     fn override_path(id: &str, configured: Option<&Path>) -> Option<PathBuf> {
         configured
             .map(Path::to_owned)
-            .or_else(|| env::var_os(override_key(id)).map(PathBuf::from))
+            .or_else(|| env::var_os(bin_var(id)).map(PathBuf::from))
     }
 
     pub fn resolve(&self, id: &str, configured: Option<&Path>) -> Option<PathBuf> {
@@ -271,6 +271,23 @@ impl SearchPath {
         if matches!(id, "qoder" | "qodercn") && !qoder_candidate(id, &target) {
             return false;
         }
+        if id == "cursor-agent" {
+            // Cursor installs both command names as links to cursor-agent.
+            // A bare 'agent' on PATH can belong to any number of products.
+            let stem =
+                |p: &Path, name: &str| p.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(name));
+            if stem(&target, "cursor") {
+                return false;
+            }
+            if stem(path, "agent") {
+                return stem(&target, "cursor-agent")
+                    || (self.platform == Platform::Windows
+                        && target.parent().is_some_and(|p| p.ends_with("cursor-agent")));
+            }
+        }
+        if id == "dsh" {
+            return harness_candidate(&target);
+        }
         // The packaged ZCode CLI uses /usr/bin/env node, including when
         // installed as a symlink named zcode.
         if id == "zcode" && target.ends_with("zcode.cjs") {
@@ -291,6 +308,9 @@ impl SearchPath {
             "qodercn" => ("Qoder CN", "qoder-cn"),
             "zcode" => ("ZCode", "zcode"),
             "traecli" => ("TRAE", "trae"),
+            "cursor-agent" => ("Cursor", "cursor"),
+            "opencode" => ("OpenCode", "opencode"),
+            "dsh" => ("DeepSeek Harness", "deepseek-harness"),
             _ => return false,
         };
         self.apps.iter().any(|root| match self.platform {
@@ -337,8 +357,31 @@ fn qoder_candidate(id: &str, target: &Path) -> bool {
     }
 }
 
-fn override_key(id: &str) -> String {
-    format!("STARS_BIN_{}", id.to_ascii_uppercase())
+// The distributed shell also installs a command named dsh. Only auto-select
+// identifiable Harness launchers. A manual path remains an explicit override.
+fn harness_candidate(target: &Path) -> bool {
+    use std::io::Read;
+    if target.ends_with("@deepseek-ai/dsh/lib/bin.js")
+        || target.ends_with("DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh")
+        || target.ends_with("DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd")
+    {
+        return true;
+    }
+    // npm/pnpm shims and the Linux AppImage wrapper are small text scripts.
+    // Bound the read even when the same name resolves to a native binary.
+    let Ok(file) = std::fs::File::open(target) else {
+        return false;
+    };
+    let mut bytes = Vec::new();
+    if file.take(8192).read_to_end(&mut bytes).is_err() || bytes.contains(&0) {
+        return false;
+    }
+    let script = String::from_utf8_lossy(&bytes).replace('\\', "/");
+    script.contains("@deepseek-ai/dsh") || script.contains("DeepSeek Harness")
+}
+
+pub fn bin_var(id: &str) -> String {
+    format!("STARS_BIN_{}", id.to_ascii_uppercase().replace('-', "_"))
 }
 
 // Only known command-line helpers qualify. Never launch the graphical app,
@@ -373,6 +416,7 @@ fn mac_helpers(id: &str) -> &'static [&'static str] {
             "Qoder CN.app/Contents/Resources/bin/qoderclicn",
         ],
         "traecli" => &["TRAE.app/Contents/Resources/bin/traecli"],
+        "dsh" => &["DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"],
         _ => &[],
     }
 }

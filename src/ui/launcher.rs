@@ -129,7 +129,7 @@ impl State {
     pub(super) fn program_location(&self, agent: Preset) -> AnyElement {
         let Some(path) = self.path(agent.id) else {
             let location = if self.discovery.invalid_env.contains(&agent.id) {
-                format!("STARS_BIN_{}", agent.id.to_ascii_uppercase())
+                crate::agents::bin_var(agent.id)
             } else {
                 agent.commands().join(" / ")
             };
@@ -328,7 +328,9 @@ impl Workspace {
         hits.into_iter().map(|(_, text, act)| (text, act)).collect()
     }
     pub(super) fn launchpad(&self, width: f32, height: f32, cx: &Cx) -> impl IntoElement {
-        let roomy = height >= 700.;
+        // Eight rows fit a laptop viewport using the compact tile spacing.
+        // The illustration can keep its large size at intermediate heights.
+        let roomy = height >= 850.;
         let wide = width > 510.;
         let w = (width - 48.).clamp(276., 504.);
         let mut panel = col()
@@ -336,7 +338,7 @@ impl Workspace {
             .max_w_full()
             .flex_shrink_0()
             .items_center()
-            .child(self.layout.logo.orbit(roomy))
+            .child(self.layout.logo.orbit(height >= 760.))
             .child(
                 label(
                     if self.project.is_some() {
@@ -436,62 +438,73 @@ impl Workspace {
             } else {
                 2
             };
-            for pair in AGENTS.chunks(columns) {
-                let mut line = row().w_full().gap(px(9.)).mb(px(8.));
-                for p in pair {
-                    let status = self.launcher.status(p.id);
-                    let ready = status == ProgramStatus::Ready;
-                    line = line.child(
-                        self.button(
-                            p.id,
-                            if ready {
-                                Act::Start(p.id)
-                            } else {
-                                Act::Modal(Dialog::Programs)
-                            },
-                            cx,
-                        )
-                        .flex_1()
-                        .min_w_0()
-                        .tooltip(layout::hint(self.launcher.program_hint(p.id), None))
-                        .h(px(if roomy { 43. } else { 35. }))
-                        .px(px(if wide { 13. } else { 8. }))
-                        .rounded(px(8.))
-                        .bg(rgb(SURFACE))
-                        .border_1()
-                        .border_color(rgb(if ready { LINE } else { BORDER }))
-                        .when(self.settings.prefs.default_agent == p.id && ready, |d| {
-                            d.border_color(rgb(GOLD))
-                        })
-                        .child(p.icon(if roomy { 20. } else { 17. }))
-                        .child(fitted_label(
-                            p.name,
-                            if ready { MAIN } else { SUB },
-                            if self.settings.prefs.default_agent == p.id && ready {
-                                Role::Emphasis
-                            } else {
-                                Role::Body
-                            },
-                        ))
-                        .when_some(
-                            self.launcher.qoder_choice(p.id).filter(|_| wide),
-                            |d, edition| d.child(tag(edition)),
-                        )
-                        .when_else(
-                            !ready && wide && px(w) >= Role::Body.width_for(31) + px(150.),
-                            |d| {
-                                d.child(
-                                    label(status.label(), status.color(), Role::Caption)
-                                        .max_w(relative(0.45))
-                                        .truncate(),
-                                )
-                            },
-                            |d| d.child(dot(status.color())),
-                        ),
-                    );
-                }
-                panel = panel.child(line);
+            let mut grid = div()
+                .grid()
+                .grid_cols(columns)
+                .w_full()
+                .flex_none()
+                .gap_x(px(9.))
+                .gap_y(px(8.))
+                .mb(px(8.));
+            let cell_width = if columns == 2 { (w - 9.) / 2. } else { w };
+            for p in AGENTS {
+                let status = self.launcher.status(p.id);
+                let ready = status == ProgramStatus::Ready;
+                // Leave room for the icon and the full agent name before
+                // showing the localized detection status beside it.
+                let status_width = Role::Body.width_for(p.name.chars().count())
+                    + Role::Caption.width_for(9)
+                    + px(60.);
+                grid = grid.child(
+                    self.button(
+                        p.id,
+                        if ready {
+                            Act::Start(p.id)
+                        } else {
+                            Act::Modal(Dialog::Programs)
+                        },
+                        cx,
+                    )
+                    .debug_selector(move || format!("launch-agent-{}", p.id))
+                    .min_w_0()
+                    .tooltip(layout::hint(self.launcher.program_hint(p.id), None))
+                    .h(px(if roomy { 43. } else { 35. }))
+                    .px(px(if wide { 13. } else { 8. }))
+                    .rounded(px(8.))
+                    .bg(rgb(SURFACE))
+                    .border_1()
+                    .border_color(rgb(if ready { LINE } else { BORDER }))
+                    .when(self.settings.prefs.default_agent == p.id && ready, |d| {
+                        d.border_color(rgb(GOLD))
+                    })
+                    .child(p.icon(if roomy { 20. } else { 17. }))
+                    .child(fitted_label(
+                        p.name,
+                        if ready { MAIN } else { SUB },
+                        if self.settings.prefs.default_agent == p.id && ready {
+                            Role::Emphasis
+                        } else {
+                            Role::Body
+                        },
+                    ))
+                    .when_some(
+                        self.launcher.qoder_choice(p.id).filter(|_| wide),
+                        |d, edition| d.child(tag(edition)),
+                    )
+                    .when_else(
+                        !ready && wide && px(cell_width) >= status_width,
+                        |d| {
+                            d.child(
+                                label(status.label(), status.color(), Role::Caption)
+                                    .max_w(relative(0.45))
+                                    .truncate(),
+                            )
+                        },
+                        |d| d.child(dot(status.color())),
+                    ),
+                );
             }
+            panel = panel.child(grid);
             if project.is_git {
                 panel = panel.child(
                     self.button("isolated", Act::Modal(Dialog::Create), cx)

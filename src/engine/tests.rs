@@ -29,6 +29,20 @@ fn workspace_roundtrip() -> Result<()> {
         fs::write(
             &script,
             r#"#!/bin/sh
+if [ "$1" = "--profile" ] && [ "$2" = "acp" ]; then
+    read -r init
+    echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'
+    read -r session
+    echo '{"jsonrpc":"2.0","id":2,"result":{"sessionId":"one"}}'
+    read -r prompt
+    case "$prompt" in
+        *session/prompt*世界-*) echo '{"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"one","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ACP reply"}}}}' ;;
+        *) exit 1 ;;
+    esac
+    echo '{"jsonrpc":"2.0","id":3,"result":{"stopReason":"end_turn"}}'
+    read -r finish
+    exit 0
+fi
 printf '\033]133;C\007READY:%s[%s][%s]\r\n' "$#" "$1" "$2"
 read -r line
 printf '\033]133;D;0\007\033[32mreceived [%s]\033[0m\r\n' "$line"
@@ -38,12 +52,13 @@ read -r finish
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700))?;
         let mut child = Child::new(env::current_exe()?);
         for preset in AGENTS {
-            child
-                .env(format!("STARS_BIN_{}", preset.id.to_uppercase()), &script)
-                .env(
-                    format!("STARS_{}_LOG_DIR", preset.id.to_uppercase()),
-                    root.join("unused"),
-                );
+            child.env(crate::agents::bin_var(preset.id), &script).env(
+                format!(
+                    "STARS_{}_LOG_DIR",
+                    preset.id.to_ascii_uppercase().replace('-', "_")
+                ),
+                root.join("unused"),
+            );
         }
         let output = child
             .env("STARS_BIN_AGY", root.join("missing"))
@@ -188,6 +203,16 @@ read -r finish
     let mut resumed = None;
     for (&id, preset) in ids.iter().zip(AGENTS) {
         tx.send(Command::Select(Some(id)))?;
+        if preset.id == "dsh" {
+            until(
+                &|e| matches!(e,Update::Frame(n,f) if *n==id && f.copy((0,0),(11,83)).contains("DeepSeek Harness")),
+            )?;
+            tx.send(Command::Input(id, Input::Text(format!("世界-{id}\r"))))?;
+            until(
+                &|e| matches!(e, Update::Messages(n,m) if *n==id && m.iter().any(|r|r.role=="assistant" && r.text=="ACP reply")),
+            )?;
+            continue;
+        }
         let expected = if preset.id == "claude" {
             resumed = Some(id);
             format!("READY:2[--model][{literal}]")
@@ -277,7 +302,7 @@ read -r finish
     let db = Store::open()?;
     assert_eq!(db.roots()?, vec![root]);
     let restored = db.sessions()?;
-    assert_eq!(restored.len(), 11);
+    assert_eq!(restored.len(), AGENTS.len() + 1);
     assert_eq!(restored.last().unwrap().link, link);
     assert!(restored.iter().all(|s| s.pid.is_none()));
     Ok(())

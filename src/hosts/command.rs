@@ -191,6 +191,36 @@ const SELECT_AGENT: &str = concat!(
     r#"done; exec "$1""#,
 );
 
+// The same fixed selector runs over SSH and in Docker. Reject unrelated
+// agent and dsh commands. No candidate is executed to identify its product.
+const SELECT_BRANDED: &str = r##"for bin in "$@"; do
+    path=$(command -v "$bin") || continue
+    case "$path" in /*) ;; *) continue ;; esac
+    [ -f "$path" ] && [ -x "$path" ] || continue
+    target=$(command -p readlink -f "$path" 2>/dev/null || command -p readlink "$path" 2>/dev/null || printf %s "$path")
+    case "$target" in cursor|*/cursor|*/Contents/MacOS/*) continue ;; esac
+    case "$bin:$target" in
+        cursor-agent:*|agent:cursor-agent|agent:*/cursor-agent) exec "$path" ;;
+        dsh:*/@deepseek-ai/dsh/lib/bin.js|dsh:*/DeepSeek\ Harness.app/Contents/Resources/runtime/cli/bin/dsh)
+            exec "$path" --profile acp ;;
+        dsh:*)
+            if [ "$(command -p head -c 2 "$path")" = "#!" ] &&
+                command -p head -c 8192 "$path" | command -p grep -Eq "@deepseek-ai/dsh|DeepSeek Harness"; then
+                exec "$path" --profile acp
+            fi ;;
+    esac
+done
+echo "No matching CLI found for $1" >&2
+exit 127"##;
+
+fn selector(agent: &str, names: &[&str]) -> Option<&'static str> {
+    match agent {
+        "cursor-agent" | "dsh" => Some(SELECT_BRANDED),
+        _ if names.len() > 1 => Some(SELECT_AGENT),
+        _ => None,
+    }
+}
+
 fn target_commands(agent: &str) -> Result<&'static [&'static str]> {
     if agent == "shell" {
         return Ok(&["/bin/sh"]);
@@ -228,9 +258,9 @@ fn remote_command(cfg: &Config, agent: &str) -> Result<String> {
         });
     }
     let names = target_commands(agent)?;
-    if names.len() > 1 {
+    if let Some(script) = selector(agent, names) {
         return Ok(format!(
-            "cd '{}' && exec /bin/sh -c '{SELECT_AGENT}' stars {}",
+            "cd '{}' && exec /bin/sh -c '{script}' stars {}",
             cfg.directory,
             names.join(" ")
         ));
@@ -406,7 +436,7 @@ fn docker_args(cfg: &Config, agent: &str, tmp: &Path) -> Result<Vec<String>> {
         "run",
         "--rm",
         "--init",
-        "-it",
+        if agent == "dsh" { "-i" } else { "-it" },
         "--pull=never",
         "--cidfile",
         cidfile.to_str().context("临时路径无效")?,
@@ -439,8 +469,8 @@ fn docker_args(cfg: &Config, agent: &str, tmp: &Path) -> Result<Vec<String>> {
         "stars",
     ];
     let mut args: Vec<_> = args.into_iter().map(str::to_owned).collect();
-    if names.len() > 1 {
-        args.extend(["/bin/sh", "-c", SELECT_AGENT, "stars"].map(str::to_owned));
+    if let Some(script) = selector(agent, names) {
+        args.extend(["/bin/sh", "-c", script, "stars"].map(str::to_owned));
     }
     args.extend(names.iter().copied().map(str::to_owned));
     Ok(args)
@@ -486,7 +516,13 @@ pub(crate) fn build(cfg: &Config, agent: &str) -> Result<(CommandBuilder, Option
     let (program, args) = match cfg.kind {
         Kind::Ssh | Kind::Starsd => (
             program("ssh")?,
-            ssh_args(true, &cfg.target, &remote_command(cfg, agent)?),
+            // ACP exchanges JSON over pipes. SSH terminal echo and line
+            // conversion would corrupt the protocol. starsd still owns its PTY.
+            ssh_args(
+                cfg.kind == Kind::Starsd || agent != "dsh",
+                &cfg.target,
+                &remote_command(cfg, agent)?,
+            ),
         ),
         Kind::Docker => {
             let dir = tempfile::Builder::new()
@@ -600,7 +636,15 @@ mod tests {
         for preset in AGENTS {
             target_commands(preset.id)?;
         }
-        for invalid in ["kimi-code", "qodercli", "kimi;id", "qoder $(id)", "/bin/sh"] {
+        for invalid in [
+            "kimi-code",
+            "qodercli",
+            "agent",
+            "cursor",
+            "kimi;id",
+            "qoder $(id)",
+            "/bin/sh",
+        ] {
             assert!(remote_command(&cfg, invalid).is_err());
             assert!(docker_args(&docker, invalid, dir.path()).is_err());
         }
@@ -613,6 +657,67 @@ mod tests {
         cfg.kind = Kind::Ssh;
         cfg.directory = "/tmp/a' || id".into();
         assert!(remote_command(&cfg, "kimi").is_err());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ssh_and_container_reject_unrelated_agent_and_dsh_binaries() -> Result<()> {
+        use std::{
+            fs,
+            os::unix::fs::{PermissionsExt, symlink},
+        };
+
+        let dir = tempfile::tempdir()?;
+        let mut cfg = ssh(dir.path())?;
+        cfg.directory = "/".into();
+        let container = docker(dir.path())?;
+        let bin = dir.path().join("test bin");
+        fs::create_dir(&bin)?;
+        let check = |id: &str, expected: &str, code| -> Result<()> {
+            let ssh = ["-c".to_owned(), remote_command(&cfg, id)?];
+            let args = docker_args(&container, id, dir.path())?;
+            let mode = if id == "dsh" { "-i" } else { "-it" };
+            assert!(args.iter().any(|a| a == mode));
+            let start = args.iter().position(|a| a == "stars").unwrap() + 1;
+            for argv in [&ssh[..], &args[start + 1..]] {
+                let result = Command::new("/bin/sh")
+                    .env_clear()
+                    .env("PATH", &bin)
+                    .args(argv)
+                    .output()?;
+                assert_eq!(result.status.code(), Some(code), "{result:?}");
+                assert_eq!(result.stdout, expected.as_bytes());
+            }
+            Ok(())
+        };
+        let launcher = |name: &str| -> Result<PathBuf> {
+            let path = dir.path().join(name);
+            fs::create_dir_all(path.parent().unwrap())?;
+            fs::write(&path, "#!/bin/sh\nprintf 'running:%s' \"$*\"\n")?;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
+            Ok(path)
+        };
+        let unrelated = launcher("test bin/agent")?;
+        let dsh = launcher("test bin/dsh")?;
+        check("cursor-agent", "", 127)?;
+        check("dsh", "", 127)?;
+        fs::remove_file(&unrelated)?;
+        symlink(launcher("versions/current/cursor-agent")?, unrelated)?;
+        check("cursor-agent", "running:", 0)?;
+        fs::remove_file(&dsh)?;
+        symlink(
+            launcher("lib/node_modules/@deepseek-ai/dsh/lib/bin.js")?,
+            &dsh,
+        )?;
+        check("dsh", "running:--profile acp", 0)?;
+        fs::remove_file(&dsh)?;
+        launcher("test bin/dsh")?;
+        fs::write(
+            &dsh,
+            "#!/bin/sh\n# @deepseek-ai/dsh\nprintf 'wrapper:%s' \"$*\"\n",
+        )?;
+        check("dsh", "wrapper:--profile acp", 0)?;
         Ok(())
     }
 

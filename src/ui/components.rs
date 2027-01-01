@@ -96,13 +96,17 @@ impl Preset {
             );
         }
 
-        // The bright green TRAE symbol uses its dark launch tile on light surfaces.
-        let backdrop = self.id == "traecli" && themes::is_light();
+        // Keep transparent product marks legible without recoloring the artwork.
+        let backdrop = match (self.id, themes::is_light()) {
+            ("traecli" | "opencode", true) => Some(0x0a0b0d),
+            ("qwen", false) => Some(0xf6f6f6),
+            _ => None,
+        };
         let image = img(ImageSource::Resource(Resource::Embedded(mark.path.into())))
             .object_fit(ObjectFit::Contain)
             .size_full();
-        slot.when(backdrop, |tile| {
-            tile.bg(gpui::rgb(0x0a0b0d))
+        slot.when_some(backdrop, |tile, color| {
+            tile.bg(gpui::rgb(color))
                 .rounded(px(size * 0.21))
                 .p(px(size * 0.10))
         })

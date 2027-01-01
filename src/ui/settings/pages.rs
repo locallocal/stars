@@ -224,7 +224,7 @@ impl Workspace {
                 };
                 self.change_prefs(cx, |p| p.terminal.scrollback_mb = size);
             }
-            Action::Arguments(id) if crate::agents::is_agent(id) => match parse_args(&value) {
+            Action::Arguments(id) if crate::agents::is_agent(id) => match parse_args(id, &value) {
                 Ok(args) => self.change_prefs(cx, |p| {
                     if args.is_empty() {
                         p.terminal.agent_args.remove(id);
@@ -238,7 +238,11 @@ impl Workspace {
                         &value,
                         Field::Settings(action),
                     );
-                    self.error = Some(crate::redaction::redact(&error.to_string()));
+                    self.error = Some(
+                        crate::redaction::redact(&error.to_string())
+                            .ui_text()
+                            .to_string(),
+                    );
                 }
             },
             _ => (),

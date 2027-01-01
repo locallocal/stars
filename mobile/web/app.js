@@ -60,7 +60,9 @@ const icons={
 const agentImages=new Map([
  ['agy','agents/agy.png'],['codex','agents/codex.png'],['claude','agents/claude.svg'],
  ['kimi','agents/kimi.png'],['grok','agents/grok.svg'],['mcode','agents/mcode.png'],
- ['zcode','agents/zcode.png'],['qoder','agents/qoder.png'],['traecli','agents/traecli.svg'],['pi','agents/pi.svg']
+ ['zcode','agents/zcode.png'],['qoder','agents/qoder.png'],['traecli','agents/traecli.svg'],['pi','agents/pi.svg'],
+ ['gemini','agents/gemini.png'],['opencode','agents/opencode.svg'],['cursor-agent','agents/cursor-agent.svg'],
+ ['qwen','agents/qwen.png'],['dsh','agents/dsh.svg']
 ])
 function icon(name,agent){
  const fallback='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[name]+'"/></svg>'

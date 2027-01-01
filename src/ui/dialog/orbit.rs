@@ -18,6 +18,12 @@ pub(super) const NODES: [(f32, f32); AGENTS.len()] = [
     (113., 291.),
     (527., 227.),
     (543., 291.),
+    // The second arc is spaced evenly from left to right.
+    (113., 291.),
+    (180., 153.),
+    (328., 97.),
+    (476., 153.),
+    (543., 291.),
 ];
 
 pub(super) fn accent() -> Hsla {
@@ -31,7 +37,11 @@ pub(super) fn accent() -> Hsla {
     color
 }
 
-pub(super) fn orbit(selected: Option<usize>, hovered: bool) -> impl IntoElement {
+pub(super) fn orbit(
+    arc: &'static [usize],
+    selected: Option<usize>,
+    hovered: bool,
+) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, _, window, _| {
@@ -42,7 +52,7 @@ pub(super) fn orbit(selected: Option<usize>, hovered: bool) -> impl IntoElement 
             };
             window.with_content_mask(Some(ContentMask { bounds }), |window| {
                 dial.header(window);
-                dial.tracks(window, selected);
+                dial.tracks(window, arc, selected);
                 dial.hub(window, selected.is_some(), hovered);
             });
         },
@@ -100,10 +110,11 @@ impl Dial {
         }
     }
 
-    fn tracks(&self, window: &mut Window, selected: Option<usize>) {
+    fn tracks(&self, window: &mut Window, arc: &[usize], selected: Option<usize>) {
         let ink = Hsla::from(rgb(MUTED));
         let mut spokes = PathBuilder::stroke(self.unit * 0.7);
-        for (x, y) in NODES {
+        for &index in arc {
+            let (x, y) = NODES[index];
             let (dx, dy) = (x - HUB.0, y - HUB.1);
             let fraction = HALO / dx.hypot(dy);
             spokes.move_to(self.at((HUB.0 + fraction * dx, HUB.1 + fraction * dy)));
@@ -115,9 +126,9 @@ impl Dial {
         let mut rail = PathBuilder::stroke(self.unit * 1.1);
         let mut active = PathBuilder::stroke(self.unit * 1.65);
         let radii = point(self.unit * 215., self.unit * 205.);
-        for pair in quick::ORDER.windows(2) {
-            let lit = (Some(pair[0]) == selected && NODES[pair[0]].0 < HUB.0)
-                || (Some(pair[1]) == selected && NODES[pair[1]].0 > HUB.0);
+        for pair in arc.windows(2) {
+            let lit = (Some(pair[0]) == selected && NODES[pair[0]].0 <= HUB.0)
+                || (Some(pair[1]) == selected && NODES[pair[1]].0 >= HUB.0);
             let path = if lit { &mut active } else { &mut rail };
             path.move_to(self.at(NODES[pair[0]]));
             path.arc_to(radii, px(0.), false, true, self.at(NODES[pair[1]]));
