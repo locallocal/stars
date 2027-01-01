@@ -73,6 +73,9 @@ impl Workspace {
         self.terminal.selection = None;
         self.terminal.selected_text = None;
         self.marked.clear();
+        if let Some(feed) = self.feed() {
+            feed.clear_selection();
+        }
         self.panes.select(self.library.current, id);
         self.library.current = id;
         self.inspector

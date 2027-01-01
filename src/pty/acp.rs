@@ -257,7 +257,7 @@ impl<'a, W: Write> Client<'a, W> {
                 bail!("{}", display(error));
             }
             self.output(&format!("\r\n{}\r\n", display(error)));
-            self.record(json!({"type":"agent_message","text":display(error)}));
+            self.record(json!({"type":"agent_message","text":display(error),"is_error":true}));
         }
         let result = &frame["result"];
         match self.request {
@@ -330,7 +330,10 @@ impl<'a, W: Write> Client<'a, W> {
             Some("tool_call_update")
                 if matches!(update["status"].as_str(), Some("completed" | "failed")) =>
             {
-                self.record(json!({"type":"tool_result","call_id":id,"output":update["status"]}));
+                self.record(
+                    json!({"type":"tool_result","call_id":id,"output":update["status"],
+                    "is_error":update["status"] == "failed"}),
+                );
             }
             _ => {}
         }

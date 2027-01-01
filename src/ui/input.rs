@@ -59,6 +59,7 @@ impl Workspace {
         } else if self.composing() {
             if let Some(id) = self.library.current {
                 let f = self.library.feeds.entry(id).or_default();
+                f.clear_selection();
                 if !f.editor.all && f.editor.text.len() + text.len() > 131072 || text.len() > 131072
                 {
                     self.error = Some("输入内容超过 128 KiB".ui_text().to_string());
@@ -244,6 +245,21 @@ impl Workspace {
         // AltGr can be delivered as Ctrl+Alt plus a printable key.
         if self.editing_file() && m.control && m.alt && k.key_char.is_some() {
             return;
+        }
+        if self.composing()
+            && let Some(feed) = self.feed()
+        {
+            if cmd
+                && key == "c"
+                && let Some(text) = feed.body.selected_text()
+            {
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                cx.stop_propagation();
+                return;
+            }
+            if key != "c" {
+                feed.clear_selection();
+            }
         }
         if self.source_key(key, cmd, m.shift, cx) {
             cx.stop_propagation();

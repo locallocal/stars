@@ -124,7 +124,7 @@ impl Workspace {
         if self.library.items.iter().any(|s| s.id == id && s.link.chat)
             && let Some(feed) = self.library.feeds.get(&id)
         {
-            let msgs = feed.cards().rev().take(10).collect::<Vec<_>>();
+            let msgs = feed.previews().rev().take(10).collect::<Vec<_>>();
             if !msgs.is_empty() {
                 let mut cards = col()
                     .size_full()

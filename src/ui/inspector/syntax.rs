@@ -62,6 +62,21 @@ fn grammar(path: &str, first: &str) -> Option<&'static SyntaxReference> {
 }
 
 impl Syntax {
+    /// Markdown identifies a grammar by language name or extension, not by path.
+    pub(in crate::ui) fn fence<'a>(language: &str, lines: impl Iterator<Item = &'a str>) -> Self {
+        let mut result = Self::default();
+        let Some(syntax) = GRAMMARS.find_syntax_by_token(language) else {
+            return result;
+        };
+        let mut parser = Parser::new(syntax);
+        for line in lines {
+            result.starts.push(result.tokens.len());
+            parser.line(line, 0, Some(&mut result.tokens));
+        }
+        result.starts.push(result.tokens.len());
+        result
+    }
+
     pub(in crate::ui) fn parse(path: &str, lines: &[String], diff: Option<&DiffRows>) -> Self {
         let mut result = Self::default();
         let Some(syntax) = lines.first().and_then(|first| grammar(path, first)) else {

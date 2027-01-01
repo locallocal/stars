@@ -62,136 +62,6 @@ impl Workspace {
         }
         col().flex_1().min_h_0().child(list)
     }
-    fn bubble(&self, i: usize, m: &Message, agent: Preset, wide: bool, cx: &Cx) -> Div {
-        let tool = matches!(m.role.as_str(), "diff" | "tool");
-        let expanded = self.feed().and_then(|f| f.expanded.get(&i));
-        let open = expanded.is_some();
-        let fenced = m.text.contains("~~~") || m.text.contains("```");
-        let excerpt = (!open && !tool).then(|| {
-            let mut text = cut(&m.text, 1400);
-            if fenced
-                && let Some((end, _)) = text.match_indices('\n').nth(31)
-                && end + 1 < text.len()
-            {
-                text.truncate(end);
-                text.push('…');
-            }
-            text
-        });
-        let user = m.role == "user";
-        let (name, tint) = match m.role.as_str() {
-            "user" => ("你", GOLD),
-            "assistant" => (agent.name, BLUE),
-            "approval" => ("需要确认", GOLD),
-            "tool" => ("工具", GREEN),
-            "diff" => ("变更", GREEN),
-            _ => ("事件", SUB),
-        };
-        let mut head = row()
-            .gap(px(7.))
-            .when(m.role == "assistant", |head| head.child(agent.icon(14.)))
-            .child(label(name, tint, Role::Emphasis))
-            .child(
-                label(
-                    cut(&m.title, if wide { 55 } else { 18 }),
-                    SUB,
-                    Role::Caption,
-                )
-                .min_w_0()
-                .truncate(),
-            )
-            .child(grow());
-        if let Some(ms) = m.elapsed_ms {
-            head = head.child(label(format!("{ms} ms"), MUTED, Role::Number));
-        }
-        if open
-            || tool
-            || excerpt.as_ref().is_some_and(|s| *s != m.text)
-            || (fenced
-                && m.text
-                    .lines()
-                    .any(|line| scrollbars::display_width(line) > 80))
-        {
-            head = head.child(
-                self.button(("expand-msg", i), Act::Chat(Action::Expand(i)), cx)
-                    .debug_selector(move || format!("expand-msg-{i}"))
-                    .h(Role::Hint.line_height() + px(8.))
-                    .child(label(if open { "收起" } else { "展开" }, BLUE, Role::Hint)),
-            );
-        }
-        head = head.child(
-            self.button(("copy-msg", i), Act::Chat(Action::Copy(m.text.clone())), cx)
-                .px(px(4.))
-                .h(Role::Hint.line_height() + px(8.))
-                .child(icon("copy", MUTED, 12.)),
-        );
-        let mut body = col()
-            .flex_shrink_0()
-            .min_w_0()
-            .gap(px(6.))
-            .px(px(13.))
-            .py(px(10.))
-            .rounded(px(10.))
-            .when(user, |d| {
-                d.ml(px(if wide { 65. } else { 14. })).bg(rgb(0x1b2336))
-            })
-            .when(!user, |d| {
-                d.mr(px(if wide { 35. } else { 2. })).bg(if tool {
-                    rgb(CODE).into()
-                } else {
-                    self.background_options().chat_surface()
-                })
-            })
-            .border_1()
-            .border_color(rgb(if m.role == "approval" {
-                0x835e2e
-            } else {
-                BORDER
-            }))
-            .child(head);
-        if tool && !open {
-            return body.child(
-                label(
-                    cut(m.text.lines().next().unwrap_or(""), 100),
-                    MUTED,
-                    Role::Code,
-                )
-                .truncate(),
-            );
-        }
-        if let Some(handle) = expanded
-            && (fenced || m.role == "diff")
-        {
-            body = body.child(output(i, m, handle, cx));
-        } else if fenced {
-            // Keep short chat snippets in the surrounding paragraph flow.
-            // Expand switches to the complete, virtualized view.
-            let text = excerpt.as_deref().unwrap_or(&m.text);
-            let mut code = false;
-            for line in text.lines() {
-                if fence(line) {
-                    code = !code;
-                    continue;
-                }
-                body = body.child(output_line(line, code));
-            }
-        } else {
-            body = body.child(
-                div()
-                    .typography(if tool { Role::Code } else { Role::Body })
-                    .text_color(rgb(MAIN))
-                    .child(excerpt.unwrap_or_else(|| m.text.clone())),
-            );
-        }
-        if m.role == "approval" && self.library.active().is_some_and(|s| s.pid.is_some()) {
-            body = body.child(
-                self.button(("approve", i), Act::Chat(Action::Terminal), cx)
-                    .bg(rgb(RAISED))
-                    .child(label("在原生终端核对并审批 →", GOLD, Role::Emphasis)),
-            );
-        }
-        body
-    }
     pub(in crate::ui) fn chat_panel(&self, w: f32, cx: &Cx) -> AnyElement {
         let Some(s) = self.library.active() else {
             return div().into_any_element();
@@ -205,55 +75,61 @@ impl Workspace {
             .py(px(15.))
             .gap(px(11.));
         let agent = preset(&s.agent);
-        if f.cards().next().is_none() {
+        let terminal = if s.pid.is_some()
+            && !self.split
+            && !f.has_transcript
+            && let Some(frame) = self.library.frames.get(&s.id)
+        {
+            let output = f.terminal_text(frame);
+            (!output.trim().is_empty()).then(|| {
+                col()
+                    .min_w_0()
+                    .gap(px(6.))
+                    .p(px(10.))
+                    .rounded(px(7.))
+                    .bg(rgb(CODE))
+                    .child(label("终端 · 实时画面", MUTED, Role::Badge))
+                    .child(
+                        div()
+                            .typography(Role::Code)
+                            .text_color(rgb(SUB))
+                            .child(output),
+                    )
+            })
+        } else {
+            None
+        };
+        if f.turns.is_empty() {
             cards = cards.child(
                 col()
                     .gap(px(8.))
                     .py(px(8.))
-                    .child(row().gap(px(9.)).child(agent.icon(18.)).child(label(
+                    .child(row().gap(px(9.)).child(agent.icon(16.)).child(label(
                         agent.name,
                         MAIN,
                         Role::Heading,
                     )))
-                    .child(div().typography(Role::Hint).text_color(rgb(SUB)).child(
-                        if s.pid.is_some() {
-                            "等待原生日志。终端输出和提示会同步显示在下方。".ui_text()
-                        } else {
-                            "未找到可回看的对话，可重新启动进程。".ui_text()
-                        },
-                    )),
+                    .child(terminal.unwrap_or_else(|| {
+                        div().typography(Role::Hint).text_color(rgb(SUB)).child(
+                            if s.pid.is_some() {
+                                "等待原生日志。终端输出和提示会同步显示在下方。".ui_text()
+                            } else {
+                                "未找到可回看的对话，可重新启动进程。".ui_text()
+                            },
+                        )
+                    })),
             );
-        }
-        for (i, m) in f.cards().enumerate() {
-            cards = cards.child(self.bubble(i, m, agent, w >= 530., cx));
-        }
-        if s.pid.is_some()
-            && (!f.history.iter().any(|m| m.role == "assistant") || s.metrics.status == "等待输入")
-            && !self.split
-        {
-            let preview = self
-                .library
-                .frame()
-                .copy((0, 0), (self.library.frame().rows.len(), 1024));
-            let output = preview.trim();
-            if !output.is_empty() {
-                cards = cards.child(
-                    col()
-                        .bg(rgb(CODE))
-                        .border_1()
-                        .border_color(rgb(BORDER))
-                        .p(px(12.))
-                        .rounded(px(9.))
-                        .gap(px(6.))
-                        .flex_shrink_0()
-                        .child(label("终端 · 实时画面", MUTED, Role::Badge))
-                        .child(
-                            div()
-                                .typography(Role::Code)
-                                .text_color(rgb(SUB))
-                                .child(output.to_owned()),
-                        ),
-                );
+        } else {
+            let mut terminal = terminal;
+            for t in &f.turns {
+                if let Some(prompt) = t.prompt {
+                    cards = cards.child(self.prompt_card(f, &f.entries[prompt], w, cx));
+                }
+                let latest = f.turns.last().is_some_and(|last| last.id == t.id);
+                if t.preview().is_some() || latest && s.pid.is_some() {
+                    let preview = if latest { terminal.take() } else { None };
+                    cards = cards.child(self.reply_card(f, t, s, preview, w, cx));
+                }
             }
         }
         let panel = col()
@@ -288,12 +164,15 @@ impl Workspace {
             .gap(px(6.))
             .rounded(px(12.))
             .border_1()
-            .border_color(rgb(if self.chat_focus { 0x805d33 } else { LINE }))
+            .border_color(rgb(if self.chat_focus { GOLD } else { LINE }))
             .bg(self.background_options().chat_surface())
             .cursor_text()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|ws, _, _, cx| {
+                    if let Some(feed) = ws.feed() {
+                        feed.clear_selection();
+                    }
                     ws.chat_focus = true;
                     cx.notify();
                 }),
@@ -330,12 +209,9 @@ impl Workspace {
                             w.marked.clear();
                             w.chat_focus = true;
                             if let Some(id) = w.library.current {
-                                w.library
-                                    .feeds
-                                    .entry(id)
-                                    .or_default()
-                                    .editor
-                                    .click_at(index(e.position), e.click_count);
+                                let f = w.library.feeds.entry(id).or_default();
+                                f.clear_selection();
+                                f.editor.click_at(index(e.position), e.click_count);
                             }
                             cx.stop_propagation();
                             cx.notify();
@@ -377,107 +253,6 @@ impl Workspace {
             );
         panel.child(editor_box).into_any_element()
     }
-}
-
-fn fence(line: &str) -> bool {
-    line.starts_with("```") || line.starts_with("~~~")
-}
-
-fn output_line(line: &str, code: bool) -> Div {
-    let color = match (code, line.as_bytes().first()) {
-        (true, Some(b'+')) => GREEN,
-        (true, Some(b'-')) => RED,
-        _ => MAIN,
-    };
-    div()
-        .typography(if code { Role::Code } else { Role::Body })
-        .when(code, |d| d.bg(rgb(CODE)))
-        .text_color(rgb(color))
-        .child(line.replace('\t', "    "))
-}
-
-// Keep expanded patches independent from the outer conversation's scroll.
-// Store offsets into one message instead of allocating a string per row.
-fn output(i: usize, m: &Message, expanded: &Expanded, cx: &Cx) -> Div {
-    let handle = &expanded.scroll;
-    let measured = expanded.measured.clone();
-    if expanded.font_size.replace(Role::Code.size()) != Role::Code.size() {
-        measured.set(px(0.));
-    }
-    let diff = m.role == "diff";
-    let mut code = diff;
-    let text = m.text.clone();
-    let mut rows = Vec::new();
-    let mut offset = 0;
-    let mut widest = 0;
-    let mut width = 0;
-    for raw in text.split_inclusive('\n') {
-        let start = offset;
-        offset += raw.len();
-        let line = raw.trim_end_matches(['\n', '\r']);
-        if !diff && fence(line) {
-            code = !code;
-            continue;
-        }
-        let cells = scrollbars::display_width(line);
-        if cells > width {
-            width = cells;
-            widest = rows.len();
-        }
-        rows.push((start..start + line.len(), code));
-    }
-    if rows.is_empty() {
-        return div();
-    }
-    let pitch = Role::Body.line_height().max(Role::Code.line_height()) + px(3.);
-    let height = pitch * rows.len().min(16) + scrollbars::TRACK;
-    let list = uniform_list(("chat-output", i), rows.len(), move |range, _, _| {
-        range
-            .map(|n| {
-                let (bytes, code) = &rows[n];
-                let measured = measured.clone();
-                row().h(pitch).min_w_full().child(
-                    output_line(&text[bytes.clone()], *code)
-                        .debug_selector(move || format!("output-{i}-line-{n}"))
-                        .whitespace_nowrap()
-                        .flex_none()
-                        .relative()
-                        .pr(px(10.))
-                        .when(n == widest, |line| line.min_w(measured.get()))
-                        .when(n != widest, |line| {
-                            // Mixed fonts may make a shorter line the widest one.
-                            line.child(
-                                canvas(
-                                    |_, _, _| (),
-                                    move |bounds, _, win, cx| {
-                                        let width = bounds.size.width.ceil();
-                                        if width > measured.get()
-                                            && width > win.content_mask().bounds.size.width
-                                        {
-                                            measured.set(width);
-                                            let view = win.current_view();
-                                            cx.defer(move |cx| cx.notify(view));
-                                        }
-                                    },
-                                )
-                                .absolute()
-                                .inset_0(),
-                            )
-                        }),
-                )
-            })
-            .collect()
-    })
-    .track_scroll(handle.clone())
-    .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-    .with_width_from_item(Some(widest));
-    let scroll = handle.0.borrow().base_handle.clone();
-    div()
-        .min_w_0()
-        .w_full()
-        .h(height)
-        .flex_none()
-        .child(scrollbars::inline_viewport(list, scroll, cx))
 }
 
 #[cfg(test)]

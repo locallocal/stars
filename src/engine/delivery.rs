@@ -173,6 +173,7 @@ impl Core {
             .ok_or_else(|| anyhow::anyhow!("会话未运行，草稿已保留"))?;
         ensure!(is_agent(&l.agent), "不能将反馈发送到 Shell");
         ensure!(!l.remote, "请在目标终端核对当前连接并直接输入");
+        ensure!(l.approval().is_none(), "请在原生终端核对安全提示");
         ensure!(l.initial.is_none(), "任务正在准备中，请等待首次投递");
         ensure!(
             !text.trim().is_empty()

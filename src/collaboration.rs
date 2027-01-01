@@ -161,6 +161,8 @@ fn hook(bytes: &[u8]) -> Option<Message> {
         .collect(),
         text: clean(v["text"].as_str()?),
         elapsed_ms: v["elapsed_ms"].as_u64(),
+        failed: crate::transcript::failed(&v),
+        ..Default::default()
     })
 }
 

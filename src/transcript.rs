@@ -1,7 +1,10 @@
 //! Bounded, in-memory projection of native JSONL records. Only explicit
 //! public message/tool fields are projected; never echo raw records, system
 //! instructions, reasoning or inline attachment data to the UI.
-use crate::{redaction::redact, session::Message};
+use crate::{
+    redaction::redact,
+    session::{Message, Phase},
+};
 use anyhow::{Context, Result, ensure};
 use chrono::DateTime;
 use serde_json::Value;
@@ -57,6 +60,46 @@ fn duration_ms(v: &Value) -> Option<u64> {
         })
 }
 
+fn phase(v: &Value) -> Option<Phase> {
+    match field(v, &["phase", "stop_reason", "stopReason", "finish_reason"]) {
+        Some("commentary" | "progress" | "tool_use" | "toolUse" | "tool_calls") => {
+            Some(Phase::Progress)
+        }
+        Some("final_answer" | "final" | "end_turn" | "stop") => Some(Phase::Final),
+        _ => None,
+    }
+}
+
+pub(crate) fn failed(v: &Value) -> bool {
+    v["is_error"] == true
+        || v["isError"] == true
+        || v["isApiErrorMessage"] == true
+        || v["failed"] == true
+        || v["success"] == false
+        || matches!(
+            field(v, &["status", "stopReason", "stop_reason"]),
+            Some("error" | "failed")
+        )
+        || [&v["exit_code"], &v["exitCode"], &v["metadata"]["exit_code"]]
+            .iter()
+            .any(|code| code.as_i64().is_some_and(|n| n != 0))
+}
+
+// Codex also serializes exit status in the command output header. Do not
+// interpret a test name or other arbitrary text in stdout as a failure.
+fn command_failed(output: &str) -> bool {
+    output
+        .lines()
+        .take(5)
+        .take_while(|line| !line.starts_with("Output:"))
+        .find_map(|line| {
+            line.strip_prefix("Exit code: ")
+                .or_else(|| line.strip_prefix("Process exited with code "))
+                .and_then(|code| code.trim().parse::<i32>().ok())
+        })
+        .is_some_and(|code| code != 0)
+}
+
 fn clip(mut text: String, limit: usize) -> String {
     if text.len() > limit {
         let mut end = limit;
@@ -71,12 +114,19 @@ fn clip(mut text: String, limit: usize) -> String {
 }
 
 fn clean(text: &str, limit: usize) -> String {
+    clean_chunk(text.trim_matches('\n'), limit)
+}
+
+pub(crate) fn prompt_preview(text: &str) -> String {
+    clean(text, ENTRY_BYTES)
+}
+
+fn clean_chunk(text: &str, limit: usize) -> String {
     static ESCAPES: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\|\z))").unwrap()
     });
     let clean = ESCAPES.replace_all(text, "");
     let printable: String = clean
-        .trim_matches('\n')
         .chars()
         .filter(|c| {
             (!c.is_control() || matches!(c, '\n' | '\t'))
@@ -129,9 +179,26 @@ struct Card {
     finished: bool,
 }
 
+impl Card {
+    fn continues(&self, text: &str, delta: bool, stage: Option<Phase>) -> bool {
+        if self.message.role != "assistant"
+            || matches!((self.message.phase, stage), (Some(a), Some(b)) if a != b)
+        {
+            return false;
+        }
+        if delta {
+            !self.finished
+        } else {
+            text.starts_with(self.message.text.trim_end_matches('\n'))
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Chat {
     cards: VecDeque<Card>,
+    // Tool IDs and streamed deltas are scoped to their native turn.
+    turn_len: usize,
     prompt: Option<i64>,
     pub(crate) response_ms: Option<u64>,
 }
@@ -154,6 +221,14 @@ impl Chat {
             })
             .count();
         self.cards.drain(..self.cards.len() - keep);
+        self.turn_len = self.turn_len.min(keep);
+    }
+
+    fn begin_turn(&mut self, time: Option<i64>) {
+        self.finish_approvals(None);
+        self.prompt = time;
+        self.response_ms = None;
+        self.turn_len = 0;
     }
 
     fn add(
@@ -164,22 +239,28 @@ impl Chat {
         time: Option<i64>,
         id: &str,
         ms: Option<u64>,
-    ) {
-        let text = clean(text, ENTRY_BYTES);
+    ) -> Option<&mut Card> {
+        let text = match role {
+            "assistant" => clean_chunk(text, ENTRY_BYTES),
+            "user" => prompt_preview(text),
+            _ => clean(text, ENTRY_BYTES),
+        };
         if text.is_empty() && !matches!(role, "approval" | "tool") {
-            return;
+            return None;
         }
         let id = if id.len() <= 256 { id } else { "" };
         let last = self.cards.back();
-        if last.is_some_and(|c| {
-            c.message.role == role && c.message.text == text && (id.is_empty() || c.id == id)
-        }) {
-            return;
+        if self.turn_len > 0
+            && last.is_some_and(|c| {
+                c.message.role == role && c.message.text == text && (id.is_empty() || c.id == id)
+            })
+        {
+            return self.cards.back_mut();
         }
+        let turn_start =
+            self.turn_len == 0 && role != "user" && last.is_some_and(|c| c.message.role != "user");
         if role == "user" {
-            self.finish_approvals("");
-            self.prompt = time;
-            self.response_ms = None;
+            self.begin_turn(time);
         }
         let ms = if role == "assistant" {
             let delay = ms.or_else(|| elapsed(self.prompt, time));
@@ -196,51 +277,86 @@ impl Chat {
                 title: clean(title, 256),
                 text,
                 elapsed_ms: ms,
+                turn_start,
+                ..Default::default()
             },
             started: time,
             id: id.into(),
             finished: false,
         });
+        self.turn_len += 1;
         self.trim();
+        self.cards.back_mut()
     }
 
-    fn say(&mut self, role: &str, text: &str, time: Option<i64>, ms: Option<u64>) {
+    fn say(&mut self, role: &str, text: &str, time: Option<i64>, event: &Value) {
+        let delta = event["type"] == "agent_message_delta";
+        let text = if delta { text } else { text.trim_matches('\n') };
         if text.is_empty() || (role == "user" && is_instruction(text)) {
             return;
         }
-        let title = match role {
-            "assistant" => "Agent",
-            "user" => "你",
-            _ => "系统",
-        };
-        if role == "assistant" {
-            if let Some(last) = self.cards.back_mut()
-                && last.message.role == "assistant"
-                && !last.finished
-                && text.starts_with(&last.message.text)
-            {
-                last.message.text = clean(text, ENTRY_BYTES);
-                last.finished = true;
-                self.trim();
-                return;
-            }
-            if let Some((before, block)) = text.split_once("```diff")
-                && let Some((patch, after)) = block.split_once("```")
-            {
-                self.add(role, title, before, time, "", ms);
-                self.add("diff", "Diff", patch, time, "", None);
-                self.add(role, title, after, time, "", ms);
-                return;
-            }
+        let ms = duration_ms(event);
+        if role == "user" {
+            self.add(role, "你", text, time, "", ms);
+            return;
         }
-        self.add(role, title, text, time, "", ms);
+        let stage = phase(&event["message"]).or_else(|| phase(event));
+        let error = failed(event) || failed(&event["message"]);
+        if self.turn_len > 0
+            && let Some(last) = self.cards.back_mut()
+            && last.continues(text, delta, stage)
+        {
+            if delta {
+                if last.message.text.len() <= ENTRY_BYTES {
+                    last.message.text.push_str(text);
+                    last.message.text = clean_chunk(&last.message.text, ENTRY_BYTES);
+                }
+            } else {
+                last.message.text = clean(text, ENTRY_BYTES);
+            }
+            last.message.phase = stage.or(last.message.phase);
+            last.message.failed |= error;
+            last.finished = !delta;
+            self.trim();
+            return;
+        }
+        let mut body = text;
+        if !delta
+            && let Some((before, block)) = text.split_once("```diff")
+            && let Some((patch, after)) = block.split_once("```")
+        {
+            // Codex can emit the same answer as an event and a response item.
+            let parts = [(role, after), ("diff", patch), (role, before)];
+            let mut previous = self.cards.iter().rev().take(self.turn_len);
+            if parts.iter().all(|(kind, part)| {
+                let part = part.trim_matches('\n');
+                part.is_empty()
+                    || previous
+                        .next()
+                        .is_some_and(|c| c.message.role == *kind && c.message.text == part)
+            }) {
+                return;
+            }
+            if let Some(card) = self.add(role, "Agent", before.trim_matches('\n'), time, "", ms) {
+                card.message.phase = stage;
+                card.message.failed = error;
+                card.finished = true;
+            }
+            self.add("diff", "Diff", patch, time, "", None);
+            body = after.trim_matches('\n');
+        }
+        if let Some(card) = self.add(role, "Agent", body, time, "", ms) {
+            card.message.phase = stage.or(card.message.phase);
+            card.message.failed |= error;
+            card.finished = !delta;
+        }
     }
 
-    fn finish_approvals(&mut self, id: &str) {
+    // Only a turn boundary can retire every outstanding approval. An unkeyed
+    // response (e.g. ACP) must not resolve an unrelated keyed request.
+    fn finish_approvals(&mut self, id: Option<&str>) {
         for card in self.cards.iter_mut().rev() {
-            if card.message.role == "approval"
-                && (id.is_empty() || card.id.is_empty() || card.id == id)
-            {
+            if card.message.role == "approval" && id.is_none_or(|id| card.id == id) {
                 card.message.role = "system".into();
                 card.message.title = "审批记录".into();
             }
@@ -254,6 +370,8 @@ impl Chat {
             && self
                 .cards
                 .iter()
+                .rev()
+                .take(self.turn_len)
                 .any(|c| c.id == id && matches!(c.message.role.as_str(), "tool" | "diff"))
         {
             return;
@@ -359,16 +477,24 @@ impl Chat {
             &["call_id", "tool_call_id", "tool_use_id", "toolCallId", "id"],
         )
         .unwrap_or_default();
-        self.finish_approvals(id);
+        self.finish_approvals(Some(id));
         let output = item
             .get("output")
             .or_else(|| item.get("content"))
             .or_else(|| item.get("result"))
             .unwrap_or(item);
+        let wrapped = output
+            .as_str()
+            .filter(|s| s.starts_with('{') && item["type"] == "function_call_output")
+            .and_then(|s| serde_json::from_str::<Value>(s).ok())
+            .filter(|v| v["metadata"]["exit_code"].is_number() && v["output"].is_string());
+        let output = wrapped.as_ref().unwrap_or(output);
         let result = clean(&plain(output), ENTRY_BYTES);
-        let error = item["is_error"] == true
-            || item["isError"] == true
-            || item["exit_code"].as_i64().is_some_and(|v| v != 0);
+        let error = failed(item)
+            || failed(output)
+            || (item["type"] == "function_call_output"
+                && output.is_string()
+                && command_failed(&result));
         let label = if error {
             "工具出错"
         } else {
@@ -379,27 +505,33 @@ impl Chat {
                 .cards
                 .iter_mut()
                 .rev()
+                .take(self.turn_len)
                 .find(|c| c.id == id && matches!(c.message.role.as_str(), "tool" | "diff"))
         {
             card.message.elapsed_ms = duration_ms(item)
                 .or(card.message.elapsed_ms)
                 .or_else(|| elapsed(card.started, time));
             if !card.finished && !result.is_empty() {
+                card.finished = true;
                 if card.message.text.is_empty() {
                     card.message.text = result;
                 } else {
-                    card.message.text =
-                        clip(format!("{}\n\n{result}", card.message.text), ENTRY_BYTES);
+                    let start = card.message.text.len() + 2;
+                    let joined = format!("{}\n\n{result}", card.message.text);
+                    // The truncation marker itself is not command output.
+                    card.message.output_start =
+                        (start < joined.floor_char_boundary(ENTRY_BYTES)).then_some(start);
+                    card.message.text = clip(joined, ENTRY_BYTES);
                 }
             }
-            if error && !card.finished {
-                card.message.title.push_str(" · 出错");
-            }
-            card.finished = true;
+            card.message.failed |= error;
             self.trim();
             return;
         }
-        self.add("tool", label, &result, time, id, duration_ms(item));
+        if let Some(card) = self.add("tool", label, &result, time, id, duration_ms(item)) {
+            card.message.failed |= error;
+            card.finished = !result.is_empty();
+        }
     }
 
     pub(crate) fn apply(&mut self, row: &Value) {
@@ -416,31 +548,33 @@ impl Chat {
             .unwrap_or(row);
         let kind = p["type"].as_str().unwrap_or_default();
         let ms = duration_ms(p);
-        let id = field(p, &["call_id", "tool_call_id", "id"]).unwrap_or_default();
+        let id = field(
+            p,
+            &[
+                "call_id",
+                "tool_call_id",
+                "toolCallId",
+                "tool_use_id",
+                "request_id",
+                "requestId",
+                "id",
+            ],
+        )
+        .unwrap_or_default();
         match kind {
-            "task_started" | "turn_started" => {
-                self.finish_approvals("");
-                self.prompt = time;
-                self.response_ms = None;
-            }
+            "task_started" | "turn_started" => self.begin_turn(time),
             "user_message" | "turn.prompt" => {
                 let text = field(p, &["message", "prompt", "input", "text"])
                     .map(str::to_owned)
                     .unwrap_or_else(|| plain(&p["input"]));
-                self.say("user", &text, time, ms);
+                if text.is_empty() && kind == "turn.prompt" {
+                    self.begin_turn(time);
+                }
+                self.say("user", &text, time, p);
             }
             "agent_message" | "agent_message_delta" => {
                 let text = field(p, &["message", "delta", "text"]).unwrap_or_default();
-                if kind == "agent_message_delta"
-                    && let Some(last) = self.cards.back_mut()
-                    && last.message.role == "assistant"
-                    && !last.finished
-                {
-                    last.message.text = clean(&format!("{}{text}", last.message.text), ENTRY_BYTES);
-                    self.trim();
-                } else {
-                    self.say("assistant", text, time, ms);
-                }
+                self.say("assistant", text, time, p);
             }
             "exec_approval_request"
             | "apply_patch_approval_request"
@@ -463,14 +597,9 @@ impl Chat {
                 .unwrap_or_else(|| plain(&p["command"]));
                 self.add("approval", "等待确认", &details, time, id, None);
             }
-            "approval_response"
-            | "permission_response"
-            | "turn.end"
-            | "task_complete"
-            | "turn_complete"
-            | "turn_aborted"
-            | "task_aborted" => {
-                self.finish_approvals("");
+            "approval_response" | "permission_response" => self.finish_approvals(Some(id)),
+            "turn.end" | "task_complete" | "turn_complete" | "turn_aborted" | "task_aborted" => {
+                self.finish_approvals(None);
             }
             "function_call" | "custom_tool_call" | "exec_command_begin" | "tool_call"
             | "tool.call" | "patch_apply_begin" => self.call(p, time),
@@ -507,19 +636,22 @@ impl Chat {
                     return;
                 }
                 let content = &msg["content"];
-                self.say(
-                    role,
-                    &plain(if content.is_null() { msg } else { content }),
-                    time,
-                    ms,
-                );
+                let body = plain(if content.is_null() { msg } else { content });
+                let text = if body.is_empty() && role == "assistant" && failed(msg) {
+                    field(msg, &["errorMessage", "error_message"]).unwrap_or_default()
+                } else {
+                    &body
+                };
+                self.say(role, text, time, p);
                 for part in content.as_array().into_iter().flatten() {
                     match part["type"].as_str() {
                         Some("tool_use" | "toolCall" | "tool_call" | "function_call") => {
                             self.call(part, time)
                         }
                         Some("tool_result" | "toolResult") => self.result(part, time),
-                        Some("diff") => self.add("diff", "Diff", &plain(part), time, "", ms),
+                        Some("diff") => {
+                            self.add("diff", "Diff", &plain(part), time, "", ms);
+                        }
                         _ => {}
                     }
                 }
@@ -600,8 +732,149 @@ mod tests {
         let m = chat.messages();
         assert_eq!(m.len(), 4);
         assert_eq!(m[2].text, "cargo test\n\nok");
+        assert_eq!(m[2].output_start, Some("cargo test\n\n".len()));
         assert_eq!(m[2].elapsed_ms, Some(100));
         assert_eq!(m[3].role, "system");
+    }
+
+    #[test]
+    fn only_paired_results_with_visible_utf8_output_have_an_offset() {
+        let mut chat = Chat::default();
+        let command = "echo 测试\n\nok";
+        chat.apply(&json!({"type":"function_call","call_id":"a","arguments":{"cmd":command}}));
+        assert_eq!(chat.messages()[0].output_start, None);
+        chat.apply(&json!({"type":"function_call_output","call_id":"a","output":"结束"}));
+        chat.apply(&json!({"type":"function_call_output","call_id":"unpaired","output":command}));
+        let messages = chat.messages();
+        let start = messages[0].output_start.unwrap();
+        assert_eq!(&messages[0].text[start..], "结束");
+        assert_eq!(messages[1].output_start, None);
+
+        for (remaining, expected) in [(2, None), (3, Some("完\n…"))] {
+            let cmd = "a".repeat(ENTRY_BYTES - 2 - remaining);
+            let mut clipped = Chat::default();
+            clipped.apply(&json!({"type":"tool_call","id":"t","arguments":{"cmd":cmd}}));
+            clipped.apply(&json!({"type":"tool_result","id":"t","output":"完成"}));
+            let msg = &clipped.messages()[0];
+            assert_eq!(msg.output_start.map(|start| &msg.text[start..]), expected);
+        }
+    }
+
+    #[test]
+    fn permission_response_retires_only_its_own_request() {
+        let mut chat = Chat::default();
+        for row in [
+            json!({"type":"permission_request","requestId":"a","reason":"first"}),
+            json!({"type":"approval_request","call_id":"b","reason":"second"}),
+            json!({"type":"approval_request","reason":"third"}),
+            json!({"type":"permission_response","requestId":"a"}),
+        ] {
+            chat.apply(&row);
+        }
+        let messages = chat.messages();
+        assert_eq!(messages[0].role, "system");
+        assert_eq!(messages[1].role, "approval");
+        assert_eq!(messages[2].role, "approval");
+        chat.apply(&json!({"type":"approval_response"}));
+        assert_eq!(chat.messages()[1].role, "approval");
+        assert_eq!(chat.messages()[2].role, "system");
+        chat.apply(&json!({"type":"turn_complete"}));
+        assert!(chat.messages().iter().all(|m| m.role == "system"));
+    }
+
+    #[test]
+    fn prompt_preview_matches_clipped_and_redacted_native_echo() {
+        let text = format!("API_KEY=never_show\n{}", "测试".repeat(4000));
+        let mut chat = Chat::default();
+        chat.apply(&json!({"type":"user_message","message":text}));
+        let preview = prompt_preview(&text);
+        assert_eq!(chat.messages()[0].text, preview);
+        assert!(preview.starts_with("API_KEY=[REDACTED]"));
+        assert!(preview.ends_with("\n…"));
+    }
+
+    #[test]
+    fn streamed_and_mirrored_answers_preserve_phase_and_native_turn_boundaries() {
+        let mut chat = Chat::default();
+        for row in [
+            json!({"type":"user_message","message":"test"}),
+            json!({"type":"agent_message","message":"working","phase":"commentary"}),
+            json!({"type":"agent_message_delta","delta":"working now","phase":"final_answer"}),
+            json!({"type":"agent_message_delta","delta":"\n"}),
+            json!({"type":"agent_message_delta","delta":"ok"}),
+            json!({"type":"message","role":"assistant","content":[{"type":"output_text","text":"working now\nok"}]}),
+            json!({"type":"task_started"}),
+            json!({"type":"agent_message","message":"working now\nok"}),
+        ] {
+            chat.apply(&row);
+        }
+        let messages = chat.messages();
+        assert_eq!(messages.len(), 4);
+        assert_eq!(messages[1].phase, Some(Phase::Progress));
+        assert_eq!(messages[2].phase, Some(Phase::Final));
+        assert_eq!(messages[2].text, "working now\nok");
+        assert!(messages[3].turn_start);
+    }
+
+    #[test]
+    fn mirrored_fenced_patch_is_emitted_once_with_its_surrounding_text() {
+        let mut chat = Chat::default();
+        let text = "before\n```diff\n-old\n+new\n```\nafter";
+        chat.apply(&json!({"type":"agent_message","message":text,"phase":"final_answer"}));
+        chat.apply(&json!({"type":"message","role":"assistant","content":text}));
+        let messages = chat.messages();
+        assert_eq!(messages.len(), 3);
+        assert_eq!(messages[0].text, "before");
+        assert_eq!(messages[1].role, "diff");
+        assert_eq!(messages[2].text, "after");
+    }
+
+    #[test]
+    fn codex_tool_failures_follow_metadata_not_stdout_and_scope_ids_to_turns() {
+        let mut chat = Chat::default();
+        for (prompt, output, failed) in [
+            ("first", "Exit code: 0\nOutput:\nExit code: 1", false),
+            (
+                "second",
+                "Wall time: 0.1 seconds\nProcess exited with code 101\nOutput:\nerror",
+                true,
+            ),
+            (
+                "third",
+                r#"{"output":"problem","metadata":{"exit_code":1}}"#,
+                true,
+            ),
+        ] {
+            chat.apply(&json!({"type":"user_message","message":prompt}));
+            chat.apply(&json!({"type":"function_call","call_id":"0","name":"Bash","arguments":{"cmd":"cargo test"}}));
+            chat.apply(&json!({"type":"function_call_output","call_id":"0","output":output}));
+            assert_eq!(chat.messages().last().unwrap().failed, failed);
+        }
+        let messages = chat.messages();
+        assert_eq!(messages.len(), 6);
+        assert_eq!(messages[5].text, "cargo test\n\nproblem");
+        assert!(!messages[1].failed);
+    }
+
+    #[test]
+    fn claude_pi_and_kimi_keep_public_failure_flags() {
+        let mut chat = Chat::default();
+        for row in [
+            json!({"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"read"},{"type":"tool_use","id":"a","name":"Read"}],"stop_reason":"tool_use"}}),
+            json!({"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"a","is_error":true,"content":"missing"}]}}),
+            json!({"type":"message","message":{"role":"toolResult","toolCallId":"b","isError":true,"content":"denied"}}),
+            json!({"type":"context.append_loop_event","event":{"type":"tool.result","call_id":"c","result":{"output":"failed","status":"failed"}}}),
+            json!({"type":"message","message":{"role":"assistant","content":"done","stopReason":"stop"}}),
+            json!({"type":"message","message":{"role":"assistant","stopReason":"error","errorMessage":"API_KEY=secret","content":[{"type":"thinking","text":"private"}]}}),
+        ] {
+            chat.apply(&row);
+        }
+        let messages = chat.messages();
+        assert_eq!(messages[0].phase, Some(Phase::Progress));
+        assert!(messages[1..4].iter().all(|m| m.role == "tool" && m.failed));
+        assert_eq!(messages[4].phase, Some(Phase::Final));
+        assert!(messages[5].failed);
+        assert_eq!(messages[5].text, "API_KEY=[REDACTED]");
     }
 
     #[test]

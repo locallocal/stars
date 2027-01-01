@@ -5,7 +5,7 @@ mod pointer;
 mod preview;
 mod refresh;
 mod selection;
-mod syntax;
+pub(super) mod syntax;
 mod tree;
 use super::*;
 pub(super) use context::popup_point;

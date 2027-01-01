@@ -34,7 +34,7 @@ fn report(title: &str, text: &str) -> jobs::Event {
         .into(),
         title: title.into(),
         text: text.into(),
-        elapsed_ms: None,
+        ..Default::default()
     })
 }
 
