@@ -51,6 +51,7 @@ pub(super) fn fixture(
         .try_send(Update::Detected(
             vec!["codex", "claude"],
             Default::default(),
+            Default::default(),
         ))
         .unwrap();
     events.try_send(Update::Started(session)).unwrap();
@@ -78,6 +79,71 @@ pub(super) fn act(view: &Entity<Workspace>, cx: &mut VisualTestContext, a: Act) 
     cx.update(|win, app| view.update(app, |w, cx| w.apply(a, win, cx)));
     cx.run_until_parked();
 }
+
+#[gpui::test]
+fn detection_refresh_replaces_auto_paths_and_keeps_manual_failures_explicit(
+    cx: &mut TestAppContext,
+) {
+    use super::{AGENTS, launcher::ProgramStatus};
+    use crate::agents::Discovery;
+    let (view, cx, commands) = fixture(cx);
+    let path = format!("/{}bin/kimi-code", "long directory/".repeat(12));
+    let detected = Update::Detected(
+        vec!["kimi"],
+        [("agy".into(), PathBuf::from("/stale/agy"))].into(),
+        Discovery {
+            resolved: [("kimi", PathBuf::from(&path))].into(),
+            desktop_only: vec!["agy", "qoder"],
+            invalid_env: vec!["grok"],
+        },
+    );
+    cx.update(|window, app| view.update(app, |w, cx| w.update(detected, window, cx)));
+    act(&view, cx, Act::Modal(Dialog::Programs));
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.launcher.status("kimi"), ProgramStatus::Ready);
+        assert_eq!(w.launcher.program_hint("kimi").as_ref(), path);
+        assert!(!w.launcher.launchers.contains_key("kimi"));
+        assert_eq!(w.launcher.status("agy"), ProgramStatus::InvalidPath);
+        assert_eq!(w.launcher.status("qoder"), ProgramStatus::DesktopOnly);
+        assert_eq!(w.launcher.status("grok"), ProgramStatus::InvalidPath);
+        assert!(w.launcher.program_hint("grok").contains("STARS_BIN_"));
+        assert_eq!(w.launcher.status("codex"), ProgramStatus::Missing);
+        for id in ["agy", "qoder", "codex"] {
+            let index = AGENTS.iter().position(|p| p.id == id).unwrap();
+            assert!(matches!(
+                w.quick_action(index),
+                Some(Act::Modal(Dialog::Programs))
+            ));
+        }
+    });
+    let location = cx.debug_bounds("program-location-kimi").unwrap();
+    let file = cx.debug_bounds("program-file-kimi").unwrap();
+    assert!(file.size.width > px(40.) && file.right() <= location.right());
+    act(&view, cx, Act::Reset("agy"));
+    assert!(
+        commands
+            .try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Configure("agy", None)))
+    );
+    let refreshed = Update::Detected(
+        vec!["agy"],
+        Default::default(),
+        Discovery {
+            resolved: [("agy", PathBuf::from("/bin/agy"))].into(),
+            desktop_only: vec!["kimi"],
+            invalid_env: vec![],
+        },
+    );
+    cx.update(|window, app| view.update(app, |w, cx| w.update(refreshed, window, cx)));
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.launcher.status("agy"), ProgramStatus::Ready);
+        assert_eq!(w.launcher.program_hint("agy").as_ref(), "/bin/agy");
+        assert!(w.launcher.launchers.is_empty());
+        assert_eq!(w.launcher.status("kimi"), ProgramStatus::DesktopOnly);
+        assert!(!w.launcher.discovery.resolved.contains_key("kimi"));
+    });
+}
+
 #[gpui::test]
 fn chat_and_review_are_bound_to_the_original_session(cx: &mut TestAppContext) {
     let (view, cx, recv) = fixture(cx);

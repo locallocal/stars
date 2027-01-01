@@ -106,6 +106,8 @@ impl Workspace {
         if matches!(d, Dialog::Quick) {
             self.dialog.quick_hovered = false;
             self.reset_quick_search();
+        }
+        if matches!(d, Dialog::Quick | Dialog::Programs) {
             self.send(Cmd::Detect);
         }
         self.dialog.active = Some(d);

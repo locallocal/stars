@@ -87,16 +87,20 @@ Stars 通过独立 PTY 启动用户安装的可执行程序。登录、模型请
 | 预设 | 默认程序 | 预设 | 默认程序 |
 | --- | --- | --- | --- |
 | Antigravity | `agy` | Codex | `codex` |
-| Claude Code | `claude` | Kimi Code | `kimi` |
+| Claude Code | `claude` | Kimi Code | `kimi` 或 `kimi-code` |
 | Grok | `grok` | MiniMax Code | `mcode` |
 | ZCode | `zcode` | Qoder | `qoder` 或 `qodercli` |
 | TRAE CLI | `traecli` | Pi | `pi` |
 
 桌面端和移动端共用一套内置图标，详见 [Agent 图标与官方来源](agent-icons.md)。
 
-从 Finder 启动时，如果出现「未检测到」，在新建会话页点「配置」→「选择程序」，选择可信的可执行文件。配置时只记录路径，再次点选 Agent 才会运行。点「重置」恢复自动检测。脚本型 CLI 还需要其解释器在启动环境中可用。
+打开 **设置 → Agent 与 CLI** 可查看本机检测结果和实际程序路径。安装或更新 CLI 后点「重新检测」。检测只检查文件和执行权限，不会启动 Agent 或验证登录状态。
 
-程序查找顺序为保存的路径、`STARS_BIN_<大写程序名>` 环境变量、启动时的 PATH 和常用安装目录。环境变量应使用绝对路径。例如 `STARS_BIN_CODEX=/opt/homebrew/bin/codex`。Shell 使用系统默认程序。
+- **仅桌面版** 表示发现了桌面应用，当前环境中还找不到可用的 CLI。以 Kimi Code 为例，可按[官方说明](https://www.kimi.com/code/docs/kimi-code-cli/guides/getting-started.html)安装 CLI。脚本型程序还需要对应的解释器。
+- **未检测到** 时，可展开 Agent，点「选择程序」指定可信的可执行文件。点「重置路径」可清除手动选择。
+- **路径无效** 时，请重新选择程序、重置路径或修正对应的环境变量。指定路径失效时，Stars 会停止查找，避免启动其他版本。
+
+Stars 依次检查手动指定的路径、`STARS_BIN_<ID>` 环境变量、启动时的 `PATH` 和常用安装目录。环境变量使用绝对路径，Kimi Code 的两个命令共用 `STARS_BIN_KIMI`。自动查找覆盖常见的 Node 版本管理器、uv 和各 Agent 的独立安装目录。即使从 Finder 启动，也会查找 Gemini 应用包内的 `agy`。SSH 和 Docker 会在目标环境的 `PATH` 中查找命令及别名。Shell 使用系统默认程序。
 
 ### 账号与预算
 

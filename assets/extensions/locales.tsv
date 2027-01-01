@@ -48,6 +48,10 @@
 选择程序	Choisir un programme	Choose program	プログラムを選択	프로그램 선택	Programm wählen
 选择可执行程序	Choisir un exécutable	Choose executable	実行ファイルを選択	실행 파일 선택	Programmdatei wählen
 未检测到	Non détecté	Not found	未検出	없음	Nicht gefunden
+STARS_BIN_* 环境变量指定的路径无效。请检查变量或手动选择程序。	Le chemin défini dans STARS_BIN_* est invalide. Vérifiez la variable ou choisissez un programme.	The path set by STARS_BIN_* is invalid. Check the environment variable or choose a program.	環境変数 STARS_BIN_* のパスが無効です。変数を確認するか、プログラムを選択してください。	STARS_BIN_* 환경 변수의 경로가 잘못되었습니다. 변수를 확인하거나 프로그램을 선택하세요.	Der Pfad aus STARS_BIN_* ist ungültig. Prüfe die Umgebungsvariable oder wähle ein Programm aus.
+路径无效	Chemin invalide	Invalid path	無効なパス	잘못된 경로	Ungültiger Pfad
+仅桌面版	Appli seule	Desktop only	デスクトップ版のみ	데스크톱 전용	Nur Desktop-App
+已检测到桌面应用。请单独安装 CLI 后重新检测，或选择已安装的 CLI 程序。	Application de bureau détectée. Installez la CLI séparément et relancez la détection, ou sélectionnez une CLI déjà installée.	Desktop app detected. Install the CLI separately and scan again, or select an installed CLI.	デスクトップアプリを検出しました。CLI を別途インストールして再検出するか、インストール済みの CLI を選択してください。	데스크톱 앱을 감지했습니다. CLI를 별도로 설치한 후 다시 검색하거나 설치된 CLI를 선택하세요.	Desktop-App erkannt. Installiere die CLI separat und suche erneut, oder wähle eine bereits installierte CLI aus.
 已检测到	Détecté	Detected	検出済み	감지됨	Erkannt
 重置	Réinitialiser	Reset	リセット	초기화	Zurücksetzen
 关闭当前会话	Fermer la session active	Close current session	現在のセッションを閉じる	현재 세션 닫기	Aktuelle Sitzung schließen

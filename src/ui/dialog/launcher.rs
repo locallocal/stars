@@ -209,6 +209,7 @@ impl Workspace {
             .absolute()
             .when(enabled, |el| {
                 el.cursor_pointer()
+                    .tooltip(hint(self.launcher.program_hint(AGENTS[i].id), None))
                     .on_mouse_move(cx.listener(move |w, _, _, cx| w.quick_select(i, cx)))
                     .on_click(cx.listener(move |w, _, win, cx| {
                         w.quick_select(i, cx);

@@ -59,12 +59,13 @@ impl Workspace {
             }
 
             Update::Library(roots, sessions) => self.sync_library(roots, sessions, cx),
-            Update::Detected(list, paths) => {
+            Update::Detected(list, paths, discovery) => {
                 let refresh_default = matches!(self.dialog.active, Some(Dialog::Quick))
                     && !self.dialog.quick_search
                     && self.dialog.index == self.quick_default();
                 self.launcher.available = list;
                 self.launcher.launchers = paths;
+                self.launcher.discovery = discovery;
                 if refresh_default {
                     self.dialog.index = self.quick_default();
                 }

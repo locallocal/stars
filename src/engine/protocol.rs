@@ -81,7 +81,11 @@ pub(crate) enum Update {
     Race(race::Event),
     Issues(issues::Event),
     Library(Vec<PathBuf>, Vec<Session>),
-    Detected(Vec<&'static str>, HashMap<String, PathBuf>),
+    Detected(
+        Vec<&'static str>,
+        HashMap<String, PathBuf>,
+        crate::agents::Discovery,
+    ),
     Project(Arc<Snapshot>, bool),
     Preview(PathBuf, String, bool, String),
     Started(Session),

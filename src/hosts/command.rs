@@ -1,7 +1,7 @@
 //! Arguments cross the local PTY as argv. OpenSSH serializes the remote
 //! command through a login shell, so its grammar is fixed and data constrained.
 use super::*;
-use crate::agents::{executable, is_program};
+use crate::agents::{AGENTS, executable, is_program};
 use portable_pty::CommandBuilder;
 use sha2::{Digest, Sha256};
 use std::{env, io::Read, process::Command};
@@ -181,6 +181,39 @@ pub fn fingerprint(cfg: &Config) -> Result<String> {
     Ok(format!("{:x}", sha.finalize()))
 }
 
+// Resolve aliases on the target's PATH. Once an executable is found its exit
+// status belongs to the session, even if it fails. If nothing matches, let the
+// shell report the missing primary command as usual.
+const SELECT_AGENT: &str = concat!(
+    r#"for bin in "$@"; do "#,
+    r#"resolved=$(command -v "$bin" 2>/dev/null) && "#,
+    r#"[ -f "$resolved" ] && [ -x "$resolved" ] && exec "$resolved"; "#,
+    r#"done; exec "$1""#,
+);
+
+fn target_commands(agent: &str) -> Result<&'static [&'static str]> {
+    if agent == "shell" {
+        return Ok(&["/bin/sh"]);
+    }
+    let names = AGENTS
+        .iter()
+        .find(|p| p.id == agent)
+        .context("未知的终端程序")?
+        .commands();
+    // OpenSSH serializes argv via the remote login shell. Keep all command
+    // names literal and exclude paths, flags and expansion characters.
+    ensure!(
+        !names.is_empty()
+            && names.iter().all(|name| !name.is_empty()
+                && !name.starts_with('-')
+                && name
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))),
+        "未知的终端程序"
+    );
+    Ok(names)
+}
+
 fn remote_command(cfg: &Config, agent: &str) -> Result<String> {
     validate_ssh(cfg)?;
     ensure!(is_program(agent), "未知的终端程序");
@@ -194,10 +227,18 @@ fn remote_command(cfg: &Config, agent: &str) -> Result<String> {
             )
         });
     }
+    let names = target_commands(agent)?;
+    if names.len() > 1 {
+        return Ok(format!(
+            "cd '{}' && exec /bin/sh -c '{SELECT_AGENT}' stars {}",
+            cfg.directory,
+            names.join(" ")
+        ));
+    }
     let exe = if agent == "shell" {
         r#""$SHELL" -l"#
     } else {
-        agent
+        names[0]
     };
     Ok(format!("cd '{}' && exec {exe}", cfg.directory))
 }
@@ -342,9 +383,9 @@ fn docker_args(cfg: &Config, agent: &str, tmp: &Path) -> Result<Vec<String>> {
     let mount = format!("type=bind,src={root},dst=/source,readonly,bind-recursive=disabled");
     let cidfile = tmp.join("container-id");
     let network = if cfg.network { "bridge" } else { "none" };
-    let entry = if agent == "shell" { "/bin/sh" } else { agent };
-    // Only literals are parsed by the in-container shell. The chosen Agent is
-    // one positional argument, and private writes disappear with tmpfs.
+    let names = target_commands(agent)?;
+    // Keep agent names in separate argv slots. No name or path is part of
+    // the in-container shell script, and private writes disappear with tmpfs.
     let bootstrap =
         r#"mkdir -p "$HOME" && cp -R /source/. /workspace/ && cd /workspace && exec "$@""#;
     #[cfg(unix)]
@@ -396,9 +437,13 @@ fn docker_args(cfg: &Config, agent: &str, tmp: &Path) -> Result<Vec<String>> {
         "-ec",
         bootstrap,
         "stars",
-        entry,
     ];
-    Ok(args.into_iter().map(str::to_owned).collect())
+    let mut args: Vec<_> = args.into_iter().map(str::to_owned).collect();
+    if names.len() > 1 {
+        args.extend(["/bin/sh", "-c", SELECT_AGENT, "stars"].map(str::to_owned));
+    }
+    args.extend(names.iter().copied().map(str::to_owned));
+    Ok(args)
 }
 
 pub(super) fn process(tool: &str) -> Result<Command> {
@@ -505,6 +550,17 @@ mod tests {
             ..Default::default()
         })
     }
+
+    fn docker(root: &Path) -> Result<Config> {
+        Config::prepare(Draft {
+            kind: Kind::Docker,
+            name: "docker".into(),
+            root: root.into(),
+            target: "local/tools:v1".into(),
+            ..Default::default()
+        })
+    }
+
     #[test]
     fn ssh_and_starsd_have_distinct_safe_launchers() -> Result<()> {
         let dir = tempfile::tempdir()?;
@@ -535,16 +591,87 @@ mod tests {
         assert_eq!(remote_command(&cfg, "shell")?, "exec stars attach 21");
         Ok(())
     }
+
+    #[test]
+    fn aliases_are_target_programs_not_protocol_ids_or_shell_input() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut cfg = ssh(dir.path())?;
+        let docker = docker(dir.path())?;
+        for preset in AGENTS {
+            target_commands(preset.id)?;
+        }
+        for invalid in ["kimi-code", "qodercli", "kimi;id", "qoder $(id)", "/bin/sh"] {
+            assert!(remote_command(&cfg, invalid).is_err());
+            assert!(docker_args(&docker, invalid, dir.path()).is_err());
+        }
+        cfg.kind = Kind::Starsd;
+        cfg.session = "work-a".into();
+        assert_eq!(
+            remote_command(&cfg, "kimi")?,
+            "exec stars attach --new kimi --cwd '/home/project space' --name 'work-a'"
+        );
+        cfg.kind = Kind::Ssh;
+        cfg.directory = "/tmp/a' || id".into();
+        assert!(remote_command(&cfg, "kimi").is_err());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ssh_and_container_select_the_first_installed_command_without_retrying() -> Result<()> {
+        use std::{fs, os::unix::fs::PermissionsExt};
+
+        let dir = tempfile::tempdir()?;
+        let mut cfg = ssh(dir.path())?;
+        cfg.directory = "/".into();
+        let docker = docker(dir.path())?;
+        let bin = dir.path().join("test bin");
+        fs::create_dir(&bin)?;
+        for (id, alias) in [("kimi", "kimi-code"), ("qoder", "qodercli")] {
+            let ssh = ["-c".to_owned(), remote_command(&cfg, id)?];
+            let args = docker_args(&docker, id, dir.path())?;
+            // Exercise the SSH command and the argv after the container's
+            // copy step locally, without SSH, Docker or any installed CLI.
+            let start = args.iter().position(|a| a == "stars").unwrap() + 1;
+            assert_eq!(
+                &args[start..],
+                ["/bin/sh", "-c", SELECT_AGENT, "stars", id, alias]
+            );
+            let check = |name: &str, code| -> Result<()> {
+                for argv in [&ssh[..], &args[start + 1..]] {
+                    let result = Command::new("/bin/sh")
+                        .env_clear()
+                        .env("PATH", &bin)
+                        .args(argv)
+                        .output()?;
+                    assert_eq!(result.status.code(), Some(code), "{result:?}");
+                    assert_eq!(result.stdout, name.as_bytes());
+                }
+                Ok(())
+            };
+            check("", 127)?;
+            // A non-executable file with the primary name is not a CLI.
+            fs::write(bin.join(id), "")?;
+            fs::set_permissions(bin.join(id), fs::Permissions::from_mode(0o600))?;
+            for (name, status) in [(alias, 0), (id, 42)] {
+                let path = bin.join(name);
+                fs::write(
+                    &path,
+                    format!(
+                        "#!/bin/sh\n[ \"$#\" = 0 ] || exit 99\nprintf '%s' '{name}'\nexit {status}\n"
+                    ),
+                )?;
+                fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+                check(name, status)?;
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn docker_is_disposable_read_only_and_offline_by_default() -> Result<()> {
         let dir = tempfile::tempdir()?;
-        let mut cfg = Config::prepare(Draft {
-            kind: Kind::Docker,
-            name: "docker".into(),
-            root: dir.path().into(),
-            target: "local/tools:v1".into(),
-            ..Default::default()
-        })?;
+        let mut cfg = docker(dir.path())?;
         for bad in [
             "--privileged",
             "../../here",
