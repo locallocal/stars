@@ -211,6 +211,13 @@ impl Workspace {
             return;
         }
         if select {
+            // An earlier selection must not consume a pending session for another project.
+            if let Some(spaces::ProjectPage::NewSession(root)) = &self.workspace.pending
+                && *root != project.root
+                && self.roots.contains(root)
+            {
+                return;
+            }
             self.launcher.loading_project = false;
             self.busy = false;
             if changed {

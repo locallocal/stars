@@ -172,30 +172,86 @@ fn project_disclosure_collapses_only_its_own_actions_and_sessions(cx: &mut TestA
 }
 
 #[gpui::test]
-fn project_removal_and_navigation_are_separate_from_the_disclosure(cx: &mut TestAppContext) {
+fn project_options_appear_on_hover_and_remove_only_through_confirmation(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     resize(cx, 1440.);
-    let row = bounds(cx, "sidebar-project-0");
+    view.update(cx, |w, cx| {
+        w.roots.push("/other".into());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    // The invisible trigger reserves space. Only its visible child is painted.
+    assert!(cx.debug_bounds("project-dots-0").is_none());
+    assert!(cx.debug_bounds("project-dots-1").is_none());
+    let row = bounds(cx, "sidebar-project-1");
     cx.simulate_mouse_move(row.center(), None, Modifiers::none());
     cx.run_until_parked();
-    let remove = bounds(cx, "remove-project-0");
-    assert!(remove.is_contained_within(&row));
-    assert_eq!(remove.right(), row.right());
-    cx.simulate_mouse_move(remove.center(), None, Modifiers::none());
-    click(cx, "remove-project-0");
+    let menu = bounds(cx, "project-options-1");
+    assert!(bounds(cx, "project-dots-1").is_contained_within(&menu));
+    assert!(cx.debug_bounds("project-dots-0").is_none());
+    assert!(menu.is_contained_within(&row));
+    assert_eq!(menu.right(), row.right());
+    assert!(cx.debug_bounds("remove-project-1").is_none());
+    cx.simulate_mouse_move(menu.center(), None, Modifiers::none());
+    click(cx, "project-options-1");
+    assert!(view.read_with(cx, |w, _| w.dropdown.is_some() && w.dialog.active.is_none()));
+    cx.simulate_keystrokes("end enter");
     assert!(view.read_with(cx, |w, _| matches!(
-        &w.dialog.active, Some(Dialog::Remove(path)) if path == &w.roots[0]
+        &w.dialog.active, Some(Dialog::Remove(path)) if path == &w.roots[1]
     )));
     assert!(
         !rx.try_iter()
             .any(|cmd| matches!(cmd, Cmd::Inspect(_) | Cmd::Forget(_)))
     );
     act(&view, cx, Act::Dismiss);
+    let current = bounds(cx, "sidebar-project-0");
+    cx.simulate_mouse_move(current.center(), None, Modifiers::none());
+    cx.run_until_parked();
+    assert!(bounds(cx, "project-dots-0").is_contained_within(&current));
     click(cx, "sidebar-project-0");
     assert!(
         rx.try_iter()
             .any(|cmd| matches!(cmd, Cmd::Inspect(path) if path == std::path::Path::new("/test")))
     );
+}
+
+#[gpui::test]
+fn inactive_project_menu_opens_a_temporary_session_in_that_project(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    resize(cx, 1440.);
+    let other = std::path::PathBuf::from("/other");
+    view.update(cx, |w, cx| {
+        w.roots.push(other.clone());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let menu = bounds(cx, "project-options-1");
+    cx.simulate_mouse_move(menu.center(), None, Modifiers::none());
+    cx.run_until_parked();
+    click(cx, "project-options-1");
+    click(cx, "space-pick-1");
+    assert!(
+        rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Inspect(root) if root == other))
+    );
+    assert_eq!(view.read_with(cx, |w, _| w.library.current), Some(7));
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            // An earlier inspection can finish after the menu action.
+            let previous = w.project.clone().unwrap();
+            w.update(Update::Project(previous, true), window, cx);
+            assert!(w.busy && w.launcher.loading_project);
+            assert_eq!(w.library.current, Some(7));
+            let snapshot = crate::projects::Snapshot {
+                root: other.clone(),
+                ..Default::default()
+            };
+            w.update(Update::Project(Arc::new(snapshot), true), window, cx);
+            assert!(!w.busy && !w.launcher.loading_project);
+            assert!(w.on_workspace() && w.library.current.is_none());
+            assert_eq!(w.root(), Some(other));
+        })
+    });
 }
 
 #[gpui::test]

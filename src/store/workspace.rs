@@ -250,9 +250,12 @@ impl Store {
     }
 
     pub fn visit(&self, root: &Path) -> Result<()> {
+        // Assign the sidebar position only on first registration. Selecting
+        // a project or starting a session must not move an existing row.
         self.0.execute(
-            "INSERT INTO project(root,workspace,seen) VALUES(?1,(SELECT id FROM active_workspace),1+(SELECT coalesce(max(seen),0) FROM project))
-            ON CONFLICT(root) DO UPDATE SET seen=excluded.seen",
+            "INSERT INTO project(root,workspace,seen)
+             SELECT ?1,id,1+(SELECT coalesce(max(seen),0) FROM project)
+             FROM active_workspace WHERE NOT EXISTS(SELECT 1 FROM project WHERE root=?1)",
             [root.to_string_lossy()],
         )?;
         Ok(())
@@ -295,6 +298,33 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn selecting_and_revisiting_projects_preserves_sidebar_order() -> Result<()> {
+        let db = Store::memory()?;
+        let [a, b, c, d] = ["/a", "/b", "/c", "/d"].map(Path::new);
+        db.select_project(a)?;
+        db.visit(b)?;
+        db.add_project(1, c, "C")?;
+        assert_eq!(db.roots()?, [c, b, a]);
+
+        db.select_project(a)?;
+        db.visit(b)?;
+        assert_eq!(db.selected_project()?.as_deref(), Some(a));
+        assert_eq!(db.roots()?, [c, b, a]);
+
+        db.change_workspace(Action::Pin(a.into(), true))?;
+        db.change_workspace(Action::Pin(b.into(), true))?;
+        db.add_project(1, d, "D")?;
+        assert_eq!(db.roots()?, [b, a, d, c]);
+        db.select_project(c)?;
+        db.select_project(a)?;
+        assert_eq!(db.roots()?, [b, a, d, c]);
+        db.change_workspace(Action::Pin(b.into(), false))?;
+        assert_eq!(db.roots()?, [a, d, c, b]);
+        Ok(())
+    }
+
     #[test]
     fn late_add_keeps_its_workspace_without_changing_the_active_project() -> Result<()> {
         let db = Store::memory()?;

@@ -144,6 +144,9 @@ impl AssetSource for Assets {
             "check" => "M4 12L10 18L20 6",
             "search" => "M10 3A7 7 0 1 1 9.99 3M15 15L21 21",
             "sidebar" => "M3 4H21V20H3ZM9 4V20",
+            "ellipsis" => {
+                "M5 12A.6 .6 0 1 1 4.99 12M12 12A.6 .6 0 1 1 11.99 12M19 12A.6 .6 0 1 1 18.99 12"
+            }
             "drawer" => "M3 4H21V20H3ZM15 4V20",
             "terminal" => "M4 5L11 12L4 19M13 19H21",
             "diff" => "M3 7H13M8 2V12M11 17H21",
@@ -196,6 +199,7 @@ mod tests {
             "network",
             "memory",
             "disk",
+            "ellipsis",
             "sparkle",
             "logo-primary",
             "logo-companion",

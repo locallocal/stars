@@ -176,7 +176,7 @@ impl Workspace {
                     && self.dialog.active.is_none()
                     && !self.obs.visible
             }
-            Kind::Space(spaces::Picker::Workspaces | spaces::Picker::Project) => {
+            Kind::Space(spaces::Picker::Workspaces | spaces::Picker::Project(_)) => {
                 self.dialog.active.is_none() || self.project_composing()
             }
             Kind::Space(_) => matches!(
