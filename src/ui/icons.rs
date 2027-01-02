@@ -92,7 +92,7 @@ impl AssetSource for Assets {
             }
             "reset" => "M3 5V11H9M3 11A9 9 0 1 1 5 18",
             "minus" => "M5 12H19",
-            "runs" => {
+            "workflow" => {
                 "M6 5A2 2 0 1 1 2 5A2 2 0 1 1 6 5 M14 12A2 2 0 1 1 10 12A2 2 0 1 1 14 12 M22 5A2 2 0 1 1 18 5A2 2 0 1 1 22 5 M14 20A2 2 0 1 1 10 20A2 2 0 1 1 14 20 M6 6L10 11M18 6L14 11M12 14V18"
             }
             "hosts" => "M3 3H21V10H3Z M3 14H21V21H3Z M6 6.5H8M6 17.5H8",
@@ -106,9 +106,9 @@ impl AssetSource for Assets {
             }
             "phone" => "M7 2H17Q19 2 19 4V20Q19 22 17 22H7Q5 22 5 20V4Q5 2 7 2Z M10 18H14",
             "extensions" => "M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 17H21M17.5 14V21",
-            "race" => "M5 22V3 M5 4C10 0 14 8 20 4V15C15 19 10 11 5 15Z",
+            "flag" => "M5 22V3 M5 4C10 0 14 8 20 4V15C15 19 10 11 5 15Z",
             "bots" => "M4 8H20V20H4ZM12 8V4M10 4H14M1 12V16M23 12V16M9 12V15M15 12V15",
-            "issues" => "M3 3H21V21H3Z M7 9L9 11L12 7M15 9H18 M7 16H17",
+            "checklist" => "M3 3H21V21H3Z M7 9L9 11L12 7M15 9H18 M7 16H17",
             "stack" => "M3 4H21V20H3ZM3 12H21",
             "max" => "M3 9V4H8 M16 4H21V9 M21 15V20H16 M8 20H3V15",
             "profile" => "M16 8A4 4 0 1 1 8 8A4 4 0 1 1 16 8M4 21V19C4 12 20 12 20 19V21",
@@ -150,7 +150,6 @@ impl AssetSource for Assets {
             "reload" => "M21 10A9 9 0 1 0 19 18M21 4V10H15",
             "clock" => "M12 3A9 9 0 1 1 11.99 3M12 7V12L16 14",
             "activity" => "M2 12H7L10 4L14 20L17 12H22",
-            "switch-sessions" => "M3 7H21L17 3M21 17H3L7 21",
             "memory" => {
                 "M2 5H22V17H2ZM5 9H8V13H5ZM11 9H14V13H11ZM17 9H19V13H17ZM5 17V20M9 17V20M13 17V20M17 17V20"
             }

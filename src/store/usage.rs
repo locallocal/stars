@@ -144,7 +144,7 @@ impl Store {
         Ok(limits)
     }
     pub fn buckets(&self) -> Result<Vec<Bucket>> {
-        let mut stmt=self.0.prepare("SELECT run,date(stamp,'unixepoch','localtime') AS day,profile,coalesce(p.parent,p.root),agent,model,started,last_seen,exit,response,sum(i),sum(o),sum(r),sum(w),sum(usd),l.bot
+        let mut stmt=self.0.prepare("SELECT run,date(stamp,'unixepoch','localtime') AS day,profile,p.root,agent,model,started,last_seen,exit,response,sum(i),sum(o),sum(r),sum(w),sum(usd),l.bot
         FROM usage_minute u JOIN launches l ON l.id=u.run JOIN current_project p ON p.root=l.root GROUP BY run,day,model ORDER BY day,run")?;
         Ok(stmt
             .query_map([], |r| {

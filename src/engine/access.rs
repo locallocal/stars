@@ -65,7 +65,7 @@ impl Core {
                 let (&id, l) = self
                     .live
                     .iter()
-                    .find(|(_, l)| l.owner == Some(Owner::Bot(job)))
+                    .find(|(_, l)| l.owner == Some(Owner(job)))
                     .context("该任务已结束")?;
                 ensure!(l.worker.approval(), "请在原生终端完成安全确认");
                 let decision = if yes {
@@ -85,13 +85,8 @@ impl Core {
         ensure!(live.approval().is_none(), "请在原生终端核对安全提示");
         if !decision {
             ensure!(
-                !live.worker.approval()
-                    && !(live.worker.waiting() && matches!(live.owner, Some(Owner::Bot(_)))),
+                !live.worker.approval() && !(live.worker.waiting() && live.owner.is_some()),
                 "请使用待办请求卡片回复"
-            );
-            ensure!(
-                !matches!(live.owner, Some(Owner::Run(_))),
-                "请在对应的审批卡片中回复"
             );
         }
         let owner = live.owner;

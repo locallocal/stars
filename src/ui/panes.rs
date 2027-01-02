@@ -202,12 +202,8 @@ impl Workspace {
             return;
         }
         let mut ids = vec![];
-        if !self.obs.visible {
-            match self.deck {
-                Some(Deck::Runs) => ids.extend(self.runs.visible()),
-                None if !self.panes.zoom => self.panes.root.ids(&mut ids),
-                _ => (),
-            }
+        if !self.obs.visible && self.deck.is_none() && !self.panes.zoom {
+            self.panes.root.ids(&mut ids);
         }
         ids.extend(self.panes.windows.keys().copied());
         ids.sort_unstable();

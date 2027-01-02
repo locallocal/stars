@@ -1,7 +1,6 @@
 //! In-app notifications. Never retain conversation text, command lines or diffs.
 //! The first automation snapshot is a baseline, not a stream of new events.
 use super::*;
-use crate::runs::{Mode, Stage};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
@@ -34,7 +33,6 @@ enum Kind {
 enum Target {
     Session(i64, &'static str),
     Bot(i64),
-    Run(i64, Option<String>),
     Preview,
 }
 
@@ -57,7 +55,6 @@ impl Notice {
         match &self.target {
             Target::Session(id, agent) => format!("{agent}  ·  #{id}"),
             Target::Bot(id) => tr!("助手任务 #{0}", id),
-            Target::Run(id, _) => tr!("编排 #{0}", id),
             Target::Preview => "此通知仅在当前窗口显示".ui_text().to_string(),
         }
     }
@@ -76,7 +73,6 @@ pub(in crate::ui) struct State {
     turns: HashMap<i64, Turn>,
     native_approvals: HashSet<i64>,
     bots: Option<HashSet<Notice>>,
-    runs: Option<HashSet<Notice>>,
     banners: Vec<(u64, Notice)>,
     next_id: u64,
     last_sound: Option<Instant>,
@@ -115,31 +111,9 @@ fn bot_notices(data: &crate::bots::Data) -> HashSet<Notice> {
         .collect()
 }
 
-fn run_notices(runs: &[crate::runs::Run]) -> HashSet<Notice> {
-    let mut notices = HashSet::new();
-    for run in runs {
-        if run.mode == Mode::Completed {
-            notices.insert(Notice {
-                kind: Kind::Done,
-                target: Target::Run(run.id, None),
-            });
-        } else if !run.terminal() {
-            for task in &run.tasks {
-                if matches!(task.stage, Stage::Gate | Stage::Question) {
-                    notices.insert(Notice {
-                        kind: Kind::Waiting,
-                        target: Target::Run(run.id, Some(task.spec.id.clone())),
-                    });
-                }
-            }
-        }
-    }
-    notices
-}
-
 impl State {
-    fn snapshot(&mut self, incoming: HashSet<Notice>, bots: bool) -> Vec<Notice> {
-        let prior = if bots { &mut self.bots } else { &mut self.runs };
+    fn snapshot(&mut self, incoming: HashSet<Notice>) -> Vec<Notice> {
+        let prior = &mut self.bots;
         let new = prior.as_ref().map_or_else(Vec::new, |old| {
             self.banners
                 .retain(|(_, n)| !old.contains(n) || incoming.contains(n));
@@ -160,29 +134,24 @@ impl State {
         let kind = match turn {
             Turn::Active | Turn::Failed => return None,
             Turn::Waiting => Kind::Waiting,
-            // An idle worker stops animating. Only its scheduler announces completion.
-            Turn::Done if session.link.kind == "run" => return None,
             Turn::Done => Kind::Done,
         };
         Some(Notice { kind, target })
     }
 
     fn session_event(&mut self, session: &Session, event: &Update) -> Option<Notice> {
-        // Bot snapshots cover both native and worker events. For Runs, the
-        // scheduler owns gates and completion, not native CLI permissions.
         if session.pid.is_none() || session.agent == SHELL.id || session.link.kind == "bot" {
             return None;
         }
-        let worker = session.link.kind == "run";
         let id = session.id;
         let turn = match event {
             Update::Hook(_, m) => match (m.role.as_str(), m.title.as_str()) {
                 ("approval", _)
-                | ("system", "approval" | "waiting_user" | "decision" | "permission") => {
-                    Turn::Waiting
-                }
-                ("system", "question") if !worker => Turn::Waiting,
-                ("system", "worker_done") if !worker => Turn::Done,
+                | (
+                    "system",
+                    "approval" | "waiting_user" | "decision" | "permission" | "question",
+                ) => Turn::Waiting,
+                ("system", "worker_done") => Turn::Done,
                 ("system", "approval_resolved") => Turn::Active,
                 _ => return None,
             },
@@ -214,11 +183,8 @@ impl State {
 
     fn observe(&mut self, event: &Update, library: &sessions::State) -> Vec<Notice> {
         match event {
-            Update::Runs(crate::runs::Event::Snapshot(runs)) => {
-                return self.snapshot(run_notices(runs), false);
-            }
             Update::Bots(crate::bots::Event::Snapshot(data)) => {
-                return self.snapshot(bot_notices(data), true);
+                return self.snapshot(bot_notices(data));
             }
             Update::Started(s) => {
                 self.turns.remove(&s.id);
@@ -401,13 +367,6 @@ impl Workspace {
                     self.history(id);
                 }
             }
-            Target::Run(id, task) => {
-                self.deck = Some(Deck::Runs);
-                self.runs_action(runs::Action::Select(id), cx);
-                if let Some(task) = task {
-                    self.runs_action(runs::Action::Focus(task), cx);
-                }
-            }
             Target::Bot(_) => self.bots_action(
                 if notice.kind == Kind::Waiting {
                     bots::Action::Inbox
@@ -533,28 +492,19 @@ impl Workspace {
             .gap(px(12.))
             .child(section("应用内通知"))
             .child(
-                setting_row(
-                    "任务完成",
-                    "Agent 完成本轮操作、助手完成任务或任务编排结束时提醒。",
-                )
-                .child(self.pref_switch(
-                    "notify-completion",
-                    prefs.completion,
-                    act(Action::Completion),
-                    cx,
-                )),
+                setting_row("任务完成", "Agent 完成本轮操作或助手完成任务时提醒。").child(
+                    self.pref_switch(
+                        "notify-completion",
+                        prefs.completion,
+                        act(Action::Completion),
+                        cx,
+                    ),
+                ),
             )
             .child(
-                setting_row(
-                    "审批与回复",
-                    "Agent 请求确认、助手等待答复或编排任务需要人工审批时提醒。",
-                )
-                .child(self.pref_switch(
-                    "notify-approval",
-                    prefs.approval,
-                    act(Action::Approval),
-                    cx,
-                )),
+                setting_row("审批与回复", "Agent 请求确认或助手等待答复时提醒。").child(
+                    self.pref_switch("notify-approval", prefs.approval, act(Action::Approval), cx),
+                ),
             )
             .child(section("提示音").mt(px(14.)))
             .child(
@@ -592,7 +542,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
-    use super::{Action, Kind, Mode, Notice, Stage, State, Target, act};
+    use super::{Action, Kind, Notice, State, Target, act};
     use crate::ui::{
         Act, Cmd, Message, Update, sessions,
         settings::{self, Page},
@@ -656,47 +606,6 @@ mod tests {
             [Notice {
                 kind: Kind::Done,
                 target: Target::Bot(13)
-            }]
-        );
-    }
-
-    #[test]
-    fn automation_snapshot_only_reports_new_gates_and_completion() {
-        use crate::runs::{Dispatch, Event, Run};
-        let mut state = State::default();
-        let library = sessions::State::default();
-        let mut run = Run::new(
-            42,
-            Dispatch {
-                root: "/test".into(),
-                goal: "checkout".into(),
-                profile: 0,
-                agent: "codex".into(),
-                parallel: 1,
-                plan: Some(r#"[{"id":"tax","prompt":"验证运费"}]"#.into()),
-            },
-            "head".into(),
-        )
-        .unwrap();
-        let snapshot = |r: &Run| Update::Runs(Event::Snapshot(vec![r.clone()]));
-        run.tasks[0].stage = Stage::Gate;
-        assert!(state.observe(&snapshot(&run), &library).is_empty());
-        run.tasks[0].stage = Stage::Running;
-        assert!(state.observe(&snapshot(&run), &library).is_empty());
-        run.tasks[0].stage = Stage::Question;
-        let expected = Notice {
-            kind: Kind::Waiting,
-            target: Target::Run(42, Some("tax".into())),
-        };
-        assert_eq!(state.observe(&snapshot(&run), &library), [expected]);
-        assert!(state.observe(&snapshot(&run), &library).is_empty());
-        run.mode = Mode::Completed;
-        let done = state.observe(&snapshot(&run), &library);
-        assert_eq!(
-            done,
-            [Notice {
-                kind: Kind::Done,
-                target: Target::Run(42, None)
             }]
         );
     }

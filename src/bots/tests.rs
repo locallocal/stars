@@ -27,9 +27,7 @@ fn launch(rx: &mpsc::Receiver<Command>) -> Result<(i64, Launch)> {
     let Command::Launch(j) = rx.try_recv()? else {
         bail!("expected launch")
     };
-    let Owner::Bot(key) = j.owner else {
-        bail!("expected bot job")
-    };
+    let Owner(key) = j.owner;
     Ok((key, j))
 }
 fn report(title: &str, text: &str) -> jobs::Event {
@@ -457,9 +455,7 @@ fn actor_routes_cli_to_session_and_publishes_final_snapshot() -> Result<()> {
     let Command::Launch(j) = engine.recv_timeout(Duration::from_secs(3))? else {
         bail!("未派发到引擎")
     };
-    let Owner::Bot(key) = j.owner else {
-        bail!("任务归属不匹配")
-    };
+    let Owner(key) = j.owner;
     assert!(j.prompt.contains("stars preflight"));
     tx.send(Request::Job(key, jobs::Event::Started(51)))?;
     tx.send(Request::Job(key, report("question", "检查范围？")))?;
@@ -473,7 +469,7 @@ fn actor_routes_cli_to_session_and_publishes_final_snapshot() -> Result<()> {
         "仅检查测试",
     ])?;
     assert!(
-        matches!(engine.try_recv()?,Command::Reply(r) if r.session==51 && r.owner==Owner::Bot(key) && r.text=="仅检查测试")
+        matches!(engine.try_recv()?,Command::Reply(r) if r.session==51 && r.owner==Owner(key) && r.text=="仅检查测试")
     );
     tx.send(Request::Job(key, report("worker_done", "检查完毕")))?;
     drop(tx);
@@ -504,7 +500,7 @@ fn rejected_answer_restores_the_question_without_overriding_new_input() -> Resul
     let Command::Reply(reply) = rx.try_recv()? else {
         bail!("缺少答复")
     };
-    assert_eq!(reply.owner, Owner::Bot(id));
+    assert_eq!(reply.owner, Owner(id));
     desk.job_event(id, jobs::Event::ReplyRejected(reply.question.clone()))?;
     assert_eq!(desk.jobs()?[0].detail, "使用哪个版本？");
     desk.reply(id, "v2")?;
@@ -679,15 +675,9 @@ fn skill_links_cannot_expose_another_bot_or_redirect_an_install() -> Result<()> 
 }
 
 #[test]
-fn project_is_unique_worktrees_do_not_create_bots_and_shared_bots_outlive_projects() -> Result<()> {
+fn project_coordinators_are_unique_and_shared_bots_outlive_projects() -> Result<()> {
     let (dir, desk, _rx) = fixture()?;
     let root = dir.path().canonicalize()?;
-    let tree = root.join("branch");
-    std::fs::create_dir(&tree)?;
-    desk.db.execute(
-        "INSERT INTO project(workspace,parent,root,seen) VALUES(1,?1,?2,2)",
-        rusqlite::params![root.to_string_lossy(), tree.to_string_lossy()],
-    )?;
     desk.ensure_projects()?;
     desk.ensure_projects()?;
     let data = desk.snapshot()?;
@@ -696,8 +686,14 @@ fn project_is_unique_worktrees_do_not_create_bots_and_shared_bots_outlive_projec
     assert!(bot.home.starts_with(desk.base.join("1/projects/1")));
     assert!(desk.change(Change::Archive(bot.id)).is_err());
     assert!(desk.add_crew("Ship", vec![bot.id, 1]).is_err());
+    let other = root.join("other");
+    std::fs::create_dir(&other)?;
+    desk.db.execute(
+        "INSERT INTO project(workspace,root,seen) VALUES(1,?1,2)",
+        [other.to_string_lossy()],
+    )?;
     assert!(
-        desk.change(Change::Run(bot.id, "错项目".into(), tree))
+        desk.change(Change::Run(bot.id, "错项目".into(), other))
             .is_err()
     );
     desk.project(1, Some(("claude".into(), 0, None)))?;
@@ -863,76 +859,6 @@ fn tickets_survive_restart_and_respect_cancellation_and_priority() -> Result<()>
 }
 
 #[test]
-fn run_and_race_workers_share_a_bot_ticket_and_keep_their_own_worktrees() -> Result<()> {
-    let (dir, desk, rx) = fixture()?;
-    let root = dir.path().canonicalize()?;
-    let mut trees = Vec::new();
-    for (index, owner) in [Owner::Run(90), Owner::Race(91)].into_iter().enumerate() {
-        let tree = root.join(format!("checkout-{index}"));
-        std::fs::create_dir(&tree)?;
-        desk.db.execute(
-            "INSERT INTO project(root,parent,workspace,seen) VALUES(?1,?2,1,2)",
-            rusqlite::params![tree.to_string_lossy(), root.to_string_lossy()],
-        )?;
-        trees.push(tree.clone());
-        let task = Launch {
-            owner,
-            root: tree,
-            agent: "bot-1".into(),
-            profile: 999,
-            parent: None,
-            prompt: "验证".into(),
-        };
-        let Command::Bots(Request::Delegate(project, bot, task)) = route(&root, task) else {
-            bail!("应交给助手")
-        };
-        desk.delegate(&project, bot, task)?;
-    }
-    let (first, job) = launch(&rx)?;
-    assert_eq!(job.root, trees[0]);
-    assert_eq!(job.profile, 0);
-    assert_eq!(job.agent, "codex");
-    assert_eq!(desk.jobs()?[0].position, 1);
-    assert!(rx.try_recv().is_err());
-    desk.job_event(first, jobs::Event::Started(99))?;
-    assert!(matches!(
-        rx.try_recv()?,
-        Command::Runs(crate::runs::Request::Job(90, jobs::Event::Started(99)))
-    ));
-    desk.job_event(first, report("question", "确认目标"))?;
-    assert!(matches!(
-        rx.try_recv()?,
-        Command::Runs(crate::runs::Request::Job(90, jobs::Event::Message(_)))
-    ));
-    desk.delegate_answer(jobs::Reply {
-        owner: Owner::Run(90),
-        session: 99,
-        text: "继续检查".into(),
-        question: "确认目标".into(),
-    })?;
-    assert!(
-        matches!(rx.try_recv()?,Command::Reply(jobs::Reply{owner:Owner::Bot(id),session:99,..}) if id==first)
-    );
-    assert!(
-        matches!(rx.try_recv()?,Command::Runs(crate::runs::Request::Job(90,jobs::Event::Message(m))) if m.title=="bot_answered")
-    );
-    desk.job_event(first, report("worker_done", "a"))?;
-    assert!(matches!(
-        rx.try_recv()?,
-        Command::Runs(crate::runs::Request::Job(90, jobs::Event::Message(_)))
-    ));
-    let (next, job) = launch(&rx)?;
-    assert_eq!(job.root, trees[1]);
-    desk.job_event(next, jobs::Event::Started(100))?;
-    assert!(matches!(
-        rx.try_recv()?,
-        Command::Race(crate::race::Request::Job(91, jobs::Event::Started(100)))
-    ));
-    assert!(desk.jobs()?.iter().all(|j| j.root == root));
-    Ok(())
-}
-
-#[test]
 fn resumed_session_holds_single_worker_slot_until_exit() -> Result<()> {
     let (dir, desk, rx) = fixture()?;
     let root = dir.path().canonicalize()?;
@@ -970,114 +896,6 @@ fn automation_queues_when_busy_and_keeps_fire_project_after_switch() -> Result<(
     let (_, task) = launch(&rx)?;
     assert!(task.prompt.contains("执行日报"));
     assert_eq!(task.root, root);
-    Ok(())
-}
-
-#[test]
-fn dependent_writers_share_checkout_serially() -> Result<()> {
-    let (dir, desk, rx) = fixture()?;
-    let root = dir.path().canonicalize()?;
-    desk.ensure_projects()?;
-    let bot = desk.snapshot()?.project(&root).context("缺少项目助手")?.id;
-    desk.change(Change::Run(bot, "开发".into(), root.clone()))?;
-    let (id, _) = launch(&rx)?;
-    desk.job_event(id, jobs::Event::Started(91))?;
-    desk.job_event(id,report("worker_done",r#"STARS_PLAN [{"id":"a","bot":1,"write":true,"prompt":"A"},{"id":"b","bot":2,"write":true,"prompt":"B"},{"id":"review","bot":2,"prompt":"Review","after":["a","b"]}]"#))?;
-    let (first, a) = launch(&rx)?;
-    assert_eq!(a.root, root);
-    assert!(rx.try_recv().is_err());
-    desk.job_event(first, report("worker_done", "结果一"))?;
-    let (second, b) = launch(&rx)?;
-    assert_eq!(b.root, root);
-    desk.job_event(second, report("worker_done", "结果二"))?;
-    let (_, review) = launch(&rx)?;
-    assert_eq!(review.root, root);
-    assert!(review.prompt.contains("结果一") && review.prompt.contains("结果二"));
-    Ok(())
-}
-
-#[test]
-fn project_parallel_writers_start_in_pinned_worktrees_and_report_paths() -> Result<()> {
-    use std::{env, process::Command as Child};
-    let Some(dir) = env::var_os("STARS_PLAN_TEST_ROOT") else {
-        let dir = tempfile::tempdir()?;
-        let root = dir.path().canonicalize()?;
-        let output = Child::new(env::current_exe()?)
-            .env("STARS_PLAN_TEST_ROOT", &root)
-            .env("STARS_DATA_DIR", root.join("state"))
-            .args([
-                "--exact",
-                "bots::tests::project_parallel_writers_start_in_pinned_worktrees_and_report_paths",
-                "--nocapture",
-            ])
-            .output()?;
-        assert!(
-            output.status.success(),
-            "{}{}",
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        return Ok(());
-    };
-    let root = PathBuf::from(dir).join("project");
-    std::fs::create_dir(&root)?;
-    crate::projects::run(crate::projects::git(&root).args(["init", "-q"]))?;
-    crate::projects::run(crate::projects::git(&root).args([
-        "-c",
-        "user.name=Test",
-        "-c",
-        "user.email=test@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "--allow-empty",
-        "-qm",
-        "test",
-    ]))?;
-    let store = Store::open()?;
-    store.visit(&root)?;
-    let (tx, rx) = mpsc::sync_channel(12);
-    let (desk, _lock) = Desk::open(tx)?;
-    desk.add("Scout", &root, "codex", 0)?;
-    desk.add("Atlas", &root, "claude", 0)?;
-    let bot = desk.snapshot()?.project(&root).context("缺少项目助手")?.id;
-    desk.change(Change::Run(bot, "开发".into(), root.clone()))?;
-    let (parent, _) = launch(&rx)?;
-    desk.job_event(parent, jobs::Event::Started(91))?;
-    desk.job_event(parent,report("worker_done",r#"STARS_PLAN [{"id":"a","bot":2,"write":true,"prompt":"A"},{"id":"b","bot":3,"write":true,"prompt":"B"}]"#))?;
-    let mut tasks = Vec::new();
-    let head = |path: &std::path::Path| {
-        crate::projects::run(crate::projects::git(path).args(["rev-parse", "HEAD"]))
-    };
-    while tasks.len() < 2 {
-        match rx.recv_timeout(Duration::from_secs(10))? {
-            Command::Bots(Request::Prepared(job, result)) => {
-                let tree = result.map_err(anyhow::Error::msg)?;
-                desk.prepared(job, Ok(tree))?;
-            }
-            Command::Launch(task) => {
-                assert_ne!(task.root, root);
-                assert_eq!(head(&task.root)?, head(&root)?);
-                tasks.push(task);
-            }
-            _ => bail!("未预期命令"),
-        }
-    }
-    assert_ne!(tasks[0].root, tasks[1].root);
-    for task in &tasks {
-        let Owner::Bot(job) = task.owner else {
-            bail!("缺少任务 ID")
-        };
-        desk.job_event(job, report("worker_done", "完成"))?;
-    }
-    let summary = desk
-        .jobs()?
-        .into_iter()
-        .find(|j| j.id == parent)
-        .context("缺少父任务")?;
-    for task in tasks {
-        assert!(summary.detail.contains(&task.root.display().to_string()));
-    }
     Ok(())
 }
 
@@ -1144,82 +962,84 @@ fn delayed_project_setup_follows_id_not_active_workspace_or_reused_path() -> Res
 }
 
 #[test]
-fn run_controls_pause_or_cancel_only_queued_work_and_manual_acceptance_releases_slot() -> Result<()>
-{
-    let (dir, desk, rx) = fixture()?;
-    let root = dir.path().canonicalize()?;
-    desk.run(1, "先运行", &root, "手动")?;
-    let (first, _) = launch(&rx)?;
-    let tree = root.join("tree");
-    std::fs::create_dir(&tree)?;
-    desk.db.execute(
-        "INSERT INTO project(root,parent,workspace,seen) VALUES(?1,?2,1,2)",
-        rusqlite::params![tree.to_string_lossy(), root.to_string_lossy()],
-    )?;
-    for attempt in [98, 99] {
-        desk.delegate(
-            &root,
-            1,
-            Launch {
-                owner: Owner::Run(attempt),
-                root: tree.clone(),
-                agent: "bot-1".into(),
-                profile: 0,
-                parent: None,
-                prompt: "审核".into(),
-            },
-        )?;
-    }
-    desk.run_control(&[98, 99], RunControl::Pause)?;
-    desk.job_event(first, report("worker_done", "完成"))?;
-    assert!(rx.try_recv().is_err());
-    assert_eq!(desk.jobs()?[0].label(), "已暂停");
-    desk.run_control(&[98], RunControl::Resume)?;
-    let (next, _) = launch(&rx)?;
-    desk.job_event(next, jobs::Event::Started(97))?;
-    assert!(matches!(rx.try_recv()?, Command::Runs(_)));
-    desk.run_control(&[98, 99], RunControl::Cancel)?;
-    desk.run(1, "继续", &root, "手动")?;
-    assert!(rx.try_recv().is_err());
-    desk.run_control(&[98], RunControl::Complete("人工确认".into()))?;
-    assert_eq!(launch(&rx)?.1.root, root);
-    assert_eq!(desk.jobs()?[1].state, "cancelled");
-    assert_eq!(desk.jobs()?[2].detail, "人工确认");
-    Ok(())
-}
-
-#[test]
-fn transitive_file_inputs_must_stay_on_the_original_environment() -> Result<()> {
+fn workers_choose_how_to_work_from_the_project_root_and_share_reports() -> Result<()> {
     let (dir, desk, rx) = fixture()?;
     let root = dir.path().canonicalize()?;
     desk.ensure_projects()?;
     desk.db
         .execute("UPDATE bot_config SET host=7 WHERE id=2", [])?;
     let coordinator = desk.snapshot()?.project(&root).context("缺少项目助手")?.id;
-    desk.run(coordinator, "开发", &root, "手动")?;
-    let (parent, _) = launch(&rx)?;
-    desk.job_event(parent, jobs::Event::Started(91))?;
+    desk.change(Change::Run(coordinator, "实现和设计".into(), root.clone()))?;
+    let (parent, plan) = launch(&rx)?;
+    assert!(!plan.prompt.contains("git worktree"));
+    assert!(!plan.prompt.contains(r#""write""#));
+    desk.job_event(parent, jobs::Event::Started(81))?;
     desk.job_event(
         parent,
         report(
             "worker_done",
             r#"STARS_PLAN [
-        {"id":"a","bot":1,"write":true,"prompt":"修改代码"},
-        {"id":"b","bot":1,"prompt":"审查","after":["a"]},
-        {"id":"c","bot":2,"prompt":"验证","after":["b"]}
-    ]"#,
+            {"id":"code","bot":1,"prompt":"开发功能"},
+            {"id":"design","bot":2,"prompt":"设计图标"},
+            {"id":"review","bot":2,"prompt":"检查结果","after":["code","design"]}
+        ]"#,
         ),
     )?;
-    let (first, _) = launch(&rx)?;
-    desk.job_event(first, report("worker_done", "已修改"))?;
-    let (second, _) = launch(&rx)?;
-    desk.job_event(second, report("worker_done", "已审查"))?;
+    let (code, local) = launch(&rx)?;
+    let (design, remote) = launch(&rx)?;
+    assert!(local.prompt.contains("开发功能"));
+    assert!(remote.prompt.contains("设计图标"));
+    for job in [local, remote] {
+        assert_eq!(job.root, root);
+        assert!(job.prompt.contains("git worktree"));
+        assert!(job.prompt.contains("设计、咨询和只读任务无需创建"));
+    }
+    desk.job_event(
+        code,
+        report("worker_done", "分支 feature，路径 /tmp/feature"),
+    )?;
     assert!(rx.try_recv().is_err());
-    let third = desk.jobs()?.remove(0);
-    assert_eq!(third.state, "unassigned");
-    assert_eq!(third.bot, 0);
-    assert!(desk.assign(third.id, 2).is_err());
-    desk.assign(third.id, 1)?;
-    assert_eq!(launch(&rx)?.0, third.id);
+    desk.job_event(design, report("worker_done", "图标已设计"))?;
+    let (_, review) = launch(&rx)?;
+    assert_eq!(review.root, root);
+    assert!(review.prompt.contains("分支 feature，路径 /tmp/feature"));
+    assert!(review.prompt.contains("图标已设计"));
+    Ok(())
+}
+
+#[test]
+fn scheduler_upgrade_does_not_replay_pending_writes_in_the_project() -> Result<()> {
+    let (dir, desk, rx) = fixture()?;
+    let root = dir.path().canonicalize()?;
+    desk.db.execute_batch(
+        "ALTER TABLE bot_job ADD COLUMN tree TEXT;
+         ALTER TABLE bot_job ADD COLUMN isolate TEXT;
+         ALTER TABLE bot_job ADD COLUMN delegate TEXT;
+         ALTER TABLE bot_job ADD COLUMN write_files INTEGER NOT NULL DEFAULT 0;
+         CREATE UNIQUE INDEX bot_writer ON bot_job(root)
+         WHERE write_files=1 AND isolate IS NULL AND state IN ('launching','running','waiting','approval');",
+    )?;
+    let write = queue::enqueue(&desk.db, &root, Some(1), "待执行", "项目 Bot", None, None)?;
+    let delegated = queue::enqueue(&desk.db, &root, Some(2), "先前委派", "委派", None, None)?;
+    desk.db
+        .execute("UPDATE bot_job SET write_files=1 WHERE id=?1", [write])?;
+    desk.db.execute(
+        "UPDATE bot_job SET delegate='run',state='blocked' WHERE id=?1",
+        [delegated],
+    )?;
+    let ordinary = queue::enqueue(&desk.db, &root, Some(1), "保留排队", "手动", None, None)?;
+    let desk = Desk::init(desk.db, desk.base, desk.tx)?;
+    assert_eq!(launch(&rx)?.0, ordinary);
+    assert!(rx.try_recv().is_err());
+    let jobs = desk.jobs()?;
+    assert_eq!(jobs.len(), 3);
+    for id in [write, delegated] {
+        assert!(jobs.iter().any(|j| j.id == id && j.state == "interrupted"));
+    }
+    assert!(!desk.db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='bot_writer')",
+        [],
+        |r| r.get::<_, bool>(0)
+    )?);
     Ok(())
 }

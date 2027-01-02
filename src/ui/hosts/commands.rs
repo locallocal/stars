@@ -64,7 +64,7 @@ impl Workspace {
 
     fn host_map_draft(&mut self, id: i64) {
         let Some(root) = self.root().or_else(|| self.roots.first().cloned()) else {
-            self.hosts.notice = Some(("请先打开一个项目或工作树".ui_text().to_string(), GOLD));
+            self.hosts.notice = Some(("请先打开一个项目".ui_text().to_string(), GOLD));
             return;
         };
         if let Some(cfg) = self.hosts.get(id) {
@@ -121,7 +121,7 @@ impl Workspace {
             return;
         }
         if !draft.root.as_os_str().is_empty() && !self.roots.contains(&draft.root) {
-            self.hosts.notice = Some(("请重新选择已打开的项目或工作树".ui_text().to_string(), RED));
+            self.hosts.notice = Some(("请重新选择已打开的项目".ui_text().to_string(), RED));
             return;
         }
         // Filesystem checks, launcher fingerprinting and storage stay on the fleet worker.

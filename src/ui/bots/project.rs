@@ -25,7 +25,7 @@ impl Workspace {
     pub(super) fn begin_project_message(&mut self, id: i64) {
         if self.deck == Some(Deck::ProjectBot)
             && self
-                .project_root()
+                .root()
                 .is_some_and(|root| self.bots.project_bot(&root).is_some_and(|b| b.id == id))
         {
             let draft = self
@@ -190,7 +190,7 @@ impl Workspace {
                 .child(
                     row()
                         .gap(px(8.))
-                        .child(icon("runs", NAV_ACCENT, 16.))
+                        .child(icon("workflow", NAV_ACCENT, 16.))
                         .child(label("任务进度", MAIN, Role::Emphasis))
                         .child(grow())
                         .child(label(format!("{done} / {total}"), SUB, Role::Number)),
@@ -274,8 +274,8 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn project_bot_view(&self, width: f32, cx: &Cx) -> AnyElement {
-        let Some(root) = self.project_root() else {
-            return info("folder", "项目 Bot", "请先打开项目或工作树").into_any_element();
+        let Some(root) = self.root() else {
+            return info("folder", "项目 Bot", "请先打开项目").into_any_element();
         };
         let Some(bot) = self.bots.project_bot(&root) else {
             return self
@@ -297,7 +297,7 @@ impl Workspace {
         .child(
             self.page_secondary("project-open-tasks", Act::Deck(Some(Deck::Tasks)), cx)
                 .debug_selector(|| "project-open-tasks".into())
-                .child(icon("runs", NAV_ACCENT, 16.))
+                .child(icon("workflow", NAV_ACCENT, 16.))
                 .when(width > 480., |d| {
                     d.child(label("任务面板", MAIN, Role::Body))
                 })

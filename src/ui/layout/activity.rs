@@ -388,36 +388,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn run_worker_idle_stops_animation_without_a_completion_notice(cx: &mut TestAppContext) {
-        let (view, cx, _rx) = fixture(cx);
-        cx.update(|window, app| {
-            view.update(app, |w, cx| {
-                w.library.items[0].link.kind = "run".into();
-                use Activity::*;
-                for (status, state) in [
-                    ("执行中", Running),
-                    ("空闲", Idle),
-                    ("等待输入", Waiting),
-                    ("空闲", Idle),
-                ] {
-                    w.update(
-                        Update::Metrics(
-                            7,
-                            Metrics {
-                                status: status.into(),
-                                ..Default::default()
-                            },
-                        ),
-                        window,
-                        cx,
-                    );
-                    assert_eq!(w.session_status(w.library.active().unwrap()).0, state);
-                }
-            })
-        });
-    }
-
-    #[gpui::test]
     fn reduced_motion_never_schedules_a_frame(cx: &mut TestAppContext) {
         let (_, cx, _rx) = fixture(cx);
         cx.update(|window, _| {

@@ -189,7 +189,7 @@ impl Workspace {
                         && s.agent != "shell"
                 }) {
                     self.error = Some(
-                        "请先在当前工作树启动或选择一个 Agent 会话"
+                        "请先在当前项目启动或选择一个 Agent 会话"
                             .ui_text()
                             .to_string(),
                     );
@@ -232,7 +232,7 @@ impl Workspace {
             return;
         };
         let (root, path, anchor, excerpt, id) = &pending.target;
-        // A normal worktree refresh can arrive before the save completes.
+        // A normal project refresh can arrive before the save completes.
         let Some(saved) = self.inspector.notes.iter().find(|n| {
             n.root == *root
                 && n.path == *path

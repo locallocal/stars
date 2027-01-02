@@ -160,15 +160,7 @@ impl State {
     }
 }
 
-pub(super) const FILTERS: [&str; 7] = [
-    "全部",
-    "运行环境",
-    "项目",
-    "会话",
-    "助手",
-    "外部任务",
-    "命令",
-];
+pub(super) const FILTERS: [&str; 6] = ["全部", "运行环境", "项目", "会话", "助手", "命令"];
 fn score(name: &str, query: &str) -> Option<usize> {
     if query.is_empty() {
         return Some(0);
@@ -197,13 +189,7 @@ impl Workspace {
             ("用量与监控", Act::Dashboard),
             ("项目 Bot", Act::Deck(Some(Deck::ProjectBot))),
             ("任务面板", Act::Deck(Some(Deck::Tasks))),
-            ("任务编排", Act::Deck(Some(Deck::Runs))),
-            ("方案对比", Act::Deck(Some(Deck::Race))),
             ("助手", Act::Deck(Some(Deck::Bots))),
-            (
-                "外部任务 · GitHub / Linear / Jira",
-                Act::Deck(Some(Deck::Issues)),
-            ),
             ("运行环境", Act::Deck(Some(Deck::Hosts))),
             (
                 "移动端连接",
@@ -229,9 +215,6 @@ impl Workspace {
             ("文件", Act::Tab(InspectorTab::Files)),
             ("变更", Act::Tab(InspectorTab::Diff)),
         ];
-        if self.project.as_ref().is_some_and(|p| p.is_git) {
-            commands.push(("新建工作树", Act::Modal(Dialog::Create)));
-        }
         if self.library.active().is_some() {
             commands.extend([
                 ("终端 ↔ 对话", Act::Chat(chat::Action::Toggle)),
@@ -264,7 +247,6 @@ impl Workspace {
         }
         entries.extend(self.host_results());
         entries.extend(self.bots.jump_bots());
-        entries.extend(self.jump_issues());
         for item in self.extensions.settings.installed.values() {
             let package = &item.package;
             if item.enabled && matches!(package.content, Content::Adapter { .. }) {
@@ -311,13 +293,12 @@ impl Workspace {
             )
             .filter_map(|(text, act, command)| {
                 let group = match &act {
-                    Act::Hosts(hosts::Action::Launch(..)) => 6,
+                    Act::Hosts(hosts::Action::Launch(..)) => 5,
                     Act::Hosts(_) => 1,
                     Act::Inspect(_) | Act::File(..) => 2,
                     Act::Session(_) => 3,
                     Act::Bots(bots::Action::Run(_) | bots::Action::Home) => 4,
-                    Act::Issues(issues::Action::Jump(..)) => 5,
-                    _ => 6,
+                    _ => 5,
                 };
                 if filter != 0 && filter != group {
                     return None;
@@ -343,9 +324,7 @@ impl Workspace {
         if let Some(target) = self.hosts.launcher.get(root) {
             return *target;
         }
-        self.bots
-            .project_bot(self.workspace.project_root(root))?
-            .host
+        self.bots.project_bot(root)?.host
     }
 
     pub(super) fn launch_on(target: Option<i64>, agent: &'static str) -> Act {
@@ -606,14 +585,6 @@ impl Workspace {
                 );
             }
             panel = panel.child(grid);
-            if project.is_git {
-                panel = panel.child(
-                    self.button("isolated", Act::Modal(Dialog::Create), cx)
-                        .mt(px(8.))
-                        .child(icon("branch", BLUE, 14.))
-                        .child(label("新建工作树", BLUE, Role::Body)),
-                );
-            }
         } else {
             panel = panel
                 .child(

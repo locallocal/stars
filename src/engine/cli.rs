@@ -1,12 +1,8 @@
-//! A CLI request has one reply channel. On successful dispatch, the service,
-//! worktree worker or screenshot callback may own the eventual reply.
+//! A CLI request has one reply channel. A service or screenshot callback
+//! may own the eventual reply.
 use super::{Command, Core, Update};
-use crate::{
-    agents::is_agent, bots, integrations as issues, jobs::Cli, projects, redaction::redact, remote,
-    runs,
-};
+use crate::{bots, jobs::Cli, redaction::redact, remote};
 use anyhow::{Context, Result, bail, ensure};
-use std::thread;
 
 impl Core {
     pub(super) fn dispatch_cli(&mut self, c: Cli) {
@@ -25,12 +21,6 @@ impl Core {
             Some("remote" | "pair" | "devices" | "revoke" | "daemon") => {
                 let result = self.remote_cli(&c)?;
                 let _ = c.reply.send(Ok(result));
-            }
-            Some("run") => {
-                self.services
-                    .runs
-                    .send(runs::Request::Cli(c))
-                    .map_err(|_| anyhow::anyhow!("任务编排服务不可用"))?;
             }
             Some("bot") if matches!(action, Some("skill" | "mcp")) => {
                 use bots::tools::REQUIRED;
@@ -59,25 +49,22 @@ impl Core {
             Some("trigger") => {
                 ensure!(c.session.is_none(), "请在独立终端触发");
                 let kind = action.context("需要触发器名称")?;
-                ensure!(issues::KINDS.contains(&kind), "未知触发器");
+                ensure!(
+                    bots::schedule::TRIGGERS
+                        .iter()
+                        .any(|(name, _)| *name == kind),
+                    "未知触发器"
+                );
                 self.services
                     .bots
                     .send(bots::Request::Trigger(
                         kind.into(),
-                        issues::clean(&c.args[2..].join(" ")),
+                        bots::clean(&c.args[2..].join(" "), 2048),
                     ))
                     .map_err(|_| anyhow::anyhow!("助手服务不可用"))?;
                 let _ = c.reply.send(Ok("事件已入队".into()));
             }
-            Some("issues") => {
-                ensure!(c.session.is_none(), "请在独立终端查询");
-                self.services
-                    .issues
-                    .send(issues::Request::Cli(c))
-                    .map_err(|_| anyhow::anyhow!("外部任务服务不可用"))?;
-            }
             Some("preview") if action == Some("open") => self.preview_cli(c)?,
-            Some("worktree") if action == Some("create") => self.create_worktree(c)?,
             Some("status") => {
                 let _ = c.reply.send(Ok(self.status()));
             }
@@ -110,7 +97,7 @@ impl Core {
         let shot = c.args.iter().any(|s| s == "--screenshot");
         ensure!(
             c.session.is_none_or(|id| self.live[&id].root == c.cwd),
-            "请选择当前工作树"
+            "请选择当前项目目录"
         );
         let ui = self.ui.clone();
         let path = c.cwd.clone();
@@ -126,30 +113,6 @@ impl Core {
         if !shot {
             let _ = c.reply.send(Ok("预览已打开".into()));
         }
-        Ok(())
-    }
-
-    fn create_worktree(&self, c: Cli) -> Result<()> {
-        let slug = c.flag("--name").context("需要 --name")?.to_owned();
-        let agent = c.flag("--agent").map(str::to_owned);
-        let prompt = c.flag("--prompt").unwrap_or_default().to_owned();
-        ensure!(
-            agent.is_some() || prompt.is_empty(),
-            "--prompt 需要指定 --agent"
-        );
-        ensure!(agent.as_deref().is_none_or(is_agent), "未知 Agent");
-        if let Some(id) = c.session {
-            ensure!(self.live[&id].root == c.cwd, "只能在当前工作树创建分支");
-        }
-        let tx = self.tx.clone();
-        thread::spawn(move || match projects::create_worktree(&c.cwd, &slug) {
-            Ok(tree) => {
-                let _ = tx.send(Command::Prepared(tree.path, agent, prompt, Some(c.reply)));
-            }
-            Err(e) => {
-                let _ = c.reply.send(Err(redact(&format!("{e:#}"))));
-            }
-        });
         Ok(())
     }
 

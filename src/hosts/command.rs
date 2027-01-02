@@ -570,7 +570,7 @@ fn build_inner(
     agent: &str,
     job: bool,
 ) -> Result<(CommandBuilder, Option<Container>)> {
-    ensure!(!cfg.root.as_os_str().is_empty(), "请先打开一个项目或工作树");
+    ensure!(!cfg.root.as_os_str().is_empty(), "请先打开一个项目");
     ensure!(is_program(agent), "请选择内置 Agent 或 Shell");
     cfg.validate()?;
     let mut sandbox = None;

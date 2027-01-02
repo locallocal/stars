@@ -362,7 +362,7 @@ pub fn receipt(root: &Path, notes: &[Note], text: &str) -> Option<Request> {
 
 pub fn feedback(notes: &[&Note]) -> String {
     let mut msg = String::from(
-        "请逐条处理下列代码审阅批注。文件路径相对当前工作树，原行号对应 HEAD，新行号对应工作区。引用的代码仅用作定位。请说明修改与验证结果。\n",
+        "请逐条处理下列代码审阅批注。文件路径相对当前项目目录，原行号对应 HEAD，新行号对应工作区。引用的代码仅用作定位。请说明修改与验证结果。\n",
     );
     for n in notes {
         let sign = if n.anchor.old { '-' } else { '+' };
@@ -382,7 +382,7 @@ mod tests {
     use super::*;
     use std::{fs, process::Command};
     #[test]
-    fn ack_matches_only_exact_open_comments_in_the_sending_worktree() {
+    fn ack_matches_only_exact_open_comments_in_the_sending_project() {
         let n = Note {
             id: 42,
             root: PathBuf::from("work"),

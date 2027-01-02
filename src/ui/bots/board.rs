@@ -81,7 +81,7 @@ impl Workspace {
                     filter.source.is_none(),
                     Action::TaskSource(None),
                 );
-                if let Some(root) = self.project_root() {
+                if let Some(root) = self.root() {
                     let mut seen = HashSet::new();
                     for j in self.bots.project_tasks(&root) {
                         if seen.insert(&j.source) {
@@ -241,8 +241,8 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn tasks_view(&self, width: f32, cx: &Cx) -> AnyElement {
-        let Some(root) = self.project_root() else {
-            return info("folder", "任务面板", "请先打开项目或工作树").into_any_element();
+        let Some(root) = self.root() else {
+            return info("folder", "任务面板", "请先打开项目").into_any_element();
         };
         let f = &self.bots.board;
         let mut counts = [0usize; TABS.len()];
@@ -277,7 +277,7 @@ impl Workspace {
             );
         }
         let header = deck::header(
-            "runs",
+            "workflow",
             "任务面板",
             "查看当前项目的任务、依赖关系和执行结果。",
         )
@@ -298,7 +298,7 @@ impl Workspace {
         let mut list = deck::body("project-task-list").gap(px(8.));
         if jobs.is_empty() {
             list = list.child(info(
-                "runs",
+                "workflow",
                 "暂无任务",
                 "新建任务，或请项目 Bot 拆分需求并分配给助手。",
             ));

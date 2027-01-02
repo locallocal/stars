@@ -43,8 +43,7 @@ impl Desk {
         );
         self.db
             .query_row(
-                "SELECT coalesce((SELECT id FROM project WHERE root=p.parent),p.id)
-             FROM project p WHERE root=?1 AND workspace=?2",
+                "SELECT id FROM project WHERE root=?1 AND workspace=?2",
                 params![root.to_string_lossy(), workspace],
                 |r| r.get(0),
             )
@@ -158,109 +157,35 @@ impl Desk {
 
     fn dispatch(&self, job: i64, bot: i64, root: PathBuf, goal: &str) -> Result<()> {
         let bot = self.worker(bot)?;
-        let (tree, isolate): (Option<String>, Option<String>) =
-            self.db
-                .query_row("SELECT tree,isolate FROM bot_job WHERE id=?1", [job], |r| {
-                    Ok((r.get(0)?, r.get(1)?))
-                })?;
-        if tree.is_none()
-            && let Some(base) = isolate
-        {
-            ensure!(bot.host.is_none(), "请选择工作区内已启用的本机助手");
-            if self.claim(job)? {
-                let tx = self.tx.clone();
-                std::thread::Builder::new()
-                    .name("stars-bot-tree".into())
-                    .spawn(move || {
-                        let result = crate::projects::create_worktree_at(
-                            &root,
-                            &format!("bot-{job}"),
-                            &base,
-                        )
-                        .map(|t| t.path)
-                        .map_err(|error| clean(&format!("{error:#}"), 500));
-                        let _ = tx.send(Command::Bots(super::Request::Prepared(job, result)));
-                    })?;
-            }
-            return Ok(());
-        }
-        let execution = if let Some(path) = tree {
-            let path = PathBuf::from(path);
-            ensure!(
-                bot.host.is_none()
-                    && self.validate_root(&path, bot.workspace)?
-                        == self.validate_root(&root, bot.workspace)?,
-                "任务工作树不属于该项目"
-            );
-            path
-        } else {
-            root.clone()
-        };
         let payload = self.events.borrow_mut().remove(&job);
         let full = self.prepare(&bot, &root, goal, Some(job), payload.as_deref())?;
         if self.claim(job)? {
             self.tx
                 .try_send(Command::Launch(Launch {
-                    owner: Owner::Bot(job),
-                    root: execution,
+                    owner: Owner(job),
+                    root,
                     agent: bot.agent,
                     profile: bot.profile,
                     prompt: full,
-                    parent: None,
                 }))
                 .map_err(|_| anyhow::anyhow!("引擎繁忙，请重新分配任务"))?;
         }
         Ok(())
     }
 
-    // A report can cross environments, filesystem changes cannot. Inspect the
-    // entire chain, including writers separated from this task by a review.
-    // The host reflects the original execution even after reconfiguration.
-    fn inputs_match(&self, job: i64, host: Option<i64>) -> Result<bool> {
-        Ok(self.db.query_row(
-            "WITH RECURSIVE inputs(id) AS (
-                SELECT predecessor FROM bot_dependency WHERE job=?1
-                UNION SELECT d.predecessor FROM inputs i JOIN bot_dependency d ON d.job=i.id
-            ) SELECT NOT EXISTS(
-                SELECT 1 FROM inputs i JOIN bot_job j ON i.id=j.id
-                WHERE j.state='done' AND j.write_files=1 AND j.execution_host IS NOT ?2
-            )",
-            params![job, host],
-            |row| row.get(0),
-        )?)
-    }
-
     fn claim(&self, job: i64) -> Result<bool> {
         Ok(self.db.execute(
-            "UPDATE bot_job SET state='launching',detail='',
-             execution_host=(SELECT host FROM bot_config WHERE id=bot_job.bot)
-             WHERE id=?1 AND state='queued'
-             AND NOT EXISTS(SELECT 1 FROM bot_resume WHERE bot=bot_job.bot)
-             AND (write_files=0 OR isolate IS NOT NULL OR NOT EXISTS(
-                SELECT 1 FROM bot_job x WHERE x.root=bot_job.root AND x.write_files=1 AND x.isolate IS NULL
-                AND x.state IN ('launching','running','waiting','approval')))",
-            [job]
-        )?==1)
-    }
-
-    pub(super) fn prepared(&self, job: i64, result: Result<PathBuf, String>) -> Result<()> {
-        let (tree, detail) = match result {
-            Ok(path) => (Some(path), String::new()),
-            Err(e) => (None, e),
-        };
-        self.db.execute(
-            "UPDATE bot_job SET state=CASE WHEN cancelled=1 THEN 'cancelled' WHEN ?2 IS NULL THEN 'failed' ELSE 'queued' END,
-            tree=?2,detail=?3 WHERE id=?1 AND state='launching' AND isolate IS NOT NULL AND tree IS NULL",
-            params![job,tree.as_ref().map(|p|p.to_string_lossy()),detail]
-        )?;
-        self.pump()
+            "UPDATE bot_job SET state='launching',detail='' WHERE id=?1 AND state='queued'
+             AND NOT EXISTS(SELECT 1 FROM bot_resume WHERE bot=bot_job.bot)",
+            [job],
+        )? == 1)
     }
 
     pub(super) fn pump(&self) -> Result<()> {
         loop {
             self.settle_plans()?;
             let mut stmt=self.db.prepare_cached(
-                "SELECT q.id,q.bot,q.root,q.goal,b.host,q.parent IS NOT NULL FROM bot_job q JOIN bot_config b ON q.bot=b.id
+                "SELECT q.id,q.bot,q.root,q.goal FROM bot_job q JOIN bot_config b ON q.bot=b.id
                  WHERE q.state='queued' AND b.enabled=1 AND b.archived=0
                  AND NOT EXISTS(SELECT 1 FROM bot_resume r WHERE r.bot=q.bot)
                  AND NOT EXISTS(SELECT 1 FROM bot_job j WHERE j.bot=q.bot AND j.state IN ('launching','running','waiting','approval','planning'))
@@ -274,30 +199,15 @@ impl Desk {
                         r.get::<_, i64>(1)?,
                         PathBuf::from(r.get::<_, String>(2)?),
                         r.get::<_, String>(3)?,
-                        r.get::<_, Option<i64>>(4)?,
-                        r.get::<_, bool>(5)?,
                     ))
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
             let mut advance = false;
-            for (job, bot, root, goal, host, child) in ready {
-                if child && !self.inputs_match(job, host)? {
-                    self.db.execute(
-                        "UPDATE bot_job SET state='unassigned',bot=NULL,detail='请选择与前置任务相同的运行环境'
-                         WHERE id=?1 AND state='queued'",
-                        [job],
-                    )?;
-                    advance = true;
-                    continue;
-                }
+            for (job, bot, root, goal) in ready {
                 if let Err(e) = self.dispatch(job, bot, root, &goal) {
                     self.db.execute(
                         "UPDATE bot_job SET state='failed',detail=?2 WHERE id=?1 AND state IN ('launching','queued')",
                         params![job,clean(&format!("{e:#}"),500)]
-                    )?;
-                    self.notify_source(
-                        job,
-                        &crate::jobs::Event::Failed(clean(&format!("{e:#}"), 500)),
                     )?;
                     advance = true;
                 }
@@ -328,16 +238,12 @@ impl Desk {
             "请选择可用的工作区助手"
         );
         ensure!(
-            self.inputs_match(id, target.host)?,
-            "请选择与前置任务相同的运行环境"
-        );
-        ensure!(
             self.db.execute(
                 "UPDATE bot_job SET bot=?2,state='blocked',detail=''
-             WHERE id=?1 AND delegate IS NULL AND (isolate IS NULL OR ?4 IS NULL) AND state IN ('unassigned','queued','blocked')
+             WHERE id=?1 AND state IN ('unassigned','queued','blocked')
                AND root IN (SELECT root FROM project WHERE workspace=?3)
                AND (bot IS NULL OR bot IN (SELECT id FROM bot_config WHERE root IS NULL))",
-                params![id, bot, target.workspace,target.host]
+                params![id, bot, target.workspace]
             )? == 1,
             "此任务无法改派"
         );
@@ -351,9 +257,9 @@ impl Desk {
         // attempt and reconnect dependency edges to a fresh owner ID.
         ensure!(
             tx.execute(
-                "INSERT INTO bot_job(root,bot,goal,source,batch,parent,started,state,previous,tree,write_files,isolate)
-             SELECT root,bot,goal,source,batch,parent,?2,'blocked',?1,tree,write_files,isolate FROM visible_bot_job
-             WHERE id=?1 AND delegate IS NULL AND NOT EXISTS(SELECT 1 FROM bot_job WHERE previous=?1) AND state IN ('closed','failed','interrupted','cancelled')
+                "INSERT INTO bot_job(root,bot,goal,source,batch,parent,started,state,previous)
+             SELECT root,bot,goal,source,batch,parent,?2,'blocked',?1 FROM visible_bot_job
+             WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM bot_job WHERE previous=?1) AND state IN ('closed','failed','interrupted','cancelled')
              AND bot IN (SELECT id FROM bot_config WHERE archived=0 AND enabled=1)
              AND NOT EXISTS(SELECT 1 FROM bot_job WHERE parent=?1)",
                 params![id, now()]
@@ -410,11 +316,6 @@ impl Desk {
         let mut any = false;
         for (job, state, session) in tasks {
             if Record::active_state(&state) {
-                if session.is_none() && self.db.execute(
-                    "UPDATE bot_job SET cancelled=1 WHERE id=?1 AND state='launching' AND isolate IS NOT NULL AND tree IS NULL",[job])?==1{
-                    any=true;
-                    continue;
-                }
                 let session = session.context("任务正在启动，请稍后取消")?;
                 self.tx
                     .try_send(Command::Close(Some(session)))
@@ -430,7 +331,6 @@ impl Desk {
                     "UPDATE bot_job SET state='cancelled',detail='' WHERE id=?1",
                     [job],
                 )?;
-                self.notify_source(job, &crate::jobs::Event::Failed("已取消任务".into()))?;
                 self.events.borrow_mut().remove(&job);
                 any = true;
             }

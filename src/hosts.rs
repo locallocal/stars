@@ -86,10 +86,7 @@ impl Config {
             root: if draft.root.as_os_str().is_empty() {
                 PathBuf::new()
             } else {
-                draft
-                    .root
-                    .canonicalize()
-                    .context("绑定的项目或工作树不可用")?
+                draft.root.canonicalize().context("绑定的项目不可用")?
             },
             target: draft.target.trim().into(),
             directory: draft.directory.trim().into(),

@@ -131,8 +131,8 @@ pub fn symbols(project: &Snapshot, query: &str) -> Vec<String> {
 /// reference cannot escape the project, even through a directory symlink.
 /// Return a path token, never read, copy or cache the attachment body.
 pub fn reference(root: &Path, path: &Path) -> Result<String> {
-    let root = root.canonicalize().context("工作树不可用")?;
-    ensure!(root.is_dir(), "工作树不可用");
+    let root = root.canonicalize().context("项目目录不可用")?;
+    ensure!(root.is_dir(), "项目目录不可用");
     let mut file = if path.is_absolute() {
         PathBuf::new()
     } else {

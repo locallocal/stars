@@ -4,6 +4,30 @@ use crate::session::{Link, Metrics, Quota};
 use chrono::Local;
 
 #[test]
+fn previously_grouped_directories_keep_independent_sessions_on_removal() -> Result<()> {
+    let db = Store::memory()?;
+    db.0.execute_batch(
+        "ALTER TABLE project ADD COLUMN parent TEXT REFERENCES project(root) ON DELETE CASCADE;
+         CREATE INDEX project_parent ON project(parent);",
+    )?;
+    let first = Path::new("/source");
+    let second = Path::new("/other");
+    db.select_project(first)?;
+    db.select_project(second)?;
+    let session = db.create(second, "codex", &Link::default())?;
+    db.0.execute(
+        "UPDATE project SET parent='/source' WHERE root='/other'",
+        [],
+    )?;
+    let db = Store::init(db.0)?;
+    db.remove_project(first)?;
+    assert!(db.contains_project(second)?);
+    assert_eq!(db.sessions()?[0].id, session);
+    assert_eq!(db.selected_project()?.as_deref(), Some(second));
+    Ok(())
+}
+
+#[test]
 fn desktop_selection_survives_reopen_and_is_cleared_on_removal() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let file = dir.path().join("state.sqlite3");
@@ -241,7 +265,7 @@ fn deleting_an_unselected_account_does_not_switch_the_selected_one() -> Result<(
 }
 
 #[test]
-fn deleting_profiles_checks_active_bot_and_run_references_atomically() -> Result<()> {
+fn deleting_profiles_checks_active_bot_references_atomically() -> Result<()> {
     let db = Store::memory()?;
     bot_fixture(&db)?;
     let id = db.add_profile("work")?;
@@ -250,16 +274,6 @@ fn deleting_profiles_checks_active_bot_and_run_references_atomically() -> Result
     assert!(db.delete_profile(id).is_err());
     db.0.execute_batch(
         "UPDATE bot_config SET archived=1 WHERE id=7;
-        CREATE TABLE rc_runs(closed INTEGER,plan TEXT);",
-    )?;
-    db.0.execute(
-        "INSERT INTO rc_runs VALUES(0,json_object('profile',?1))",
-        [id],
-    )?;
-    assert!(db.delete_profile(id).is_err());
-    assert_eq!(db.selected_profile(), id);
-    db.0.execute_batch(
-        "UPDATE rc_runs SET closed=1;
         CREATE TRIGGER reject_selection BEFORE UPDATE ON preferences
         BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END;",
     )?;
@@ -339,9 +353,9 @@ fn bot_fixture(db: &Store) -> Result<()> {
     db.visit(Path::new("/work"))?;
     db.0.execute_batch(
         "CREATE TABLE bot_config(id INTEGER PRIMARY KEY,root TEXT,agent TEXT,profile INTEGER,archived INTEGER,workspace INTEGER);
-         CREATE TABLE bot_job(id INTEGER PRIMARY KEY,bot INTEGER,state TEXT,session INTEGER,root TEXT,tree TEXT);
+         CREATE TABLE bot_job(id INTEGER PRIMARY KEY,bot INTEGER,state TEXT,session INTEGER,root TEXT);
          INSERT INTO bot_config VALUES(7,NULL,'codex',0,0,1),(8,'/work','codex',0,0,1);
-         INSERT INTO bot_job VALUES(42,7,'launching',NULL,'/work',NULL),(51,8,'launching',NULL,'/work',NULL);",
+         INSERT INTO bot_job VALUES(42,7,'launching',NULL,'/work'),(51,8,'launching',NULL,'/work');",
     )?;
     Ok(())
 }

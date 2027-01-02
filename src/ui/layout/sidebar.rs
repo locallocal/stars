@@ -1,5 +1,5 @@
 use super::activity::Signal;
-use super::navigation::{GAP, GLYPH_BUTTON, ICON, INSET, ROW, SPACE};
+use super::navigation::{GLYPH_BUTTON, ICON, INSET, ROW, SPACE};
 use super::*;
 use crate::extensions::themes::NAV_ACCENT;
 use crate::ui::settings::shortcuts::Binding;
@@ -60,11 +60,7 @@ impl Workspace {
             .iter()
             .filter(|s| self.session_activity(s).active())
             .count();
-        let count = self
-            .roots
-            .iter()
-            .filter(|r| self.workspace.project_root(r) == r.as_path())
-            .count();
+        let count = self.roots.len();
         let mut nav = Sidebar::section().id("workspace-nav").child(
             self.section_header(1, "项目", count, cx)
                 .debug_selector(|| "sidebar-first".into()),
@@ -343,17 +339,12 @@ impl Workspace {
         let mut sessions_by_project: HashMap<&Path, Vec<usize>> = HashMap::new();
         for (index, session) in self.library.items.iter().enumerate() {
             sessions_by_project
-                .entry(self.workspace.project_root(&session.root))
+                .entry(session.root.as_path())
                 .or_default()
                 .push(index);
         }
-        for (index, root) in self
-            .roots
-            .iter()
-            .filter(|root| self.workspace.project_root(root) == root.as_path())
-            .enumerate()
-        {
-            let active = now.is_some_and(|p| self.workspace.project_root(&p.root) == root);
+        for (index, root) in self.roots.iter().enumerate() {
+            let active = now.is_some_and(|p| &p.root == root);
             let indices = sessions_by_project
                 .remove(root.as_path())
                 .unwrap_or_default();
@@ -367,13 +358,8 @@ impl Workspace {
             let root_name: SharedString = self.workspace.project_name(root).into();
             let selected = active
                 && (self.on_workspace()
-                    || matches!(
-                        self.deck,
-                        Some(
-                            Deck::Tasks | Deck::ProjectBot | Deck::Runs | Deck::Race | Deck::Issues
-                        )
-                    ));
-            let mut title = self
+                    || matches!(self.deck, Some(Deck::Tasks | Deck::ProjectBot)));
+            let title = self
                 .plain_button(("project", index), Act::Inspect(root.clone()), cx)
                 .tooltip(navigation::hint(root_name.clone(), None))
                 .min_w_0()
@@ -400,19 +386,6 @@ impl Workspace {
                     if active { MAIN } else { SUB },
                     Role::Emphasis,
                 ));
-            if let Some(p) = now.filter(|p| {
-                active && p.is_git && !sidebar.compact && (p.added > 0 || p.deleted > 0)
-            }) {
-                let added = format!("+{}", p.added);
-                let removed = format!("−{}", p.deleted);
-                if Role::Number.width_for(added.len() + removed.chars().count())
-                    < px(sidebar.width * 0.32)
-                {
-                    title = title
-                        .child(label(added, GREEN, Role::Number).flex_shrink_0())
-                        .child(label(removed, RED, Role::Number).flex_shrink_0());
-                }
-            }
             list = list.child(
                 Sidebar::interactive(
                     row()
@@ -470,46 +443,8 @@ impl Workspace {
                 continue;
             }
             let mut group = Sidebar::section().relative().flex_shrink_0();
-            if active && let Some(p) = now {
-                group = group.child(self.project_navigation(sidebar, cx).ml(px(INSET)));
-                group = group.child(
-                    Sidebar::interactive(
-                        self.plain_button(
-                            "show-changes",
-                            Act::Tab(if p.is_git {
-                                InspectorTab::Diff
-                            } else {
-                                InspectorTab::Files
-                            }),
-                            cx,
-                        ),
-                        false,
-                    )
-                    .ml(px(INSET))
-                    .h(px(ROW))
-                    .gap(px(GAP))
-                    .child(Sidebar::symbol("diff", false, ICON))
-                    .tooltip(navigation::hint("文件与变更".ui_text(), None))
-                    .child(fitted_label("文件与变更", SUB, Role::Body))
-                    .child(tag(p.changes.len().to_string())),
-                );
-                if p.is_git {
-                    group = group.child(
-                        Sidebar::interactive(
-                            self.plain_button("wt-quick", Act::Modal(Dialog::Create), cx),
-                            false,
-                        )
-                        .ml(px(INSET))
-                        .h(px(ROW))
-                        .gap(px(GAP))
-                        .child(Sidebar::symbol("branch", false, ICON))
-                        .tooltip(navigation::hint("新建工作树".ui_text(), None))
-                        .child(fitted_label("新建工作树", SUB, Role::Body))
-                        .child(Sidebar::symbol("plus", false, 12.)),
-                    );
-                }
-            }
             if active {
+                group = group.child(self.project_navigation(cx).ml(px(INSET)));
                 group =
                     group.child(div().ml(px(INSET)).child(sidebar.with_shortcut(
                         self.new_session_link(cx),

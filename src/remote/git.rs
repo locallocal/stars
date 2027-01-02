@@ -50,13 +50,13 @@ pub(super) fn changes(path: &Path) -> (usize, usize) {
     .unwrap_or_default()
 }
 fn repository(db: &Store, id: i64) -> Result<PathBuf> {
-    let path:String=db.0.query_row("SELECT root FROM session WHERE id=?1 AND root IN (SELECT root FROM current_project) AND NOT EXISTS (SELECT 1 FROM host_session WHERE session=?1)",[id],|r|r.get(0)).context("请连接目标工作树所在的 starsd")?;
+    let path:String=db.0.query_row("SELECT root FROM session WHERE id=?1 AND root IN (SELECT root FROM current_project) AND NOT EXISTS (SELECT 1 FROM host_session WHERE session=?1)",[id],|r|r.get(0)).context("请连接目标项目所在的 starsd")?;
     let root = PathBuf::from(path);
-    ensure!(root.canonicalize()? == root, "工作树路径已改变");
+    ensure!(root.canonicalize()? == root, "项目路径已变化");
     let top = output(&root, &["rev-parse", "--show-toplevel"])?;
     ensure!(
         Path::new(top.trim_end()).canonicalize()? == root,
-        "仅支持工作树根目录"
+        "仅支持 Git 仓库根目录"
     );
     Ok(root)
 }

@@ -414,16 +414,15 @@ fn handoff_and_shortcuts_with_realistic_dashboard_rows(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
-fn rc_decks_fields_and_shortcuts_do_not_type_into_hidden_terminals(cx: &mut TestAppContext) {
-    use super::{Deck, race};
+fn decks_and_fields_do_not_type_into_hidden_terminals(cx: &mut TestAppContext) {
+    use super::{Deck, bots};
     let (view, cx, rx) = fixture(cx);
     for (width, height) in [(1440., 860.), (760., 490.)] {
         cx.simulate_resize(size(px(width), px(height)));
         for action in [
-            Act::Deck(Some(Deck::Runs)),
-            Act::Deck(Some(Deck::Race)),
+            Act::Deck(Some(Deck::ProjectBot)),
+            Act::Deck(Some(Deck::Tasks)),
             Act::Deck(Some(Deck::Bots)),
-            Act::Deck(Some(Deck::Issues)),
             Act::Deck(Some(Deck::Hosts)),
             Act::Settings(settings::Action::Open(settings::Page::Remote)),
         ] {
@@ -435,8 +434,8 @@ fn rc_decks_fields_and_shortcuts_do_not_type_into_hidden_terminals(cx: &mut Test
             );
         }
     }
-    act(&view, cx, Act::Deck(Some(Deck::Race)));
-    act(&view, cx, Act::Race(race::Action::Prompt));
+    act(&view, cx, Act::Deck(Some(Deck::Tasks)));
+    act(&view, cx, Act::Bots(bots::Action::Search));
     cx.simulate_input("检查多行");
     cx.simulate_keystrokes("shift-enter");
     cx.simulate_input("审批");
@@ -447,12 +446,6 @@ fn rc_decks_fields_and_shortcuts_do_not_type_into_hidden_terminals(cx: &mut Test
     cx.simulate_keystrokes("enter");
     assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
     cx.simulate_keystrokes("escape");
-    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
-        "cmd-m"
-    } else {
-        "ctrl-m"
-    });
-    assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Runs));
 }
 
 #[gpui::test]
@@ -530,49 +523,6 @@ fn split_rebind_detach_type_and_return_preserve_session(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
-fn imported_issue_stays_in_the_named_session_draft(cx: &mut TestAppContext) {
-    use super::{Deck, issues::Action};
-    use crate::integrations::{Event, Item, Request, Source};
-    let (view, cx, rx) = fixture(cx);
-    cx.simulate_resize(size(px(1220.), px(720.)));
-    act(&view, cx, Act::Deck(Some(Deck::Issues)));
-    act(&view, cx, Act::Issues(Action::Load(Source::Jira)));
-    assert!(
-        rx.try_iter()
-            .any(|cmd| matches!(cmd, Cmd::Issues(Request::Load(_, Source::Jira))))
-    );
-    cx.update(|win, app| {
-        view.update(app, |ws, cx| {
-            ws.update(
-                Update::Issues(Event(
-                    "/test".into(),
-                    Source::Jira,
-                    Ok(vec![Item {
-                        id: "ST-109".into(),
-                        title: "输入法切换".into(),
-                        body: "输入中文后再按回车".into(),
-                        url: "https://example.invalid/ST-109".into(),
-                    }]),
-                )),
-                win,
-                cx,
-            )
-        })
-    });
-    cx.simulate_resize(size(px(760.), px(490.)));
-    act(&view, cx, Act::Issues(Action::Draft));
-    view.read_with(cx, |w, _| {
-        let text = &w.library.feeds[&7].editor.text;
-        assert!(text.contains("ST-109") && text.contains("输入中文后再按回车"));
-        assert!(w.deck.is_none() && w.is_chat());
-    });
-    assert!(
-        !rx.try_iter()
-            .any(|cmd| matches!(cmd, Cmd::Input(..) | Cmd::Deliver(..) | Cmd::Launch(_)))
-    );
-}
-
-#[gpui::test]
 fn split_retains_file_and_chat_when_focus_moves(cx: &mut TestAppContext) {
     use super::panes::Action;
     let (view, cx, _rx) = fixture(cx);
@@ -639,12 +589,9 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
                 for (name, action) in w.results() {
                     let key = match action {
                         Act::Dashboard => "用量与监控",
-                        Act::Deck(Some(Deck::Runs)) => "任务编排",
-                        Act::Deck(Some(Deck::Race)) => "方案对比",
                         Act::Deck(Some(Deck::Bots)) => "助手",
                         Act::Deck(Some(Deck::Tasks)) => "任务面板",
                         Act::Deck(Some(Deck::ProjectBot)) => "项目 Bot",
-                        Act::Deck(Some(Deck::Issues)) => "外部任务 · GitHub / Linear / Jira",
                         Act::Deck(Some(Deck::Hosts)) => "运行环境",
                         Act::Settings(settings::Action::Open(settings::Page::Remote)) => {
                             "移动端连接"
@@ -656,7 +603,6 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
                         Act::Tab(InspectorTab::Diff) => "变更",
                         Act::Tab(InspectorTab::Prompts) => "提示词历史",
                         Act::Tab(InspectorTab::Files) => "文件",
-                        Act::Modal(Dialog::Create) => "新建工作树",
                         _ => continue,
                     };
                     assert_eq!(name, key.ui_text().as_str(), "{}", entry.code);
@@ -665,7 +611,7 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
                     }
                     checked += 1;
                 }
-                assert_eq!(checked, 15);
+                assert_eq!(checked, 11);
                 w.dialog.form.text = "accounts".into();
                 assert!(w.results().iter().any(|(_, a)| matches!(
                     a,
@@ -689,24 +635,12 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
 }
 
 #[gpui::test]
-fn ga_jump_filters_hosts_sessions_bots_and_fuzzy_issues(cx: &mut TestAppContext) {
+fn jump_filters_hosts_sessions_bots_and_commands(cx: &mut TestAppContext) {
     use super::{Deck, UiText};
-    use crate::integrations::{Item, Source};
     let (view, cx, rx) = fixture(cx);
     cx.simulate_resize(size(px(880.), px(540.)));
     cx.update(|_, app| {
         view.update(app, |w, cx| {
-            for src in [Source::Linear, Source::Github] {
-                w.issue_cache.insert(
-                    ("/test".into(), src),
-                    vec![Item {
-                        id: "ENG-101".into(),
-                        title: "Restore checkout".into(),
-                        body: String::new(),
-                        url: String::new(),
-                    }],
-                );
-            }
             w.bots_event(
                 crate::bots::Event::Snapshot(Box::new(crate::bots::Data {
                     bots: vec![crate::bots::Bot {
@@ -740,11 +674,6 @@ fn ga_jump_filters_hosts_sessions_bots_and_fuzzy_issues(cx: &mut TestAppContext)
         [(_, Act::Bots(super::bots::Action::Run(3)))]
     )));
     cx.simulate_keystrokes("escape");
-    act(&view, cx, Act::Modal(Dialog::Jump));
-    cx.simulate_input("rschkt");
-    assert_eq!(view.read_with(cx, |w, _| w.results().len()), 2);
-    cx.simulate_keystrokes("down enter");
-    assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Issues));
     act(&view, cx, Act::Modal(Dialog::Jump));
     cx.simulate_input("移动端连接".ui_text().as_str());
     cx.simulate_keystrokes("enter");

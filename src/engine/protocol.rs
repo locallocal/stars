@@ -1,10 +1,10 @@
 //! The shared command queue serializes UI input, IPC and background callbacks.
 //! Hook and Stream carry the PTY generation as well as the persistent session ID.
 use crate::{
-    bots, hosts, integrations as issues, jobs,
+    bots, hosts, jobs,
     ledger::{Bucket, Limits, Profile},
     projects::Snapshot,
-    pty, race, remote, runs,
+    pty, remote,
     session::{Link, Message, Metrics, Session},
     terminal_settings::{CellSize, TerminalSettings},
     vt::{Frame, Input},
@@ -17,7 +17,6 @@ use std::{
 
 pub(crate) type Sender = mpsc::SyncSender<Command>;
 pub(super) type Ui = async_channel::Sender<Update>;
-pub(super) type Reply = mpsc::Sender<Result<String, String>>;
 
 pub(crate) enum Command {
     Hosts(hosts::Request),
@@ -31,18 +30,12 @@ pub(crate) enum Command {
     Launch(jobs::Launch),
     Reply(jobs::Reply),
     Cli(jobs::Cli),
-    Runs(runs::Request),
     Bots(bots::Request),
-    Race(race::Request),
-    RacePrepared(i64),
-    Issues(issues::Request),
-    Prepared(PathBuf, Option<String>, String, Option<Reply>),
     Visible(Vec<i64>),
     Inspect(PathBuf),
     WindowActive(bool),
     FileSaved(PathBuf),
     Forget(PathBuf),
-    Create(PathBuf, String),
     Preview(PathBuf, String, bool),
     Detect,
     Configure(&'static str, Option<PathBuf>),
@@ -62,8 +55,6 @@ pub(crate) enum Command {
     #[cfg(all(feature = "desktop", target_os = "macos"))]
     PreviewLanguage(usize),
     Browser(PathBuf, String),
-    RunPreview(Option<(i64, String)>),
-    RunBounds([f64; 4]),
     Position([f64; 4]),
     HideBrowser,
     Symbols(Arc<Snapshot>, String, i64),
@@ -83,10 +74,7 @@ pub(crate) enum Command {
 pub(crate) enum Update {
     Hosts(hosts::Event),
     Remote(remote::Status),
-    Runs(runs::Event),
     Bots(bots::Event),
-    Race(race::Event),
-    Issues(issues::Event),
     Workspace(Box<crate::store::workspace::Catalog>),
     Library(Vec<PathBuf>, Vec<Session>),
     Detected(
@@ -108,7 +96,6 @@ pub(crate) enum Update {
     Sent(i64, String),
     Address(PathBuf, Option<String>),
     Picked(PathBuf, String),
-    RunPreviewError(i64, String),
     Symbols(i64, String, Vec<String>),
     Frame(i64, Arc<Frame>),
     Metrics(i64, Metrics),

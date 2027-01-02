@@ -10,10 +10,7 @@ pub(super) enum Act {
     Deck(Option<Deck>),
     Hosts(hosts::Action),
     Extensions(extensions::Action),
-    Runs(runs::Action),
-    Race(race::Action),
     Bots(bots::Action),
-    Issues(issues::Action),
     Pane(panes::Action),
     Note(notes::Action),
     Obs(observatory::Action),
@@ -174,16 +171,8 @@ impl Workspace {
             Space(a) => self.space_action(a, cx),
             Settings(a) => self.settings_action(a, cx),
             Deck(d) => {
-                if matches!(
-                    d,
-                    Some(
-                        super::Deck::Runs
-                            | super::Deck::Race
-                            | super::Deck::ProjectBot
-                            | super::Deck::Tasks
-                            | super::Deck::Issues
-                    )
-                ) && self.project.is_none()
+                if matches!(d, Some(super::Deck::ProjectBot | super::Deck::Tasks))
+                    && self.project.is_none()
                 {
                     self.open_project_picker(cx);
                     return;
@@ -204,15 +193,12 @@ impl Workspace {
                 self.dialog.jump_filter = (self.dialog.jump_filter + 1) % launcher::FILTERS.len();
                 self.dialog.index = 0;
             }
-            Runs(a) => self.runs_action(a, cx),
-            Race(a) => self.race_action(a, cx),
             Bots(a) => {
                 if !matches!(a, bots::Action::Edit(_)) {
                     self.dialog.active = None;
                 }
                 self.bots_action(a, cx);
             }
-            Issues(a) => self.issues_action(a, cx),
             Pane(a) => self.pane_action(a, window, cx),
             Note(a) => self.note_action(a, window, cx),
             Chat(a) => self.chat_action(a, window, cx),
@@ -257,9 +243,7 @@ impl Workspace {
             Inspect(path) => {
                 self.dismiss_dialog();
                 self.layout.collapsed_projects.remove(&path);
-                if self.workspace.project_root(&path) == path {
-                    self.workspace.pending = Some(super::Deck::ProjectBot);
-                }
+                self.workspace.pending = Some(super::Deck::ProjectBot);
                 self.busy = true;
                 self.send(Cmd::Inspect(path));
             }

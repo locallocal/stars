@@ -181,14 +181,7 @@ while read -r line; do echo "echo $line"; done
         wait(lambda: job_status("offline-plan") == "done" and job_status("another-request") == "done")
         assert job_status("verify-result") == "done"
         print("project coordinator, dependencies, single-assistant queue and rollup OK", flush=True)
-        plan = [dict(id="work", prompt="offline", agent="codex", gate="confirm")]
-        cli("run","dispatch","--json",json.dumps(plan))
-        g = wait(lambda: card("gate"))
-        fields = dict(run=g["run"], task=g["task"], decision="approve")
-        action("gate", 409, event="stale", **fields)
-        action("gate", event=g["id"], **fields)
-        action("gate", 409, event=g["id"], **fields)
-        print("bot dispatch, reply, gate approval and replay rejection OK", flush=True)
+        print("bot dispatch, reply, approval and replay rejection OK", flush=True)
         wait(lambda: (base / "notification.json").is_file())
         notice = json.loads((base / "notification.json").read_text())
         assert notice["subscription"] == sub

@@ -167,13 +167,7 @@ fn localized_decks_and_launcher_on_narrow_windows(cx: &mut TestAppContext) {
         );
         let toggle = cx.debug_bounds("remote-power").unwrap();
         assert!(toggle.is_contained_within(&cx.debug_bounds("settings-header").unwrap()));
-        for deck in [
-            Deck::Runs,
-            Deck::Race,
-            Deck::Bots,
-            Deck::Issues,
-            Deck::Hosts,
-        ] {
+        for deck in [Deck::ProjectBot, Deck::Tasks, Deck::Bots, Deck::Hosts] {
             act(&view, cx, Act::Deck(Some(deck)));
         }
         act(&view, cx, Act::Deck(None));

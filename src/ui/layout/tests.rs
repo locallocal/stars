@@ -12,12 +12,9 @@ use std::sync::Arc;
 const LEFT: &str = "resize-sidebar";
 const RIGHT: &str = "resize-drawer";
 const FOOTER_ACTIONS: [&str; 3] = ["nav-observatory", "open-settings", "toggle-rail"];
-const NAVIGATION: [(&str, Option<Deck>); 6] = [
+const NAVIGATION: [(&str, Option<Deck>); 3] = [
     ("nav-observatory", None),
-    ("nav-runs", Some(Deck::Runs)),
-    ("nav-race", Some(Deck::Race)),
     ("nav-bots", Some(Deck::Bots)),
-    ("nav-issues", Some(Deck::Issues)),
     ("nav-hosts", Some(Deck::Hosts)),
 ];
 
@@ -63,9 +60,6 @@ fn workspace_rail(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 3] {
         "new-temp-session",
         "nav-sparkle",
         "nav-grid",
-        "nav-runs",
-        "nav-race",
-        "nav-issues",
         "rail-session-7",
     ] {
         assert!(
@@ -129,7 +123,13 @@ fn project_disclosure_collapses_only_its_own_actions_and_sessions(cx: &mut TestA
     let second = bounds(cx, "sidebar-project-1");
     let other_height = bounds(cx, "sidebar-project-2").top() - second.top();
     let gap = px(super::navigation::SPACE);
-    assert!(bounds(cx, "session-row-7").top() >= first.bottom() + first.size.height * 2.);
+    let project_bot = bounds(cx, "nav-sparkle");
+    let tasks = bounds(cx, "nav-grid");
+    let session = bounds(cx, "new-temp-session");
+    assert_eq!(project_bot.top(), first.bottom() + gap);
+    assert_eq!(tasks.top(), project_bot.bottom() + gap);
+    assert_eq!(session.top(), tasks.bottom() + gap);
+    assert_eq!(bounds(cx, "session-row-7").top(), session.bottom() + gap);
     assert!(bounds(cx, "session-row-8").bottom() < second.top());
     assert!(other_height > second.size.height + gap);
 
@@ -418,7 +418,7 @@ fn tool_pages_share_the_assistant_header_and_content_geometry(cx: &mut TestAppCo
             );
             assert!(refresh.is_contained_within(&header), "{name}");
             assert!(heading.right() < refresh.left(), "{name}");
-            if matches!(deck, None | Some(Deck::Bots | Deck::Issues)) {
+            if matches!(deck, None | Some(Deck::Bots)) {
                 let tabs = bounds(cx, "tool-tabs");
                 assert_eq!(tabs.top(), header.bottom(), "{name}");
                 assert_eq!(tabs.bottom(), body.top(), "{name}");
@@ -484,7 +484,7 @@ fn narrow_tools_scroll_separately_and_keep_the_sidebar_reachable(cx: &mut TestAp
         assert_eq!(bounds(cx, "tool-content").left(), initial.left() + px(dx));
         assert_eq!(sidebar(cx), expanded);
     }
-    click(cx, "nav-runs");
+    click(cx, "nav-hosts");
     assert_eq!(bounds(cx, "tool-content").left(), initial.left());
     click(cx, "back-workspace");
     assert!(view.read_with(cx, |w, _| w.on_workspace() && w.library.current == Some(7)));
@@ -897,6 +897,8 @@ fn activity_aligns_with_nested_sessions_and_survives_rail_and_font_changes(
         let first = bounds(cx, "session-row-7");
         let second = bounds(cx, "session-row-8");
         let tools = bounds(cx, "telemetry-tools");
+        assert!(bounds(cx, "toggle-left").is_contained_within(&tools));
+        assert!(bounds(cx, "workspace-switch").right() <= pill.left());
         assert_eq!(signal.size.width, px(14.));
         assert!(pill.contains(&signal.center()) && pill.right() <= tools.left());
         assert!(tools.right() <= px(width));

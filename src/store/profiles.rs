@@ -59,8 +59,7 @@ impl Store {
     }
     pub fn delete_profile(&self, id: i64) -> Result<()> {
         ensure!(id != 0, "默认账号不能删除");
-        // Bot and run creation use separate connections. Reserve the writer
-        // before checking their bindings, including paused and recovery runs.
+        // Reserve the writer before checking bindings on the bot service connection.
         let tx = Transaction::new_unchecked(&self.0, TransactionBehavior::Immediate)?;
         ensure!(id > 0 && self.has_profile(id)?, "找不到此账号");
         let table_exists = |name: &str| {
@@ -78,16 +77,6 @@ impl Store {
                     |r| r.get::<_, bool>(0),
                 )?,
                 "请先归档使用此账号的任务助手"
-            );
-        }
-        if table_exists("rc_runs")? {
-            ensure!(
-                !tx.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM rc_runs WHERE closed=0 AND json_extract(plan,'$.profile')=?1)",
-                    [id],
-                    |r| r.get::<_, bool>(0),
-                )?,
-                "请先结束使用此账号的任务编排"
             );
         }
         tx.execute("INSERT INTO retired_profile(id) VALUES(?1)", [id])?;

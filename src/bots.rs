@@ -3,8 +3,6 @@
 //! native transcripts, webhooks or implicit model text are copied into SQLite.
 mod automation;
 mod cli;
-mod delegate;
-pub(crate) use delegate::{assistant_id, route};
 mod dispatch;
 mod management;
 mod memory;
@@ -159,9 +157,6 @@ impl Record {
         matches!(self.state.as_str(), "waiting" | "approval")
     }
     pub fn label(&self) -> &'static str {
-        if self.state == "blocked" && self.source == "任务编排" {
-            return "已暂停";
-        }
         Self::state_label(&self.state)
     }
     fn state_label(state: &str) -> &'static str {
@@ -212,20 +207,8 @@ impl Data {
 }
 
 #[derive(Debug)]
-pub enum RunControl {
-    Pause,
-    Resume,
-    Cancel,
-    Complete(String),
-}
-
-#[derive(Debug)]
 pub enum Request {
     Refresh,
-    Prepared(i64, Result<PathBuf, String>),
-    Delegate(PathBuf, i64, jobs::Launch),
-    DelegateAnswer(jobs::Reply),
-    RunControl(Vec<i64>, RunControl),
     Project {
         id: i64,
         agent: String,
@@ -266,8 +249,6 @@ pub enum Change {
         host: Option<i64>,
     },
     Run(i64, String, PathBuf),
-    #[cfg(feature = "desktop")]
-    External(String, PathBuf),
     Cancel(i64),
     Retry(i64),
     Assign(i64, i64),
@@ -309,7 +290,7 @@ fn now() -> i64 {
     Local::now().timestamp()
 }
 
-fn clean(text: &str, limit: usize) -> String {
+pub(crate) fn clean(text: &str, limit: usize) -> String {
     redact(text)
         .chars()
         .filter(|c| !c.is_control() || *c == '\n')
@@ -352,29 +333,6 @@ impl Desk {
             Request::Cli(cli) => {
                 let result = self.cli(&cli).map_err(|e| redact(&format!("{e:#}")));
                 let _ = cli.reply.send(result);
-                Ok(true)
-            }
-            Request::Delegate(root, id, launch) => {
-                let owner = launch.owner;
-                if let Err(error) = self.delegate(&root, id, launch) {
-                    self.relay(
-                        owner,
-                        jobs::Event::Failed(clean(&format!("{error:#}"), 500)),
-                    )?;
-                    return Err(error);
-                }
-                Ok(true)
-            }
-            Request::DelegateAnswer(reply) => {
-                self.delegate_answer(reply)?;
-                Ok(true)
-            }
-            Request::RunControl(attempts, control) => {
-                self.run_control(&attempts, control)?;
-                Ok(true)
-            }
-            Request::Prepared(job, result) => {
-                self.prepared(job, result)?;
                 Ok(true)
             }
             Request::Refresh => {

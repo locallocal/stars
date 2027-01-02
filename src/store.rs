@@ -1,4 +1,4 @@
-//! The core owns the session ledger. Orchestration services use independent
+//! The core owns the session ledger. Assistant services use independent
 //! WAL connections for their own tables. Terminal output is never persisted.
 pub(crate) mod location;
 mod profiles;
@@ -27,6 +27,19 @@ impl Store {
     fn init(db: Connection) -> Result<Self> {
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         db.execute_batch(include_str!("store/schema.sql"))?;
+        // Previously grouped directories are independent projects now. Break
+        // the old cascading relationship before removing any project can
+        // delete another directory's sessions or its newly provisioned Bot.
+        if db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='index' AND name='project_parent')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            let tx = db.unchecked_transaction()?;
+            tx.execute("UPDATE project SET parent=NULL WHERE parent IS NOT NULL", [])?;
+            tx.execute("DROP INDEX IF EXISTS project_parent", [])?;
+            tx.commit()?;
+        }
         Ok(Self(db))
     }
 

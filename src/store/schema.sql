@@ -23,14 +23,11 @@ CREATE TABLE IF NOT EXISTS project (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     root TEXT NOT NULL UNIQUE,
     workspace INTEGER NOT NULL REFERENCES workspace(id),
-    parent TEXT REFERENCES project(root) ON DELETE CASCADE,
     name TEXT NOT NULL DEFAULT '',
     pinned INTEGER NOT NULL DEFAULT 0,
-    seen INTEGER NOT NULL,
-    CHECK(parent IS NULL OR parent<>root)
+    seen INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS workspace_projects ON project(workspace,pinned DESC,seen DESC);
-CREATE INDEX IF NOT EXISTS project_parent ON project(parent);
 CREATE VIEW IF NOT EXISTS current_project AS
     SELECT * FROM project WHERE workspace=(SELECT id FROM active_workspace);
 CREATE TABLE IF NOT EXISTS preview_target (

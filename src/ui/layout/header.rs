@@ -47,7 +47,6 @@ const TOOL_INSET: f32 = 12.;
 struct HeaderFit {
     model: Pixels,
     left: Pixels,
-    branch: bool,
     detailed: bool,
     quota: bool,
     health: bool,
@@ -57,8 +56,8 @@ struct HeaderFit {
 impl HeaderFit {
     fn new(width: Pixels, compact: bool, show_settings: bool) -> Self {
         let cells = |n| Role::Number.width_for(n);
-        let left = px(LEADING + 68.) + Role::Body.width_for(6);
-        let tools = if show_settings { 3. } else { 2. };
+        let left = px(LEADING + 35.) + Role::Body.width_for(6);
+        let tools = if show_settings { 4. } else { 3. };
         let mut right = px(TOOL_INSET + tools * navigation::GLYPH_BUTTON + (tools - 1.) * TOOL_GAP);
         let detailed = width >= px(950.);
         let desired = if detailed {
@@ -86,13 +85,9 @@ impl HeaderFit {
         if health {
             right += meters;
         }
-        let available = width - pill;
-        let branch =
-            detailed && (available * 0.5).min(available - right) >= left + Role::Code.width_for(10);
         Self {
             model,
             left,
-            branch,
             detailed,
             quota,
             health,
@@ -110,7 +105,6 @@ fn counter(value: String, ink: u32, cells: usize) -> Div {
 
 impl Workspace {
     pub(super) fn header(&self, width: f32, cx: &Cx) -> impl IntoElement {
-        let p = self.project.as_ref();
         let current = self.library.active();
         let (agent, signal, symbol) = if let Some(s) = current {
             let a = preset(&s.agent);
@@ -179,13 +173,6 @@ impl Workspace {
             .gap(px(5.))
             .pl(px(LEADING))
             .child(
-                self.sidebar_switch("toggle-left", Act::ToggleSide, immersive, cx)
-                    .tooltip(navigation::hint(
-                        side_action.ui_text(),
-                        Some(self.shortcut_label(Binding::Side)),
-                    )),
-            )
-            .child(
                 self.dropdown_button(
                     "root-menu",
                     dropdown::Kind::Space(spaces::Picker::Workspaces),
@@ -202,33 +189,7 @@ impl Workspace {
                         .truncate(),
                 )
                 .child(icon("down", NAV_ICON, 12.)),
-            )
-            .when_some(p.filter(|_| fit.branch), |d, p| {
-                d.child(label("·", MUTED, Role::Hint)).child(
-                    self.button("header-tree", Act::Modal(Dialog::Trees), cx)
-                        .min_w_0()
-                        .flex_shrink()
-                        .gap(px(5.))
-                        .px(px(4.))
-                        .child(
-                            label(
-                                self.workspace
-                                    .project_name(self.workspace.project_root(&p.root)),
-                                MAIN,
-                                Role::Body,
-                            )
-                            .min_w_0()
-                            .truncate(),
-                        )
-                        .when(p.is_git, |d| {
-                            d.child(icon("branch", NAV_ICON, 13.)).child(
-                                label(cut(&p.branch, 16), SUB, Role::Code)
-                                    .min_w_0()
-                                    .truncate(),
-                            )
-                        }),
-                )
-            });
+            );
         let fill = Hsla::from(rgb(RAISED));
         let border = Hsla::from(rgb(LINE));
         let center = self
@@ -306,6 +267,13 @@ impl Workspace {
                         BLUE,
                     ))
             })
+            .child(
+                self.sidebar_switch("toggle-left", Act::ToggleSide, immersive, cx)
+                    .tooltip(navigation::hint(
+                        side_action.ui_text(),
+                        Some(self.shortcut_label(Binding::Side)),
+                    )),
+            )
             .when(show_settings, |r| r.child(self.settings_button(cx)))
             .child(self.nav_glyph("help", "info", Act::Modal(Dialog::Info), cx))
             .child(if self.on_workspace() {

@@ -264,7 +264,7 @@ impl Workspace {
             return;
         };
         if p.root != s.root || agent == "shell" {
-            self.error = Some("请先切换到来源工作树".ui_text().to_string());
+            self.error = Some("请先切换到来源项目".ui_text().to_string());
             return;
         }
         let mut records: Vec<_> = self

@@ -1,4 +1,4 @@
-//! In a fresh process so all effects are confined to a temporary Git repo,
+//! In a fresh process so all effects are confined to a temporary project,
 //! one private data directory and a mock CLI with no provider access.
 use super::*;
 use crate::engine::Update;
@@ -30,7 +30,7 @@ fn wait_for(args: &[&str], pred: impl Fn(&Value) -> bool) -> Result<Value> {
     }
 }
 #[test]
-fn desktop_ipc_runs_gate_bot_and_recipe() -> Result<()> {
+fn desktop_ipc_dispatches_assistant_events() -> Result<()> {
     if std::env::var_os("STARS_RC_CHILD").is_none() {
         let dir = tempfile::tempdir()?;
         let base = dir.path().canonicalize()?;
@@ -43,6 +43,7 @@ fn desktop_ipc_runs_gate_bot_and_recipe() -> Result<()> {
 set -eu
 test -z "${STARS_GITHUB_TOKEN:-}"
 test -n "$STARS_SESSION_ID"
+test "$(pwd -P)" = "${0%/*}/repo"
 test -n "$STARS_EVENT_SOCKET"
 stty -icanon -echo min 1 time 0
 read -r goal
@@ -74,7 +75,7 @@ read -r stop
             .env("STARS_WEBHOOK_TOKEN", "stars-webhook-test-fixture")
             .args([
                 "--exact",
-                "cli::tests::desktop_ipc_runs_gate_bot_and_recipe",
+                "cli::tests::desktop_ipc_dispatches_assistant_events",
                 "--nocapture",
             ]);
         let output = cmd.output()?;
@@ -82,26 +83,6 @@ read -r stop
         return Ok(());
     }
     let cwd = std::env::current_dir()?;
-    for args in [
-        vec!["init", "-q"],
-        vec![
-            "-c",
-            "user.name=Stars Test",
-            "-c",
-            "user.email=test@invalid.example",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "--allow-empty",
-            "-qm",
-            "test",
-        ],
-    ] {
-        ensure!(
-            crate::projects::git(&cwd).args(args).status()?.success(),
-            "fixture git failed"
-        );
-    }
     let (tx, rx) = crate::engine::start(Some(cwd.clone()));
     let (ready, init) = mpsc::channel();
     let events = thread::spawn(move || {
@@ -122,49 +103,6 @@ read -r stop
     init.recv_timeout(Duration::from_secs(10))?;
     assert!(listen(tx.clone()).is_err());
     assert!(call(&["status"])?.contains("0 running"));
-    let recipe = "setup: [[/usr/bin/touch, prepared]]\n";
-    fs::write(cwd.join("stars.yaml"), recipe)?;
-    let config = |args: &[&str]| {
-        crate::recipe::configure(
-            &cwd,
-            &args.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
-        )
-    };
-    let info = config(&["show"])?;
-    let digest = info
-        .split("SHA-256 ")
-        .nth(1)
-        .unwrap()
-        .split_whitespace()
-        .next()
-        .unwrap();
-    assert!(config(&["trust", "bad"]).is_err());
-    config(&["trust", digest])?;
-    let first = PathBuf::from(call(&["worktree", "create", "--name", "trusted"])?);
-    assert!(first.starts_with(cwd.parent().unwrap().join("data/worktrees")));
-    assert!(first.join("prepared").exists());
-    fs::write(cwd.join("stars.yaml"), format!("# changed\n{recipe}"))?;
-    let second = call(&["worktree", "create", "--name", "changed"])?;
-    assert!(!PathBuf::from(second).join("prepared").exists());
-    let plan = r#"[{"id":"build","agent":"codex","prompt":"check"},{"id":"verify","after":["build"],"gate":"approve second step","agent":"codex","prompt":"review"}]"#;
-    let dispatch = call(&["run", "dispatch", "--json", plan])?;
-    assert_eq!(serde_json::from_str::<Value>(&dispatch)?["run"], 1);
-    let status = ["run", "status", "--run", "1"];
-    let waiting = wait_for(&status, |v| v["tasks"][1]["stage"] == "gate")?;
-    assert_eq!(waiting["tasks"][0]["stage"], "done");
-    assert!(waiting["tasks"][1]["session"].is_null());
-    call(&[
-        "run",
-        "gate",
-        "--run",
-        "1",
-        "--task",
-        "verify",
-        "--decision",
-        "approve",
-    ])?;
-    let done = wait_for(&status, |v| v["mode"] == "completed")?;
-    assert_ne!(done["tasks"][0]["tree"], done["tasks"][1]["tree"]);
     call(&["bot", "create", "--name", "watch", "--agent", "codex"])?;
     call(&[
         "schedule",
@@ -179,7 +117,8 @@ read -r stop
     call(&["trigger", "webhook", "local fixture"])?;
     let jobs = wait_for(&["bot", "history"], |v| v[0]["state"] == "done")?;
     assert_eq!(jobs[0]["detail"], "mock result");
-    assert!(call(&["status"])?.contains("3 running"));
+    assert_eq!(jobs[0]["root"], serde_json::json!(cwd));
+    assert!(call(&["status"])?.contains("1 running"));
     let port = std::env::var("STARS_WEBHOOK_PORT")?.parse::<u16>()?;
     let post = |token: &str| -> Result<String> {
         let mut conn = std::net::TcpStream::connect(("127.0.0.1", port))?;
@@ -199,7 +138,7 @@ read -r stop
     wait_for(&["bot", "history"], |v| {
         v[0]["state"] == "done" && v[0]["id"] == 2
     })?;
-    assert!(call(&["status"])?.contains("4 running"));
+    assert!(call(&["status"])?.contains("2 running"));
     tx.send(Command::Close(None))?;
     events.join().unwrap();
     Ok(())

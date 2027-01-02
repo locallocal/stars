@@ -6,5 +6,5 @@
   {"id":"stars.ripgrep","name":"ripgrep · Rust","version":"1.0.0","author":"Stars","description":"用本地 ripgrep 列出 Rust 源文件。","permissions":["workspace.read","terminal.execute"],"content":{"kind":"adapter","tool":"rust_sources"}},
   {"id":"stars.signal","name":"Signal","version":"1.0.0","author":"Stars","description":"发送一条仅包含固定文本的桌面通知。","permissions":["notifications.send"],"content":{"kind":"adapter","tool":"notify"}},
   {"id":"stars.orchid","name":"Night Orchid","version":"1.0.0","author":"Stars","description":"紫色高对比度界面与纯色代码底。","permissions":[],"content":{"kind":"theme","colors":["#110E1F","#201736","#100A17","#F7F1FF","#ECABFF"]}},
-  {"id":"stars.fr-nav","name":"Français · Navigation","version":"1.2.0","author":"Stars","description":"在内置法语的基础上自定义导航用词。","permissions":[],"content":{"kind":"language","base":"fr","messages":{"项目":"Projets","方案对比":"Comparaison","主题":"Thèmes","语言":"Langue","文件":"Fichiers","外部任务":"Tickets et revues","任务助手":"Assistants","插件市场":"Extensions","任务编排":"Orchestration","用量与监控":"Utilisation et suivi"}}}
+  {"id":"stars.fr-nav","name":"Français · Navigation","version":"1.2.0","author":"Stars","description":"在内置法语的基础上自定义导航用词。","permissions":[],"content":{"kind":"language","base":"fr","messages":{"项目":"Projets","主题":"Thèmes","语言":"Langue","文件":"Fichiers","任务助手":"Assistants","插件市场":"Extensions","用量与监控":"Utilisation et suivi"}}}
 ]

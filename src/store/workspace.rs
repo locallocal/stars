@@ -30,7 +30,6 @@ pub(crate) struct Space {
 pub(crate) struct Project {
     pub id: i64,
     pub name: String,
-    pub parent: Option<PathBuf>,
     pub pinned: bool,
 }
 
@@ -110,24 +109,32 @@ impl Store {
         } else {
             HashMap::new()
         };
-        let spaces = self.0.prepare_cached(
-            "SELECT w.id,w.name,count(p.root) FROM workspace w
-             LEFT JOIN project p ON w.id=p.workspace AND p.parent IS NULL GROUP BY w.id ORDER BY w.id"
-        )?.query_map([], |r| {
-            let id = r.get(0)?;
-            Ok(Space {id, name:r.get(1)?,projects:r.get(2)?,attention:attention.get(&id).copied().unwrap_or_default()})
-        })?.collect::<Result<Vec<_>,_>>()?;
+        let spaces = self
+            .0
+            .prepare_cached(
+                "SELECT w.id,w.name,count(p.root) FROM workspace w
+             LEFT JOIN project p ON w.id=p.workspace GROUP BY w.id ORDER BY w.id",
+            )?
+            .query_map([], |r| {
+                let id = r.get(0)?;
+                Ok(Space {
+                    id,
+                    name: r.get(1)?,
+                    projects: r.get(2)?,
+                    attention: attention.get(&id).copied().unwrap_or_default(),
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
         let projects = self
             .0
-            .prepare("SELECT root,id,name,parent,pinned FROM current_project")?
+            .prepare("SELECT root,id,name,pinned FROM current_project")?
             .query_map([], |r| {
                 Ok((
                     PathBuf::from(r.get::<_, String>(0)?),
                     Project {
                         id: r.get(1)?,
                         name: r.get(2)?,
-                        parent: r.get::<_, Option<String>>(3)?.map(PathBuf::from),
-                        pinned: r.get(4)?,
+                        pinned: r.get(3)?,
                     },
                 ))
             })?
@@ -251,11 +258,6 @@ impl Store {
         Ok(())
     }
 
-    pub fn register_tree(&self, root: &Path, tree: &Path) -> Result<()> {
-        self.0.execute("INSERT INTO project(root,workspace,parent,seen) SELECT ?1,workspace,coalesce(parent,root),seen FROM project WHERE root=?2 ON CONFLICT(root) DO NOTHING",params![tree.to_string_lossy(),root.to_string_lossy()])?;
-        Ok(())
-    }
-
     pub fn select_project(&self, root: &Path) -> Result<()> {
         let tx = self.0.unchecked_transaction()?;
         self.visit(root)?;
@@ -282,12 +284,9 @@ impl Store {
         let path = root.to_string_lossy();
         ensure!(self.contains_project(root)?, "找不到项目");
         if self.has_table("bot_job")? {
-            ensure!(!tx.query_row("SELECT EXISTS(SELECT 1 FROM bot_job WHERE root IN (SELECT root FROM current_project WHERE root=?1 OR parent=?1) AND state IN ('launching','running','waiting','approval','queued','planning','unassigned','blocked'))",[&path],|r|r.get::<_,bool>(0))?,"请先结束项目中未完成的任务");
+            ensure!(!tx.query_row("SELECT EXISTS(SELECT 1 FROM bot_job WHERE root=?1 AND state IN ('launching','running','waiting','approval','queued','planning','unassigned','blocked'))",[&path],|r|r.get::<_,bool>(0))?,"请先结束项目中未完成的任务");
         }
-        if self.has_table("rc_runs")? {
-            ensure!(!tx.query_row("SELECT EXISTS(SELECT 1 FROM rc_runs WHERE closed=0 AND root IN (SELECT root FROM current_project WHERE root=?1 OR parent=?1))",[&path],|r|r.get::<_,bool>(0))?,"请先结束使用此项目的任务编排");
-        }
-        tx.execute("DELETE FROM launches WHERE root IN (SELECT root FROM current_project WHERE root=?1 OR parent=?1)",[&path])?;
+        tx.execute("DELETE FROM launches WHERE root=?1", [&path])?;
         tx.execute("DELETE FROM project WHERE root=?1", [&path])?;
         Ok(tx.commit()?)
     }
@@ -318,10 +317,8 @@ mod tests {
     fn switching_scopes_the_library_but_keeps_workers_and_views() -> Result<()> {
         let db = Store::memory()?;
         let a = Path::new("/a");
-        let tree = Path::new("/tree");
         db.select_project(a)?;
-        db.register_tree(a, tree)?;
-        let id = db.create(tree, "codex", &Default::default())?;
+        let id = db.create(a, "codex", &Default::default())?;
         db.change_workspace(Action::Create(
             "Team".into(),
             View {
@@ -337,11 +334,11 @@ mod tests {
                 .is_err()
         );
         assert!(db.change_workspace(Action::Delete(1)).is_err());
-        db.visit(tree)?;
         db.change_workspace(Action::Switch(1, View::default()))?;
         let c = db.catalog()?;
         assert_eq!(c.view.session, Some(id));
-        assert_eq!(c.projects[tree].parent.as_deref(), Some(a));
+        assert_eq!(c.projects.len(), 1);
+        assert!(c.projects.contains_key(a));
         assert_eq!(db.selected_project()?.as_deref(), Some(a));
         assert_eq!(db.launchable_sessions()?[0].id, id);
         db.remove_project(a)?;

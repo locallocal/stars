@@ -197,12 +197,12 @@ fn fleet_list_and_draft_scroll_below_the_fixed_actions(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
-fn inline_editor_binds_a_worktree_and_resumes_by_id_without_a_directory(cx: &mut TestAppContext) {
+fn inline_editor_binds_a_project_and_resumes_by_id_without_a_directory(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     cx.simulate_resize(size(px(1480.), px(960.)));
-    let worktree = PathBuf::from("/other/test");
+    let project = PathBuf::from("/other/test");
     click(cx, "nav-hosts");
-    view.update(cx, |w, _| w.roots.push(worktree.clone()));
+    view.update(cx, |w, _| w.roots.push(project.clone()));
     click(cx, "host-new");
     cx.simulate_input(" 开发机 ");
     click(cx, "host-new");
@@ -250,7 +250,7 @@ fn inline_editor_binds_a_worktree_and_resumes_by_id_without_a_directory(cx: &mut
             name: "开发机".into(),
             target: "dev@runner".into(),
             kind: Kind::Starsd,
-            root: worktree,
+            root: project,
             session: "42".into(),
             ..Default::default()
         }]

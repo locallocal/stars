@@ -114,7 +114,7 @@ impl Workspace {
 
     fn host_launch(&self, cfg: &Config, cx: &Cx) -> Div {
         let Some(root) = self.root() else {
-            return card().child(deck_text("请先打开一个项目或工作树", SUB));
+            return card().child(deck_text("请先打开一个项目", SUB));
         };
         if cfg.kind.remote() && !cfg.mappings.contains_key(&root) {
             return card().child(deck_text(info(cfg.kind, cfg.network), SUB));
@@ -174,8 +174,8 @@ impl Workspace {
                 .child(label("打开本地项目", NAV_ACCENT, Role::Emphasis))
         };
         local = local.child(row().child(action));
-        let options = "用 SSH 登录开发机，连接可持续运行的 starsd 会话，或将工作树带入临时 Docker 容器和自定义云沙箱。";
-        let scope = "同一工作区的项目可共享环境。远端目录按项目或工作树分别设置。";
+        let options = "用 SSH 登录开发机，连接可持续运行的 starsd 会话，或将项目目录带入临时 Docker 容器和自定义云沙箱。";
+        let scope = "同一工作区的项目可共享环境。远端目录按项目分别设置。";
         let show_art = px(width) >= Role::Body.width_for(42) + px(402.);
         let guide = deck::intro()
             .child(

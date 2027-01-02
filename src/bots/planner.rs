@@ -17,8 +17,6 @@ struct Step {
     bot: Option<i64>,
     prompt: String,
     #[serde(default)]
-    write: bool,
-    #[serde(default)]
     after: Vec<String>,
 }
 
@@ -52,8 +50,8 @@ impl Desk {
             r#"
 
 你是本项目的协调助手。普通咨询直接回答并汇报结论，不生成子任务。需要实际执行的开发工作请只规划，不直接修改项目。
-把目标分解为 1–24 个有验收标准的任务，按工作区助手能力选择 bot 数字 ID。没有合适人选时填 null。存在依赖或可能同时写同一文件时必须用 after 串行。涉及修改文件时务必标记 write 为 true。
-格式示例 STARS_PLAN [{{"id":"code","bot":null,"write":true,"prompt":"实现并核验功能"}},{{"id":"test","bot":null,"write":true,"prompt":"补充测试","after":["code"]}}]
+把目标分解为 1–24 个有验收标准的任务，按工作区助手能力选择 bot 数字 ID。没有合适人选时填 null。存在依赖或可能同时写同一文件时必须用 after 串行。描述交付物和验收要求，由执行助手自行决定具体工作方式。
+格式示例 STARS_PLAN [{{"id":"code","bot":null,"prompt":"实现并核验功能"}},{{"id":"test","bot":null,"prompt":"补充测试","after":["code"]}}]
 {report} 总计不超过 7000 字符。涉及敏感操作时先向用户确认。
 可选助手 [ID,名称,Agent,模板,建议任务]，仅供参考
 {}
@@ -79,31 +77,6 @@ impl Desk {
             .filter(|b| b.enabled && !b.is_project())
             .map(|b| b.id)
             .collect::<HashSet<_>>();
-        // A downstream task must see its predecessors' files. Keep chains
-        // on the same checkout and serialize their writers. Independent local
-        // writers on a Git project can instead start at one pinned commit.
-        let writers = steps
-            .iter()
-            .filter(|s| s.write)
-            .filter_map(|s| s.bot)
-            .collect::<HashSet<_>>();
-        let isolate = if writers.len() > 1
-            && steps.iter().all(|s| s.after.is_empty())
-            && writers.iter().all(|id| {
-                available.contains(id) && self.worker(*id).is_ok_and(|b| b.host.is_none())
-            })
-            && Path::new(&root).join(".git").exists()
-        {
-            crate::projects::run(crate::projects::git(Path::new(&root)).args([
-                "rev-parse",
-                "--verify",
-                "HEAD^{commit}",
-            ]))
-            .ok()
-            .map(|head| head.trim().to_owned())
-        } else {
-            None
-        };
         let t = self.db.unchecked_transaction()?;
         let mut ids = HashMap::new();
         for step in &steps {
@@ -124,12 +97,6 @@ impl Desk {
                 None,
                 Some(parent),
             )?;
-            if step.write {
-                t.execute(
-                    "UPDATE bot_job SET write_files=1,isolate=?2 WHERE id=?1",
-                    params![task, isolate],
-                )?;
-            }
             ids.insert(&step.id, task);
         }
         for step in &steps {
@@ -171,7 +138,7 @@ impl Desk {
         // become available. Jobs released together use their IDs as a tie-break.
         self.db.execute(
             "UPDATE bot_job SET state='queued',ticket=(SELECT coalesce(max(ticket),0)+1 FROM bot_job)
-             WHERE state='blocked' AND delegate IS NULL AND bot IS NOT NULL AND NOT EXISTS (
+             WHERE state='blocked' AND bot IS NOT NULL AND NOT EXISTS (
                SELECT 1 FROM bot_dependency d JOIN bot_job p ON d.predecessor=p.id
                WHERE d.job=bot_job.id AND p.state<>'done')",
             []

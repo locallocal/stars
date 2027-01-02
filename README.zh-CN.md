@@ -17,7 +17,7 @@
   <a href="#构建与测试">构建与测试</a>
 </p>
 
-在一个窗口里运行 Codex、Claude Code 和本地 Shell。给每个 Agent 分配独立的 Git 工作树，对比各自的改动，再把逐行批注发回对应的会话。
+在一个窗口里运行 Codex、Claude Code 和本地 Shell。让项目 Bot 拆分需求，在任务面板跟踪分工和进度，再把逐行批注发回对应的会话。
 
 ![Stars 工作台中，Codex 正在修复结算页的运费计算，右侧展示项目文件](docs/images/workspace-zh.png)
 
@@ -50,7 +50,7 @@ Stars 提供[10 个 CLI 预设](docs/workspace.md#接入-cli)，Qoder 国际版�
 | 一边让 Agent 改代码，一边看测试输出 | 打开 Shell，按 **⌘⇧D** 向右分屏，或按 **⌘⌥⇧D** 向下分屏。 |
 | [编辑文本文件](docs/workspace.md#编辑文本文件) | 在「文件」中打开文档，点铅笔图标开始编辑，按 **⌘S** 保存。「变更」保持只读。 |
 | [将选区加入 Agent 上下文](docs/workspace.md#选取和复制代码) | 在「文件」「变更」或终端中选取文本，点浮动图标追加到 Agent 的对话草稿，核对后再发送。 |
-| 在独立目录尝试另一种方案 | 选择「新建工作树」。Stars 从当前 `HEAD` 建立新分支，未提交的改动留在原目录。可在[设置 → 通用 → 应用数据目录](docs/workspace.md#本地数据)更改新工作树的存放位置。 |
+| 让多个助手独立修改代码 | 可在任务中要求开发助手自行创建 Git 工作树，汇报分支和路径。设计或只读任务可继续使用项目目录。由助手按任务需要决定是否隔离文件。 |
 | 请另一个 Agent 审查或接手 | 按 **⌘⇧R** 发起跨 Agent 审查，或按 **⌘⇧H** 进行会话交接。核对新会话里的草稿后再发送。 |
 | 找到会话或文件 | 按 **⌘K** 打开「快速搜索」，输入名称。按 **⌘.** 在运行中的会话间轮换。 |
 | 为终端留出更多空间 | 点侧栏底部按钮只保留图标。按 `⌘\` 进入[沉浸模式](docs/workspace.md#切换侧栏模式)，悬停在左缘色条上即可选择会话。 |
@@ -64,7 +64,7 @@ Stars 提供[10 个 CLI 预设](docs/workspace.md#接入-cli)，Qoder 国际版�
 
 </details>
 
-[工作台指南](docs/workspace.md)还介绍了[开发与审阅](docs/workspace.md#开发与审阅)、[命令行与项目初始化配置](docs/workspace.md#命令行与自动化)、[完整快捷键](docs/workspace.md#常用操作)和[本地数据存储](docs/workspace.md#本地数据)。
+[工作台指南](docs/workspace.md)还介绍了[开发与审阅](docs/workspace.md#开发与审阅)、[命令行与自动化](docs/workspace.md#命令行与自动化)、[完整快捷键](docs/workspace.md#常用操作)和[本地数据存储](docs/workspace.md#本地数据)。
 
 ## Stars 移动端
 
@@ -90,8 +90,8 @@ Stars 提供[10 个 CLI 预设](docs/workspace.md#接入-cli)，Qoder 国际版�
 
 | 指南 | 可以做什么 |
 | --- | --- |
-| [任务编排](docs/runs.md) · [方案对比](docs/race.md) | 把任务拆成有依赖关系的步骤，或让 2–5 款不同的 Agent 从同一提交出发，对比改动和测试结果。 |
-| [外部任务](docs/integrations.md) · [助手](docs/bots.md) | 从 GitHub、Linear、Jira 工单、PR 评论或 CI 失败记录发起任务，也能让助手定期执行。 |
+| [项目 Bot 与工作区助手](docs/bots.md) | 设置助手角色、分配任务，在任务面板查看依赖和各个助手的结果。 |
+| [助手自动化](docs/bots.md) | 设置定时任务，或通过命令行和本地 Webhook 触发助手。 |
 | [运行环境](docs/hosts.md) · [Stars 远程服务器](docs/remote.md) | 连接 SSH 主机或容器。需要在笔记本合盖后继续工作时，可在另一台常开主机运行 `stars daemon`。 |
 | [移动端连接](docs/companion.md) · [消息平台集成](docs/bridge.md) | 配对设备，或通过 Slack、飞书和企业微信分配任务、处理审批。 |
 | [扩展](docs/extensions.md) | 在「设置 → 扩展」搜索插件市场、查看权限。[设置 → 通用](docs/workspace.md#桌面设置)提供 16 套内置主题、9 种可关闭的背景效果和 6 种界面语言。 |

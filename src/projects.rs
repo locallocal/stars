@@ -4,7 +4,6 @@ pub(crate) use edit::{editable_text, save_text};
 
 use crate::redaction::redact;
 use anyhow::{Context, Result, bail, ensure};
-use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs::{self, OpenOptions},
@@ -50,18 +49,11 @@ pub struct Snapshot {
     pub root: PathBuf,
     pub branch: String,
     pub is_git: bool,
-    pub worktrees: Vec<Worktree>,
     pub files: Vec<String>,
     pub changes: Vec<Change>,
     pub added: usize,
     pub deleted: usize,
     pub truncated: bool,
-}
-
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct Worktree {
-    pub path: PathBuf,
-    pub branch: String,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -77,7 +69,7 @@ pub struct Change {
 // repository. In particular, arguments after "--" are literal *file names*.
 pub(crate) fn git(root: &Path) -> Command {
     let mut cmd = Command::new("git");
-    crate::integrations::scrub(&mut cmd);
+    crate::redaction::scrub(&mut cmd);
     for key in [
         "GIT_DIR",
         "GIT_WORK_TREE",
@@ -130,123 +122,6 @@ fn git_root(dir: &Path) -> Result<Option<PathBuf>> {
         Err(error) if path.join(".git").exists() => Err(error),
         Err(_) => Ok(None),
     }
-}
-
-fn worktrees(root: &Path) -> Result<Vec<Worktree>> {
-    let data = run(git(root).args(["worktree", "list", "--porcelain", "-z"]))?;
-    let mut trees = Vec::new();
-    for block in data.split("\0\0") {
-        let mut tree = Worktree::default();
-        for line in block.split('\0') {
-            if let Some(path) = line.strip_prefix("worktree ") {
-                tree.path = PathBuf::from(path);
-            } else if let Some(branch) = line.strip_prefix("branch refs/heads/") {
-                tree.branch = branch.into();
-            } else if let Some(oid) = line.strip_prefix("HEAD ") {
-                tree.branch = format!("detached@{}", &oid[..oid.len().min(8)]);
-            }
-        }
-        // Bare and prunable entries are not launchable working directories.
-        if !tree.branch.is_empty() && tree.path.is_dir() {
-            trees.push(tree);
-        }
-    }
-    Ok(trees)
-}
-
-pub fn create_worktree(root: &Path, slug: &str) -> Result<Worktree> {
-    create_worktree_at(root, slug, "HEAD")
-}
-
-fn valid_worktree_name(slug: &str) -> bool {
-    (1..=64).contains(&slug.len())
-        && slug
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-}
-
-/// Scoped to the canonical source checkout, even for repositories with the same name.
-fn worktree_directory(root: &Path) -> Result<PathBuf> {
-    let name = root.file_name().context("不支持在根目录创建工作树")?;
-    let label: String = name.to_string_lossy().chars().take(48).collect();
-    let digest = format!("{:x}", Sha256::digest(root.as_os_str().as_encoded_bytes()));
-    Ok(Path::new("worktrees").join(format!("{label}-{}", &digest[..16])))
-}
-
-fn prepare_worktree_directory(data: &Path, root: &Path) -> Result<PathBuf> {
-    const UNAVAILABLE: &str = "工作树目录不可用，请检查应用数据目录中的 worktrees 文件夹。";
-    let mut directory = data.to_owned();
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    // Validate each level before creating its child. A pre-existing symlink
-    // must not redirect a checkout outside the selected data directory.
-    for component in worktree_directory(root)?.iter() {
-        directory.push(component);
-        match builder.create(&directory) {
-            Ok(()) => continue,
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e).context(UNAVAILABLE),
-        }
-        ensure!(
-            directory.symlink_metadata().context(UNAVAILABLE)?.is_dir()
-                && directory.canonicalize().context(UNAVAILABLE)? == directory,
-            UNAVAILABLE
-        );
-    }
-    Ok(directory)
-}
-
-/// The data root can change. Previously registered worktrees stay in place,
-/// including those created next to the source checkout by older versions.
-pub(crate) fn matches_worktree_path(root: &Path, slug: &str, path: &Path) -> Result<bool> {
-    if !valid_worktree_name(slug) {
-        return Ok(false);
-    }
-    let mut previous = root
-        .file_name()
-        .context("不支持在根目录创建工作树")?
-        .to_owned();
-    previous.push(format!("-wt-{slug}"));
-    Ok(path == root.with_file_name(previous)
-        || path.ends_with(worktree_directory(root)?.join(slug)))
-}
-
-/// A race pins one immutable commit before creating any of its candidates.
-pub(crate) fn create_worktree_at(root: &Path, slug: &str, start: &str) -> Result<Worktree> {
-    ensure!(
-        start == "HEAD"
-            || (matches!(start.len(), 40 | 64) && start.bytes().all(|b| b.is_ascii_hexdigit())),
-        "无效的起点提交"
-    );
-    let slug = slug.strip_prefix("wt/").unwrap_or(slug);
-    ensure!(
-        valid_worktree_name(slug),
-        "工作树名称须为 1–64 位英文字母、数字、短横线或下划线"
-    );
-    let root = git_root(root)?.context("普通目录无法创建工作树，请选择 Git 项目")?;
-    ensure!(has_head(&root), "请先在仓库中创建首个提交");
-    let data = crate::store::Store::directory()?;
-    let path = prepare_worktree_directory(&data, &root)?.join(slug);
-    ensure!(
-        matches!(fs::symlink_metadata(&path), Err(e) if e.kind() == ErrorKind::NotFound),
-        "目标目录已存在或无法访问，请换一个工作树名称"
-    );
-    let branch = format!("wt/{slug}");
-    // No force, checkout, or reset of the original worktree. Git creates a
-    // fresh branch from the selected commit.
-    run(git(&root)
-        .args(["worktree", "add", "-q", "-b", &branch, "--"])
-        .arg(&path)
-        .arg(start))?;
-    if data.join("workspaces.sqlite3").is_file() {
-        crate::store::Store::open()?.register_tree(&root, &path)?;
-    }
-    crate::recipe::initialize(&root, &path)?;
-    Ok(Worktree { path, branch })
 }
 
 fn has_head(root: &Path) -> bool {
@@ -321,17 +196,14 @@ pub fn inspect(root: &Path) -> Result<Snapshot> {
         scan_directory(&mut snapshot)?;
         return Ok(snapshot);
     };
-    let worktrees = worktrees(&root)?;
-    let branch = worktrees
-        .iter()
-        .find(|tree| tree.path == root)
-        .map(|tree| tree.branch.clone())
-        .unwrap_or_else(|| "HEAD".into());
+    // symbolic-ref also reports the initial branch of an unborn repository.
+    let branch = run(git(&root).args(["symbolic-ref", "--quiet", "--short", "HEAD"]))
+        .map(|name| name.trim_end().to_owned())
+        .unwrap_or_else(|_| "HEAD".into());
     let mut changes = tracked_changes(&root)?;
     let mut snapshot = Snapshot {
         root,
         branch,
-        worktrees,
         is_git: true,
         ..Default::default()
     };
@@ -505,19 +377,9 @@ fn checked(root: &Path, relative: &str, access: Access) -> Result<Option<(PathBu
 }
 
 pub(crate) fn note_revision(root: &Path, relative: &str) -> Result<String> {
-    revision(root, relative, Access::Diff)
-}
-
-// A race can adopt its preview. Keep the original per-file guard independent
-// of the larger budget for browsing a single working-tree diff.
-pub(crate) fn candidate_revision(root: &Path, relative: &str) -> Result<String> {
-    revision(root, relative, Access::Text)
-}
-
-// Reuse preview guards even for metadata probes. Never follow a redirected root.
-fn revision(root: &Path, relative: &str, access: Access) -> Result<String> {
+    // Reuse preview guards even for metadata probes. Never follow a redirected root.
     ensure!(root.canonicalize()? == root, "项目路径已变化");
-    let Some((_, meta)) = checked(root, relative, access)? else {
+    let Some((_, meta)) = checked(root, relative, Access::Diff)? else {
         return Ok("missing".into());
     };
     let mtime = meta.modified()?.duration_since(std::time::UNIX_EPOCH)?;
@@ -731,7 +593,6 @@ mod tests {
             assert!(preview(&root, "notes.txt", false).is_err());
             assert!(preview(&root, "assets/outside", false).is_err());
         }
-        assert!(create_worktree(&root, "invalid").is_err());
         Ok(())
     }
 
@@ -751,7 +612,6 @@ mod tests {
         fs::write(root.join("mixed.txt"), "one\r\ntwo\nthree")?;
         let patch = preview(&root, "mixed.txt", true)?;
         assert!(patch.ends_with("+one\r\n+two\n+three\n\\ No newline at end of file\n"));
-        assert!(create_worktree(&root, "feat").is_err());
         Ok(())
     }
 
@@ -833,70 +693,16 @@ mod tests {
     }
 
     #[test]
-    fn worktree_isolated_from_dirty_checkout_and_no_replacement() -> Result<()> {
+    fn inspect_detached_head_leaves_checkout_unchanged() -> Result<()> {
         let (_temp, root) = repository()?;
         fs::write(root.join("notes"), "original")?;
         commit(&root)?;
+        run(git(&root).args(["checkout", "--detach", "HEAD"]))?;
         fs::write(root.join("notes"), "unsaved")?;
-        for bad in ["", "../escape", "bad/name", "--force;rm", "wt/../next"] {
-            assert!(create_worktree(&root, bad).is_err());
-        }
-        let tree = create_worktree(&root, "wt/feature-1")?;
-        let data = crate::store::Store::directory()?;
-        assert!(tree.path.starts_with(data.join("worktrees")));
-        assert!(tree.path.ends_with("feature-1"));
-        assert!(!root.with_file_name("demo repo-wt-feature-1").try_exists()?);
-        assert_eq!(tree.branch, "wt/feature-1");
-        assert_eq!(fs::read_to_string(tree.path.join("notes"))?, "original");
+        let snapshot = inspect(&root)?;
+        assert_eq!(snapshot.branch, "HEAD");
+        assert_eq!(snapshot.changes.len(), 1);
         assert_eq!(fs::read_to_string(root.join("notes"))?, "unsaved");
-        assert!(create_worktree(&root, "feature-1").is_err());
-        let state = inspect(&tree.path)?;
-        assert_eq!(state.branch, tree.branch);
-        assert_eq!(state.worktrees.len(), 2);
-        assert!(state.changes.is_empty());
-        Ok(())
-    }
-
-    #[test]
-    fn same_named_checkouts_have_independent_worktree_directories() -> Result<()> {
-        let (_a, first) = repository()?;
-        let (_b, second) = repository()?;
-        assert_eq!(first.file_name(), second.file_name());
-        for root in [&first, &second] {
-            fs::write(root.join("source"), root.to_string_lossy().as_bytes())?;
-            commit(root)?;
-        }
-        let left = create_worktree(&first, "same")?;
-        let right = create_worktree(&second, "same")?;
-        assert_ne!(left.path.parent(), right.path.parent());
-        assert_eq!(
-            fs::read_to_string(left.path.join("source"))?,
-            first.to_string_lossy()
-        );
-        assert_eq!(
-            fs::read_to_string(right.path.join("source"))?,
-            second.to_string_lossy()
-        );
-        assert!(!matches_worktree_path(&first, "same", &right.path)?);
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn worktree_parent_symlinks_cannot_redirect_a_checkout() -> Result<()> {
-        let (tmp, root) = repository()?;
-        let data = tmp.path().canonicalize()?.join("data");
-        let outside = tmp.path().canonicalize()?.join("outside");
-        assert!(prepare_worktree_directory(&data, &root).is_err());
-        fs::create_dir(&data)?;
-        fs::create_dir(&outside)?;
-        std::os::unix::fs::symlink(&outside, data.join("worktrees"))?;
-        assert!(prepare_worktree_directory(&data, &root).is_err());
-        assert!(outside.read_dir()?.next().is_none());
-        fs::remove_file(data.join("worktrees"))?;
-        fs::create_dir(data.join("worktrees"))?;
-        std::os::unix::fs::symlink(&outside, data.join(worktree_directory(&root)?))?;
-        assert!(prepare_worktree_directory(&data, &root).is_err());
         Ok(())
     }
 }

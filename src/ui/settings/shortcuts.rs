@@ -9,7 +9,6 @@ use std::{collections::BTreeMap, sync::LazyLock};
 pub(in crate::ui) enum Binding {
     Jump,
     Quick,
-    Runs,
     Dashboard,
     Open,
     Refresh,
@@ -35,7 +34,6 @@ const GROUPS: &[(&str, &[Entry])] = &[
         &[
             (Jump, "快速搜索", "secondary-k"),
             (Quick, "快速启动 Agent", "alt-space"),
-            (Runs, "任务编排", "secondary-m"),
             (Dashboard, "用量与监控", "secondary-shift-o"),
             (Open, "打开项目", "secondary-o"),
             // Ctrl+R belongs to reverse search in a terminal.
@@ -65,7 +63,7 @@ const GROUPS: &[(&str, &[Entry])] = &[
         "布局与窗口",
         &[
             (Side, "切换沉浸模式", "secondary-\\"),
-            (Drawer, "文件与变更", "secondary-d"),
+            (Drawer, "切换右侧栏", "secondary-d"),
             (Split, "左右分屏", "secondary-shift-d"),
             (Stack, "上下分屏", "secondary-alt-shift-d"),
             (Detach, "移至独立窗口", "secondary-shift-w"),
@@ -488,16 +486,16 @@ mod tests {
         assert!(view.read_with(cx, |w, _| matches!(w.dialog.active, Some(Dialog::Jump))));
         cx.simulate_keystrokes("escape");
         apply(&view, cx, page.clone());
-        apply(&view, cx, act(Action::Record(Runs)));
+        apply(&view, cx, act(Action::Record(Dashboard)));
         cx.simulate_keystrokes("secondary-shift-g escape secondary-shift-g");
-        assert!(view.read_with(cx, |w, _| w.deck == Some(Deck::Runs)));
+        assert!(view.read_with(cx, |w, _| w.obs.visible));
         cx.simulate_keystrokes("secondary-shift-g");
-        assert!(view.read_with(cx, |w, _| w.deck.is_none()));
+        assert!(view.read_with(cx, |w, _| !w.obs.visible));
         apply(&view, cx, page);
-        apply(&view, cx, act(Action::Restore(Runs)));
+        apply(&view, cx, act(Action::Restore(Dashboard)));
         assert!(
-            view.read_with(cx, |w, _| w.settings.prefs.shortcuts.key(Runs)
-                == DEFAULTS[&Runs])
+            view.read_with(cx, |w, _| w.settings.prefs.shortcuts.key(Dashboard)
+                == DEFAULTS[&Dashboard])
         );
         apply(&view, cx, act(Action::ResetAll));
         assert!(view.read_with(cx, |w, _| w.settings.shortcuts.confirm_reset));

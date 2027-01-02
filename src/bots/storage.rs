@@ -45,15 +45,13 @@ CREATE TABLE IF NOT EXISTS bot_job(
  root TEXT NOT NULL REFERENCES project(root) ON DELETE CASCADE,
  parent INTEGER REFERENCES bot_job(id) ON DELETE CASCADE, ticket INTEGER NOT NULL DEFAULT 0,
  cancelled INTEGER NOT NULL DEFAULT 0,
- tree TEXT, execution_host INTEGER, write_files INTEGER NOT NULL DEFAULT 0, isolate TEXT, delegate TEXT, attempt INTEGER, previous INTEGER UNIQUE,
+ previous INTEGER UNIQUE,
  source TEXT NOT NULL, goal TEXT NOT NULL, started INTEGER NOT NULL, session INTEGER,
- state TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', batch INTEGER REFERENCES bot_batch(id) ON DELETE CASCADE, UNIQUE(delegate,attempt));
+ state TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', batch INTEGER REFERENCES bot_batch(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS bot_dependency(
  job INTEGER NOT NULL REFERENCES bot_job(id) ON DELETE CASCADE,
  predecessor INTEGER NOT NULL REFERENCES bot_job(id) ON DELETE CASCADE, PRIMARY KEY(job,predecessor));
 CREATE INDEX IF NOT EXISTS bot_reverse ON bot_dependency(predecessor);
-CREATE UNIQUE INDEX IF NOT EXISTS bot_writer ON bot_job(root)
- WHERE write_files=1 AND isolate IS NULL AND state IN ('launching','running','waiting','approval');
 CREATE INDEX IF NOT EXISTS bot_children ON bot_job(parent);
 CREATE INDEX IF NOT EXISTS bot_recent ON bot_job(root,id DESC);
 CREATE INDEX IF NOT EXISTS bot_tickets ON bot_job(ticket);
@@ -96,8 +94,23 @@ impl Desk {
         )?;
         db.execute("DELETE FROM bot_question", [])?;
         db.execute("DELETE FROM bot_resume", [])?;
-        // Run recovery owns the retry decision for delegated DAG attempts.
-        db.execute("UPDATE bot_job SET state='interrupted',detail='请在任务编排中恢复' WHERE delegate='run' AND state IN ('queued','blocked')",[])?;
+        // One-time retirement of the former checkout policy. Keep history but
+        // never silently redirect a pending write or delegated task to the project.
+        if db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='index' AND name='bot_writer')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            let tx = db.unchecked_transaction()?;
+            tx.execute(
+                "UPDATE bot_job SET state='interrupted',detail='任务执行方式已调整，请确认后重新分配'
+                 WHERE state IN ('queued','blocked','unassigned')
+                 AND (delegate IS NOT NULL OR tree IS NOT NULL OR isolate IS NOT NULL OR write_files=1)",
+                [],
+            )?;
+            tx.execute("DROP INDEX bot_writer", [])?;
+            tx.commit()?;
+        }
         let desk = Self {
             db,
             base,

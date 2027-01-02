@@ -82,8 +82,6 @@ impl State {
         self.compact = width < COMPACT_WINDOW;
         let mode = self.mode();
         let sidebar = self.current_width(width, std::time::Instant::now());
-        // The preview dock needs space beside the run monitors.
-        self.compact_runs = width - sidebar < COMPACT_WINDOW - RAIL;
         let (overlay, maximum) = Self::available_drawer(width - sidebar);
         let drawer = if self.drawer.unwrap_or(!self.compact) {
             Panel::Drawer.preferred(self.drawer_width).min(maximum)

@@ -72,13 +72,6 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn project_root<'a>(&'a self, path: &'a Path) -> &'a Path {
-        self.catalog
-            .projects
-            .get(path)
-            .and_then(|p| p.parent.as_deref())
-            .unwrap_or(path)
-    }
     pub(super) fn project_name(&self, path: &Path) -> String {
         self.catalog
             .projects
@@ -119,20 +112,12 @@ impl Workspace {
             }
         }
     }
-    pub(super) fn project_root(&self) -> Option<PathBuf> {
-        self.project
-            .as_ref()
-            .map(|p| self.workspace.project_root(&p.root).to_owned())
-    }
     fn space_view(&self) -> View {
         let page = match self.deck {
             Some(Deck::ProjectBot) => "bot",
             Some(Deck::Tasks) => "tasks",
             Some(Deck::Bots) => "assistants",
             Some(Deck::Hosts) => "hosts",
-            Some(Deck::Runs) => "runs",
-            Some(Deck::Race) => "race",
-            Some(Deck::Issues) => "issues",
             _ if self.library.current.is_some() => "session",
             _ => "new",
         };
@@ -179,13 +164,8 @@ impl Workspace {
                 self.route_deck(None);
                 self.bots = Default::default();
                 self.hosts = Default::default();
-                self.runs = Default::default();
-                self.race = Default::default();
-                self.issues = Default::default();
-                self.issue_cache.clear();
                 self.obs = Default::default();
                 self.buckets.clear();
-                self.run_preview = None;
                 self.launcher.loading_project = false;
                 self.busy = false;
                 self.layout.reset_navigation();
@@ -221,9 +201,6 @@ impl Workspace {
                 "tasks" => Some(Deck::Tasks),
                 "assistants" => Some(Deck::Bots),
                 "hosts" => Some(Deck::Hosts),
-                "runs" => Some(Deck::Runs),
-                "race" => Some(Deck::Race),
-                "issues" => Some(Deck::Issues),
                 "session" if self.library.current.is_some() => None,
                 "new" => None,
                 _ => Some(Deck::ProjectBot),
@@ -339,7 +316,7 @@ impl Workspace {
                 rows
             }
             Picker::Project => {
-                let Some(root) = self.project_root() else {
+                let Some(root) = self.root() else {
                     return vec![];
                 };
                 let pinned = state.catalog.projects.get(&root).is_some_and(|p| p.pinned);
@@ -354,10 +331,6 @@ impl Workspace {
                     ));
                 }
                 rows.push(choice("新建临时会话", Act::New));
-                if self.project.as_ref().is_some_and(|p| p.is_git) {
-                    rows.push(choice("切换工作树", Act::Modal(Dialog::Trees)));
-                    rows.push(choice("新建工作树", Act::Modal(Dialog::Create)));
-                }
                 rows.extend([
                     choice("在文件管理器中打开", act(Action::Reveal(root.clone()))),
                     choice(

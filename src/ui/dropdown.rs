@@ -9,7 +9,6 @@ pub(super) enum Kind {
     Usage(usize),
     LaunchHost,
     LaunchAccount,
-    Runs,
     Bot(bots::Picker),
 }
 
@@ -20,7 +19,6 @@ impl Kind {
             Self::Usage(_) => "obs-pick",
             Self::LaunchHost => "launcher-host-option",
             Self::LaunchAccount => "launcher-account-option",
-            Self::Runs => "run-pick",
             Self::Bot(_) => "bot-option",
         }
     }
@@ -28,7 +26,6 @@ impl Kind {
     fn minimum_width(self) -> Pixels {
         match self {
             Self::Usage(1) | Self::Bot(bots::Picker::Project) => px(380.),
-            Self::Runs => px(450.).max(Role::Body.width_for(45) + px(110.)),
             _ => px(212.),
         }
     }
@@ -138,7 +135,6 @@ impl Workspace {
             Kind::Usage(k) => self.obs_choices(k),
             Kind::LaunchHost => self.launch_host_choices(),
             Kind::LaunchAccount => self.launch_account_choices(),
-            Kind::Runs => self.run_choices(),
             Kind::Bot(picker) => self.bot_choices(picker),
         };
         if items.is_empty() {
@@ -180,7 +176,6 @@ impl Workspace {
                     && self.dialog.active.is_none()
                     && !self.obs.visible
             }
-            Kind::Runs => self.can_switch_runs() && self.dialog.active.is_none(),
             Kind::Space(spaces::Picker::Workspaces | spaces::Picker::Project) => {
                 self.dialog.active.is_none() || self.project_composing()
             }

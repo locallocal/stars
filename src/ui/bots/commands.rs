@@ -40,7 +40,7 @@ impl Workspace {
                 {
                     self.bots.tools = None;
                 }
-                self.bots.receive(data, &self.workspace);
+                self.bots.receive(data);
             }
             Event::Notice(msg) => {
                 self.bots.notice = Some((bot_notice(&msg), GREEN));
@@ -59,7 +59,7 @@ impl Workspace {
                     && let Some(b) = self.bots.data.bot(id)
                     && match self.deck {
                         Some(Deck::Bots) => !b.is_project(),
-                        Some(Deck::ProjectBot) => self.project_root().as_ref() == Some(&b.root),
+                        Some(Deck::ProjectBot) => self.root().as_ref() == Some(&b.root),
                         _ => false,
                     }
                 {
@@ -82,24 +82,17 @@ impl Workspace {
     pub(in crate::ui) fn bots_field(&mut self, a: Action, value: String, cx: &mut Cx) {
         self.dialog.active = None;
         match a {
-            Action::ImportIssue(_) => {
-                if let Some(root) = self.project_root() {
-                    self.bots.pending = Some(Change::External(value, root));
-                } else {
-                    self.bots.notice = Some(("请先打开项目或工作树".ui_text().to_string(), GOLD));
-                }
-            }
             Action::Run(id) => {
                 if let Some(root) = self.assignment_root() {
                     self.bots.pending = Some(Change::Run(id, value, root));
                 } else {
-                    self.bots.notice = Some(("请先打开项目或工作树".ui_text().to_string(), GOLD));
+                    self.bots.notice = Some(("请先打开项目".ui_text().to_string(), GOLD));
                 }
             }
             Action::Message(id) => {
                 if let Some(bot) = self.bots.data.bot(id).filter(|b| b.is_project()) {
                     let root = bot.root.clone();
-                    if !value.trim().is_empty() && self.project_root().as_ref() == Some(&root) {
+                    if !value.trim().is_empty() && self.root().as_ref() == Some(&root) {
                         self.workspace.project_drafts.remove(&id);
                         self.bots.project_scroll.scroll_to_bottom();
                         self.bot_submit(Change::Run(id, value, root));
@@ -135,7 +128,7 @@ impl Workspace {
             Action::Filter => self.bots.filter = value.trim().to_owned(),
             Action::Goal(bot, rule, filter) => {
                 let Some(root) = self.assignment_root() else {
-                    self.bots.notice = Some(("请先打开项目或工作树".ui_text().to_string(), GOLD));
+                    self.bots.notice = Some(("请先打开项目".ui_text().to_string(), GOLD));
                     return;
                 };
                 self.bots.pending = Some(Change::Schedule {
@@ -158,8 +151,7 @@ impl Workspace {
                     if let Some(root) = self.assignment_root() {
                         self.bots.pending = Some(Change::Group(id, value, root));
                     } else {
-                        self.bots.notice =
-                            Some(("请先打开项目或工作树".ui_text().to_string(), GOLD));
+                        self.bots.notice = Some(("请先打开项目".ui_text().to_string(), GOLD));
                     }
                 }
                 Err(e) => {
@@ -233,7 +225,6 @@ impl Workspace {
         if !matches!(a, Tools(_) | ToolFolder(_) | AddTool) {
             self.bots.tools = None;
         }
-        let importing = matches!(a, ImportIssue(_));
         match a {
             Home | Inbox | Crew | Schedule | History | Queue(_) => {
                 self.bots.queue = if let Queue(id) = a { Some(id) } else { None };
@@ -297,21 +288,16 @@ impl Workspace {
                 &self.bots.board.query.clone(),
                 Field::Bots(Search),
             ),
-            NewTask(value) | ImportIssue(value) => {
+            NewTask(value) => {
                 if self.deck != Some(Deck::Tasks) {
                     self.route_deck(Some(Deck::Tasks));
                     self.obs.visible = false;
                 }
                 self.bots.board = Default::default();
-                if self.project_root().is_some() {
-                    let field = if importing {
-                        ImportIssue(String::new())
-                    } else {
-                        Run(0)
-                    };
-                    self.field(&"新建任务".ui_text(), &value, Field::Bots(field));
+                if self.root().is_some() {
+                    self.field(&"新建任务".ui_text(), &value, Field::Bots(Run(0)));
                 } else {
-                    self.bots.notice = Some(("请先打开项目或工作树".ui_text().to_string(), GOLD));
+                    self.bots.notice = Some(("请先打开项目".ui_text().to_string(), GOLD));
                 }
             }
             Message(id) => self.begin_project_message(id),
@@ -330,7 +316,7 @@ impl Workspace {
                     self.bots.page = Page::Team;
                 }
                 if self.assignment_root().is_none() {
-                    self.bots.notice = Some(("请先打开项目或工作树".ui_text().to_string(), GOLD));
+                    self.bots.notice = Some(("请先打开项目".ui_text().to_string(), GOLD));
                 } else if let Some(b) = self.bots.data.bot(id) {
                     self.field(
                         &tr!("发送给 @{0} · 填写任务", b.name),

@@ -155,10 +155,8 @@ impl Editor {
 
 impl Dialog {
     pub(in crate::ui) fn single_field(&self) -> bool {
-        matches!(
-            self,
-            Self::Create | Self::Jump | Self::Address | Self::AddProfile
-        ) || matches!(self,Self::Space(f) if f.editable())
+        matches!(self, Self::Jump | Self::Address | Self::AddProfile)
+            || matches!(self,Self::Space(f) if f.editable())
     }
 }
 
@@ -183,7 +181,7 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Act, Chat, Cmd, Deck, Dialog, Workspace, race, settings};
+    use super::{Act, Chat, Cmd, Deck, Dialog, Workspace, bots, settings};
     use crate::ui::tests::{act, fixture};
     use gpui::{
         Bounds, ClipboardItem, Entity, EntityInputHandler, Modifiers, Pixels, TestAppContext,
@@ -296,8 +294,8 @@ mod tests {
     #[gpui::test]
     fn wrapped_form_clicks_move_the_caret_and_keep_input_visible(cx: &mut TestAppContext) {
         let (view, cx, _commands) = fixture(cx);
-        act(&view, cx, Act::Deck(Some(Deck::Race)));
-        act(&view, cx, Act::Race(race::Action::Prompt));
+        act(&view, cx, Act::Deck(Some(Deck::Tasks)));
+        act(&view, cx, Act::Bots(bots::Action::Search));
         caret(&view, cx, "form-text");
         cx.write_to_clipboard(ClipboardItem::new_string("screen ".repeat(250)));
         cx.simulate_keystrokes("secondary-a secondary-v");
