@@ -76,7 +76,7 @@ impl Desk {
         )?;
         ensure!(
             t.query_row(
-                "SELECT EXISTS(SELECT 1 FROM profile WHERE id=?1)",
+                "SELECT EXISTS(SELECT 1 FROM active_profile WHERE id=?1)",
                 [profile],
                 |r| r.get::<_, bool>(0)
             )?,

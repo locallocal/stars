@@ -254,8 +254,11 @@ impl Manager {
                 profile,
                 parent,
             } => {
-                let id = create(&self.db, &self.tx, root, agents, prompt, profile, parent)?;
-                self.selected = Some(id);
+                let result = create(&self.db, &self.tx, root, agents, prompt, profile, parent);
+                // Launch commands precede this notification even when only a
+                // subset of worktrees were prepared successfully.
+                self.tx.send(Command::RacePrepared(profile))?;
+                self.selected = Some(result?);
             }
             Request::Job(id, event) => {
                 if job(&self.db, id, event)? != self.selected || self.selected.is_none() {

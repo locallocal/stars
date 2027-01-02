@@ -218,7 +218,10 @@ impl Workspace {
             ("左右分屏", Act::Pane(panes::Action::Split(false))),
             ("上下分屏", Act::Pane(panes::Action::Split(true))),
             ("独立窗口", Act::Pane(panes::Action::Detach)),
-            ("账号与配额", Act::Modal(Dialog::Profiles)),
+            (
+                "账号与配额",
+                Act::Settings(settings::Action::Open(settings::Page::Accounts)),
+            ),
             ("浏览器", Act::Tab(InspectorTab::Browser)),
             ("提示词历史", Act::Tab(InspectorTab::Prompts)),
             ("文件", Act::Tab(InspectorTab::Files)),
@@ -356,6 +359,7 @@ impl Workspace {
                 .mb(px(5.)),
             );
         if let Some(project) = &self.project {
+            let profile = self.profile_label(self.profile);
             panel = panel
                 .child(
                     row()
@@ -399,20 +403,17 @@ impl Workspace {
                         .mt(px(if roomy { 19. } else { 12. }))
                         .mb(px(7.))
                         .child(
-                            self.button("profile-launch", Act::Modal(Dialog::Profiles), cx)
+                            row()
+                                .id("profile-launch")
+                                .debug_selector(|| "profile-launch".into())
                                 .min_w_0()
                                 .flex_shrink()
+                                .h(px(29.))
+                                .gap(px(7.))
                                 .px(px(3.))
                                 .child(icon("profile", GOLD, 14.))
-                                .child(
-                                    label(
-                                        cut(&self.profile_label(self.profile), 13),
-                                        MAIN,
-                                        Role::Body,
-                                    )
-                                    .truncate(),
-                                )
-                                .child(icon("down", MUTED, 11.)),
+                                .child(label(cut(&profile, 13), MAIN, Role::Body).truncate())
+                                .tooltip(layout::hint(profile.into(), None)),
                         )
                         .child(grow())
                         .when(px(w) > Role::Body.width_for(21) + px(102.), |d| {

@@ -246,14 +246,17 @@ fn star_and_caption_launch_the_hovered_agent_once_with_the_active_profile(cx: &m
 }
 
 #[gpui::test]
-fn account_and_worktree_changes_keep_the_search_and_wait_for_the_new_checkout(
-    cx: &mut TestAppContext,
-) {
+fn read_only_account_and_worktree_selector_preserve_search_and_profile(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
+    view.update(cx, |w, _| w.profile = 12);
     act(&view, cx, Act::Modal(Dialog::Quick));
     cx.simulate_input("cla");
     click(cx, "quick-account");
-    act(&view, cx, Act::Account(12));
+    assert!(
+        view.read_with(cx, |w, _| matches!(w.dialog.active, Some(Dialog::Quick))
+            && w.dialog.query == "cla"
+            && w.profile == 12)
+    );
     let tree_button = bounds(cx, "quick-tree").center();
     click(cx, "quick-tree");
     let root = Path::new("/test-wt-branch");
@@ -325,7 +328,6 @@ fn unavailable_agents_and_footer_open_their_tools_without_starting_a_session(
     let (view, cx, rx) = fixture(cx);
     for (name, expected) in [
         ("quick-label-kimi", Some(Dialog::Programs)),
-        ("quick-account", Some(Dialog::Profiles)),
         ("quick-tree", Some(Dialog::Trees)),
         ("quick-close", None),
     ] {

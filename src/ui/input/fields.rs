@@ -157,7 +157,7 @@ impl Dialog {
     pub(in crate::ui) fn single_field(&self) -> bool {
         matches!(
             self,
-            Self::Create | Self::Jump | Self::Address | Self::AddProfile | Self::Budget(_)
+            Self::Create | Self::Jump | Self::Address | Self::AddProfile
         )
     }
 }
@@ -169,6 +169,7 @@ impl Workspace {
                 return Some(self.dialog.quick_caret.get());
             }
             Some(Dialog::Field(..)) => &self.dialog.form,
+            Some(Dialog::Budget(_)) => self.dialog.budget.active(),
             Some(Dialog::Note) => &self.inspector.note_ui.draft,
             Some(d) if d.single_field() => &self.dialog.form,
             None if self.composing() => &self.feed()?.editor,

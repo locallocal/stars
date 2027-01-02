@@ -19,6 +19,12 @@ impl Workspace {
             Update::Profiles(p, id) => {
                 self.profiles = p;
                 self.profile = id;
+                if let Some(Dialog::Budget(target) | Dialog::DeleteProfile(target)) =
+                    self.dialog.active
+                    && !self.profiles.iter().any(|account| account.id == target)
+                {
+                    self.dismiss_dialog();
+                }
             }
             Update::Limits(l) => self.limits = l,
             Update::Buckets(b) => self.replace_buckets(b),

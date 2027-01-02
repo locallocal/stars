@@ -20,6 +20,7 @@ pub(super) enum Act {
     Dashboard,
     Chat(chat::Action),
     Account(i64),
+    DeleteProfile(i64),
     Tab(InspectorTab),
     Browser(String),
     HideBrowser,
@@ -198,9 +199,18 @@ impl Workspace {
                 }
             }
             Account(id) => {
-                self.profile = id;
-                self.send(Cmd::Profile(id));
-                self.dismiss_dialog();
+                if self.profiles.iter().any(|p| p.id == id) {
+                    self.send(Cmd::Profile(id));
+                }
+            }
+            DeleteProfile(id) => {
+                if id > 0
+                    && matches!(self.dialog.active, Some(Dialog::DeleteProfile(p)) if p == id)
+                    && self.profiles.iter().any(|p| p.id == id)
+                {
+                    self.dismiss_dialog();
+                    self.send(Cmd::DeleteProfile(id));
+                }
             }
             Tab(tab) => {
                 self.dialog.active = None;

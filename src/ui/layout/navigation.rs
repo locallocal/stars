@@ -274,11 +274,9 @@ mod tests {
         for (width, control) in [
             (1280., "toggle-left"),
             (1280., "nav-observatory"),
-            (1280., "accounts"),
             (1280., "open-settings"),
             (1280., "toggle-rail"),
             (800., "nav-observatory"),
-            (800., "accounts"),
             (800., "open-settings"),
             (800., "toggle-rail"),
             (800., "rail-session-7"),
@@ -305,7 +303,6 @@ mod tests {
         let controls = [
             "cycle-sessions",
             "nav-observatory",
-            "accounts",
             "open-settings",
             "toggle-rail",
         ];

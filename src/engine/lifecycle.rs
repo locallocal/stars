@@ -140,6 +140,12 @@ impl LaunchPlan {
         if self.agent == SHELL.id || self.host.is_some() {
             self.link = Link::default();
         }
+        if self.existing.is_some() && self.link.profile != 0 {
+            ensure!(
+                core.db.has_profile(self.link.profile)?,
+                "账号已删除，无法重新启动此会话"
+            );
+        }
         let home = core.db.profile_home(self.link.profile, &self.agent)?;
         let bot = bot_id
             .map(|id| Runtime::prepare(id, &self.agent, self.link.profile, home.as_deref()))
@@ -193,6 +199,7 @@ impl LaunchPlan {
             exit: None,
         };
         let live = Live {
+            profile: session.link.profile,
             remote: self.host.is_some(),
             #[cfg(unix)]
             alias: None,

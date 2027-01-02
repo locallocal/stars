@@ -1,5 +1,5 @@
 use super::*;
-use crate::ledger::Bucket;
+use crate::ledger::{Bucket, MAX_TOKEN_BUDGET};
 use crate::session::{Link, Metrics, Quota};
 use chrono::Local;
 
@@ -165,13 +165,121 @@ fn restores_metadata_without_starting_children() -> Result<()> {
 }
 
 #[test]
+fn profile_budgets_validate_both_windows_before_writing() -> Result<()> {
+    let db = Store::memory()?;
+    db.budget(0, MAX_TOKEN_BUDGET, 0)?;
+    assert!(db.budget(0, 0, MAX_TOKEN_BUDGET + 1).is_err());
+    assert!(db.budget(0, u64::MAX, 73).is_err());
+    let default = db.profiles()?.remove(0);
+    assert_eq!((default.short, default.long), (MAX_TOKEN_BUDGET, 0));
+    db.budget(0, 0, MAX_TOKEN_BUDGET)?;
+    let default = db.profiles()?.remove(0);
+    assert_eq!((default.short, default.long), (0, MAX_TOKEN_BUDGET));
+    assert!(db.budget(50, 1, 2).is_err());
+    Ok(())
+}
+
+#[test]
+fn deletion_preserves_history_and_never_reuses_the_directory_id() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("profiles.db");
+    let db = Store::init(Connection::open(&path)?)?;
+    let id = db.add_profile("work")?;
+    db.select_profile(id)?;
+    db.budget(id, 10_000, 80_000)?;
+    db.visit(dir.path())?;
+    let link = Link {
+        profile: id,
+        ..Default::default()
+    };
+    let session = db.create(dir.path(), "codex", &link)?;
+    let run = db.begin_run(session)?;
+    db.record(
+        run,
+        &mut Metrics::default(),
+        &Metrics {
+            input: 32,
+            ..Default::default()
+        },
+        Some(0),
+    )?;
+    assert_eq!(db.limits()?.len(), 1);
+    db.delete_profile(id)?;
+    drop(db);
+    let db = Store::init(Connection::open(&path)?)?;
+    assert_eq!(db.selected_profile(), 0);
+    assert_eq!(db.profiles()?.len(), 1);
+    assert!(db.select_profile(id).is_err());
+    assert!(db.budget(id, 100, 700).is_err());
+    assert!(db.profile_home(id, "codex").is_err());
+    assert!(db.create(dir.path(), "codex", &link).is_err());
+    assert!(db.delete_profile(id).is_err());
+    let next = db.add_profile("Work")?;
+    assert!(next > id);
+    assert!(db.limits()?.is_empty());
+    assert_eq!(db.sessions()?[0].link.profile, id);
+    let buckets = db.buckets()?;
+    assert_eq!(buckets[0].profile, id);
+    assert_eq!(buckets.iter().map(Bucket::tokens).sum::<u64>(), 32);
+    Ok(())
+}
+
+#[test]
+fn deleting_an_unselected_account_does_not_switch_the_selected_one() -> Result<()> {
+    let db = Store::memory()?;
+    let selected = db.add_profile("current")?;
+    db.select_profile(selected)?;
+    for invalid in [0, -1, 77] {
+        assert!(db.delete_profile(invalid).is_err());
+    }
+    let other = db.add_profile("personal")?;
+    db.delete_profile(other)?;
+    assert_eq!(db.selected_profile(), selected);
+    assert_eq!(db.profiles()?.len(), 2);
+    assert!(db.has_profile(0)?);
+    Ok(())
+}
+
+#[test]
+fn deleting_profiles_checks_active_bot_and_run_references_atomically() -> Result<()> {
+    let db = Store::memory()?;
+    bot_fixture(&db)?;
+    let id = db.add_profile("work")?;
+    db.select_profile(id)?;
+    db.0.execute("UPDATE bot_config SET profile=?1 WHERE id=7", [id])?;
+    assert!(db.delete_profile(id).is_err());
+    db.0.execute_batch(
+        "UPDATE bot_config SET archived=1 WHERE id=7;
+        CREATE TABLE rc_runs(closed INTEGER,plan TEXT);",
+    )?;
+    db.0.execute(
+        "INSERT INTO rc_runs VALUES(0,json_object('profile',?1))",
+        [id],
+    )?;
+    assert!(db.delete_profile(id).is_err());
+    assert_eq!(db.selected_profile(), id);
+    db.0.execute_batch(
+        "UPDATE rc_runs SET closed=1;
+        CREATE TRIGGER reject_selection BEFORE UPDATE ON preferences
+        BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END;",
+    )?;
+    assert!(db.delete_profile(id).is_err());
+    assert_eq!(db.profiles()?[1].label, "work");
+    assert_eq!(db.selected_profile(), id);
+    db.0.execute_batch("DROP TRIGGER reject_selection;")?;
+    db.delete_profile(id)?;
+    assert_eq!(db.selected_profile(), 0);
+    Ok(())
+}
+
+#[test]
 fn cumulative_samples_do_not_double_count_or_erase_closed_runs() -> Result<()> {
     let db = Store::memory()?;
     let root = Path::new("/a");
     db.visit(root)?;
     let p = db.add_profile("Work")?;
     db.select_profile(p)?;
-    db.budget(p, "100 500")?;
+    db.budget(p, 100, 500)?;
     let parent = db.create(
         root,
         "codex",

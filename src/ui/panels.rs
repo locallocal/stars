@@ -90,10 +90,13 @@ pub(super) fn tree(sessions: &[Session], root: &Path) -> Vec<(usize, usize)> {
 }
 impl Workspace {
     pub(super) fn profile_label(&self, id: i64) -> String {
+        if id == 0 {
+            return "默认".ui_text().to_string();
+        }
         self.profiles
             .iter()
-            .find(|p| id != 0 && p.id == id)
-            .map_or_else(|| "默认".ui_text().to_string(), |p| p.label.clone())
+            .find(|p| p.id == id)
+            .map_or_else(|| tr!("已删除的账号 #{0}", id), |p| p.label.clone())
     }
     pub(super) fn quota_strip(&self) -> Div {
         let l = self.library.active().and_then(|s| {
@@ -134,68 +137,6 @@ impl Workspace {
             );
         }
         bar
-    }
-    pub(super) fn profile_panel(&self, cx: &Cx) -> Div {
-        let hint = "选择后仅影响新会话。独立账号使用专属 HOME 和 CLI 配置目录，需要首次登录。已有会话保持原账号。";
-        let mut list = col().gap(px(9.)).child(
-            div()
-                .text_color(rgb(SUB))
-                .typography(Role::Hint)
-                .child(hint.ui_text()),
-        );
-        for p in &self.profiles {
-            let chosen = self.profile == p.id;
-            list = list.child(
-                row()
-                    .gap(px(6.))
-                    .child(
-                        self.button(("account", p.id as usize), Act::Account(p.id), cx)
-                            .flex_1()
-                            .min_w_0()
-                            .h(Role::Emphasis.line_height() + Role::Hint.line_height() + px(12.))
-                            .bg(rgb(if chosen { 0x27221f } else { CODE }))
-                            .child(icon(
-                                if chosen { "check" } else { "profile" },
-                                if chosen { GOLD } else { MUTED },
-                                16.,
-                            ))
-                            .child(
-                                col()
-                                    .min_w_0()
-                                    .child(
-                                        label(self.profile_label(p.id), MAIN, Role::Emphasis)
-                                            .truncate(),
-                                    )
-                                    .child(label(
-                                        if p.id == 0 {
-                                            "沿用系统环境"
-                                        } else {
-                                            "独立配置目录"
-                                        },
-                                        MUTED,
-                                        Role::Hint,
-                                    )),
-                            ),
-                    )
-                    .child(
-                        self.button(("cap", p.id as usize), Act::Modal(Dialog::Budget(p.id)), cx)
-                            .child(label("本地 Token 预算", BLUE, Role::Body)),
-                    ),
-            );
-        }
-        list.child(
-            self.button("add-profile", Act::Modal(Dialog::AddProfile), cx)
-                .bg(rgb(RAISED))
-                .h(px(36.))
-                .justify_center()
-                .child(icon("plus", GOLD, 15.))
-                .child(label("新建独立账号", GOLD, Role::Emphasis)),
-        )
-        .child(
-            self.button("open-usage", Act::Dashboard, cx)
-                .child(icon("activity", BLUE, 14.))
-                .child(label("查看配额与用量", SUB, Role::Body)),
-        )
     }
     pub(super) fn branch_panel(&self, kind: &'static str, cx: &Cx) -> Div {
         let Some(s) = self.library.active() else {

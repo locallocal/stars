@@ -20,6 +20,13 @@ CREATE TABLE IF NOT EXISTS profile (
     long INTEGER DEFAULT 0
 );
 INSERT OR IGNORE INTO profile(id, label) VALUES (0, '默认');
+-- Historical sessions and archived bots retain a stable foreign key even
+-- after the account has been removed from selection.
+CREATE TABLE IF NOT EXISTS retired_profile (
+    id INTEGER PRIMARY KEY REFERENCES profile(id) CHECK(id > 0)
+);
+CREATE VIEW IF NOT EXISTS active_profile AS
+    SELECT * FROM profile WHERE id NOT IN (SELECT id FROM retired_profile);
 CREATE TABLE IF NOT EXISTS preferences (
     key TEXT PRIMARY KEY,
     value TEXT

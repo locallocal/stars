@@ -1,4 +1,5 @@
 //! Dialog input, validation and submission to the owning tool.
+mod budget;
 mod launcher;
 mod orbit;
 mod quick;
@@ -16,6 +17,7 @@ pub(super) struct State {
     origin: Option<quick::Selection>,
     pub(super) active: Option<Dialog>,
     pub(super) form: chat::Editor,
+    pub(super) budget: budget::BudgetEditor,
     pub(super) form_scroll: ScrollHandle,
 }
 
@@ -32,8 +34,8 @@ pub(super) enum Dialog {
     FileChanges(Option<PathBuf>),
     Field(String, Field),
     Note,
-    Profiles,
     AddProfile,
+    DeleteProfile(i64),
     Budget(i64),
     Address,
     Branch(&'static str),
@@ -61,8 +63,8 @@ impl Dialog {
             Dialog::Field(title, _) => return title.clone().into(),
             Dialog::Note => "批注",
             Dialog::FileChanges(_) => "有未保存的更改",
-            Dialog::Profiles => "账号与配额",
             Dialog::AddProfile => "新建独立账号",
+            Dialog::DeleteProfile(_) => "删除独立账号",
             Dialog::Budget(_) => "本地 Token 预算",
             Dialog::Address => "预览本地服务或项目文件",
             Dialog::Quick => "快速启动 Agent",
@@ -88,6 +90,18 @@ impl Dialog {
 
 impl Workspace {
     pub(super) fn open_dialog(&mut self, d: Dialog, cx: &mut Cx) {
+        match d {
+            Dialog::Budget(id) => {
+                let Some(profile) = self.profiles.iter().find(|p| p.id == id) else {
+                    return;
+                };
+                self.dialog.budget = budget::BudgetEditor::new(profile);
+            }
+            Dialog::DeleteProfile(id) if id <= 0 || !self.profiles.iter().any(|p| p.id == id) => {
+                return;
+            }
+            _ => (),
+        }
         self.save_launcher(&d);
         self.dialog.jump_filter = 0;
         self.dialog.query.clear();
@@ -100,11 +114,6 @@ impl Workspace {
             self.dialog
                 .form
                 .insert_limited(&self.inspector.address, 4096, false);
-        }
-        if let Dialog::Budget(id) = d
-            && let Some(p) = self.profiles.iter().find(|p| p.id == id)
-        {
-            self.dialog.form.insert(&format!("{} {}", p.short, p.long));
         }
         if matches!(d, Dialog::Branch(_)) && self.library.active().is_none() {
             self.error = Some("请先选择一个会话".ui_text().to_string());
@@ -142,11 +151,13 @@ impl Workspace {
             Some(Dialog::Note) => self.note_submit(cx),
             Some(Dialog::AddProfile) => {
                 self.send(Cmd::AddProfile(self.dialog.form.text.clone()));
-                self.dialog.active = Some(Dialog::Profiles);
+                self.dismiss_dialog();
             }
             Some(Dialog::Budget(id)) => {
-                self.send(Cmd::Budget(id, self.dialog.form.text.clone()));
-                self.dialog.active = Some(Dialog::Profiles);
+                if let Some([short, long]) = self.dialog.budget.validate() {
+                    self.send(Cmd::Budget(id, short, long));
+                    self.dismiss_dialog();
+                }
             }
             Some(Dialog::Address) => {
                 let url = self.dialog.form.text.clone();

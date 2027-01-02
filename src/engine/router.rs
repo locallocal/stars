@@ -23,7 +23,24 @@ impl Core {
                 }
             }
             Bots(r) => forward(&self.services.bots, r, "助手")?,
-            Race(r) => forward(&self.services.race, r, "方案对比")?,
+            Race(r) => {
+                let profile = match &r {
+                    crate::race::Request::New { profile, .. } => {
+                        ensure!(self.db.has_profile(*profile)?, "找不到此账号");
+                        Some(*profile)
+                    }
+                    _ => None,
+                };
+                forward(&self.services.race, r, "方案对比")?;
+                if let Some(id) = profile {
+                    self.preparing_races.push(id);
+                }
+            }
+            RacePrepared(id) => {
+                if let Some(i) = self.preparing_races.iter().position(|&p| p == id) {
+                    self.preparing_races.swap_remove(i);
+                }
+            }
             Issues(r) => forward(&self.services.issues, r, "外部任务")?,
             Remote(r) => {
                 self.mobile.run(r, &self.db)?;
@@ -84,8 +101,21 @@ impl Core {
                 self.db.select_profile(id)?;
                 self.profiles()?;
             }
-            Budget(id, values) => {
-                self.db.budget(id, &values)?;
+            DeleteProfile(id) => {
+                ensure!(id != 0, "默认账号不能删除");
+                ensure!(
+                    !self.preparing_races.contains(&id),
+                    "请等待方案对比启动完成"
+                );
+                ensure!(
+                    !self.live.values().any(|l| l.profile == id),
+                    "请先关闭使用此账号的运行中会话"
+                );
+                self.db.delete_profile(id)?;
+                self.profiles()?;
+            }
+            Budget(id, short, long) => {
+                self.db.budget(id, short, long)?;
                 self.profiles()?;
             }
             Dashboard => self.dashboard()?,
