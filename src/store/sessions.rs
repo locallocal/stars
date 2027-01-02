@@ -6,6 +6,24 @@ use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
 
 impl Store {
+    /// Only the project coordinator has a persistent conversation. Its
+    /// newest binding is authoritative, even if older settings are restored.
+    pub(crate) fn project_chat(&self, bot: i64) -> Result<Option<(i64, bool)>> {
+        use rusqlite::OptionalExtension;
+        Ok(self
+            .0
+            .query_row(
+                "SELECT s.id, s.agent=b.agent AND d.profile=b.profile
+             FROM session_bot sb JOIN bot_config b ON b.id=sb.bot
+             JOIN session s ON sb.session=s.id AND b.root=s.root
+             JOIN session_detail d ON s.id=d.session AND d.kind='bot'
+             WHERE sb.bot=?1 AND b.root IS NOT NULL AND b.archived=0 ORDER BY sb.session DESC LIMIT 1",
+                [bot],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
+    }
+
     pub(crate) fn job_bot_id(
         &self,
         job: i64,

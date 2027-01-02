@@ -27,7 +27,7 @@ impl State {
 }
 
 fn live(s: &Session) -> bool {
-    s.pid.is_some() && s.exit.is_none()
+    !s.bot_managed() && s.pid.is_some() && s.exit.is_none()
 }
 
 fn ink(accent: u32) -> Hsla {

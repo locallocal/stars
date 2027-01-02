@@ -213,33 +213,4 @@ impl Workspace {
         self.marked.clear();
         self.dialog.active = Some(Dialog::Field(title.into(), field));
     }
-    pub(super) fn project_navigation(&self, cx: &Cx) -> Stateful<Div> {
-        let mut list = layout::Sidebar::section()
-            .id("workspace-page-links")
-            .flex_shrink_0();
-        for (deck, symbol, title, needs) in [
-            (Deck::ProjectBot, "sparkle", "项目 Bot", 0),
-            (
-                Deck::Tasks,
-                "grid",
-                "任务面板",
-                self.project
-                    .as_ref()
-                    .map_or(0, |p| self.bots.task_count(&p.root)),
-            ),
-        ] {
-            let selected = self.deck == Some(deck);
-            let button = self
-                .plain_button(symbol, Act::Deck((!selected).then_some(deck)), cx)
-                .debug_selector(move || format!("nav-{symbol}"));
-            let entry = layout::Sidebar::item(button, symbol, title, selected);
-            let item = if needs > 0 {
-                entry.child(label(needs.to_string(), NAV_ACCENT, Role::Number))
-            } else {
-                entry
-            };
-            list = list.child(item);
-        }
-        list
-    }
 }

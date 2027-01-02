@@ -65,7 +65,9 @@ pub struct Inbox {
 }
 #[cfg(unix)]
 impl Inbox {
-    pub fn open(on_message: impl Fn(Message) + Send + 'static) -> anyhow::Result<Self> {
+    pub fn open(
+        on_message: impl Fn(Option<i64>, Message) + Send + 'static,
+    ) -> anyhow::Result<Self> {
         use std::{
             os::unix::{fs::PermissionsExt, net::UnixDatagram},
             sync::{
@@ -89,8 +91,8 @@ impl Inbox {
                 if n == buf.len() {
                     continue;
                 }
-                if let Some(m) = hook(&buf[..n]) {
-                    on_message(m)
+                if let Some((turn, m)) = hook(&buf[..n]) {
+                    on_message(turn, m)
                 }
             }
         });
@@ -114,10 +116,12 @@ impl Drop for Inbox {
 pub struct Inbox(crate::cli::windows::Listener);
 #[cfg(windows)]
 impl Inbox {
-    pub fn open(on_message: impl Fn(Message) + Send + 'static) -> anyhow::Result<Self> {
+    pub fn open(
+        on_message: impl Fn(Option<i64>, Message) + Send + 'static,
+    ) -> anyhow::Result<Self> {
         Ok(Self(crate::cli::windows::inbox(move |bytes| {
-            let event = hook(bytes).ok_or_else(|| anyhow::anyhow!("不支持的会话事件"))?;
-            on_message(event);
+            let (turn, event) = hook(bytes).ok_or_else(|| anyhow::anyhow!("不支持的会话事件"))?;
+            on_message(turn, event);
             Ok(String::new())
         })?))
     }
@@ -126,7 +130,7 @@ impl Inbox {
     }
 }
 
-fn hook(bytes: &[u8]) -> Option<Message> {
+fn hook(bytes: &[u8]) -> Option<(Option<i64>, Message)> {
     let v: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     let role = match v["type"].as_str()? {
         "tool" | "tool_start" | "tool_result" => "tool",
@@ -142,7 +146,7 @@ fn hook(bytes: &[u8]) -> Option<Message> {
             .take(8192)
             .collect::<String>()
     };
-    Some(Message {
+    let msg = Message {
         role: role.into(),
         title: clean(match v["type"].as_str()? {
             k @ ("heartbeat" | "question" | "worker_done" | "waiting_user" | "approval") => k,
@@ -163,7 +167,8 @@ fn hook(bytes: &[u8]) -> Option<Message> {
         elapsed_ms: v["elapsed_ms"].as_u64(),
         failed: crate::transcript::failed(&v),
         ..Default::default()
-    })
+    };
+    Some((v["turn"].as_i64(), msg))
 }
 
 #[cfg(all(test, unix))]
@@ -173,7 +178,7 @@ mod tests {
     fn private_events_are_redacted_and_never_accept_commands() -> anyhow::Result<()> {
         assert!(hook(br#"{"type":"input","text":"run"}"#).is_none());
         let (tx, rx) = std::sync::mpsc::channel();
-        let inbox = Inbox::open(move |e| {
+        let inbox = Inbox::open(move |_, e| {
             let _ = tx.send(e);
         })?;
         let socket = std::os::unix::net::UnixDatagram::unbound()?;

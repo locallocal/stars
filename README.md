@@ -37,7 +37,7 @@ The first build downloads Cargo dependencies and the Ghostty VT framework. You c
 
 **Switch languages** in [Settings → General → Interface language](docs/images/languages.png). Choose Simplified Chinese, English, French, German, Japanese or Korean, or follow the system. If Stars opens in Chinese, press **⌘,** on macOS and select **通用 → 界面语言 → English**. Stars Mobile saves its own language on each device.
 
-Use the [project Bot](docs/workspace.en.md#workspaces-and-projects) to coordinate work. It can break a request into tasks and assign them to assistants in the workspace. Track progress on the project’s task board. Each assistant runs one task at a time, including when other projects share it.
+Click a project to open its settings, task board and [project Bot](docs/workspace.en.md#workspaces-and-projects) conversation in one view. It can break a request into tasks and assign them to assistants in the workspace. Drag cards to assign work or reorder an assistant’s queue. Each assistant runs one task at a time, including when other projects share it.
 
 1. **Add a project.** Choose a workspace in the title bar. Press **⌘O** to select a folder and configure the project Bot’s environment, CLI and account. Use **⌘T** to start a shell.
 2. **Start a temporary session.** Install and sign in to your preferred CLI separately. Press **⌘N** and choose a CLI with a green dot. If Stars cannot find it, use **Configure → Choose program**.

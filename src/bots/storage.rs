@@ -59,7 +59,10 @@ CREATE INDEX IF NOT EXISTS bot_queued ON bot_job(bot,ticket,id) WHERE state='que
 CREATE INDEX IF NOT EXISTS bot_progress ON bot_job(state,root);
 CREATE VIEW IF NOT EXISTS visible_bot_job AS SELECT j.* FROM bot_job j
  JOIN project p ON p.root=j.root JOIN active_workspace a ON p.workspace=a.id;
-CREATE UNIQUE INDEX IF NOT EXISTS bot_active ON bot_job(bot) WHERE state IN ('launching','running','waiting','approval','planning');
+-- A plan aggregating children no longer owns a process. The coordinator
+-- can answer follow-up questions while retaining the plan's progress.
+DROP INDEX IF EXISTS bot_active;
+CREATE UNIQUE INDEX IF NOT EXISTS bot_execution_slot ON bot_job(bot) WHERE state IN ('launching','running','waiting','approval');
 CREATE INDEX IF NOT EXISTS bot_results ON bot_job(batch);
 CREATE TABLE IF NOT EXISTS bot_question(
  job INTEGER PRIMARY KEY REFERENCES bot_job(id) ON DELETE CASCADE, text TEXT NOT NULL);
@@ -84,7 +87,9 @@ impl Desk {
 
     pub(super) fn init(db: Connection, base: PathBuf, tx: Sender) -> Result<Self> {
         db.busy_timeout(Duration::from_secs(5))?;
-        db.execute_batch(SCHEMA)?;
+        let schema = db.unchecked_transaction()?;
+        schema.execute_batch(SCHEMA)?;
+        schema.commit()?;
         // The exclusive scheduler lock guarantees that these rows belong to a
         // previous app instance. Never resend a prompt after an unexpected exit.
         db.execute(

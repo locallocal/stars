@@ -53,7 +53,10 @@ fn workspace_host_uses_distinct_checkouts_and_keeps_sessions_scoped() -> Result<
     assert_eq!(snapshot(&store)?.configs[0].mappings.len(), 2);
     let session = store.create(&root, "codex", &Default::default())?;
     assert!(for_session(&store, session)?.is_none());
+    assert!(session_matches(&store, session, None)?);
+    assert!(!session_matches(&store, session, Some(id))?);
     remember(&store, session, id)?;
+    assert!(!session_matches(&store, session, None)?);
     assert_eq!(for_session(&store, session)?.unwrap().id, id);
     store.remove_project(&other)?;
     assert_eq!(snapshot(&store)?.configs[0].mappings.len(), 1);
@@ -74,6 +77,7 @@ fn workspace_host_uses_distinct_checkouts_and_keeps_sessions_scoped() -> Result<
     );
     assert!(snapshot(&store)?.sessions.is_empty());
     assert!(for_session(&store, session).is_err());
+    assert!(session_matches(&store, session, Some(id))?);
     assert!(for_project(&store, id, &root, false).is_err());
     // A job from the hidden workspace can still make progress.
     assert_eq!(
@@ -100,6 +104,8 @@ fn workspace_host_uses_distinct_checkouts_and_keeps_sessions_scoped() -> Result<
     store.0.execute("UPDATE bot_config SET archived=1", [])?;
     remove(&store, id)?;
     assert!(for_session(&store, session).is_err());
+    assert!(!session_matches(&store, session, None)?);
+    assert!(!session_matches(&store, session, Some(id))?);
     assert_eq!(snapshot(&store)?.sessions[&session], None);
     Ok(())
 }

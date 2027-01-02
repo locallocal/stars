@@ -101,7 +101,7 @@ impl Core {
             }
             Dashboard => self.dashboard()?,
             View(id, chat) => self.db.set_view(id, chat)?,
-            Hook(id, g, msg) => self.hook(id, g, msg),
+            Hook(id, g, turn, msg) => self.hook(id, g, turn, msg),
             Deliver(id, text, notes) => self.deliver(id, text, notes)?,
             #[cfg(all(feature = "desktop", target_os = "macos"))]
             PreviewLanguage(index) => {

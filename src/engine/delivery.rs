@@ -88,7 +88,7 @@ impl Worker {
 }
 
 impl Core {
-    pub(super) fn hook(&mut self, id: i64, generation: u64, msg: Message) {
+    pub(super) fn hook(&mut self, id: i64, generation: u64, turn: Option<i64>, msg: Message) {
         let Some(live) = self
             .live
             .get_mut(&id)
@@ -96,6 +96,15 @@ impl Core {
         else {
             return;
         };
+        // A coordinator keeps its PTY generation across multiple tickets.
+        // Never route a late report to the next turn or reopen a closed turn.
+        if live.coordinator
+            && live.owner.is_some()
+            && matches!(msg.role.as_str(), "system" | "approval")
+            && (live.initial.is_some() || live.worker.done() || turn.map(jobs::Owner) != live.owner)
+        {
+            return;
+        }
         if let Some(owner) = live.owner {
             self.services
                 .event(owner, jobs::Event::Message(msg.clone()));

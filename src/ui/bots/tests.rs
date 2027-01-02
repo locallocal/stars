@@ -190,7 +190,7 @@ fn edit_original_schedule_and_crew_selection_use_real_fields(cx: &mut TestAppCon
     assert!(recv.try_iter().any(|cmd|matches!(cmd,Cmd::Bots(Request::Change(Change::Group(2,goal, root))) if root==std::path::Path::new("/test") && goal=="@everyone 准备发布")));
 }
 
-fn click(cx: &mut gpui::VisualTestContext, name: &'static str) {
+pub(super) fn click(cx: &mut gpui::VisualTestContext, name: &'static str) {
     let point = cx
         .debug_bounds(name)
         .unwrap_or_else(|| panic!("missing {name}"))
@@ -748,7 +748,7 @@ fn workspace_assistant_can_be_created_without_a_project_or_local_login(cx: &mut 
     );
 }
 
-fn project_data() -> Event {
+pub(super) fn project_data() -> Event {
     let Event::Snapshot(mut data) = demo() else {
         unreachable!()
     };
@@ -793,20 +793,29 @@ fn project_thread_links_to_scoped_tasks_and_keeps_drafts(cx: &mut TestAppContext
     let (view, cx, commands) = fixture(cx);
     cx.simulate_resize(size(px(1480.), px(860.)));
     view.update(cx, |w, cx| w.bots_event(project_data(), cx));
-    act(&view, cx, Act::Deck(Some(super::Deck::ProjectBot)));
-    assert!(view.read_with(cx, |w, _| w.bots.count() == 2
-        && w.bots.task_count(std::path::Path::new("/test")) == 3
-        && w.bots.queue_len(1) == 2
-        && w.bots.busy(1)
-        && !w.bots.busy(20)));
+    act(&view, cx, Act::Deck(Some(super::Deck::ProjectHome)));
+    assert!(view.read_with(cx, |w, _| {
+        w.bots.count() == 2
+            && w.bots
+                .project_tasks(std::path::Path::new("/test"))
+                .filter(|j| j.active())
+                .count()
+                == 3
+            && w.bots.queue_len(1) == 2
+            && w.bots.busy(1)
+            && !w.bots.busy(20)
+    }));
+    click(cx, "project-chat-history");
     click(cx, "project-input");
     cx.simulate_input("请拆分项目任务");
     click(cx, "project-step-12");
     assert!(cx.debug_bounds("job-detail-12").is_some());
+    cx.simulate_keystrokes("escape");
+    assert!(view.read_with(cx, |w, _| w.bots.selected_task().is_none()));
     assert!(cx.debug_bounds("task-job-13").is_none());
     assert!(cx.debug_bounds("task-job-10").is_none());
     assert!(cx.debug_bounds("task-job-11").is_some());
-    act(&view, cx, Act::Deck(Some(super::Deck::ProjectBot)));
+    act(&view, cx, Act::Deck(Some(super::Deck::ProjectHome)));
     click(cx, "project-input");
     assert!(view.read_with(cx, |w, _| w.project_composing()
         && w.dialog.form.text == "请拆分项目任务"));
@@ -825,9 +834,13 @@ fn board_filters_and_assignment_require_explicit_confirmation(cx: &mut TestAppCo
     let (view, cx, commands) = fixture(cx);
     view.update(cx, |w, cx| w.bots_event(project_data(), cx));
     cx.simulate_resize(size(px(1080.), px(740.)));
-    act(&view, cx, Act::Deck(Some(super::Deck::Tasks)));
+    act(&view, cx, Act::Deck(Some(super::Deck::ProjectHome)));
     click(cx, "task-filter-3");
-    assert_eq!(view.read_with(cx, |w, _| w.bots.board.tab), 3);
+    assert_eq!(
+        view.read_with(cx, |w, _| w.bots.board.tab),
+        super::board::View::Attention
+    );
+    click(cx, "task-filter-3");
     click(cx, "task-job-11");
     click(cx, "task-assign-11");
     click(cx, "bot-option-1");
@@ -837,6 +850,7 @@ fn board_filters_and_assignment_require_explicit_confirmation(cx: &mut TestAppCo
         changes(&commands).as_slice(),
         [Change::Assign(11, 2)]
     ));
+    click(cx, "task-detail-back");
     click(cx, "add-task");
     cx.simulate_input("安排验收测试");
     cx.simulate_keystrokes("enter");
@@ -849,10 +863,51 @@ fn board_filters_and_assignment_require_explicit_confirmation(cx: &mut TestAppCo
 }
 
 #[gpui::test]
+fn project_coordinator_owns_the_header_but_is_not_a_temporary_session(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    let Event::Snapshot(mut data) = project_data() else {
+        unreachable!()
+    };
+    data.jobs.iter_mut().find(|j| j.id == 10).unwrap().session = Some(98);
+    view.update(cx, |w, cx| {
+        let mut session = w.library.items[0].clone();
+        session.id = 98;
+        session.agent = "claude".into();
+        session.link.kind = "bot".into();
+        w.library.items.push(session);
+        w.bots_event(Event::Snapshot(data), cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("session-row-7").is_some());
+    assert!(cx.debug_bounds("session-row-98").is_none());
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.library.next_running(), Some(7));
+        assert!(
+            !w.results()
+                .iter()
+                .any(|(_, a)| matches!(a, Act::Session(98)))
+        );
+        assert_eq!(w.status_session().map(|s| s.id), Some(7));
+    });
+    act(&view, cx, Act::Deck(Some(super::Deck::ProjectHome)));
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.library.current, Some(7));
+        assert_eq!(w.status_session().map(|s| s.id), Some(98));
+    });
+    click(cx, "project-edit");
+    assert!(view.read_with(cx, |w, _| matches!(
+        w.dialog.active,
+        Some(crate::ui::Dialog::Space(_))
+    )));
+    assert!(changes(&commands).is_empty());
+}
+
+#[gpui::test]
 fn project_configuration_keeps_identity_and_never_dispatches(cx: &mut TestAppContext) {
     let (view, cx, commands) = fixture(cx);
     view.update(cx, |w, cx| w.bots_event(project_data(), cx));
-    act(&view, cx, Act::Deck(Some(super::Deck::ProjectBot)));
+    act(&view, cx, Act::Deck(Some(super::Deck::ProjectHome)));
     click(cx, "project-config");
     assert!(cx.debug_bounds("bot-name").is_none());
     click(cx, "bot-agent-codex");
@@ -910,11 +965,12 @@ fn project_and_board_keep_controls_visible_across_locales_and_themes(cx: &mut Te
             w.change_prefs(cx, |p| p.ui_size = if i % 2 == 1 { 18 } else { 13 });
             cx.notify();
         });
-        act(&view, cx, Act::Deck(Some(super::Deck::ProjectBot)));
+        act(&view, cx, Act::Deck(Some(super::Deck::ProjectHome)));
         for key in [
             "project-input",
             "submit-project-message",
-            "project-open-tasks",
+            "project-chat-history",
+            "project-edit",
             "project-config",
         ] {
             let bounds = cx.debug_bounds(key).unwrap();
@@ -928,14 +984,28 @@ fn project_and_board_keep_controls_visible_across_locales_and_themes(cx: &mut Te
                 lang.code
             );
         }
-        click(cx, "project-open-tasks");
-        let row = cx.debug_bounds("task-job-12").unwrap();
-        let add = cx.debug_bounds("add-task").unwrap();
-        assert!(
-            row.top() >= add.bottom() && row.bottom() <= px(height) && row.right() <= px(width),
-            "{} {row:?}",
-            lang.code
-        );
+        let cards = cx.debug_bounds("project-summary").unwrap();
+        let board = cx.debug_bounds("task-board").unwrap();
+        let input = cx.debug_bounds("project-input").unwrap();
+        assert!(board.top() >= cards.bottom(), "{} {board:?}", lang.code);
+        assert!(board.right() <= px(width), "{} {board:?}", lang.code);
+        if width > 1000. {
+            let row = cx.debug_bounds("task-job-12").unwrap();
+            let title = cx.debug_bounds("task-title-12").unwrap();
+            assert!(
+                title.is_contained_within(&row) && title.size.width >= row.size.width - px(30.),
+                "{} {title:?} {row:?}",
+                lang.code
+            );
+            let add = cx.debug_bounds("add-task").unwrap();
+            assert!(
+                row.top() >= add.bottom()
+                    && row.bottom() <= input.top()
+                    && row.right() <= px(width),
+                "{} {row:?}",
+                lang.code
+            );
+        }
     }
 }
 
@@ -943,7 +1013,7 @@ fn project_and_board_keep_controls_visible_across_locales_and_themes(cx: &mut Te
 fn project_documents_are_bound_to_the_original_coordinator(cx: &mut TestAppContext) {
     let (view, cx, commands) = fixture(cx);
     view.update(cx, |w, cx| w.bots_event(project_data(), cx));
-    act(&view, cx, Act::Deck(Some(super::Deck::ProjectBot)));
+    act(&view, cx, Act::Deck(Some(super::Deck::ProjectHome)));
     act(&view, cx, Act::Bots(Action::Read(20, Document::Memory)));
     assert!(
         commands

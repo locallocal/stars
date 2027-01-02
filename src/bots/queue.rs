@@ -1,6 +1,6 @@
 //! All task sources use the same persistent queue. Only this actor can move
 //! a ticket into the unique active slot; claims commit before sending to a PTY.
-use super::{Bot, Desk, Record, clean, memory, now, prompt};
+use super::{Bot, Desk, Receipt, Record, clean, memory, now, prompt};
 use crate::{
     engine::Command,
     jobs::{Launch, Owner},
@@ -50,15 +50,21 @@ impl Desk {
             .context("项目不在此工作区")
     }
 
-    pub(super) fn run(&self, id: i64, goal: &str, root: &Path, source: &str) -> Result<String> {
+    pub(super) fn run(&self, id: i64, goal: &str, root: &Path, source: &str) -> Result<Receipt> {
         if id == 0 {
             let text = prompt(goal)?;
             self.validate_root(root, self.workspace()?)?;
             let id = enqueue(&self.db, root, None, &text, source, None, None)?;
-            return Ok(format!("待分配 · #{id}"));
+            return Ok(Receipt::Notice(format!("待分配 · #{id}")));
         }
         let bot = self.bot(id)?;
-        self.launch(vec![bot], goal, source, None, None, root)
+        let project = bot.is_project();
+        let notice = self.launch(vec![bot], goal, source, None, None, root)?;
+        Ok(if project {
+            Receipt::ProjectMessage
+        } else {
+            Receipt::Notice(notice)
+        })
     }
 
     pub(super) fn launch(
@@ -130,7 +136,7 @@ impl Desk {
         );
         let mut full = memory::prompt(bot, project, goal)?;
         if bot.is_project() {
-            self.coordinator_prompt(bot, &mut full)?;
+            self.coordinator_prompt(bot, job.context("项目管理 Bot 缺少对话轮次")?, &mut full)?;
         } else if let Some(job) = job {
             let mut stmt = self.db.prepare_cached(
                 "SELECT j.id,j.detail FROM bot_dependency d JOIN bot_job j ON d.predecessor=j.id
@@ -188,7 +194,7 @@ impl Desk {
                 "SELECT q.id,q.bot,q.root,q.goal FROM bot_job q JOIN bot_config b ON q.bot=b.id
                  WHERE q.state='queued' AND b.enabled=1 AND b.archived=0
                  AND NOT EXISTS(SELECT 1 FROM bot_resume r WHERE r.bot=q.bot)
-                 AND NOT EXISTS(SELECT 1 FROM bot_job j WHERE j.bot=q.bot AND j.state IN ('launching','running','waiting','approval','planning'))
+                 AND NOT EXISTS(SELECT 1 FROM bot_job j WHERE j.bot=q.bot AND j.state IN ('launching','running','waiting','approval'))
                  AND q.id=(SELECT k.id FROM bot_job k WHERE k.bot=q.bot AND k.state='queued' ORDER BY k.ticket,k.id LIMIT 1)
                  ORDER BY q.ticket,q.id"
             )?;
@@ -229,6 +235,53 @@ impl Desk {
         );
         self.pump()?;
         Ok("已移至队首".into())
+    }
+
+    pub(super) fn reorder(&self, job: i64, anchor: i64, after: bool) -> Result<String> {
+        // Both cards must still be ready, visible, and owned by the same assistant
+        // in this project when the scheduler receives the drop.
+        let tx = self.db.unchecked_transaction()?;
+        let queue = tx
+            .prepare_cached(
+                "SELECT q.id,q.root=s.root FROM visible_bot_job s
+             JOIN bot_config b ON b.id=s.bot AND b.root IS NULL
+             JOIN bot_job q ON q.bot=s.bot AND q.state='queued'
+             WHERE s.id=?1 AND s.state='queued' ORDER BY q.ticket,q.id",
+            )?
+            .query_map([job], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut local: Vec<_> = queue
+            .iter()
+            .filter(|(_, here)| *here)
+            .map(|(id, _)| *id)
+            .collect();
+        let from = local
+            .iter()
+            .position(|&id| id == job)
+            .context("仅可调整排队中任务的顺序")?;
+        local.remove(from);
+        let to = local
+            .iter()
+            .position(|&id| id == anchor)
+            .context("仅可调整排队中任务的顺序")?;
+        local.insert(to + usize::from(after), job);
+        // Several dependency releases can have identical tickets. Renumber the
+        // assistant's ready queue, preserving the slots of other projects.
+        {
+            let mut update = tx.prepare_cached("UPDATE bot_job SET ticket=?2 WHERE id=?1")?;
+            let mut reordered = local.into_iter();
+            for (slot, (id, here)) in queue.into_iter().enumerate() {
+                let next = if here {
+                    reordered.next().context("仅可调整排队中任务的顺序")?
+                } else {
+                    id
+                };
+                update.execute(params![next, slot + 1])?;
+            }
+        }
+        tx.commit()?;
+        self.pump()?;
+        Ok("已调整队列顺序".into())
     }
 
     pub(super) fn assign(&self, id: i64, bot: i64) -> Result<String> {
@@ -275,18 +328,6 @@ impl Desk {
             "UPDATE bot_dependency SET predecessor=?2 WHERE predecessor=?1",
             params![id, next],
         )?;
-        ensure!(
-            !tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM bot_job j JOIN bot_job p ON j.parent=p.id
-              WHERE j.id=?1 AND (
-                EXISTS(SELECT 1 FROM bot_resume WHERE bot=p.bot) OR
-                EXISTS(SELECT 1 FROM bot_job x WHERE x.bot=p.bot AND x.id<>p.id
-                    AND x.state IN ('launching','running','waiting','approval','planning'))))",
-                [id],
-                |r| r.get::<_, bool>(0)
-            )?,
-            "该助手已有任务或活动会话"
-        );
         tx.execute(
             "UPDATE bot_job SET state='planning' WHERE id=(SELECT parent FROM bot_job WHERE id=?1)",
             [id],

@@ -2,43 +2,66 @@
 //! only hold IDs and can never change an assignment without a confirmation.
 use super::*;
 
-const TABS: [&str; 7] = [
-    "全部",
-    "运行中",
-    "排队中",
-    "待处理",
-    "已完成",
-    "失败",
-    "已取消",
+mod drag;
+
+const COLUMNS: [(&str, u32); 4] = [
+    ("待分配", MUTED),
+    ("排队中", GOLD),
+    ("运行中", BLUE),
+    ("已完成", GREEN),
 ];
 const CHUNK: usize = 32;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::ui) enum View {
+    #[default]
+    Board,
+    Attention,
+    Failed,
+    Cancelled,
+}
+
 #[derive(Default)]
 pub(super) struct Filters {
-    pub(super) tab: usize,
+    pub(super) tab: View,
     pub(super) bot: Option<i64>,
     pub(super) source: Option<String>,
     pub(super) query: String,
     pub(super) selected: Option<i64>,
-    pub(super) reveal: Option<i64>,
+    pub(super) extended: bool,
+    scroll: ScrollHandle,
     pub(super) more: usize,
 }
 
-fn category(job: &Record) -> usize {
+fn column(job: &Record) -> Option<usize> {
     match job.state.as_str() {
-        "running" | "launching" => 1,
-        "queued" | "blocked" => 2,
-        "waiting" | "approval" | "unassigned" => 3,
-        "done" => 4,
-        "cancelled" => 6,
-        _ => 5,
+        "unassigned" => Some(0),
+        "queued" | "blocked" => Some(1),
+        "running" | "launching" | "waiting" | "approval" | "planning" => Some(2),
+        "done" => Some(3),
+        _ => None,
+    }
+}
+
+fn failed(job: &Record) -> bool {
+    matches!(job.state.as_str(), "failed" | "interrupted" | "closed")
+}
+
+impl View {
+    fn includes(self, job: &Record) -> bool {
+        match self {
+            Self::Attention => job.waiting() || failed(job),
+            Self::Failed => failed(job),
+            Self::Cancelled => job.state == "cancelled",
+            Self::Board => column(job).is_some(),
+        }
     }
 }
 
 impl Filters {
     pub(super) fn reset_view(&mut self) {
         self.selected = None;
-        self.reveal = None;
+        self.scroll.set_offset(Point::default());
         self.more = 0;
     }
 
@@ -94,6 +117,35 @@ impl Workspace {
                     }
                 }
             }
+            Picker::TaskActions(id) => {
+                let Some(job) = self.bots.data.jobs.iter().find(|j| j.id == id) else {
+                    return choices;
+                };
+                add(
+                    "查看详情".ui_text().to_string(),
+                    false,
+                    Action::SelectTask(id),
+                );
+                add(
+                    "引用任务".ui_text().to_string(),
+                    false,
+                    Action::CiteTask(id),
+                );
+                if job.state == "queued" && job.position > 1 {
+                    add(
+                        "移至队首".ui_text().to_string(),
+                        false,
+                        Action::Apply(Change::Prioritize(id)),
+                    );
+                }
+                if job.active() {
+                    add(
+                        "取消任务".ui_text().to_string(),
+                        false,
+                        Action::Ask(Change::Cancel(id)),
+                    );
+                }
+            }
             Picker::Assign(id) => {
                 let Some(job) = self.bots.data.jobs.iter().find(|j| j.id == id) else {
                     return choices;
@@ -124,221 +176,430 @@ impl Workspace {
         choices
     }
 
-    fn task_filters(&self, cx: &Cx) -> Div {
+    fn board_toolbar(&self, width: f32, count: usize, pending: usize, cx: &Cx) -> Div {
         let f = &self.bots.board;
+        let compact = px(width) < Role::Body.width_for(72) + px(120.);
         let bot = f.bot.and_then(|id| self.bots.data.bot(id)).map_or_else(
             || "全部助手".ui_text().to_string(),
             |b| format!("@{}", b.name),
         );
+        let attention = f.tab == View::Attention;
+        let urgency = if pending > 0 || attention { GOLD } else { SUB };
+        let selected = f.extended
+            || f.source.is_some()
+            || !f.query.is_empty()
+            || matches!(f.tab, View::Failed | View::Cancelled);
+        row()
+            .flex_none()
+            .gap(px(8.))
+            .flex_wrap()
+            .child(
+                row()
+                    .gap(px(8.))
+                    .child(icon("grid", MAIN, 18.))
+                    .child(label("任务看板", MAIN, Role::Heading))
+                    .child(tag(count.to_string())),
+            )
+            .child(grow())
+            .child(
+                self.page_secondary(
+                    "needs-attention",
+                    Act::Bots(Action::TaskFilter(if attention {
+                        View::Board
+                    } else {
+                        View::Attention
+                    })),
+                    cx,
+                )
+                .debug_selector(|| "task-filter-3".into())
+                .border_color(tint(urgency, if attention { 0.9 } else { 0.35 }))
+                .when(attention, |d| d.bg(tint(urgency, 0.11)))
+                .child(dot(urgency))
+                .when(!compact, |b| {
+                    b.child(label("待处理", urgency, Role::Emphasis))
+                })
+                .child(label(pending.to_string(), urgency, Role::Number))
+                .tooltip(layout::hint("待处理".ui_text(), None)),
+            )
+            .child(
+                self.dropdown_button("task-bot", dropdown::Kind::Bot(Picker::TaskBot), cx)
+                    .debug_selector(|| "task-bot".into())
+                    .max_w(px(if compact { 118. } else { 210. }))
+                    .when(compact && f.bot.is_none(), |b| {
+                        b.child(icon("bots", SUB, 15.))
+                    })
+                    .when(!compact || f.bot.is_some(), |b| {
+                        b.child(label(bot.clone(), MAIN, Role::Body).min_w_0().truncate())
+                    })
+                    .child(icon("down", SUB, 13.))
+                    .tooltip(layout::hint(bot.into(), None)),
+            )
+            .child(
+                self.page_secondary("task-filters", Act::Bots(Action::ToggleTaskFilters), cx)
+                    .debug_selector(|| "task-filters".into())
+                    .child(icon("search", if selected { NAV_ACCENT } else { SUB }, 16.))
+                    .when(selected, |d| d.border_color(tint(NAV_ACCENT, 0.65)))
+                    .tooltip(layout::hint("筛选任务".ui_text(), None)),
+            )
+            .child(
+                self.page_secondary("add-task", Act::Bots(Action::NewTask(String::new())), cx)
+                    .debug_selector(|| "add-task".into())
+                    .child(icon("plus", MAIN, 15.))
+                    .when(!compact, |d| {
+                        d.child(label("新建任务", MAIN, Role::Emphasis))
+                    })
+                    .tooltip(layout::hint("新建任务".ui_text(), None)),
+            )
+    }
+
+    fn board_filters(&self, failures: usize, cancelled: usize, cx: &Cx) -> Div {
+        let f = &self.bots.board;
         let source = f
             .source
             .as_deref()
             .map_or_else(|| "全部来源".ui_text().to_string(), jobs::source_label);
+        let search = if f.query.is_empty() {
+            "搜索任务".ui_text().to_string()
+        } else {
+            f.query.clone()
+        };
         let mut bar = row()
             .gap(px(7.))
             .flex_none()
             .flex_wrap()
-            .px(px(deck::INSET))
-            .pt(px(12.));
-        for (key, kind, text) in [
-            ("task-bot", Picker::TaskBot, bot),
-            ("task-source", Picker::TaskSource, source),
-        ] {
-            bar = bar.child(
-                self.dropdown_button(key, dropdown::Kind::Bot(kind), cx)
-                    .debug_selector(move || key.to_string())
+            .child(
+                self.dropdown_button("task-source", dropdown::Kind::Bot(Picker::TaskSource), cx)
+                    .debug_selector(|| "task-source".into())
                     .max_w(relative(0.4))
-                    .child(label(text, MAIN, Role::Body).min_w_0().truncate())
+                    .child(label(source, MAIN, Role::Body).min_w_0().truncate())
                     .child(icon("down", SUB, 13.)),
+            )
+            .child(
+                self.page_secondary("task-search", Act::Bots(Action::Search), cx)
+                    .debug_selector(|| "task-search".into())
+                    .max_w(relative(0.4))
+                    .child(icon("search", SUB, 15.))
+                    .child(label(search, SUB, Role::Body).min_w_0().truncate()),
+            );
+        for (tab, key, name, count) in [
+            (View::Failed, "task-filter-5", "失败", failures),
+            (View::Cancelled, "task-filter-6", "已取消", cancelled),
+        ] {
+            let on = f.tab == tab;
+            bar = bar.child(
+                self.page_secondary(
+                    key,
+                    Act::Bots(Action::TaskFilter(if on { View::Board } else { tab })),
+                    cx,
+                )
+                .debug_selector(move || key.into())
+                .child(label(
+                    format!("{}  {count}", name.ui_text()),
+                    if on { NAV_ACCENT } else { SUB },
+                    Role::Body,
+                ))
+                .when(on, |d| d.border_color(tint(NAV_ACCENT, 0.65))),
             );
         }
         bar.child(
-            self.page_secondary("task-search", Act::Bots(Action::Search), cx)
-                .max_w(relative(0.4))
-                .child(icon("search", SUB, 15.))
-                .child(
-                    label(
-                        if f.query.is_empty() {
-                            "搜索任务".ui_text().to_string()
-                        } else {
-                            f.query.clone()
-                        },
-                        SUB,
-                        Role::Body,
-                    )
-                    .min_w_0()
-                    .truncate(),
-                ),
-        )
-        .when(
-            f.bot.is_some() || f.source.is_some() || !f.query.is_empty(),
-            |d| {
-                d.child(
-                    self.nav_glyph(
-                        "clear-task-filter",
-                        "x",
-                        Act::Bots(Action::ClearFilters),
-                        cx,
-                    )
-                    .tooltip(layout::hint("清除筛选".ui_text(), None)),
-                )
-            },
-        )
-    }
-
-    fn task_row(&self, job: &Record, selected: bool, cx: &Cx) -> Stateful<Div> {
-        let id = job.id;
-        let ink = tone(job);
-        let headline = job.goal.lines().next().unwrap_or("");
-        self.plain_button(
-            ("task-job", id as usize),
-            Act::Bots(Action::SelectTask(id)),
-            cx,
-        )
-        .debug_selector(move || format!("task-job-{id}"))
-        .flex_none()
-        .w_full()
-        .min_w_0()
-        .h_auto()
-        .py(px(12.))
-        .px(px(14.))
-        .border_1()
-        .border_color(if selected {
-            tint(NAV_ACCENT, 0.64)
-        } else {
-            rgb(BORDER).into()
-        })
-        .rounded(px(10.))
-        .bg(if selected {
-            tint(NAV_ACCENT, 0.08)
-        } else {
-            rgb(SURFACE).into()
-        })
-        .hover(|d| d.bg(rgb(RAISED)))
-        .gap(px(10.))
-        .child(dot(ink))
-        .child(
-            col()
-                .flex_1()
-                .min_w_0()
-                .gap(px(4.))
-                .child(label(cut(headline, 180), MAIN, Role::Emphasis).truncate())
-                .child(
-                    label(
-                        format!(
-                            "#{id}   {}  ·  {}  ·  {}",
-                            jobs::assignee(job),
-                            jobs::source_label(&job.source),
-                            schedule::time(job.started)
-                        ),
-                        SUB,
-                        Role::Caption,
-                    )
-                    .truncate(),
-                ),
-        )
-        .child(pill(jobs::status(job), ink))
-    }
-
-    pub(in crate::ui) fn tasks_view(&self, width: f32, cx: &Cx) -> AnyElement {
-        let Some(root) = self.root() else {
-            return info("folder", "任务面板", "请先打开项目").into_any_element();
-        };
-        let f = &self.bots.board;
-        let mut counts = [0usize; TABS.len()];
-        let mut jobs = Vec::new();
-        for job in self.bots.project_tasks(&root).filter(|j| f.matches(j)) {
-            counts[0] += 1;
-            counts[category(job)] += 1;
-            if f.tab == 0 || f.tab == category(job) {
-                jobs.push(job);
-            }
-        }
-        if let Some(id) = f.reveal
-            && let Some(i) = jobs.iter().position(|job| job.id == id)
-        {
-            jobs[..=i].rotate_right(1);
-        }
-        let mut tabs = deck::tabs("task-tabs", width);
-        for (i, name) in TABS.iter().enumerate() {
-            let selected = f.tab == i;
-            tabs = tabs.child(
-                self.page_tab(
-                    ("task-filter", i),
-                    Act::Bots(Action::TaskFilter(i)),
-                    selected,
-                    cx,
-                )
-                .debug_selector(move || format!("task-filter-{i}"))
-                .child(deck::tab_label(
-                    format!("{}  {}", name.ui_text(), counts[i]),
-                    selected,
-                )),
-            );
-        }
-        let header = deck::header(
-            "workflow",
-            "任务面板",
-            "查看当前项目的任务、依赖关系和执行结果。",
-        )
-        .child(self.page_refresh("tasks-refresh", Act::Bots(Action::Refresh), cx))
-        .child(
-            self.bot_main("add-task", Action::NewTask(String::new()), "新建任务", cx)
-                .debug_selector(|| "add-task".into())
-                .child(icon("plus", CANVAS, 14.)),
-        );
-        let page = self
-            .bot_notices(deck::page().child(header).child(tabs), cx)
-            .child(self.task_filters(cx));
-        let selected = f
-            .selected
-            .and_then(|id| jobs.iter().find(|j| j.id == id))
-            .copied();
-        let wide = px(width) > Role::Body.width_for(73) + px(315.);
-        let mut list = deck::body("project-task-list").gap(px(8.));
-        if jobs.is_empty() {
-            list = list.child(info(
-                "workflow",
-                "暂无任务",
-                "新建任务，或请项目 Bot 拆分需求并分配给助手。",
-            ));
-        }
-        for job in jobs.iter().take(CHUNK + f.more) {
-            let picked = f.selected == Some(job.id);
-            list = list.child(self.task_row(job, picked, cx));
-            if picked && !wide {
-                list = list.child(self.bot_job_card(job, cx));
-            }
-        }
-        if jobs.len() > CHUNK + f.more {
-            list = list.child(self.bot_btn(
-                "more-tasks",
-                Action::ShowMore,
-                "显示更多",
-                NAV_ACCENT,
+            self.nav_glyph(
+                "clear-task-filter",
+                "x",
+                Act::Bots(Action::ClearFilters),
                 cx,
-            ));
+            )
+            .tooltip(layout::hint("清除筛选".ui_text(), None)),
+        )
+    }
+
+    fn task_tile(&self, job: &Record, cx: &Cx) -> Stateful<Div> {
+        let id = job.id;
+        let key = id as usize;
+        let headline = cut(job.goal.lines().next().unwrap_or(""), 128);
+        let mut meta = row()
+            .gap(px(6.))
+            .min_w_0()
+            .w_full()
+            .h(Role::Hint.line_height() + px(7.));
+        let bot = self.bots.data.bot(job.bot);
+        if let Some(bot) = bot {
+            meta = meta.child(preset(&bot.agent).icon(15.));
+        } else {
+            meta = meta.child(icon("profile", MUTED, 15.));
         }
-        let mut body = div()
+        meta = meta.child(fitted_label(jobs::assignee(job), SUB, Role::Hint));
+        meta = match job.state.as_str() {
+            "unassigned" => meta.child(
+                label(jobs::source_label(&job.source), NAV_ACCENT, Role::Badge)
+                    .max_w(relative(0.48))
+                    .truncate(),
+            ),
+            "queued" => meta.child(label(format!("#{}", job.position), SUB, Role::Number)),
+            "done" => meta.child(icon("check-circle", GREEN, 17.)),
+            "running" => {
+                let elapsed = chrono::Utc::now()
+                    .timestamp()
+                    .saturating_sub(job.started)
+                    .max(0);
+                let time = if elapsed < 3600 {
+                    format!("{:02}:{:02}", elapsed / 60, elapsed % 60)
+                } else {
+                    format!(
+                        "{}:{:02}:{:02}",
+                        elapsed / 3600,
+                        elapsed / 60 % 60,
+                        elapsed % 60
+                    )
+                };
+                meta.child(self.task_activity(job.id, bot.map_or("", |b| b.agent.as_str())))
+                    .child(label(time, BLUE, Role::Number))
+            }
+            _ => meta.child(
+                pill(jobs::status(job), tone(job))
+                    .max_w(relative(0.54))
+                    .truncate(),
+            ),
+        };
+        let tile = col()
+            .id(("task-job", key))
+            .debug_selector(move || format!("task-job-{id}"))
+            .relative()
+            .min_w_0()
+            .w_full()
+            .flex_none()
+            .py(px(10.))
+            .px(px(12.))
+            .gap(px(8.))
+            .rounded(px(10.))
+            .bg(rgb(SURFACE))
+            .border_1()
+            .border_color(rgb(BORDER))
+            .hover(|d| d.border_color(tint(NAV_ACCENT, 0.58)).bg(rgb(RAISED)))
+            .cursor_pointer()
+            .on_click(cx.listener(move |w, _, window, cx| {
+                cx.stop_propagation();
+                w.apply(Act::Bots(Action::SelectTask(id)), window, cx);
+            }))
+            .child(
+                row()
+                    .justify_between()
+                    .child(label(format!("#{id}"), SUB, Role::Number))
+                    .child(
+                        self.dropdown_button(
+                            ("task-options", key),
+                            dropdown::Kind::Bot(Picker::TaskActions(id)),
+                            cx,
+                        )
+                        .debug_selector(move || format!("task-options-{id}"))
+                        .size(px(20.))
+                        .px_0()
+                        .justify_center()
+                        .border_0()
+                        .bg(transparent_black())
+                        .child(icon("ellipsis", SUB, 16.)),
+                    ),
+            )
+            .child(
+                row().w_full().child(
+                    fitted_label(headline.clone(), MAIN, Role::Emphasis)
+                        .debug_selector(move || format!("task-title-{id}")),
+                ),
+            )
+            .child(meta);
+        self.draggable_tile(tile, job, headline, cx)
+    }
+
+    fn kanban_columns(&self, groups: &[Vec<&Record>; 4], cx: &Cx) -> Div {
+        let f = &self.bots.board;
+        let mut grid = div()
             .flex()
             .flex_row()
-            .flex_1()
-            .min_h_0()
-            .child(scrollbars::page_viewport(list, cx));
-        if wide && let Some(job) = selected {
-            let detail = deck::body(("task-detail", job.id as usize))
-                .pl(px(0.))
-                .child(self.bot_job_card(job, cx));
-            body = body.child(scrollbars::page_viewport(detail, cx));
+            .id("board-scroll")
+            .flex_none()
+            .min_w_0()
+            .w_full()
+            .gap(px(14.))
+            .overflow_x_scroll()
+            .track_scroll(&f.scroll);
+        for (index, (name, color)) in COLUMNS.iter().enumerate() {
+            let jobs = &groups[index];
+            let mut lane = col()
+                .id(("lane", index))
+                .debug_selector(move || format!("task-column-{index}"))
+                .flex_1()
+                .min_w(Role::Body.width_for(18) + px(33.))
+                .gap(px(12.))
+                .child(
+                    row()
+                        .gap(px(8.))
+                        .px(px(6.))
+                        .py(px(4.))
+                        .child(dot(*color).size(px(10.)))
+                        .child(label(*name, MAIN, Role::Emphasis).min_w_0().truncate())
+                        .child(tag(jobs.len().to_string())),
+                );
+            for job in jobs.iter().take(CHUNK + f.more) {
+                lane = lane.child(self.task_tile(job, cx));
+            }
+            if jobs.len() > CHUNK + f.more {
+                lane = lane.child(self.bot_btn(
+                    ("more-tasks", index),
+                    Action::ShowMore,
+                    "显示更多",
+                    NAV_ACCENT,
+                    cx,
+                ));
+            }
+            if index == 1 {
+                lane = self.queue_target(lane, jobs.is_empty(), cx);
+            } else if jobs.is_empty() {
+                lane = lane.child(empty_lane("暂无任务"));
+            }
+            grid = grid.child(lane);
         }
-        self.bot_overlays(page.child(body), cx)
+        col()
+            .relative()
+            .min_w_0()
+            .flex_none()
+            .pb(scrollbars::TRACK)
+            .child(grid)
+            .child(scrollbars::scrollbar_layer(f.scroll.clone(), cx).inset_0())
+    }
+
+    pub(super) fn project_kanban(&self, width: f32, cx: &Cx) -> Div {
+        let Some(project) = self.project.as_ref() else {
+            return col();
+        };
+        let f = &self.bots.board;
+        let mut body = col()
+            .debug_selector(|| "task-board".into())
+            .min_w_0()
+            .flex_none()
+            .gap(px(14.));
+        if let Some(id) = f.selected
+            && let Some(job) = self.bots.project_tasks(&project.root).find(|j| j.id == id)
+        {
+            return body
+                .child(
+                    row()
+                        .gap(px(10.))
+                        .flex_wrap()
+                        .child(
+                            self.page_secondary(
+                                "task-detail-back",
+                                Act::Bots(Action::CloseTask),
+                                cx,
+                            )
+                            .debug_selector(|| "task-detail-back".into())
+                            .child(icon("back", SUB, 15.))
+                            .child(label("返回看板", MAIN, Role::Body)),
+                        )
+                        .child(grow())
+                        .child(self.bot_btn(
+                            "cite-detail",
+                            Action::CiteTask(id),
+                            "引用任务",
+                            NAV_ACCENT,
+                            cx,
+                        )),
+                )
+                .child(self.bot_job_card(job, cx));
+        }
+        let mut groups: [Vec<&Record>; 4] = Default::default();
+        let mut filtered = Vec::new();
+        let mut pending = 0;
+        let mut failures = 0;
+        let mut cancelled = 0;
+        for job in self
+            .bots
+            .project_tasks(&project.root)
+            .filter(|j| f.matches(j))
+        {
+            pending += usize::from(View::Attention.includes(job));
+            failures += usize::from(failed(job));
+            cancelled += usize::from(job.state == "cancelled");
+            if let Some(index) = column(job) {
+                groups[index].push(job);
+            }
+            if f.tab != View::Board && f.tab.includes(job) {
+                filtered.push(job);
+            }
+        }
+        let count = if f.tab == View::Board {
+            groups.iter().map(Vec::len).sum()
+        } else {
+            filtered.len()
+        };
+        body = body.child(self.board_toolbar(width, count, pending, cx));
+        if f.extended {
+            body = body.child(self.board_filters(failures, cancelled, cx));
+        }
+        if f.tab != View::Board {
+            if filtered.is_empty() {
+                return body.child(empty_lane("暂无任务"));
+            }
+            for job in filtered.iter().take(CHUNK + f.more) {
+                body = body.child(self.task_tile(job, cx));
+            }
+            return body.when(filtered.len() > CHUNK + f.more, |d| {
+                d.child(self.bot_btn(
+                    "more-filtered-tasks",
+                    Action::ShowMore,
+                    "显示更多",
+                    NAV_ACCENT,
+                    cx,
+                ))
+            });
+        }
+        groups[1].sort_by_key(|job| (job.state == "blocked", job.bot, job.position));
+        body.child(self.kanban_columns(&groups, cx))
     }
 }
 
+fn empty_lane(text: &'static str) -> Div {
+    row()
+        .justify_center()
+        .min_h(px(92.))
+        .border_1()
+        .border_dashed()
+        .border_color(rgb(LINE))
+        .rounded(px(10.))
+        .px(px(12.))
+        .child(
+            label(text, MUTED, Role::Hint)
+                .whitespace_normal()
+                .text_center(),
+        )
+}
+
 impl State {
-    fn project_tasks<'a>(&'a self, root: &'a Path) -> impl Iterator<Item = &'a Record> {
+    pub(super) fn project_tasks<'a>(&'a self, root: &'a Path) -> impl Iterator<Item = &'a Record> {
         let coordinator = self.project_bot(root).map(|b| b.id);
         self.project_jobs(root)
             .filter(move |j| Some(j.bot) != coordinator)
     }
+
+    pub(in crate::ui) fn reset_board(&mut self) {
+        self.board = Default::default();
+    }
+
+    pub(super) fn selected_task(&self) -> Option<i64> {
+        self.board.selected
+    }
+
+    pub(in crate::ui) fn close_task(&mut self) {
+        self.board.selected = None;
+    }
+
+    pub(super) fn select_task(&mut self, id: i64) {
+        if let Some(job) = self.data.jobs.iter().find(|j| j.id == id)
+            && (!self.board.matches(job) || !self.board.tab.includes(job))
+        {
+            self.reset_board();
+        }
+        self.board.selected = Some(id);
+    }
 }
+
+#[cfg(test)]
+mod tests;

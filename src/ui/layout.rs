@@ -243,8 +243,7 @@ impl Workspace {
         let content = match self.deck {
             Some(Deck::Settings) => return self.settings_view(width, height, cx),
             Some(Deck::Hosts) => self.hosts_view(page_width, cx),
-            Some(Deck::Tasks) => self.tasks_view(page_width, cx),
-            Some(Deck::ProjectBot) => self.project_bot_view(page_width, cx),
+            Some(Deck::ProjectHome) => self.project_home(page_width, height - HEADER, cx),
             Some(Deck::Bots) => self.bots_view(page_width, cx),
             None if self.obs.visible => self.observatory(page_width, height - HEADER, cx),
             None => self.tiling(columns.center, height - HEADER, cx),

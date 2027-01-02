@@ -294,7 +294,7 @@ mod tests {
     #[gpui::test]
     fn wrapped_form_clicks_move_the_caret_and_keep_input_visible(cx: &mut TestAppContext) {
         let (view, cx, _commands) = fixture(cx);
-        act(&view, cx, Act::Deck(Some(Deck::Tasks)));
+        act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
         act(&view, cx, Act::Bots(bots::Action::Search));
         caret(&view, cx, "form-text");
         cx.write_to_clipboard(ClipboardItem::new_string("screen ".repeat(250)));

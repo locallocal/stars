@@ -188,7 +188,7 @@ impl Workspace {
             Picker::Host | Picker::Account => self.bot_editor_open() && !self.bot_editor_locked(),
             Picker::Project => self.deck == Some(Deck::Bots) && self.dialog.active.is_none(),
             _ => {
-                matches!(self.deck, Some(Deck::Tasks | Deck::Bots))
+                matches!(self.deck, Some(Deck::ProjectHome | Deck::Bots))
                     && !self.bot_confirming()
                     && self.dialog.active.is_none()
             }
@@ -250,6 +250,9 @@ impl Workspace {
                         Act::Bots(Action::SelectRoot(bot.root.clone())),
                     );
                 }
+            }
+            Picker::MentionAssistant | Picker::CiteTask => {
+                return self.project_reference_choices(kind);
             }
             _ => return self.task_choices(kind),
         }

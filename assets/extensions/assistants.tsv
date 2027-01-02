@@ -1,6 +1,4 @@
 助手	Assistants	Assistants	アシスタント	도우미	Assistenten
-项目 Bot	Bot du projet	Project Bot	プロジェクト Bot	프로젝트 Bot	Projekt-Bot
-任务面板	Tableau des tâches	Task board	タスクボード	작업 보드	Aufgabenübersicht
 任务所属项目	Projet cible	Target project	対象プロジェクト	대상 프로젝트	Zielprojekt
 工作区内的项目可共享助手。每位助手逐一执行任务。	Les projets de cet espace partagent les assistants. Chaque assistant traite une tâche à la fois.	Projects in this workspace share assistants. Each assistant runs one task at a time.	ワークスペース内でアシスタントを共有できます。各アシスタントはタスクを順番に実行します。	워크스페이스에서 도우미를 공유합니다. 각 도우미는 한 번에 하나의 작업을 처리합니다.	Projekte dieses Arbeitsbereichs teilen sich Assistenten. Jeder bearbeitet jeweils eine Aufgabe.
 选择运行环境、Agent 和账号。助手在工作区内共享，拥有独立的角色和长期记忆。	Choisissez un environnement, un agent et un compte. Chaque assistant partagé possède un rôle et une mémoire propres.	Choose an environment, agent and account. Each shared assistant has its own role and long-term memory.	実行環境、エージェント、アカウントを選択します。共有アシスタントは個別の役割と長期記憶を持ちます。	실행 환경, 에이전트 및 계정을 선택하세요. 공유 도우미마다 고유한 역할과 장기 기억이 있습니다.	Wähle Umgebung, Agent und Konto. Jeder gemeinsam genutzte Assistent hat eine eigene Rolle und ein eigenes Langzeitgedächtnis.
@@ -39,7 +37,7 @@
 前置任务 · {0}	Prérequis · {0}	Prerequisites · {0}	先行タスク · {0}	선행 작업 · {0}	Voraussetzungen · {0}
 改派助手	Réattribuer	Reassign	再割り当て	다시 할당	Neu zuweisen
 移至队首	Placer en tête	Move to front	先頭に移動	맨 앞으로 이동	An den Anfang
-项目 Bot · 请求 #{0}	Bot du projet · demande nº {0}	Project Bot · request #{0}	プロジェクト Bot · リクエスト #{0}	프로젝트 Bot · 요청 #{0}	Projekt-Bot · Anfrage #{0}
+项目管理 Bot · 请求 #{0}	Bot du projet · demande nº {0}	Project Bot · request #{0}	プロジェクト Bot · リクエスト #{0}	프로젝트 Bot · 요청 #{0}	Projekt-Bot · Anfrage #{0}
 加入队列	Mettre en attente	Add to queue	キューに追加	대기열에 추가	Einreihen
 程序员	Développeur	Developer	プログラマー	개발자	Entwickler
 实现功能并验证代码改动	Développer et valider les modifications	Implement features and verify changes	機能を実装して変更を検証	기능 구현 및 변경 사항 검증	Funktionen umsetzen und Änderungen prüfen

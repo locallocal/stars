@@ -28,6 +28,14 @@ impl Workspace {
         self.layout.motion.reduced
     }
 
+    pub(in crate::ui) fn task_activity(&self, id: i64, agent: &str) -> Div {
+        let signal = Activity::Running.signal(preset(agent), id);
+        div()
+            .size(px(13.))
+            .flex_none()
+            .child(signal.indicator(13., &self.layout.motion))
+    }
+
     // The current chat turn shares the sidebar's clock and reduced-motion policy.
     pub(in crate::ui) fn chat_activity(&self, session: &Session) -> Option<Div> {
         let (state, status) = self.session_status(session);

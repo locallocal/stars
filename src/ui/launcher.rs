@@ -187,8 +187,7 @@ impl Workspace {
             ("待办请求", Act::Bots(bots::Action::Inbox)),
             ("新建临时会话", Act::New),
             ("用量与监控", Act::Dashboard),
-            ("项目 Bot", Act::Deck(Some(Deck::ProjectBot))),
-            ("任务面板", Act::Deck(Some(Deck::Tasks))),
+            ("项目主页", Act::Deck(Some(Deck::ProjectHome))),
             ("助手", Act::Deck(Some(Deck::Bots))),
             ("运行环境", Act::Deck(Some(Deck::Hosts))),
             (
@@ -225,7 +224,7 @@ impl Workspace {
         }
         let mut entries = Vec::new();
         let local = "本机".ui_text();
-        for s in &self.library.items {
+        for s in self.library.items.iter().filter(|s| !s.bot_managed()) {
             entries.push((
                 format!(
                     "{}  ·  {}  ·  {}  #{}",

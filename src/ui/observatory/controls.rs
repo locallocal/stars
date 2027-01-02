@@ -34,7 +34,7 @@ impl Workspace {
                             format!(
                                 "{} · {}",
                                 self.workspace.project_name(r),
-                                "项目 Bot".ui_text()
+                                "项目管理 Bot".ui_text()
                             )
                         },
                     )

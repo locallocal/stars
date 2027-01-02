@@ -166,6 +166,129 @@ printf '%s\n' "$HOME" "$CODEX_HOME" "$STARS_BOT_HOME" "${STARS_BOT_ACCESS:+yes}"
     Ok(())
 }
 
+#[test]
+fn project_turns_share_one_agent_and_keep_their_session_after_restart() -> Result<()> {
+    use crate::bots::{Change, Event, Request};
+    use std::os::unix::net::UnixDatagram;
+    let Some(dir) = env::var_os("STARS_PROJECT_CHAT_TEST") else {
+        let temp = tempfile::tempdir()?;
+        let dir = temp.path().canonicalize()?;
+        let script = dir.join("chat-agent");
+        fs::create_dir(dir.join("workspace"))?;
+        fs::write(
+            &script,
+            r#"#!/bin/sh
+[ -n "$STARS_SESSION_ID" ] || exit 0
+[ "$STARS_PROJECT_BOT" = 1 ] || exit 2
+stty raw -echo
+printf '%s' "$STARS_EVENT_SOCKET" > inbox
+exec cat > /dev/null
+"#,
+        )?;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700))?;
+        for _ in 0..2 {
+            let output = Child::new(env::current_exe()?)
+                .env("STARS_PROJECT_CHAT_TEST", &dir)
+                .env("STARS_DATA_DIR", dir.join("state"))
+                .env("HOME", &dir)
+                .env_remove("CODEX_HOME")
+                .env(crate::agents::bin_var("codex"), &script)
+                .args(["--exact", "engine::tests::project_turns_share_one_agent_and_keep_their_session_after_restart", "--nocapture"])
+                .output()?;
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        return Ok(());
+    };
+    let root = PathBuf::from(dir).join("workspace");
+    let (tx, events) = start(Some(root.clone()));
+    let until = |matches: &dyn Fn(&Update) -> bool| wait_for_update(&events, matches);
+    let Update::Bots(Event::Snapshot(data)) = until(
+        &|e| matches!(e, Update::Bots(Event::Snapshot(data)) if data.project(&root).is_some()),
+    )?
+    else {
+        unreachable!()
+    };
+    let bot = data.project(&root).unwrap().id;
+    let db = Store::open()?;
+    let old = db.project_chat(bot)?.map(|(id, _)| id);
+    let restart = old.is_some();
+    for text in ["询问进度", "继续说明"] {
+        tx.send(Command::Bots(Request::Change(Change::Run(
+            bot,
+            text.into(),
+            root.clone(),
+        ))))?;
+    }
+    let Update::Sent(session, first) = until(&|e| matches!(e, Update::Sent(..)))? else {
+        unreachable!()
+    };
+    if restart {
+        assert_eq!(old, Some(session));
+        assert!(first.contains("已补充说明"));
+    }
+    tx.send(Command::Check(None))?;
+    until(&|e| matches!(e, Update::Guard(None, _, _, 1)))?;
+    let socket = UnixDatagram::unbound()?;
+    let inbox = fs::read_to_string(root.join("inbox"))?;
+    let turn = |prompt: &str| -> i64 {
+        prompt
+            .split_once("worker done --turn ")
+            .unwrap()
+            .1
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let report = |turn: Option<i64>, text: &str| -> Result<()> {
+        let event = serde_json::json!({"type":"worker_done", "text":text, "turn":turn});
+        socket.send_to(&serde_json::to_vec(&event)?, &inbox)?;
+        Ok(())
+    };
+    let initial = turn(&first);
+    report(Some(initial), "正在整理")?;
+    let Update::Sent(second, prompt) = until(&|e| matches!(e, Update::Sent(..)))? else {
+        unreachable!()
+    };
+    assert_eq!(second, session);
+    assert!(prompt.contains("正在整理") && prompt.contains("继续说明"));
+    let current = turn(&prompt);
+    assert_ne!(current, initial);
+    report(Some(initial), "上一轮迟到的结果")?;
+    report(None, "无轮次")?;
+    report(Some(current), "已补充说明")?;
+    let Update::Bots(Event::Snapshot(done)) = until(&|e| {
+        matches!(e, Update::Bots(Event::Snapshot(data))
+        if data.jobs.iter().all(|job| job.state=="done" && job.session==Some(session)))
+    })?
+    else {
+        unreachable!()
+    };
+    assert_eq!(done.jobs[0].detail, "已补充说明");
+    assert_eq!(db.sessions()?.len(), 1);
+    assert_eq!(
+        db.0.query_row("SELECT count(*) FROM launches", [], |r| r.get::<_, i64>(0))?,
+        if restart { 2 } else { 1 }
+    );
+    tx.send(Command::Check(None))?;
+    until(&|e| matches!(e, Update::Guard(None, _, _, 0)))?;
+    if restart {
+        tx.send(Command::Forget(root))?;
+        until(
+            &|e| matches!(e, Update::Library(roots, sessions) if roots.is_empty() && sessions.is_empty()),
+        )?;
+    }
+    tx.send(Command::Close(None))?;
+    until(&|e| matches!(e, Update::Quit))?;
+    Ok(())
+}
+
 // Run in a fresh process to isolate data, PATH and CLI profiles even under
 // cargo's parallel test runner. The probe never invokes a real model CLI.
 #[test]
@@ -321,7 +444,7 @@ read -r finish
     }
     // A delayed callback from a previous incarnation must never affect the
     // current session. The queued dashboard request acts as an ordering fence.
-    tx.send(Command::Hook(ids[0], 0, Message::default()))?;
+    tx.send(Command::Hook(ids[0], 0, None, Message::default()))?;
     tx.send(Command::Stream(ids[0], 0, pty::Event::Exit(42)))?;
     tx.send(Command::Dashboard)?;
     let barrier = until(&|event| {

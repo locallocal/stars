@@ -70,7 +70,7 @@ impl Workspace {
             .library
             .items
             .iter()
-            .filter(|s| self.session_activity(s).active())
+            .filter(|s| !s.bot_managed() && self.session_activity(s).active())
             .count();
         let count = self.roots.len();
         let mut nav = Sidebar::section().id("workspace-nav").child(
@@ -348,7 +348,13 @@ impl Workspace {
         let now = self.project.as_ref();
         let mut list = Sidebar::section();
         let mut sessions_by_project: HashMap<&Path, Vec<usize>> = HashMap::new();
-        for (index, session) in self.library.items.iter().enumerate() {
+        for (index, session) in self
+            .library
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| !s.bot_managed())
+        {
             sessions_by_project
                 .entry(session.root.as_path())
                 .or_default()
@@ -367,9 +373,7 @@ impl Workspace {
                 Act::Inspect(root.clone())
             };
             let root_name: SharedString = self.workspace.project_name(root).into();
-            let selected = active
-                && (self.on_workspace()
-                    || matches!(self.deck, Some(Deck::Tasks | Deck::ProjectBot)));
+            let selected = active && (self.on_workspace() || self.deck == Some(Deck::ProjectHome));
             let title = self
                 .plain_button(("project", index), Act::Inspect(root.clone()), cx)
                 .tooltip(navigation::hint(root_name.clone(), None))
@@ -403,9 +407,8 @@ impl Workspace {
                         .id(("project-row", index))
                         .debug_selector(move || format!("sidebar-project-{index}"))
                         .flex_shrink_0()
-                        .rounded(px(6.))
-                        .when(selected, |r| r.bg(rgb(RAISED))),
-                    false,
+                        .rounded(px(6.)),
+                    selected,
                 )
                 .child(
                     self.plain_button(("toggle-project", index), toggle, cx)
@@ -444,12 +447,15 @@ impl Workspace {
             }
             let mut group = Sidebar::section().relative().flex_shrink_0();
             if active {
-                group = group.child(self.project_navigation(cx).ml(px(INSET)));
-                group =
-                    group.child(div().ml(px(INSET)).child(sidebar.with_shortcut(
-                        self.new_session_link(cx),
-                        self.shortcut_label(Binding::New),
-                    )));
+                let new = sidebar
+                    .with_shortcut(self.new_session_link(cx), self.shortcut_label(Binding::New));
+                group = group.child(
+                    row()
+                        .flex_none()
+                        .min_w_0()
+                        .pl(px(INSET))
+                        .child(new.flex_1().px(px(9.)).gap(px(8.))),
+                );
             }
             if !indices.is_empty() {
                 let sessions = panels::tree(&self.library.items, indices);

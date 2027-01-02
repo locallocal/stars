@@ -188,13 +188,16 @@ impl Core {
 
     pub(super) fn forget(&mut self, root: PathBuf) -> Result<()> {
         ensure!(
-            !self.live.values().any(|l| l.root == root),
+            !self.live.values().any(|l| l.root == root && !l.idle_job()),
             "请先关闭该项目所有运行中的会话"
         );
         if self.host_root.as_ref() == Some(&root) {
             self.hide_browser();
         }
         self.db.remove_project(&root)?;
+        // Removal has now checked for unfinished jobs in its transaction.
+        // Dropping a completed, scheduler-owned PTY cannot strand a job.
+        self.live.retain(|_, live| live.root != root);
         let _ = self.services.bots.send(crate::bots::Request::Refresh);
         let _ = self.services.hosts.send(crate::hosts::Request::Refresh);
         self.refresh.forget(&root);

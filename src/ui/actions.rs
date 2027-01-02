@@ -87,7 +87,7 @@ impl Workspace {
                             match target {
                                 PathTarget::Project => {
                                     if w.roots.contains(&path) {
-                                        w.inspect_project(path, spaces::ProjectPage::Bot);
+                                        w.inspect_project(path, spaces::ProjectPage::Home);
                                     } else {
                                         w.space_action(
                                             spaces::Action::Form(spaces::Form::Add(path)),
@@ -169,9 +169,7 @@ impl Workspace {
             Space(a) => self.space_action(a, cx),
             Settings(a) => self.settings_action(a, cx),
             Deck(d) => {
-                if matches!(d, Some(super::Deck::ProjectBot | super::Deck::Tasks))
-                    && self.project.is_none()
-                {
+                if matches!(d, Some(super::Deck::ProjectHome)) && self.project.is_none() {
                     self.open_project_picker(cx);
                     return;
                 }
@@ -238,7 +236,7 @@ impl Workspace {
             Child(kind, agent) => self.child_session(kind, agent),
             History(id) => self.history(id),
             Open => self.open_project_picker(cx),
-            Inspect(path) => self.inspect_project(path, spaces::ProjectPage::Bot),
+            Inspect(path) => self.inspect_project(path, spaces::ProjectPage::Home),
             ToggleProject(root) => {
                 if !self.layout.collapsed_projects.remove(&root) {
                     self.layout.collapsed_projects.insert(root);
@@ -295,8 +293,8 @@ impl Workspace {
                 self.workspace.sections &= !1;
                 self.layout.reset_navigation();
                 if matches!(self.deck, Some(super::Deck::Bots | super::Deck::Hosts)) {
-                    let show_bot = self.library.current.is_none() && self.project.is_some();
-                    self.route_deck(show_bot.then_some(super::Deck::ProjectBot));
+                    let show_project = self.library.current.is_none() && self.project.is_some();
+                    self.route_deck(show_project.then_some(super::Deck::ProjectHome));
                 }
                 self.toggle_sidebar(layout::SidebarMode::Full, window);
             }

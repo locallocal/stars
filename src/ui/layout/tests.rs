@@ -133,12 +133,10 @@ fn project_disclosure_collapses_only_its_own_actions_and_sessions(cx: &mut TestA
     let second = bounds(cx, "sidebar-project-1");
     let other_height = bounds(cx, "sidebar-project-2").top() - second.top();
     let gap = px(super::navigation::SPACE);
-    let project_bot = bounds(cx, "nav-sparkle");
-    let tasks = bounds(cx, "nav-grid");
+    assert!(cx.debug_bounds("nav-sparkle").is_none());
+    assert!(cx.debug_bounds("nav-grid").is_none());
     let session = bounds(cx, "new-temp-session");
-    assert_eq!(project_bot.top(), first.bottom() + gap);
-    assert_eq!(tasks.top(), project_bot.bottom() + gap);
-    assert_eq!(session.top(), tasks.bottom() + gap);
+    assert_eq!(session.top(), first.bottom() + gap);
     assert_eq!(bounds(cx, "session-row-7").top(), session.bottom() + gap);
     assert!(bounds(cx, "session-row-8").bottom() < second.top());
     assert!(other_height > second.size.height + gap);
@@ -213,6 +211,49 @@ fn project_options_appear_on_hover_and_remove_only_through_confirmation(cx: &mut
         rx.try_iter()
             .any(|cmd| matches!(cmd, Cmd::Inspect(path) if path == std::path::Path::new("/test")))
     );
+}
+
+#[gpui::test]
+fn only_the_last_clicked_project_can_open_its_home(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    resize(cx, 1440.);
+    view.update(cx, |w, cx| {
+        w.roots.push("/other".into());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "sidebar-project-1");
+    click(cx, "sidebar-project-0");
+    let inspected = rx
+        .try_iter()
+        .filter_map(|cmd| match cmd {
+            Cmd::Inspect(path) => Some(path),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        inspected,
+        [
+            std::path::Path::new("/other"),
+            std::path::Path::new("/test")
+        ]
+    );
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            let current = w.project.clone().unwrap();
+            let earlier = crate::projects::Snapshot {
+                root: "/other".into(),
+                ..Default::default()
+            };
+            w.update(Update::Project(Arc::new(earlier), true), window, cx);
+            assert!(w.busy && w.workspace.pending.is_some());
+            assert_eq!(w.root().as_ref(), Some(&current.root));
+            w.update(Update::Project(current, true), window, cx);
+            assert_eq!(w.deck, Some(Deck::ProjectHome));
+            assert_eq!(w.library.current, Some(7));
+            assert!(!w.busy && w.workspace.pending.is_none());
+        })
+    });
 }
 
 #[gpui::test]

@@ -205,7 +205,7 @@ impl Workspace {
                 .child(
                     self.button(("task-answer", id), Act::Chat(Action::ToTask(id)), cx)
                         .debug_selector(move || format!("task-answer-{id}"))
-                        .tooltip(layout::hint("添加到任务面板".ui_text(), None))
+                        .tooltip(layout::hint("添加到任务看板".ui_text(), None))
                         .px(px(4.))
                         .h(Role::Hint.line_height() + px(6.))
                         .child(icon("grid", MUTED, 13.)),

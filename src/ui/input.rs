@@ -239,7 +239,11 @@ impl Workspace {
             if self.obs.visible {
                 self.obs_key(key, cx);
             } else if key == "escape" {
-                self.apply(Act::Deck(None), window, cx);
+                if self.deck == Some(Deck::ProjectHome) && self.back_from_project_panel() {
+                    cx.notify();
+                } else {
+                    self.apply(Act::Deck(None), window, cx);
+                }
             }
             cx.stop_propagation();
             return;
