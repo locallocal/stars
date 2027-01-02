@@ -178,7 +178,11 @@ impl Workspace {
                 self.error = Some("后台忙，请重试".ui_text().to_string());
                 match cmd {
                     Cmd::Check(_) => self.checking = false,
-                    Cmd::Start(..) | Cmd::Branch(..) | Cmd::Inspect(_) => self.busy = false,
+                    Cmd::Start(..) | Cmd::Branch(..) => self.busy = false,
+                    Cmd::Inspect(_) => {
+                        self.workspace.pending = None;
+                        self.busy = false;
+                    }
                     Cmd::Deliver(id, ..) => {
                         if let Some(feed) = self.library.feeds.get_mut(&id) {
                             feed.sending = false;

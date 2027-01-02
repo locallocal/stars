@@ -87,9 +87,7 @@ impl Workspace {
                             match target {
                                 PathTarget::Project => {
                                     if w.roots.contains(&path) {
-                                        w.busy = true;
-                                        w.workspace.pending = Some(Deck::ProjectBot);
-                                        w.send(Cmd::Inspect(path));
+                                        w.inspect_project(path, spaces::ProjectPage::Bot);
                                     } else {
                                         w.space_action(
                                             spaces::Action::Form(spaces::Form::Add(path)),
@@ -240,13 +238,7 @@ impl Workspace {
             Child(kind, agent) => self.child_session(kind, agent),
             History(id) => self.history(id),
             Open => self.open_project_picker(cx),
-            Inspect(path) => {
-                self.dismiss_dialog();
-                self.layout.collapsed_projects.remove(&path);
-                self.workspace.pending = Some(super::Deck::ProjectBot);
-                self.busy = true;
-                self.send(Cmd::Inspect(path));
-            }
+            Inspect(path) => self.inspect_project(path, spaces::ProjectPage::Bot),
             ToggleProject(root) => {
                 if !self.layout.collapsed_projects.remove(&root) {
                     self.layout.collapsed_projects.insert(root);

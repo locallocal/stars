@@ -62,6 +62,8 @@ The title bar and the sidebar footer use the same sidebar icon for two different
 | Full sidebar, left to right | Usage & Monitoring | Settings | Switch to icon rail |
 | Icon rail, top to bottom | Usage & Monitoring | Settings | Expand sidebar |
 
+Click a project name to switch projects without changing the list order. Hover over any project to reveal the **…** menu on the right. Choose **Pin project** to keep it at the top of the list, or **Remove project** to open a confirmation dialog.
+
 Click the arrow beside a project to collapse or expand its task board and sessions. Agents keep running while the project is collapsed and still count toward the total in the sidebar footer. Press **⌘D** to see files and changes in the inspector on the right.
 
 In immersive mode, hover over or click a colored strip at the left edge to open **Session overview**. Cyan marks running, thinking or streaming sessions. Amber flags a request for input, a failure or a suggested handoff. Green marks idle sessions and completed tasks. Only sessions with a live process appear in the list. When all processes have exited, the strips disappear.

@@ -7,7 +7,7 @@ use dropdown::Choice;
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Picker {
     Workspaces,
-    Project,
+    Project(usize),
     Host,
     Agent,
     Profile,
@@ -43,6 +43,7 @@ pub(super) enum Action {
     Select(i64),
     Fold(u8),
     Pin(PathBuf, bool),
+    NewSession(PathBuf),
     Host(Option<i64>),
     Agent(usize),
     Profile(i64),
@@ -57,12 +58,17 @@ fn form(f: Form) -> Act {
     act(Action::Form(f))
 }
 
+pub(super) enum ProjectPage {
+    Bot,
+    NewSession(PathBuf),
+}
+
 #[derive(Default)]
 pub(super) struct State {
     pub catalog: Catalog,
     pub project_drafts: HashMap<i64, String>,
     pub sections: u8,
-    pub pending: Option<Deck>,
+    pub pending: Option<ProjectPage>,
     pub(super) restore: Option<View>,
     pub agent: usize,
     pub host: Option<i64>,
@@ -183,10 +189,30 @@ impl Workspace {
         self.refresh_workspace_menu();
     }
 
+    pub(super) fn inspect_project(&mut self, root: PathBuf, page: ProjectPage) {
+        self.dismiss_dialog();
+        self.layout.collapsed_projects.remove(&root);
+        self.workspace.pending = Some(page);
+        self.busy = true;
+        self.send(Cmd::Inspect(root));
+    }
+
     pub(super) fn restore_space_view(&mut self, changed: bool) {
         if let Some(page) = self.workspace.pending.take() {
             self.workspace.restore = None;
-            self.route_deck(Some(page));
+            match page {
+                ProjectPage::Bot => self.route_deck(Some(Deck::ProjectBot)),
+                ProjectPage::NewSession(root) => {
+                    if self.project.as_ref().is_some_and(|p| p.root == root) {
+                        self.deck = None;
+                        self.obs.visible = false;
+                        if self.library.current.is_some() {
+                            self.switch(None);
+                        }
+                        self.send(Cmd::Detect);
+                    }
+                }
+            }
         } else if let Some(view) = self.workspace.restore.take() {
             if let Some(id) = view.session
                 && self
@@ -248,6 +274,9 @@ impl Workspace {
             }
             Action::Select(_) => (),
             Action::Pin(path, pin) => self.send(Cmd::Workspace(Change::Pin(path, pin))),
+            Action::NewSession(root) => {
+                self.inspect_project(root.clone(), ProjectPage::NewSession(root));
+            }
             Action::Fold(section) => self.workspace.sections ^= section,
             Action::Reveal(path) => cx.reveal_path(&path),
         }
@@ -268,7 +297,7 @@ impl Workspace {
             Form::Manage => return,
             Form::RenameProject(root) => Change::RenameProject(root, name),
             Form::Add(root) => {
-                self.workspace.pending = Some(Deck::ProjectBot);
+                self.workspace.pending = Some(ProjectPage::Bot);
                 self.workspace.sections &= !1;
                 self.busy = true;
                 Change::Add(
@@ -315,22 +344,27 @@ impl Workspace {
                 rows.extend([add, manage]);
                 rows
             }
-            Picker::Project => {
-                let Some(root) = self.root() else {
+            Picker::Project(index) => {
+                let Some(root) = self.roots.get(index) else {
                     return vec![];
                 };
-                let pinned = state.catalog.projects.get(&root).is_some_and(|p| p.pinned);
+                let pinned = state.catalog.projects.get(root).is_some_and(|p| p.pinned);
                 let mut rows = vec![choice(
                     "重命名项目",
                     form(Form::RenameProject(root.clone())),
                 )];
-                if let Some(bot) = self.bots.project_bot(&root) {
+                if let Some(bot) = self.bots.project_bot(root) {
                     rows.push(choice(
                         "配置项目 Bot",
                         Act::Bots(bots::Action::Configure(bot.id)),
                     ));
                 }
-                rows.push(choice("新建临时会话", Act::New));
+                let new_session = if self.project.as_ref().is_some_and(|p| p.root == *root) {
+                    Act::New
+                } else {
+                    act(Action::NewSession(root.clone()))
+                };
+                rows.push(choice("新建临时会话", new_session));
                 rows.extend([
                     choice("在文件管理器中打开", act(Action::Reveal(root.clone()))),
                     choice(
@@ -341,7 +375,7 @@ impl Workspace {
                         },
                         act(Action::Pin(root.clone(), !pinned)),
                     ),
-                    choice("移除项目", Act::Modal(Dialog::Remove(root))),
+                    choice("移除项目", Act::Modal(Dialog::Remove(root.clone()))),
                 ]);
                 rows
             }

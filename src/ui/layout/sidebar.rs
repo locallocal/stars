@@ -419,35 +419,24 @@ impl Workspace {
                         )),
                 )
                 .child(title)
-                .when(active, |d| {
-                    d.child(
-                        self.dropdown_button(
-                            "project-options",
-                            dropdown::Kind::Space(spaces::Picker::Project),
-                            cx,
-                        )
-                        .debug_selector(|| "project-options".into())
-                        .size(px(23.))
-                        .px_0()
-                        .justify_center()
-                        .border_0()
-                        .bg(transparent_black())
-                        .child(label("···", SUB, Role::Emphasis)),
-                    )
-                })
                 .child(
-                    self.plain_button(
-                        ("remove", index),
-                        Act::Modal(Dialog::Remove(root.clone())),
+                    self.dropdown_button(
+                        ("project-options", index),
+                        dropdown::Kind::Space(spaces::Picker::Project(index)),
                         cx,
                     )
-                    .debug_selector(move || format!("remove-project-{index}"))
+                    .debug_selector(move || format!("project-options-{index}"))
                     .invisible()
                     .group_hover(navigation::NAV_BUTTON, |b| b.visible())
                     .size(px(23.))
                     .px_0()
                     .justify_center()
-                    .child(Sidebar::symbol("x", false, 12.)),
+                    .border_0()
+                    .bg(transparent_black())
+                    .child(
+                        Sidebar::symbol("ellipsis", false, ICON)
+                            .debug_selector(move || format!("project-dots-{index}")),
+                    ),
                 ),
             );
             if !expanded {
