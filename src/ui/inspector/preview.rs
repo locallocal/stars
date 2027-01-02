@@ -151,7 +151,10 @@ impl Workspace {
             .px(px(9.))
             .border_b_1()
             .border_color(rgb(BORDER))
-            .child(self.glyph("return", "back", Act::Back, cx))
+            .child(
+                self.glyph("return", "back", Act::Back, cx)
+                    .tooltip(layout::hint("返回".into(), Some("Esc".into()))),
+            )
             .child(icon(if p.diff { "diff" } else { "files" }, GOLD, 14.))
             .child(
                 label(p.path.clone(), MAIN, Role::Code)
@@ -174,6 +177,7 @@ impl Workspace {
                 let active = self.inspector.note_ui.split == split;
                 modes = modes.child(
                     self.button(id, Act::Note(Review::Split(split)), cx)
+                        .tooltip(layout::hint(title.into(), None))
                         .h(Role::Body.line_height() + px(8.))
                         .px(px(7.))
                         .rounded(px(5.))
@@ -235,6 +239,7 @@ impl Workspace {
                 )
                 .child(
                     self.glyph("close-preview", "x", Act::Back, cx)
+                        .tooltip(layout::hint("关闭预览".into(), Some("Esc".into())))
                         .debug_selector(|| "close-preview".into()),
                 ),
         );

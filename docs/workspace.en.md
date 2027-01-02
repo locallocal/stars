@@ -27,7 +27,7 @@ While the main window is active, Stars checks the current project's branch, file
 
 ### Agent Launcher
 
-Choose **New session** from a project’s **…** menu to open its **Agent Launcher**. For the current project, press **⌘N** or **⌥Space**, or click **+** on the session bar. Use the footer to choose an environment or switch between local accounts.
+Choose **New session** from a project’s **…** menu to open its **Agent Launcher**. For the current project, press **⌘N** or **⌥Space**. Use the footer to choose an environment or switch between local accounts.
 
 - Hover over an agent or use **←** and **→** to move along the arc. Click the star or press **Enter** to start. Clicking an agent’s icon or name starts it directly.
 - Type an agent name or CLI command to filter the arc. **⌘K** focuses the search field and **⌘Backspace** clears it. If nothing matches, the launch button is disabled.
@@ -303,7 +303,7 @@ These shortcuts apply in the main workspace. Dialogs, detached windows and **Usa
 | **⌘W** | Return a detached terminal to the main window. In a split, close the focused pane. In a single pane, close the preview first or close the session |
 | **⌘Q** | Request app exit, including checks for running sessions |
 
-In **Quick Search**, enter a query in All or Projects to include files. For terminal programs that capture mouse input, hold **Shift** while dragging to select text. If shell icons are missing, install a compatible Nerd Font such as Hack Nerd Font Mono.
+Click the magnifying glass next to the immersive mode button in the title bar or press **⌘K** to open **Quick Search**. Enter a query in All or Projects to include files. For terminal programs that capture mouse input, hold **Shift** while dragging to select text. If shell icons are missing, install a compatible Nerd Font such as Hack Nerd Font Mono.
 
 Press **⌘K** in the workspace to open **Quick Search**. Search for **Add-ons**, **Marketplace** or the name of an enabled extension tool. Each run requires confirmation. Results appear in **Settings → Add-ons**.
 

@@ -14,7 +14,7 @@ mod tests;
 mod viewport;
 
 use super::*;
-pub(super) use navigation::{Sidebar, hint};
+pub(super) use navigation::{Sidebar, action_hint, hint};
 pub(super) use resize::Panel;
 pub(super) use sidebar_mode::SidebarMode;
 

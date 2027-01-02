@@ -116,17 +116,20 @@ impl Workspace {
     fn copy_record(&self, id: usize, cx: &Cx) -> Stateful<Div> {
         self.button(("copy-msg", id), Act::Chat(Action::CopyEntry(id)), cx)
             .debug_selector(move || format!("copy-msg-{id}"))
+            .tooltip(layout::hint("复制消息".into(), None))
             .px(px(4.))
             .h(Role::Hint.line_height() + px(6.))
             .child(icon("copy", MUTED, 13.))
     }
 
     fn expand_record(&self, id: usize, open: bool, cx: &Cx) -> Stateful<Div> {
+        let title = if open { "收起" } else { "展开" };
         self.button(("expand-msg", id), Act::Chat(Action::Expand(id)), cx)
             .debug_selector(move || format!("expand-msg-{id}"))
+            .tooltip(layout::hint(title.into(), None))
             .px(px(5.))
             .h(Role::Hint.line_height() + px(6.))
-            .child(label(if open { "收起" } else { "展开" }, BLUE, Role::Hint))
+            .child(label(title, BLUE, Role::Hint))
     }
 
     fn prose(&self, f: &Feed, entry: &Entry, cx: &Cx) -> Div {
@@ -213,6 +216,7 @@ impl Workspace {
                 .child(
                     self.button(("copy-answer", id), Act::Chat(Action::CopyAnswer(id)), cx)
                         .debug_selector(move || format!("copy-answer-{id}"))
+                        .tooltip(layout::hint("复制回复".into(), None))
                         .px(px(4.))
                         .h(Role::Hint.line_height() + px(6.))
                         .child(icon("copy", MUTED, 13.)),
@@ -224,6 +228,7 @@ impl Workspace {
                     Act::Chat(Action::CopyEntry(f.entries[i].id)),
                     cx,
                 )
+                .tooltip(layout::hint("复制执行结果".into(), None))
                 .px(px(4.))
                 .h(Role::Hint.line_height() + px(6.))
                 .child(icon("copy", MUTED, 13.)),
@@ -285,6 +290,7 @@ impl Workspace {
                     row().child(
                         self.button(("approve", key), Act::Chat(Action::Terminal), cx)
                             .debug_selector(move || format!("approve-{key}"))
+                            .tooltip(layout::hint("在原生终端核对并审批 →".into(), None))
                             .min_w_0()
                             .max_w_full()
                             .bg(rgb(RAISED))
@@ -321,6 +327,15 @@ impl Workspace {
         let key = last.id;
         let mut toggle = self
             .button(("process", id), Act::Chat(action), cx)
+            .tooltip(layout::hint(
+                if open {
+                    "收起执行过程"
+                } else {
+                    "展开执行过程"
+                }
+                .into(),
+                None,
+            ))
             .debug_selector(move || {
                 if single {
                     format!("expand-msg-{key}")

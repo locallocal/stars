@@ -57,8 +57,8 @@ struct HeaderFit {
 impl HeaderFit {
     fn new(width: Pixels, compact: bool, show_settings: bool) -> Self {
         let cells = |n| Role::Number.width_for(n);
-        let left =
-            px(LEADING + navigation::GLYPH_BUTTON + WORKSPACE_GAP + 35.) + Role::Body.width_for(6);
+        let left = px(LEADING + 2. * (navigation::GLYPH_BUTTON + WORKSPACE_GAP) + 35.)
+            + Role::Body.width_for(6);
         let tools = if show_settings { 3. } else { 2. };
         let mut right = px(TOOL_INSET + tools * navigation::GLYPH_BUTTON + (tools - 1.) * TOOL_GAP);
         let detailed = width >= px(950.);
@@ -197,10 +197,12 @@ impl Workspace {
             .pl(px(LEADING))
             .child(
                 self.sidebar_switch("toggle-left", Act::ToggleSide, immersive, cx)
-                    .tooltip(navigation::hint(
-                        side_action.ui_text(),
-                        Some(self.shortcut_label(Binding::Side)),
-                    )),
+                    .tooltip(action_hint(side_action, Some(Binding::Side), cx)),
+            )
+            .child(
+                self.nav_glyph("quick-search", "search", Act::Modal(Dialog::Jump), cx)
+                    .debug_selector(|| "header-search".into())
+                    .tooltip(action_hint("快速搜索", Some(Binding::Jump), cx)),
             )
             .child(
                 self.dropdown_button(
@@ -209,6 +211,7 @@ impl Workspace {
                     cx,
                 )
                 .debug_selector(|| "workspace-switch".into())
+                .tooltip(hint("切换工作区".into(), None))
                 .min_w_0()
                 .flex_shrink()
                 .h(px(28.))
@@ -225,6 +228,7 @@ impl Workspace {
         let center = self
             .plain_button("usage", Act::Modal(Dialog::Metrics), cx)
             .debug_selector(|| "telemetry-pill".into())
+            .tooltip(hint("会话用量与状态".into(), None))
             .h((Role::Body.line_height() + px(8.)).max(px(28.)))
             .px(px(11.))
             .gap(px(8.))
@@ -298,14 +302,14 @@ impl Workspace {
                     ))
             })
             .when(show_settings, |r| r.child(self.settings_button(cx)))
-            .child(self.nav_glyph("help", "info", Act::Modal(Dialog::Info), cx))
+            .child(
+                self.nav_glyph("help", "info", Act::Modal(Dialog::Info), cx)
+                    .tooltip(hint("关于 Stars".into(), None)),
+            )
             .child(if self.has_inspector() {
                 self.nav_glyph("toggle-right", "drawer", Act::ToggleDrawer, cx)
                     .debug_selector(|| "toggle-right".into())
-                    .tooltip(navigation::hint(
-                        "切换右侧栏".ui_text(),
-                        Some(self.shortcut_label(Binding::Drawer)),
-                    ))
+                    .tooltip(action_hint("切换右侧栏", Some(Binding::Drawer), cx))
             } else {
                 self.nav_glyph("back-workspace", "back", Act::Deck(None), cx)
                     .debug_selector(|| "back-workspace".into())

@@ -182,7 +182,12 @@ impl Workspace {
                     }),
             );
         }
-        drawer = drawer.child(tabs.child(self.glyph("refresh", "reload", Act::Refresh, cx)));
+        drawer = drawer.child(
+            tabs.child(
+                self.glyph("refresh", "reload", Act::Refresh, cx)
+                    .tooltip(layout::action_hint("刷新项目", Some(Binding::Refresh), cx)),
+            ),
+        );
         if let Some(extra) = self.extension_tabs(cx) {
             drawer = drawer.child(extra);
         }
