@@ -46,7 +46,7 @@ fn header(width: f32, compact: bool) -> Div {
                     )
                     .whitespace_normal(),
                 )
-                .child(label("为项目或工作树指定运行环境", SUB, Role::Body).whitespace_normal()),
+                .child(label("工作区中的项目可复用此环境", SUB, Role::Body).whitespace_normal()),
         )
         .when(show_art, |d| d.child(art::illustration()))
 }
@@ -284,13 +284,30 @@ impl Workspace {
     pub(super) fn host_editor(&self, draft: &Draft, width: f32, cx: &Cx) -> Div {
         // Allow for long environment names at larger user-selected font sizes.
         let compact = px(width) < Role::Heading.width_for(14) * 4. + px(108.);
-        col()
-            .w_full()
-            .flex_shrink_0()
-            .gap(px(deck::GAP))
-            .child(header(width, compact))
-            .child(self.host_kinds(draft, compact, cx))
-            .child(self.host_configuration(draft, compact, cx))
+        let content = col().w_full().flex_shrink_0().gap(px(deck::GAP));
+        let content = if self.hosts.mapping.is_some() {
+            let mut card = card()
+                .child(heading("项目目录映射"))
+                .child(
+                    label(
+                        format!("{} · {}", draft.name, draft.target),
+                        SUB,
+                        Role::Body,
+                    )
+                    .whitespace_normal(),
+                )
+                .child(self.host_project_field(draft, cx));
+            for &field in input::fields(draft).iter().skip(2) {
+                card = card.child(self.host_field(draft.kind, field, cx));
+            }
+            content.child(card)
+        } else {
+            content
+                .child(header(width, compact))
+                .child(self.host_kinds(draft, compact, cx))
+                .child(self.host_configuration(draft, compact, cx))
+        };
+        content
             .when_some(self.hosts.notice.as_ref(), |d, (message, tone)| {
                 d.child(helper(message.clone(), *tone))
             })

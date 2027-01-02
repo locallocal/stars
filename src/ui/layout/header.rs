@@ -186,32 +186,49 @@ impl Workspace {
                     )),
             )
             .child(
-                self.button("root-menu", Act::Modal(Dialog::Trees), cx)
-                    .min_w_0()
-                    .flex_shrink()
-                    .gap(px(6.))
-                    .child(
-                        label(
-                            p.map_or_else(|| "项目".ui_text().to_string(), |p| name(&p.root)),
-                            MAIN,
-                            Role::Emphasis,
-                        )
+                self.dropdown_button(
+                    "root-menu",
+                    dropdown::Kind::Space(spaces::Picker::Workspaces),
+                    cx,
+                )
+                .debug_selector(|| "workspace-switch".into())
+                .min_w_0()
+                .flex_shrink()
+                .h(px(28.))
+                .gap(px(5.))
+                .child(
+                    label(self.workspace.title(), MAIN, Role::Emphasis)
                         .min_w_0()
                         .truncate(),
-                    )
-                    .when(fit.branch, |d| {
-                        d.child(icon("branch", NAV_ICON, 13.)).child(
+                )
+                .child(icon("down", NAV_ICON, 12.)),
+            )
+            .when_some(p.filter(|_| fit.branch), |d, p| {
+                d.child(label("·", MUTED, Role::Hint)).child(
+                    self.button("header-tree", Act::Modal(Dialog::Trees), cx)
+                        .min_w_0()
+                        .flex_shrink()
+                        .gap(px(5.))
+                        .px(px(4.))
+                        .child(
                             label(
-                                p.map_or("—".into(), |p| cut(&p.branch, 20)),
-                                SUB,
-                                Role::Code,
+                                self.workspace
+                                    .project_name(self.workspace.project_root(&p.root)),
+                                MAIN,
+                                Role::Body,
                             )
                             .min_w_0()
                             .truncate(),
                         )
-                    })
-                    .child(icon("down", NAV_ICON, 12.)),
-            );
+                        .when(p.is_git, |d| {
+                            d.child(icon("branch", NAV_ICON, 13.)).child(
+                                label(cut(&p.branch, 16), SUB, Role::Code)
+                                    .min_w_0()
+                                    .truncate(),
+                            )
+                        }),
+                )
+            });
         let fill = Hsla::from(rgb(RAISED));
         let border = Hsla::from(rgb(LINE));
         let center = self

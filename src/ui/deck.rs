@@ -288,12 +288,27 @@ impl Workspace {
             .id("workspace-page-links")
             .flex_shrink_0();
         for (deck, symbol, title, needs) in [
+            (Deck::ProjectBot, "sparkle", "项目 Bot", 0),
+            (
+                Deck::Tasks,
+                "grid",
+                "任务面板",
+                self.project.as_ref().map_or(0, |p| {
+                    self.bots.task_count(self.workspace.project_root(&p.root))
+                }),
+            ),
             (Deck::Runs, "runs", "任务编排", self.runs.needs()),
             (Deck::Race, "race", "方案对比", 0),
-            (Deck::Bots, "bots", "任务助手", self.bots.needs()),
+            (Deck::Bots, "bots", "助手", self.bots.needs()),
             (Deck::Issues, "issues", "外部任务", 0),
             (Deck::Hosts, "hosts", "运行环境", 0),
         ] {
+            if sidebar.is_some() && matches!(deck, Deck::Bots | Deck::Hosts) {
+                continue;
+            }
+            if self.project.is_none() && !matches!(deck, Deck::Bots | Deck::Hosts) {
+                continue;
+            }
             let selected = self.deck == Some(deck);
             let action = if deck == Deck::Bots && needs > 0 && !selected {
                 Act::Bots(bots::Action::Inbox)
@@ -309,8 +324,6 @@ impl Workspace {
                     entry.child(label(needs.to_string(), NAV_ACCENT, Role::Number))
                 } else if deck == Deck::Runs {
                     sidebar.with_shortcut(entry, self.shortcut_label(Binding::Runs))
-                } else if deck == Deck::Bots && self.bots.count() > 0 {
-                    entry.child(tag(self.bots.count().to_string()))
                 } else {
                     entry
                 }

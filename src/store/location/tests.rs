@@ -27,10 +27,10 @@ fn startup_copies_committed_wal_and_owned_data_but_preserves_git_paths() -> Resu
     let base = prepare(&root.path().join("default"))?;
     let new = prepare(&root.path().join("新 目录"))?;
     let old_tree = base.join("worktrees/repo-123/feature");
-    let transcript = Path::new("profiles/1/codex/chat.jsonl");
-    let bot_log = Path::new("bots/bot-1/.codex/sessions/chat.jsonl");
+    let transcript = Path::new("accounts/1/codex/chat.jsonl");
+    let bot_log = Path::new("workspaces/1/bots/bot-1/.codex/sessions/chat.jsonl");
     let external = root.path().join("external.jsonl");
-    let db = Store::init(Connection::open(base.join("stars.sqlite3"))?)?;
+    let db = Store::init(Connection::open(base.join("workspaces.sqlite3"))?)?;
     let next = Location::load(&base)?.schedule(Some(&new))?;
     // Last-minute changes after the setting was saved must survive the restart.
     db.select_project(&old_tree)?;
@@ -44,18 +44,18 @@ fn startup_copies_committed_wal_and_owned_data_but_preserves_git_paths() -> Resu
     let managed = [
         "preferences.json",
         "extensions.json",
-        "bots/bot-1/SOUL.md",
-        "bots/bot-1/skills/release/SKILL.md",
-        "bots/bot-1/.codex/config.toml",
-        "bots/bot-1/mcp/servers.json",
-        "bots/bot-1/.codex/sessions/chat.jsonl",
+        "workspaces/1/bots/bot-1/SOUL.md",
+        "workspaces/1/bots/bot-1/skills/release/SKILL.md",
+        "workspaces/1/bots/bot-1/.codex/config.toml",
+        "workspaces/1/bots/bot-1/mcp/servers.json",
+        "workspaces/1/bots/bot-1/.codex/sessions/chat.jsonl",
         "recipes/approval",
         "sandbox/3/config",
-        "profiles/1/codex/chat.jsonl",
+        "accounts/1/codex/chat.jsonl",
     ];
     let excluded = [
         "control.path",
-        "bots/scheduler.lock",
+        "workspaces/scheduler.lock",
         "worktrees/repo-123/feature/.git",
         "notes.txt",
     ];
@@ -64,12 +64,12 @@ fn startup_copies_committed_wal_and_owned_data_but_preserves_git_paths() -> Resu
         fs::create_dir_all(path.parent().unwrap())?;
         fs::write(path, name)?;
     }
-    assert!(base.join("stars.sqlite3-wal").is_file());
+    assert!(base.join("workspaces.sqlite3-wal").is_file());
     next.activate()?;
     let active = Location::load(&base)?;
     assert_eq!(active.current, new);
     assert_eq!(active.pending, None);
-    let copy = Store::init(Connection::open(new.join("stars.sqlite3"))?)?;
+    let copy = Store::init(Connection::open(new.join("workspaces.sqlite3"))?)?;
     assert_eq!(copy.selected_project()?, Some(old_tree));
     let sessions = copy.sessions()?;
     assert_eq!(sessions[0].metrics.transcript, Some(new.join(transcript)));
@@ -128,7 +128,7 @@ fn busy_roots_and_broken_database_cannot_publish_a_partial_snapshot() -> Result<
     let base = prepare(&root.path().join("default"))?;
     let new = prepare(&root.path().join("new"))?;
     let next = Location::load(&base)?.schedule(Some(&new))?;
-    let db = Store::init(Connection::open(base.join("stars.sqlite3"))?)?;
+    let db = Store::init(Connection::open(base.join("workspaces.sqlite3"))?)?;
     drop(db);
     fs::write(base.join("preferences.json"), "{}")?;
     for dir in [&base, &new] {
@@ -136,11 +136,11 @@ fn busy_roots_and_broken_database_cannot_publish_a_partial_snapshot() -> Result<
         assert!(next.clone().activate().is_err());
         assert_eq!(Location::load(&base)?, next);
     }
-    fs::write(base.join("stars.sqlite3"), "broken")?;
+    fs::write(base.join("workspaces.sqlite3"), "broken")?;
     assert!(next.clone().activate().is_err());
     assert_eq!(Location::load(&base)?, next);
     assert!(!new.join("preferences.json").exists());
-    assert!(!new.join("stars.sqlite3").exists());
+    assert!(!new.join("workspaces.sqlite3").exists());
     assert_eq!(fs::read_to_string(base.join("preferences.json"))?, "{}");
     Ok(())
 }
@@ -154,14 +154,16 @@ fn replaced_target_and_linked_profile_root_do_not_escape_the_selected_location()
     let new = prepare(&root.path().join("new"))?;
     let outside = prepare(&root.path().join("outside"))?;
     let next = Location::load(&base)?.schedule(Some(&new))?;
-    drop(Store::init(Connection::open(base.join("stars.sqlite3"))?)?);
+    drop(Store::init(Connection::open(
+        base.join("workspaces.sqlite3"),
+    )?)?);
     fs::remove_dir(&new)?;
     symlink(&outside, &new)?;
     assert!(next.clone().activate().is_err());
     assert!(fs::read_dir(&outside)?.next().is_none());
     fs::remove_file(&new)?;
     prepare(&new)?;
-    symlink(&outside, base.join("profiles"))?;
+    symlink(&outside, base.join("accounts"))?;
     assert!(next.clone().activate().is_err());
     assert_eq!(Location::load(&base)?, next);
     Ok(())

@@ -178,9 +178,86 @@ pub(super) fn sample(cfg: &Config) -> Result<Sample> {
     }
 }
 
+pub(super) fn discover(cfg: &Config) -> Result<Vec<&'static str>> {
+    let script = command::discovery_script()?;
+    let mut probe = match cfg.kind {
+        Kind::Ssh | Kind::Starsd => {
+            let mut ssh = command::process("ssh")?;
+            ssh.args(command::ssh_args(
+                false,
+                &cfg.target,
+                &format!("exec /bin/sh -c '{script}' stars-probe"),
+            ));
+            ssh
+        }
+        Kind::Docker => {
+            let mut docker = command::process("docker")?;
+            docker.args([
+                "run",
+                "--rm",
+                "--pull=never",
+                "--read-only",
+                "--network=none",
+                "--cap-drop=ALL",
+                "--security-opt=no-new-privileges",
+                "--user=65534:65534",
+                "--pids-limit=32",
+                "--memory=128m",
+                "--cpus=1",
+                "--entrypoint=/bin/sh",
+                &cfg.target,
+                "-c",
+                &script,
+                "stars-probe",
+            ]);
+            docker
+        }
+        Kind::Cloud => bail!("由云平台报告状态"),
+    };
+    probe.env("TERM", "dumb");
+    let raw = bounded(probe)?;
+    Ok(crate::agents::AGENTS
+        .iter()
+        .filter_map(|agent| {
+            raw.lines()
+                .any(|line| line.strip_prefix("STARS_TOOL ") == Some(agent.id))
+                .then_some(agent.id)
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn remote_detection_recognizes_aliases_without_running_them() -> Result<()> {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        let dir = tempfile::tempdir()?;
+        for name in ["qodercn", "kimi-code", "cursor-agent", "dsh", "codex"] {
+            let bin = dir.path().join(name);
+            fs::write(&bin, "#!/bin/sh\n# @deepseek-ai/dsh\n: > ran\n")?;
+            fs::set_permissions(bin, fs::Permissions::from_mode(0o700))?;
+        }
+        let output = Command::new("/bin/sh")
+            .current_dir(dir.path())
+            .env_clear()
+            .env("PATH", dir.path())
+            .args(["-c", &command::discovery_script()?, "stars-probe"])
+            .output()?;
+        assert!(output.status.success());
+        assert!(!dir.path().join("ran").exists());
+        let text = String::from_utf8(output.stdout)?;
+        for id in ["qoder", "kimi", "codex", "cursor-agent", "dsh"] {
+            assert!(
+                text.lines()
+                    .any(|line| line.strip_prefix("STARS_TOOL ") == Some(id)),
+                "{text}"
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn parse_real_units_and_ignore_banners() -> Result<()> {
         let remote = linux(

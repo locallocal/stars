@@ -159,11 +159,11 @@ impl Workspace {
     fn race_candidate_header(&self, c: &Card, selected: bool, cx: &Cx) -> Div {
         let e = &c.entry;
         let key = e.id as usize;
-        let agent = preset(&e.agent);
+        let (agent, name) = self.execution_target(&e.agent);
         let mut head = row()
             .gap(px(8.))
             .child(agent.icon(17.))
-            .child(deck_title(agent.name).truncate())
+            .child(deck_title(name).truncate())
             .child(grow())
             .when(selected, |d| {
                 d.child(icon("check", GREEN, 14.))
@@ -246,7 +246,7 @@ impl Workspace {
 
     pub(super) fn race_card(&self, b: &Board, c: &Card, cx: &Cx) -> Div {
         let e = &c.entry;
-        let agent = preset(&e.agent);
+        let agent = self.execution_target(&e.agent).0;
         let selected = b.summary.winner == Some(e.id);
         let review = &c.review;
         let top = col()

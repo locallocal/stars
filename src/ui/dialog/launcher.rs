@@ -91,8 +91,7 @@ impl Workspace {
     pub(super) fn quick_launcher(&self, viewport: Size<Pixels>, cx: &Cx) -> AnyElement {
         let s = Scale::fit(viewport);
         let selected = self
-            .quick_action(self.dialog.index)
-            .is_some()
+            .quick_enabled(self.dialog.index)
             .then_some(self.dialog.index);
         let scrim = if themes::is_light() {
             Hsla::from(rgb(MAIN)).alpha(0.28)
@@ -114,7 +113,7 @@ impl Workspace {
             .shadow_xl()
             .overflow_hidden()
             .on_mouse_down_out(cx.listener(|w, event: &MouseDownEvent, window, cx| {
-                if event.button != MouseButton::Left {
+                if event.button != MouseButton::Left || w.dropdown.is_some() {
                     return;
                 }
                 cx.stop_propagation();
@@ -123,11 +122,26 @@ impl Workspace {
             .child(orbit::orbit(arc, selected, self.dialog.quick_hovered))
             .child(self.quick_header(s, cx));
 
+        let target = self.launch_target();
+        let remote_label = target.map(|_| self.launch_target_label(target));
         for &i in arc {
             let agent = AGENTS[i];
             let chosen = selected == Some(i);
-            let enabled = self.quick_action(i).is_some();
-            let available = self.launcher.available.contains(&agent.id);
+            let enabled = self.quick_enabled(i);
+            let tip = enabled.then(|| {
+                remote_label
+                    .clone()
+                    .unwrap_or_else(|| self.launcher.program_hint(agent.id))
+            });
+            let available = target.map_or_else(
+                || self.launcher.available.contains(&agent.id),
+                |id| {
+                    self.hosts
+                        .detected
+                        .get(&id)
+                        .is_none_or(|found| found.contains(&agent.id))
+                },
+            );
             let (x, y) = NODES[i];
             let (edge, line) = LABELS[i];
             let left = x < HUB.0;
@@ -140,7 +154,7 @@ impl Workspace {
                 NAV_ICON
             };
             let tile = self
-                .quick_target(i, "quick-agent", enabled, cx)
+                .quick_target(i, "quick-agent", tip.clone(), cx)
                 .left(s.px(x - 22.))
                 .top(s.px(y - 22.))
                 .size(s.px(44.))
@@ -168,7 +182,7 @@ impl Workspace {
                 );
 
             let name = self
-                .quick_target(i, "quick-label", enabled, cx)
+                .quick_target(i, "quick-label", tip, cx)
                 .when(!enabled, |el| el.opacity(0.26))
                 .top(s.px(line - 11.))
                 .h(s.px(22.))
@@ -215,14 +229,20 @@ impl Workspace {
             .into_any_element()
     }
 
-    fn quick_target(&self, i: usize, id: &'static str, enabled: bool, cx: &Cx) -> Stateful<Div> {
+    fn quick_target(
+        &self,
+        i: usize,
+        id: &'static str,
+        tip: Option<SharedString>,
+        cx: &Cx,
+    ) -> Stateful<Div> {
         row()
             .id((id, i))
             .debug_selector(move || format!("{id}-{}", AGENTS[i].id))
             .absolute()
-            .when(enabled, |el| {
+            .when_some(tip, |el, tip| {
                 el.cursor_pointer()
-                    .tooltip(hint(self.launcher.program_hint(AGENTS[i].id), None))
+                    .tooltip(hint(tip, None))
                     .on_mouse_move(cx.listener(move |w, _, _, cx| w.quick_select(i, cx)))
                     .on_click(cx.listener(move |w, _, win, cx| {
                         w.quick_select(i, cx);
@@ -402,8 +422,12 @@ impl Workspace {
             None if self.launcher.loading_project => "读取中…".ui_text().to_string(),
             None if !self.marked.is_empty() => "搜索 Agent…".ui_text().to_string(),
             None => "没有匹配结果".ui_text().to_string(),
-            Some(p) if !self.launcher.available.contains(&p.id) => tr!("配置 {0}", p.name),
             Some(_) if self.project.is_none() => "打开项目".ui_text().to_string(),
+            Some(p)
+                if self.launch_target().is_none() && !self.launcher.available.contains(&p.id) =>
+            {
+                tr!("配置 {0}", p.name)
+            }
             Some(p) => tr!("启动 {0}", p.name),
         };
         let launch = |id: &'static str| {
@@ -446,6 +470,9 @@ impl Workspace {
     }
 
     fn quick_footer(&self, s: Scale, cx: &Cx) -> Div {
+        let target = self.launch_target();
+        let show_host =
+            self.project.is_some() && (!self.hosts.configs().is_empty() || target.is_some());
         let account = if self.profile == 0 {
             "默认账号".ui_text().to_string()
         } else {
@@ -494,10 +521,24 @@ impl Workspace {
             .gap(s.px(6.))
             .border_t_1()
             .border_color(rgb(LINE))
-            .child(
-                entry(row().id("quick-account"), "profile", account)
-                    .debug_selector(|| "quick-account".into()),
-            )
+            .when(show_host, |footer| {
+                footer.child(
+                    entry(
+                        self.dropdown_button("quick-host", dropdown::Kind::LaunchHost, cx),
+                        "hosts",
+                        self.launch_target_label(target).to_string(),
+                    )
+                    .debug_selector(|| "quick-host".into())
+                    .max_w(s.px(132.))
+                    .child(icon("down", SUB, 12. * s.0)),
+                )
+            })
+            .when(target.is_none(), |footer| {
+                footer.child(
+                    entry(row().id("quick-account"), "profile", account)
+                        .debug_selector(|| "quick-account".into()),
+                )
+            })
             .child(div().flex_none().w(px(1.)).h(s.px(15.)).bg(rgb(LINE)))
             .when(!self.launcher.loading_project, |el| {
                 el.child(

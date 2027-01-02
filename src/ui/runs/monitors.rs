@@ -132,7 +132,7 @@ impl Workspace {
     }
 
     fn run_monitor(&self, t: &Task, id: i64, i: usize, dock: bool, cx: &Cx) -> Div {
-        let a = preset(&t.spec.agent);
+        let a = self.execution_target(&t.spec.agent).0;
         let top = row()
             .gap(px(6.))
             .flex_wrap()

@@ -30,7 +30,7 @@ impl Workspace {
     pub(super) fn race_toggle(&mut self, agent: String) {
         if self.race.selected.contains(&agent) {
             self.race.selected.retain(|v| v != &agent);
-        } else if !self.launcher.available.contains(&agent.as_str()) {
+        } else if !self.target_available(&agent) {
             self.dialog.active = Some(Dialog::Programs);
         } else if self.race.selected.len() == 5 {
             self.error = Some("一次最多选择 5 个 Agent".ui_text().to_string());
@@ -56,7 +56,15 @@ impl Workspace {
                 .when(!ready, |d| d.child(icon("open", MUTED, 12.))),
             );
         }
-        choices
+        self.assistant_tiles(
+            choices,
+            |id| {
+                let target = format!("bot-{id}");
+                let selected = r.selected.contains(&target);
+                (Act::Race(Action::Toggle(target)), selected)
+            },
+            cx,
+        )
     }
 
     fn race_prompt_button(&self, cx: &Cx) -> Stateful<Div> {

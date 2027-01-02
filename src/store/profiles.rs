@@ -125,7 +125,7 @@ impl Store {
             "账号或 Agent 无效"
         );
         let mut path = Self::directory()?;
-        for name in ["profiles", &id.to_string(), agent] {
+        for name in ["accounts", &id.to_string(), agent] {
             path.push(name);
             ensure!(!path.is_symlink(), "账号目录不能是符号链接");
             let mut b = std::fs::DirBuilder::new();

@@ -276,6 +276,15 @@ impl Run {
                 }
                 self.record(i, "exited", &format!("进程退出 · {code}"));
             }
+            Message(m)
+                if t.stage == Stage::Question
+                    && m.role == "system"
+                    && m.title == "bot_answered"
+                    && crate::bots::assistant_id(&t.spec.agent).is_some() =>
+            {
+                t.stage = Stage::Running;
+                self.record(i, "answered", "已提交回复");
+            }
             Message(m) if t.stage == Stage::Running && m.role == "system" => match m.title.as_str()
             {
                 "worker_done" => self.done(i, &m.text)?,

@@ -32,6 +32,7 @@ impl State {
     pub(super) fn active(&self) -> Option<&Session> {
         self.items.iter().find(|s| Some(s.id) == self.current)
     }
+    #[cfg(test)]
     pub(super) fn running(&self) -> usize {
         self.items.iter().filter(|s| s.pid.is_some()).count()
     }

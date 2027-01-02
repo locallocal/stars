@@ -7,11 +7,7 @@ impl Workspace {
             return;
         };
         if !(2..=5).contains(&self.race.selected.len())
-            || self
-                .race
-                .selected
-                .iter()
-                .any(|a| !self.launcher.available.contains(&a.as_str()))
+            || self.race.selected.iter().any(|a| !self.target_available(a))
         {
             self.error = Some("请选择 2–5 个可用的 Agent".ui_text().to_string());
             return;
@@ -34,7 +30,7 @@ impl Workspace {
                 root.display(),
                 agents
                     .iter()
-                    .map(|a| preset(a).name)
+                    .map(|a| self.execution_target(a).1)
                     .collect::<Vec<_>>()
                     .join("、")
             ),
@@ -117,7 +113,7 @@ impl Workspace {
             title: tr!(
                 "{0} · 采纳 {1} 的变更文件，共 {2} 个",
                 method.name(),
-                preset(&card.entry.agent).name,
+                self.execution_target(&card.entry.agent).1,
                 card.review.files
             ),
             description: tr!(

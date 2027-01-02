@@ -6,6 +6,9 @@ use std::ops::Range;
 
 pub(super) fn fields(draft: &Draft) -> &'static [Edit] {
     use Edit::*;
+    if draft.root.as_os_str().is_empty() {
+        return &[Name, Target];
+    }
     match draft.kind {
         Kind::Docker | Kind::Cloud => &[Name, Target],
         Kind::Ssh => &[Name, Target, Directory],
@@ -128,6 +131,14 @@ impl Workspace {
         let m = k.modifiers;
         if key == "tab" || (key == "enter" && input.field.is_some()) {
             let order = fields(draft);
+            let order = if self.hosts.mapping.is_some() {
+                &order[2..]
+            } else {
+                order
+            };
+            if order.is_empty() {
+                return false;
+            }
             let i = order.iter().position(|field| Some(*field) == input.field);
             let next = if m.shift {
                 (i.unwrap_or(0) + order.len() - 1) % order.len()

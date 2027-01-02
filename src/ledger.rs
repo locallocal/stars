@@ -25,6 +25,7 @@ pub struct Bucket {
     pub day: String,
     pub profile: i64,
     pub root: String,
+    pub bot: Option<i64>,
     pub agent: String,
     pub model: String,
     pub start: i64,

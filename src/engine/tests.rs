@@ -116,7 +116,7 @@ printf '%s\n' "$HOME" "$CODEX_HOME" "$STARS_BOT_HOME" "${STARS_BOT_ACCESS:+yes}"
     }
     // The third job shares the first bot's tools even though the two bots
     // share a project, agent and account. Reopen using desktop history only.
-    for (index, (name, bot)) in [("A", 1), ("B", 2), ("A", 1)].into_iter().enumerate() {
+    for (index, name) in ["A", "B", "A"].into_iter().enumerate() {
         if !restart {
             cli(&["bot", "run", "--bot", name, "--prompt", "test"])?;
         } else {
@@ -128,8 +128,12 @@ printf '%s\n' "$HOME" "$CODEX_HOME" "$STARS_BOT_HOME" "${STARS_BOT_ACCESS:+yes}"
             ))?;
         }
         let (id, contents) = probe()?;
+        let bot: i64 =
+            db.0.query_row("SELECT id FROM bot_config WHERE name=?1", [name], |r| {
+                r.get(0)
+            })?;
         assert_eq!(db.session_bot_id(id)?, bot);
-        let home = test_root.join(format!("state/bots/bot-{bot}"));
+        let home = test_root.join(format!("state/workspaces/1/bots/bot-{bot}"));
         assert_eq!(
             contents,
             format!("{0}\n{0}/.codex\n{0}\nyes\n", home.display())
@@ -261,6 +265,44 @@ read -r finish
     until(
         &|e| matches!(e, Update::Frame(id,f) if *id == shell.id && f.copy((0,0),(11,83)).contains("READY:0[][]")),
     )?;
+    // Switching changes the visible catalog and subscriptions, never the PTY.
+    use crate::store::workspace::{Action, Setup, View};
+    tx.send(Command::Workspace(Action::Create(
+        "Team".into(),
+        View {
+            session: Some(shell.id),
+            page: "session".into(),
+            ..View::default()
+        },
+    )))?;
+    until(&|e| matches!(e,Update::Workspace(c) if c.active==2 && c.projects.is_empty()))?;
+    until(
+        &|e| matches!(e,Update::Library(roots,sessions) if roots.is_empty() && sessions.is_empty()),
+    )?;
+    tx.send(Command::Check(None))?;
+    until(&|e| matches!(e, Update::Guard(None, _, _, 1)))?;
+    let other = root.with_file_name("other");
+    fs::create_dir(&other)?;
+    tx.send(Command::Workspace(Action::Add(
+        other.clone(),
+        Setup {
+            name: "Other".into(),
+            agent: "codex".into(),
+            profile: 0,
+            host: None,
+        },
+    )))?;
+    until(&|e| matches!(e,Update::Workspace(c) if c.active==2 && c.projects.contains_key(&other)))?;
+    until(
+        &|e| matches!(e,Update::Bots(crate::bots::Event::Snapshot(data)) if data.project(&other).is_some_and(|b|b.agent=="codex") && data.project(&root).is_none()),
+    )?;
+    tx.send(Command::Workspace(Action::Switch(1, View::default())))?;
+    until(&|e| matches!(e,Update::Workspace(c) if c.active==1 && c.view.session==Some(shell.id)))?;
+    until(&|e| {
+        matches!(e,Update::Library(roots,sessions) if roots==std::slice::from_ref(&root) &&
+        sessions.iter().any(|s|s.id==shell.id && s.pid.is_some() && s.pid==shell.pid))
+    })?;
+    until(&|e| matches!(e,Update::Project(p,true) if p.root==root))?;
     tx.send(Command::Close(Some(shell.id)))?;
     tx.send(Command::Configure("shell", None))?;
     until(&|e| matches!(e, Update::Detected(_, paths, _) if !paths.contains_key("shell")))?;
@@ -454,7 +496,7 @@ read -r finish
         &|e| matches!(e, Update::Detected(found, paths, info) if !found.contains(&"agy") && !paths.contains_key("agy") && !info.resolved.contains_key("agy") && !info.desktop_only.contains(&"agy") && info.invalid_env.contains(&"agy")),
     )?;
     tx.send(Command::Check(None))?;
-    until(&|e| matches!(e,Update::Guard(None,ports,false) if ports.is_empty()))?;
+    until(&|e| matches!(e,Update::Guard(None,ports,false,_) if ports.is_empty()))?;
     tx.send(Command::Close(None))?;
     until(&|e| matches!(e, Update::Quit))?;
     let db = Store::open()?;

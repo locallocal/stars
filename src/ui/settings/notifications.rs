@@ -327,6 +327,14 @@ impl Workspace {
         }
     }
 
+    pub(in crate::ui) fn clear_notices(&mut self) {
+        let next_id = self.settings.notifications.next_id;
+        self.settings.notifications = State {
+            next_id,
+            ..State::default()
+        };
+    }
+
     pub(in crate::ui) fn observe_notification(&mut self, event: &Update, cx: &mut Cx) {
         for notice in self.settings.notifications.observe(event, &self.library) {
             self.show_notification(notice, cx);
@@ -613,6 +621,10 @@ mod tests {
         let library = sessions::State::default();
         let jobs = |status: &str| {
             let job = Record {
+                root: "/test".into(),
+                position: 0,
+                dependencies: vec![],
+                parent: None,
                 id: 13,
                 bot: 5,
                 session: Some(7),

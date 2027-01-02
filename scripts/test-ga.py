@@ -21,6 +21,7 @@ stty -icanon -echo min 1 time 0
 printf 'ready\\n'
 read -r goal
 case "$goal" in
+  *offline-plan*) "$STARS_CLI" worker done "$(cat .fixture-plan)"; exit 0 ;;
   *permission*) "$STARS_CLI" worker approval "test approval"; read -r answer ;;
   *ask*) "$STARS_CLI" worker question "which branch"; read -r answer ;;
 esac
@@ -146,16 +147,40 @@ while read -r line; do echo "echo $line"; done
         assert run("git", "log", "-1", "--format=%s") == "approved"
         print("staged diff, stale-tree rejection and commit OK", flush=True)
         cli("bot","create","--agent","codex","--name","dev")
-        bot = state()["bots"][0]["id"]
-        action("bot", bot=bot, text="ask")
+        current = state()
+        project = current["projects"][0]["id"]
+        bot = next(b["id"] for b in current["bots"] if b["name"] == "dev")
+        coordinator, = [b["id"] for b in current["bots"] if b["project"] == project]
+        action("bot", 409, bot=bot, project=project+1000, text="ask")
+        action("bot", bot=bot, project=project, text="ask")
         q = wait(lambda: card("question"))
         action("answer", job=q["job"], event=q["id"], text="main")
         wait(lambda: any(c.get("job") == q["job"] and c["kind"] == "done" for c in state()["feed"]))
         action("answer", 409, job=q["job"], event=q["id"], text="again")
-        action("bot", bot=bot, text="permission")
+        action("bot", bot=bot, project=project, text="permission")
         approval = wait(lambda: card("approval"))
         action("approval", job=approval["job"], event=approval["id"], decision="approve")
         action("approval", 409, job=approval["job"], event=approval["id"], decision="approve")
+        # The coordinator submits two dependent jobs for one assistant. A queued
+        # chat must not start while that assistant is waiting for an answer.
+        steps = [dict(id="prepare", bot=bot, prompt="ask-prepare"),
+                 dict(id="review", bot=bot, prompt="verify-result", after=["prepare"])]
+        (root / ".fixture-plan").write_text("STARS_PLAN " + json.dumps(steps))
+        action("bot", bot=coordinator, project=project, text="offline-plan")
+        try:
+            first = wait(lambda: card("question"))
+        except RuntimeError as exc:
+            raise AssertionError(state()["feed"]) from exc
+        assert "ask-prepare" in first["title"]
+        action("bot", bot=bot, project=project, text="another-request")
+        def job_status(prompt):
+            return next((c.get("status") for c in state()["feed"] if prompt in c["title"]), None)
+        wait(lambda: job_status("another-request") == "queued")
+        assert job_status("verify-result") == "blocked"
+        action("answer", job=first["job"], event=first["id"], text="ready")
+        wait(lambda: job_status("offline-plan") == "done" and job_status("another-request") == "done")
+        assert job_status("verify-result") == "done"
+        print("project coordinator, dependencies, single-assistant queue and rollup OK", flush=True)
         plan = [dict(id="work", prompt="offline", agent="codex", gate="confirm")]
         cli("run","dispatch","--json",json.dumps(plan))
         g = wait(lambda: card("gate"))

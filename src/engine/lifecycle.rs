@@ -27,6 +27,7 @@ struct LaunchPlan {
     owner: Option<Owner>,
     host: Option<hosts::Config>,
     args: Vec<String>,
+    managed_prompt: Option<String>,
 }
 
 impl LaunchPlan {
@@ -39,11 +40,12 @@ impl LaunchPlan {
             owner: None,
             host: None,
             args: Vec::new(),
+            managed_prompt: None,
         }
     }
 
     fn spawn(
-        &self,
+        &mut self,
         core: &Core,
         id: i64,
         home: Option<&Path>,
@@ -57,7 +59,23 @@ impl LaunchPlan {
         let dimensions = pty::size(core.views.size, core.views.cell);
         if let Some(config) = &self.host {
             ensure!(config.root == self.root, "目标绑定的工作树不匹配");
-            let pty = Pty::spawn_host(config, &self.agent, dimensions, emit)?;
+            let pty = if let Some(prompt) = self.managed_prompt.take() {
+                let tx = core.tx.clone();
+                Pty::spawn_managed(config, &self.agent, prompt, emit, move |answer| {
+                    let _ = tx.send(Command::Hook(
+                        id,
+                        generation,
+                        crate::session::Message {
+                            role: "system".into(),
+                            title: "worker_done".into(),
+                            text: answer,
+                            ..Default::default()
+                        },
+                    ));
+                })?
+            } else {
+                Pty::spawn_host(config, &self.agent, dimensions, emit)?
+            };
             return Ok((pty, None));
         }
 
@@ -119,8 +137,16 @@ impl LaunchPlan {
             }
         };
         ensure!(
-            self.host.is_none() && is_agent(&self.agent) && self.root.canonicalize()? == self.root,
+            is_agent(&self.agent) && self.root.canonicalize()? == self.root,
             "无法验证此会话所属的助手"
+        );
+        let host: Option<i64> =
+            db.0.query_row("SELECT host FROM bot_config WHERE id=?1", [id], |r| {
+                r.get(0)
+            })?;
+        ensure!(
+            host == self.host.as_ref().map(|c| c.id),
+            "助手的运行环境已更改"
         );
         Ok(Some(id))
     }
@@ -129,16 +155,19 @@ impl LaunchPlan {
         ensure!(is_program(&self.agent), "未知的启动程序");
         if let Some(parent) = self.link.parent {
             ensure!(
-                core.db
-                    .sessions()?
-                    .iter()
-                    .any(|s| s.id == parent && (self.owner.is_some() || s.root == self.root)),
+                core.db.0.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM session s JOIN project p ON s.root=p.root
+                     WHERE s.id=?1 AND (s.root=?2 OR (?3 AND p.workspace=(SELECT workspace FROM project WHERE root=?2))))",
+                    rusqlite::params![parent,self.root.to_string_lossy(),self.owner.is_some()],|r|r.get::<_,bool>(0))?,
                 "父会话不可用"
             );
         }
         let bot_id = self.bot_id(&core.db)?;
-        if self.agent == SHELL.id || self.host.is_some() {
+        if self.agent == SHELL.id {
             self.link = Link::default();
+        }
+        if self.host.is_some() {
+            ensure!(self.link.profile == 0, "远端会话仅使用目标环境的登录账号");
         }
         if self.existing.is_some() && self.link.profile != 0 {
             ensure!(
@@ -148,7 +177,16 @@ impl LaunchPlan {
         }
         let home = core.db.profile_home(self.link.profile, &self.agent)?;
         let bot = bot_id
-            .map(|id| Runtime::prepare(id, &self.agent, self.link.profile, home.as_deref()))
+            .filter(|_| self.host.is_none())
+            .map(|id| {
+                Runtime::prepare(
+                    &core.db,
+                    id,
+                    &self.agent,
+                    self.link.profile,
+                    home.as_deref(),
+                )
+            })
             .transpose()?;
         let log_home = bot
             .as_ref()
@@ -163,7 +201,15 @@ impl LaunchPlan {
         } else {
             Telemetry::for_profile(&self.agent, &self.root, log_home)
         };
-        core.db.visit(&self.root)?;
+        if self.owner.is_none() {
+            if self.existing.is_none() {
+                core.db.visit(&self.root)?;
+            }
+            ensure!(
+                core.db.contains_project(&self.root)?,
+                "项目已属于其他工作区"
+            );
+        }
         let id = match (self.existing, bot_id) {
             (Some(id), _) => id,
             (None, Some(bot_id)) => {
@@ -228,6 +274,14 @@ impl LaunchPlan {
     }
 }
 
+fn reserve_bot(db: &crate::store::Store, bot: i64, session: i64) -> Result<()> {
+    ensure!(db.0.execute("INSERT OR IGNORE INTO bot_resume(bot,session)
+        SELECT ?1,?2 WHERE NOT EXISTS(
+            SELECT 1 FROM bot_job WHERE bot=?1 AND state IN ('launching','running','waiting','approval','planning','queued')
+        )",rusqlite::params![bot,session])?==1,"该助手已有任务或活动会话");
+    Ok(())
+}
+
 impl Core {
     /// Branches, worktree requests and daemon clients cannot opt into the
     /// desktop user's private launch arguments.
@@ -257,6 +311,18 @@ impl Core {
                 self.views.select(Some(id));
                 return Ok(id);
             }
+            if plan.link.kind == "bot" {
+                let bot = self.db.session_bot_id(id)?;
+                ensure!(plan.host.is_none(), "请在任务面板中重新执行远程任务");
+                // A reopened historical PTY has no scheduler job. It must
+                // reserve the same execution slot as a queued assignment.
+                reserve_bot(&self.db, bot, id)?;
+                let result = plan.start(self);
+                if result.is_err() {
+                    self.release_bot(id)?;
+                }
+                return result;
+            }
         } else if !self.mobile.mode.headless()
             && is_agent(&plan.agent)
             && let Some(args) = self.views.settings.agent_args.get(&plan.agent)
@@ -266,8 +332,8 @@ impl Core {
         plan.start(self)
     }
 
-    pub(super) fn open_host(&mut self, id: i64, agent: String) -> Result<()> {
-        let config = hosts::load(&self.db, id)?;
+    pub(super) fn open_host(&mut self, id: i64, agent: String, root: PathBuf) -> Result<()> {
+        let config = hosts::for_project(&self.db, id, &root, false)?;
         let mut plan = LaunchPlan::local(config.root.clone(), agent, Link::default());
         plan.host = Some(config);
         plan.start(self)?;
@@ -285,6 +351,19 @@ impl Core {
             Owner::Bot(_) => "bot",
             Owner::Race(_) => "race",
         };
+        let host = if let Owner::Bot(bot_job) = job.owner {
+            let id: Option<i64> = self.db.0.query_row(
+                "SELECT b.host FROM bot_job j JOIN bot_config b ON j.bot=b.id
+                WHERE j.id=?1 AND coalesce(j.tree,j.root)=?2 AND j.state='launching' AND b.archived=0",
+                rusqlite::params![bot_job, job.root.to_string_lossy()],
+                |row| row.get(0),
+            )?;
+            id.map(|id| hosts::for_project(&self.db, id, &job.root, true))
+                .transpose()?
+        } else {
+            None
+        };
+        let mut prompt = Some(job.prompt);
         let id = LaunchPlan {
             root: job.root,
             agent: job.agent,
@@ -296,11 +375,14 @@ impl Core {
                 chat: false,
             },
             owner: Some(job.owner),
-            host: None,
+            managed_prompt: if host.is_some() { prompt.take() } else { None },
+            host,
             args: Vec::new(),
         }
         .start(self)?;
-        self.queue_prompt(id, job.prompt);
+        if let Some(prompt) = prompt {
+            self.queue_prompt(id, prompt);
+        }
         Ok(id)
     }
 
@@ -317,10 +399,25 @@ impl Core {
         Ok(())
     }
 
+    fn release_bot(&self, id: i64) -> Result<()> {
+        if self
+            .db
+            .0
+            .execute("DELETE FROM bot_resume WHERE session=?1", [id])?
+            > 0
+        {
+            let _ = self.services.bots.send(crate::bots::Request::Refresh);
+        }
+        Ok(())
+    }
+
     pub(super) fn exited(&mut self, id: i64, code: u32) -> Result<()> {
         let Some(mut live) = self.live.remove(&id) else {
             return Ok(());
         };
+        if live.owner.is_none() && live.bot_access.is_some() {
+            self.release_bot(id)?;
+        }
         if let Some(owner) = live.owner {
             if live.initial.is_some() {
                 self.services.event(
@@ -343,15 +440,22 @@ impl Core {
     pub(super) fn check_ports(&self, target: Option<i64>) {
         let mut ports = BTreeSet::new();
         let mut failed = false;
+        let mut running = 0;
         for (&id, l) in &self.live {
             if target.is_none_or(|t| t == id) {
+                running += 1;
                 match l.pty.ports() {
                     Ok(p) => ports.extend(p),
                     Err(_) => failed = true,
                 }
             }
         }
-        self.send(Update::Guard(target, ports.into_iter().collect(), failed));
+        self.send(Update::Guard(
+            target,
+            ports.into_iter().collect(),
+            failed,
+            running,
+        ));
     }
 
     pub(super) fn close(&mut self, id: i64) -> Result<()> {
@@ -362,7 +466,12 @@ impl Core {
                 self.services.event(owner, jobs::Event::Exited(130));
             }
         }
-        self.live.remove(&id);
+        if let Some(live) = self.live.remove(&id)
+            && live.owner.is_none()
+            && live.bot_access.is_some()
+        {
+            self.release_bot(id)?;
+        }
         self.db.delete(id)?;
         if self.views.active == Some(id) {
             self.views.select(None);
@@ -378,6 +487,34 @@ impl Core {
         self.live.clear();
         self.host = Default::default();
         self.send(Update::Quit);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reserve_bot;
+    use crate::store::Store;
+    use anyhow::Result;
+
+    #[test]
+    fn a_reopened_bot_session_cannot_bypass_active_or_pending_work() -> Result<()> {
+        let db = Store::memory()?;
+        db.0.execute_batch(
+            "
+            CREATE TABLE bot_job(bot INTEGER,state TEXT);
+            CREATE TABLE bot_resume(bot INTEGER PRIMARY KEY,session INTEGER UNIQUE);
+            INSERT INTO bot_job VALUES(1,'done'),(2,'queued'),(3,'approval'),(4,'running'),(6,'planning');
+        ",
+        )?;
+        reserve_bot(&db, 1, 101)?;
+        assert!(reserve_bot(&db, 1, 102).is_err());
+        for bot in [2, 3, 4, 6] {
+            assert!(reserve_bot(&db, bot, 103).is_err());
+        }
+        reserve_bot(&db, 5, 105)?;
+        db.0.execute("DELETE FROM bot_resume WHERE session=101", [])?;
+        reserve_bot(&db, 1, 102)?;
         Ok(())
     }
 }

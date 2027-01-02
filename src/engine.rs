@@ -168,7 +168,8 @@ impl Core {
         core.detect()?;
         core.profiles()?;
         if let Some(path) = initial {
-            core.jobs.send(Scan::Read(path))?;
+            core.jobs
+                .send(Scan::Read(core.db.current_workspace()?, path, None))?;
         }
         Ok(core)
     }

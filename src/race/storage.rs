@@ -8,11 +8,12 @@ use std::{path::PathBuf, time::Duration};
 pub(super) fn schema(db: &Connection) -> Result<()> {
     db.busy_timeout(Duration::from_secs(5))?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS race(
-        id INTEGER PRIMARY KEY AUTOINCREMENT, root TEXT NOT NULL, branch TEXT NOT NULL,
+        id INTEGER PRIMARY KEY AUTOINCREMENT, root TEXT NOT NULL REFERENCES project(root) ON DELETE CASCADE, branch TEXT NOT NULL,
         base TEXT NOT NULL, winner INTEGER, outcome TEXT NOT NULL DEFAULT ''
     );
+    CREATE INDEX IF NOT EXISTS races_by_project ON race(root,id DESC);
     CREATE TABLE IF NOT EXISTS race_entry(
-        id INTEGER PRIMARY KEY AUTOINCREMENT, race INTEGER NOT NULL REFERENCES race(id),
+        id INTEGER PRIMARY KEY AUTOINCREMENT, race INTEGER NOT NULL REFERENCES race(id) ON DELETE CASCADE,
         agent TEXT NOT NULL, path TEXT NOT NULL DEFAULT '', branch TEXT NOT NULL DEFAULT '',
         session INTEGER, state TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 0,
         removed INTEGER NOT NULL DEFAULT 0, revision TEXT, passed INTEGER, total INTEGER, ok INTEGER,
@@ -64,7 +65,8 @@ pub(super) fn entries(db: &Connection, race: i64) -> Result<Vec<Entry>> {
 }
 pub(super) fn recent(db: &Connection) -> Result<Vec<Summary>> {
     let mut st = db
-        .prepare("SELECT id,root,branch,base,winner,outcome FROM race ORDER BY id DESC LIMIT 64")?;
+        .prepare("SELECT r.id,r.root,r.branch,r.base,r.winner,r.outcome FROM current_project p JOIN race r ON r.root=p.root
+        WHERE r.id IN (SELECT k.id FROM race k WHERE k.root=p.root ORDER BY k.id DESC LIMIT 64) ORDER BY r.id DESC")?;
     let rows = st
         .query_map([], summary)?
         .collect::<rusqlite::Result<Vec<_>>>()?;

@@ -242,6 +242,9 @@ pub(crate) fn create_worktree_at(root: &Path, slug: &str, start: &str) -> Result
         .args(["worktree", "add", "-q", "-b", &branch, "--"])
         .arg(&path)
         .arg(start))?;
+    if data.join("workspaces.sqlite3").is_file() {
+        crate::store::Store::open()?.register_tree(&root, &path)?;
+    }
     crate::recipe::initialize(&root, &path)?;
     Ok(Worktree { path, branch })
 }

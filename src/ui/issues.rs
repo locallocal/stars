@@ -364,6 +364,14 @@ impl Workspace {
                     ),
             )
             .child(
+                action(self.page_secondary(
+                    "task-issue",
+                    Act::Bots(bots::Action::ImportIssue(issue.prompt())),
+                    cx,
+                ))
+                .child(label("添加到任务面板", MAIN, Role::Body).whitespace_normal()),
+            )
+            .child(
                 action(self.page_secondary("draft-issue", Act::Issues(Action::Draft), cx))
                     .debug_selector(|| "draft-issue".into())
                     .child(

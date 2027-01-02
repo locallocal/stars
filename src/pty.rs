@@ -1,5 +1,6 @@
 //! Direct PTYs for interactive CLIs, and a stdio client for DeepSeek Harness.
 mod acp;
+mod managed;
 mod process;
 #[cfg(all(test, unix))]
 mod tests;
@@ -62,6 +63,7 @@ fn write_input(
 enum Transport {
     Terminal(Box<dyn MasterPty + Send>, SyncSender<InputPacket>),
     Harness(SyncSender<acp::Packet>),
+    Managed,
 }
 
 pub struct Pty {
@@ -378,7 +380,7 @@ impl Pty {
     fn master(&self) -> Option<&dyn MasterPty> {
         match &self.transport {
             Transport::Terminal(master, _) => Some(master.as_ref()),
-            Transport::Harness(_) => None,
+            Transport::Harness(_) | Transport::Managed => None,
         }
     }
 
@@ -431,6 +433,7 @@ impl Pty {
         match &self.transport {
             Transport::Terminal(_, tx) => send(tx, packet),
             Transport::Harness(tx) => send(tx, acp::Packet::Input(packet)),
+            Transport::Managed => bail!("自动运行的远程任务不接受手动输入"),
         }
     }
 

@@ -338,10 +338,10 @@ fn cumulative_samples_do_not_double_count_or_erase_closed_runs() -> Result<()> {
 fn bot_fixture(db: &Store) -> Result<()> {
     db.visit(Path::new("/work"))?;
     db.0.execute_batch(
-        "CREATE TABLE bot_config(id INTEGER PRIMARY KEY,root TEXT,agent TEXT,profile INTEGER,archived INTEGER);
-         CREATE TABLE bot_job(id INTEGER PRIMARY KEY,bot INTEGER,state TEXT,session INTEGER);
-         INSERT INTO bot_config VALUES(7,'/work','codex',0,0),(8,'/work','codex',0,0);
-         INSERT INTO bot_job VALUES(42,7,'launching',NULL),(51,8,'launching',NULL);",
+        "CREATE TABLE bot_config(id INTEGER PRIMARY KEY,root TEXT,agent TEXT,profile INTEGER,archived INTEGER,workspace INTEGER);
+         CREATE TABLE bot_job(id INTEGER PRIMARY KEY,bot INTEGER,state TEXT,session INTEGER,root TEXT,tree TEXT);
+         INSERT INTO bot_config VALUES(7,NULL,'codex',0,0,1),(8,'/work','codex',0,0,1);
+         INSERT INTO bot_job VALUES(42,7,'launching',NULL,'/work',NULL),(51,8,'launching',NULL,'/work',NULL);",
     )?;
     Ok(())
 }
@@ -386,7 +386,7 @@ fn bot_session_uses_stable_identity_before_job_acknowledgement_and_after_restart
 }
 
 #[test]
-fn historical_binding_requires_a_unique_job_and_matching_session_details() -> Result<()> {
+fn session_requires_explicit_bot_binding_and_matching_workspace() -> Result<()> {
     let db = Store::memory()?;
     bot_fixture(&db)?;
     let session = db.create(Path::new("/work"), "codex", &Link::default())?;
@@ -403,10 +403,18 @@ fn historical_binding_requires_a_unique_job_and_matching_session_details() -> Re
     db.0.execute("UPDATE bot_job SET session=?1 WHERE id=51", [session])?;
     assert!(db.session_bot_id(session).is_err(), "ambiguous job");
     db.0.execute("DELETE FROM bot_job WHERE id=51", [])?;
+    assert!(db.session_bot_id(session).is_err());
+    db.0.execute("INSERT INTO session_bot VALUES(?1,7)", [session])?;
     assert_eq!(db.session_bot_id(session)?, 7);
     db.0.execute("DELETE FROM bot_job", [])?;
     assert_eq!(db.session_bot_id(session)?, 7);
-    for change in ["agent='claude'", "profile=2", "root='/other'", "archived=1"] {
+    for change in [
+        "agent='claude'",
+        "profile=2",
+        "root='/other'",
+        "archived=1",
+        "workspace=2",
+    ] {
         let tx = db.0.unchecked_transaction()?;
         tx.execute(&format!("UPDATE bot_config SET {change} WHERE id=7"), [])?;
         assert!(db.session_bot_id(session).is_err(), "{change}");

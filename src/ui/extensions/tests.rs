@@ -33,7 +33,9 @@ fn switch_theme_language_and_keep_session_live(cx: &mut TestAppContext) {
     assert_eq!("新建会话".ui_text().as_str(), "Neue Sitzung");
     assert_eq!("新建会话".to_owned().ui_text().as_str(), "新建会话");
     assert!(view.read_with(cx, |w, _| {
-        w.results().iter().any(|(t, _)| t == "Neue Sitzung")
+        w.results()
+            .iter()
+            .any(|(t, _)| t == "Neue temporäre Sitzung")
     }));
     act(&view, cx, Act::Settings(settings::Action::Mode(Some(true))));
     assert_eq!(themes::color(themes::CANVAS), 0xf4f6fa);

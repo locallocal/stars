@@ -24,6 +24,9 @@ pub fn validate_ssh(cfg: &Config) -> Result<()> {
             && (valid_part(host) || host.parse::<std::net::Ipv6Addr>().is_ok()),
         "请填写 SSH 别名、主机名或 user@host。端口请写在 SSH 配置中"
     );
+    if cfg.root.as_os_str().is_empty() && cfg.session.is_empty() && cfg.directory.is_empty() {
+        return Ok(());
+    }
     if cfg.kind == Kind::Starsd {
         let key = &cfg.session;
         ensure!(
@@ -95,7 +98,9 @@ pub fn recipe(cfg: &Config) -> Result<Vec<String>> {
     );
     let real = bin.canonicalize().context("云启动器不存在")?;
     ensure!(
-        executable(&real) && !real.starts_with(&cfg.root) && !bin.starts_with(&cfg.root),
+        executable(&real)
+            && (cfg.root.as_os_str().is_empty()
+                || (!real.starts_with(&cfg.root) && !bin.starts_with(&cfg.root))),
         "请使用项目外已安装的可信云启动器"
     );
     let filename = real
@@ -193,20 +198,24 @@ const SELECT_AGENT: &str = concat!(
 
 // The same fixed selector runs over SSH and in Docker. Reject unrelated
 // agent and dsh commands. No candidate is executed to identify its product.
-const SELECT_BRANDED: &str = r##"for bin in "$@"; do
+const SELECT_BRANDED: &str = r##"run_agent() {
+    if [ "$0" = "stars-probe" ]; then exit 0; fi
+    exec "$@"
+}
+for bin in "$@"; do
     path=$(command -v "$bin") || continue
     case "$path" in /*) ;; *) continue ;; esac
     [ -f "$path" ] && [ -x "$path" ] || continue
     target=$(command -p readlink -f "$path" 2>/dev/null || command -p readlink "$path" 2>/dev/null || printf %s "$path")
     case "$target" in cursor|*/cursor|*/Contents/MacOS/*) continue ;; esac
     case "$bin:$target" in
-        cursor-agent:*|agent:cursor-agent|agent:*/cursor-agent) exec "$path" ;;
+        cursor-agent:*|agent:cursor-agent|agent:*/cursor-agent) run_agent "$path" ;;
         dsh:*/@deepseek-ai/dsh/lib/bin.js|dsh:*/DeepSeek\ Harness.app/Contents/Resources/runtime/cli/bin/dsh)
-            exec "$path" --profile acp ;;
+            run_agent "$path" --profile acp ;;
         dsh:*)
             if [ "$(command -p head -c 2 "$path")" = "#!" ] &&
                 command -p head -c 8192 "$path" | command -p grep -Eq "@deepseek-ai/dsh|DeepSeek Harness"; then
-                exec "$path" --profile acp
+                run_agent "$path" --profile acp
             fi ;;
     esac
 done
@@ -242,6 +251,33 @@ fn target_commands(agent: &str) -> Result<&'static [&'static str]> {
         "未知的终端程序"
     );
     Ok(names)
+}
+
+/// The command grammar and executable candidates are all built-in.
+pub(super) fn discovery_script() -> Result<String> {
+    use std::fmt::Write;
+    let mut script = String::from("set -f\n");
+    for preset in AGENTS {
+        let id = preset.id;
+        let names = target_commands(id)?.join(" ");
+        if matches!(id, "cursor-agent" | "dsh") {
+            writeln!(
+                &mut script,
+                "(set -- {names}; {SELECT_BRANDED}) 2>/dev/null && echo STARS_TOOL {id}"
+            )?;
+        } else {
+            writeln!(
+                &mut script,
+                r#"for bin in {names}; do
+                path=$(command -v "$bin" 2>/dev/null) || continue
+                [ -f "$path" ] && [ -x "$path" ] && echo STARS_TOOL {id} && break
+            done"#
+            )?;
+        }
+    }
+    script.push_str("exit 0");
+    ensure!(!script.contains('\''), "无效的检测脚本");
+    Ok(script)
 }
 
 fn remote_command(cfg: &Config, agent: &str) -> Result<String> {
@@ -508,7 +544,33 @@ impl Drop for Container {
         }
     }
 }
+/// Unattended jobs run a fixed noninteractive CLI. The prompt is written to
+/// stdin after spawn, never interpolated into shell syntax or process argv.
+pub(crate) fn build_job(cfg: &Config, agent: &str) -> Result<(CommandBuilder, Option<Container>)> {
+    ensure!(
+        cfg.managed() && managed_agent(agent),
+        "此环境不支持该助手的自动执行"
+    );
+    build_inner(cfg, agent, true)
+}
+
+fn job_flags(agent: &str) -> Result<&'static [&'static str]> {
+    match agent {
+        "codex" => Ok(&["exec", "--color", "never", "-"]),
+        "claude" => Ok(&["-p", "--output-format", "text"]),
+        _ => bail!("此环境不支持该助手的自动执行"),
+    }
+}
+
 pub(crate) fn build(cfg: &Config, agent: &str) -> Result<(CommandBuilder, Option<Container>)> {
+    build_inner(cfg, agent, false)
+}
+fn build_inner(
+    cfg: &Config,
+    agent: &str,
+    job: bool,
+) -> Result<(CommandBuilder, Option<Container>)> {
+    ensure!(!cfg.root.as_os_str().is_empty(), "请先打开一个项目或工作树");
     ensure!(is_program(agent), "请选择内置 Agent 或 Shell");
     cfg.validate()?;
     let mut sandbox = None;
@@ -519,16 +581,32 @@ pub(crate) fn build(cfg: &Config, agent: &str) -> Result<(CommandBuilder, Option
             // ACP exchanges JSON over pipes. SSH terminal echo and line
             // conversion would corrupt the protocol. starsd still owns its PTY.
             ssh_args(
-                cfg.kind == Kind::Starsd || agent != "dsh",
+                !job && (cfg.kind == Kind::Starsd || agent != "dsh"),
                 &cfg.target,
-                &remote_command(cfg, agent)?,
+                &if job {
+                    format!(
+                        "{} {}",
+                        remote_command(cfg, agent)?,
+                        job_flags(agent)?.join(" ")
+                    )
+                } else {
+                    remote_command(cfg, agent)?
+                },
             ),
         ),
         Kind::Docker => {
             let dir = tempfile::Builder::new()
                 .prefix("stars-container-")
                 .tempdir()?;
-            let args = docker_args(cfg, agent, dir.path())?;
+            let mut args = docker_args(cfg, agent, dir.path())?;
+            if job {
+                let tty = args
+                    .iter_mut()
+                    .find(|arg| arg.as_str() == "-it")
+                    .context("Docker stdin")?;
+                *tty = "-i".into();
+                args.extend(job_flags(agent)?.iter().copied().map(str::to_owned));
+            }
             sandbox = Some(Container(dir));
             (program("docker")?, args)
         }

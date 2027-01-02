@@ -19,11 +19,22 @@ impl Workspace {
             self.edit_run_goal();
             return;
         }
-        let agent = self.run_agent();
+        let agent = if let Some(id) = self.runs.assistant
+            && !self.runs.plan.is_empty()
+        {
+            let key = format!("bot-{id}");
+            if !self.target_available(&key) {
+                self.error = Some("未找到该助手".ui_text().to_string());
+                return;
+            }
+            key
+        } else {
+            self.run_agent().id.into()
+        };
         let d = Dispatch {
             root: project.root.clone(),
             goal: self.runs.goal.clone(),
-            agent: agent.id.into(),
+            agent,
             profile: self.profile,
             parallel: self.runs.slots.unwrap_or(3),
             plan: (!self.runs.plan.is_empty()).then(|| self.runs.plan.clone()),
@@ -53,7 +64,8 @@ impl Workspace {
                     ("run-agent", i),
                     Act::Runs(Action::Agent(i)),
                     *a,
-                    a.id == agent.id,
+                    a.id == agent.id
+                        && (self.runs.plan.is_empty() || self.runs.assistant.is_none()),
                     cx,
                 )
                 .when(!self.launcher.available.contains(&a.id), |d| {
@@ -61,7 +73,19 @@ impl Workspace {
                 }),
             );
         }
-        grid
+        if self.runs.plan.is_empty() {
+            return grid;
+        }
+        self.assistant_tiles(
+            grid,
+            |id| {
+                (
+                    Act::Runs(Action::Assistant(id)),
+                    self.runs.assistant == Some(id),
+                )
+            },
+            cx,
+        )
     }
 
     fn run_parallel_controls(&self, cx: &Cx) -> Div {

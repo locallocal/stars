@@ -102,10 +102,7 @@ impl Workspace {
         let selected = self.bot_agent();
         let mut list = row().flex_wrap().gap(px(7.));
         let mut any = false;
-        for agent in AGENTS
-            .iter()
-            .filter(|p| self.launcher.available.contains(&p.id))
-        {
+        for agent in AGENTS.iter().filter(|p| self.agent_available_for_bot(p.id)) {
             any = true;
             let active = selected == Some(agent.id);
             let btn = self
@@ -148,21 +145,23 @@ impl Workspace {
         let form = &self.bots.creator;
         let active = self.dropdown_open(dropdown::Kind::Bot(kind));
         let (id, title, symbol, value) = match kind {
-            Picker::Project => (
-                "bot-project",
-                "项目或工作树",
-                "folder",
-                form.root
-                    .as_ref()
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_else(|| "选择项目".ui_text().to_string()),
+            Picker::Host => (
+                "bot-host",
+                "运行环境",
+                "hosts",
+                self.bot_host_name(form.host),
             ),
             Picker::Account => (
                 "bot-account",
                 "账号",
                 "profile",
-                self.profile_label(form.profile),
+                if form.host.is_some() {
+                    "环境默认账号".ui_text().to_string()
+                } else {
+                    self.profile_label(form.profile)
+                },
             ),
+            _ => return div(),
         };
         let control = self
             .dropdown_button(id, dropdown::Kind::Bot(kind), cx)
@@ -184,30 +183,50 @@ impl Workspace {
             .child(control)
     }
 
+    pub(in crate::ui) fn bot_dropdown_available(&self, kind: Picker) -> bool {
+        match kind {
+            Picker::Host | Picker::Account => self.bot_editor_open() && !self.bot_editor_locked(),
+            Picker::Project => self.deck == Some(Deck::Bots) && self.dialog.active.is_none(),
+            _ => {
+                matches!(self.deck, Some(Deck::Tasks | Deck::Bots))
+                    && !self.bot_confirming()
+                    && self.dialog.active.is_none()
+            }
+        }
+    }
+
     pub(in crate::ui) fn bot_choices(&self, kind: Picker) -> Vec<dropdown::Choice> {
         let form = &self.bots.creator;
         let mut choices = Vec::new();
         let mut add = |symbol: &'static str, title, selected, action| {
-            let mut choice = dropdown::Choice::new(title, selected, edit(action));
+            let mut choice = dropdown::Choice::new(title, selected, action);
             choice.icon = Some(symbol);
             choices.push(choice);
         };
         match kind {
-            Picker::Project => {
+            Picker::Host => {
                 add(
-                    "plus",
-                    "打开本地项目".ui_text().to_string(),
-                    false,
-                    Edit::Browse,
+                    "hosts",
+                    "本机".ui_text().to_string(),
+                    form.host.is_none(),
+                    edit(Edit::Host(None)),
                 );
-                for root in &self.roots {
+                for cfg in self.hosts.configs().iter().filter(|c| c.managed()) {
                     add(
-                        "folder",
-                        root.display().to_string(),
-                        form.root.as_ref() == Some(root),
-                        Edit::Root(root.clone()),
+                        "hosts",
+                        cfg.name.clone(),
+                        form.host == Some(cfg.id),
+                        edit(Edit::Host(Some(cfg.id))),
                     );
                 }
+            }
+            Picker::Account if form.host.is_some() => {
+                add(
+                    "profile",
+                    "环境默认账号".ui_text().to_string(),
+                    true,
+                    edit(Edit::Profile(0)),
+                );
             }
             Picker::Account => {
                 for id in std::iter::once(0)
@@ -217,10 +236,22 @@ impl Workspace {
                         "profile",
                         self.profile_label(id),
                         form.profile == id,
-                        Edit::Profile(id),
+                        edit(Edit::Profile(id)),
                     );
                 }
             }
+            Picker::Project => {
+                let selected = self.assignment_root();
+                for bot in self.bots.data.bots.iter().filter(|b| b.is_project()) {
+                    add(
+                        "folder",
+                        bot.root.display().to_string(),
+                        selected.as_ref() == Some(&bot.root),
+                        Act::Bots(Action::SelectRoot(bot.root.clone())),
+                    );
+                }
+            }
+            _ => return self.task_choices(kind),
         }
         choices
     }
@@ -253,7 +284,11 @@ impl Workspace {
     pub(in crate::ui) fn bot_editor(&self, viewport: Size<Pixels>, cx: &Cx) -> AnyElement {
         let c = &self.bots.creator;
         let w = (viewport.width - px(36.)).min(Role::Body.width_for(77) + px(220.));
-        let h = (viewport.height - px(42.)).min(Role::Body.line_height() * 12. + px(398.));
+        let h = (viewport.height - px(42.)).min(if c.editing.is_some() {
+            Role::Body.line_height() * 8. + px(254.)
+        } else {
+            Role::Body.line_height() * 12. + px(398.)
+        });
         let heading = row()
             .flex_none()
             .px(px(20.))
@@ -262,7 +297,15 @@ impl Workspace {
             .border_b_1()
             .border_color(rgb(BORDER))
             .child(icon("bots", NAV_ACCENT, 21.))
-            .child(label("新建助手", MAIN, Role::Page))
+            .child(label(
+                if c.editing.is_some() {
+                    "运行配置"
+                } else {
+                    "新建助手"
+                },
+                MAIN,
+                Role::Page,
+            ))
             .child(grow())
             .child(self.nav_glyph("bot-close", "x", Act::Dismiss, cx));
         let fields = col()
@@ -274,28 +317,40 @@ impl Workspace {
             .overflow_y_scroll()
             .p(px(20.))
             .gap(px(15.))
-            .child(self.bot_name_field(cx))
+            .when(c.editing.is_none(), |d| d.child(self.bot_name_field(cx)))
+            .when_some(c.editing.and_then(|id| self.bots.data.bot(id)), |d, bot| {
+                d.child(title(format!("@{}", bot.name)))
+            })
             .child(
                 row()
                     .flex_none()
                     .gap(px(12.))
-                    .child(self.bot_picker(Picker::Project, cx).flex_1())
+                    .child(self.bot_picker(Picker::Host, cx).flex_1())
                     .child(self.bot_picker(Picker::Account, cx).w(relative(0.33))),
             )
             .child(self.bot_agent_picker(cx))
+            .when(c.host.is_some(), |d| {
+                d.child(deck_text(
+                    "使用环境内已安装的 Agent 和已登录的账号，不会传输本机凭据。",
+                    GOLD,
+                ))
+            })
             .when_some(c.template, |d, i| d.child(self.bot_template_preview(i)))
-            .when(c.template.is_none(), |d| {
-                d.child(
-                    deck_text(
-                        "创建后可在「角色设定」中定义职责，在「长期记忆」中记录项目经验。",
-                        SUB,
+            .when(
+                c.template.is_none() && c.editing.is_none() && c.host.is_none(),
+                |d| {
+                    d.child(
+                        deck_text(
+                            "创建后可在「角色设定」中定义职责，在「长期记忆」中记录项目经验。",
+                            SUB,
+                        )
+                        .flex_none()
+                        .rounded(px(9.))
+                        .p(px(14.))
+                        .bg(rgb(CODE)),
                     )
-                    .flex_none()
-                    .rounded(px(9.))
-                    .p(px(14.))
-                    .bg(rgb(CODE)),
-                )
-            });
+                },
+            );
         let error = c
             .error
             .as_ref()
@@ -323,10 +378,18 @@ impl Workspace {
             row()
                 .gap(px(10.))
                 .child(
-                    label("创建助手不会自动分配任务或启用自动化。", SUB, Role::Hint)
-                        .flex_1()
-                        .min_w_0()
-                        .whitespace_normal(),
+                    label(
+                        if c.editing.is_some() {
+                            "配置仅影响后续任务。"
+                        } else {
+                            "创建助手不会自动分配任务或启用自动化。"
+                        },
+                        SUB,
+                        Role::Hint,
+                    )
+                    .flex_1()
+                    .min_w_0()
+                    .whitespace_normal(),
                 )
                 .child(
                     layout::Sidebar::interactive(
@@ -341,7 +404,9 @@ impl Workspace {
                         .debug_selector(|| "bot-create-submit".into())
                         .when(c.saving, |d| d.opacity(0.65))
                         .child(label(
-                            if c.saving {
+                            if c.editing.is_some() {
+                                "保存"
+                            } else if c.saving {
                                 "创建中…"
                             } else {
                                 "创建助手"
@@ -366,7 +431,7 @@ impl Workspace {
                 row()
                     .min_h_0()
                     .flex_1()
-                    .child(self.bot_template_list(cx))
+                    .when(c.editing.is_none(), |d| d.child(self.bot_template_list(cx)))
                     .child(fields),
             )
             .child(footer);

@@ -73,8 +73,8 @@ impl Workspace {
                 format!(
                     "{} · {} · {}",
                     agent.name,
-                    self.profile_label(bot.profile),
-                    name(&bot.root)
+                    self.bot_profile_name(bot),
+                    self.bot_host_name(bot.host)
                 )
                 .into(),
                 None,
@@ -84,7 +84,7 @@ impl Workspace {
 
     fn bot_create_crew(&self, cx: &Cx) -> Div {
         let mut members = row().flex_wrap().gap(px(8.));
-        for b in &self.bots.data.bots {
+        for b in self.bots.assistants() {
             members = members.child(self.bot_member_button(
                 ("crew-member", b.id as usize),
                 b,

@@ -176,7 +176,10 @@ impl Scheduler {
         let run = match request {
             Request::Job(_, jobs::Event::Message(m))
                 if m.role != "system"
-                    || !matches!(m.title.as_str(), "worker_done" | "heartbeat" | "question") =>
+                    || !matches!(
+                        m.title.as_str(),
+                        "worker_done" | "heartbeat" | "question" | "bot_answered"
+                    ) =>
             {
                 return Ok(());
             }

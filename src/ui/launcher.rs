@@ -165,7 +165,7 @@ pub(super) const FILTERS: [&str; 7] = [
     "运行环境",
     "项目",
     "会话",
-    "任务助手",
+    "助手",
     "外部任务",
     "命令",
 ];
@@ -193,11 +193,13 @@ impl Workspace {
             ("打开项目", Act::Open),
             ("设置", settings::open()),
             ("待办请求", Act::Bots(bots::Action::Inbox)),
-            ("新建会话", Act::New),
+            ("新建临时会话", Act::New),
             ("用量与监控", Act::Dashboard),
+            ("项目 Bot", Act::Deck(Some(Deck::ProjectBot))),
+            ("任务面板", Act::Deck(Some(Deck::Tasks))),
             ("任务编排", Act::Deck(Some(Deck::Runs))),
             ("方案对比", Act::Deck(Some(Deck::Race))),
-            ("任务助手", Act::Deck(Some(Deck::Bots))),
+            ("助手", Act::Deck(Some(Deck::Bots))),
             (
                 "外部任务 · GitHub / Linear / Jira",
                 Act::Deck(Some(Deck::Issues)),
@@ -252,8 +254,10 @@ impl Workspace {
                 Act::Session(s.id),
             ));
         }
-        for p in programs().filter(|p| self.launcher.available.contains(&p.id)) {
-            entries.push((tr!("启动 {0}", p.name), Act::Start(p.id)));
+        let target = self.launch_target();
+        for p in programs().filter(|p| target.is_some() || self.launcher.available.contains(&p.id))
+        {
+            entries.push((tr!("启动 {0}", p.name), Self::launch_on(target, p.id)));
         }
         for root in &self.roots {
             entries.push((tr!("打开 {0}", name(root)), Act::Inspect(root.clone())));
@@ -307,6 +311,7 @@ impl Workspace {
             )
             .filter_map(|(text, act, command)| {
                 let group = match &act {
+                    Act::Hosts(hosts::Action::Launch(..)) => 6,
                     Act::Hosts(_) => 1,
                     Act::Inspect(_) | Act::File(..) => 2,
                     Act::Session(_) => 3,
@@ -321,7 +326,7 @@ impl Workspace {
                     let alias = crate::extensions::locale::english(command?)?;
                     score(alias, q)
                 });
-                if let Act::Start(id) = &act {
+                if let Act::Start(id) | Act::Hosts(hosts::Action::Launch(_, id)) = &act {
                     rank = rank
                         .into_iter()
                         .chain(preset(id).commands().iter().filter_map(|cmd| score(cmd, q)))
@@ -333,6 +338,64 @@ impl Workspace {
         hits.sort_by_key(|(s, _, _)| *s);
         hits.into_iter().map(|(_, text, act)| (text, act)).collect()
     }
+    pub(super) fn launch_target(&self) -> Option<i64> {
+        let root = &self.project.as_ref()?.root;
+        if let Some(target) = self.hosts.launcher.get(root) {
+            return *target;
+        }
+        self.bots
+            .project_bot(self.workspace.project_root(root))?
+            .host
+    }
+
+    pub(super) fn launch_on(target: Option<i64>, agent: &'static str) -> Act {
+        target.map_or(Act::Start(agent), |id| {
+            Act::Hosts(hosts::Action::Launch(id, agent))
+        })
+    }
+
+    pub(super) fn launch_target_label(&self, target: Option<i64>) -> SharedString {
+        match target {
+            None => "本机".ui_text(),
+            Some(id) => self
+                .hosts
+                .get(id)
+                .map_or_else(|| "已移除环境".ui_text(), |cfg| cfg.name.clone().into()),
+        }
+    }
+
+    pub(super) fn launch_host_choices(&self) -> Vec<dropdown::Choice> {
+        let selected = self.launch_target();
+        let row = |id, label| {
+            dropdown::Choice::new(
+                label,
+                selected == id,
+                Act::Hosts(hosts::Action::SelectLauncher(id)),
+            )
+        };
+        std::iter::once(row(None, "本机".ui_text().to_string()))
+            .chain(
+                self.hosts
+                    .configs()
+                    .iter()
+                    .map(|cfg| row(Some(cfg.id), cfg.name.clone())),
+            )
+            .collect()
+    }
+
+    pub(super) fn launch_account_choices(&self) -> Vec<dropdown::Choice> {
+        self.profiles
+            .iter()
+            .map(|profile| {
+                dropdown::Choice::new(
+                    self.profile_label(profile.id),
+                    profile.id == self.profile,
+                    Act::Account(profile.id),
+                )
+            })
+            .collect()
+    }
+
     pub(super) fn launchpad(&self, width: f32, height: f32, cx: &Cx) -> impl IntoElement {
         // Eight rows fit a laptop viewport using the compact tile spacing.
         // The illustration can keep its large size at intermediate heights.
@@ -348,7 +411,7 @@ impl Workspace {
             .child(
                 label(
                     if self.project.is_some() {
-                        "新建会话"
+                        "新建临时会话"
                     } else {
                         "欢迎使用 Stars"
                     },
@@ -359,6 +422,10 @@ impl Workspace {
                 .mb(px(5.)),
             );
         if let Some(project) = &self.project {
+            let target = self.launch_target();
+            let local = target.is_none();
+            let launch = |agent| Self::launch_on(target, agent);
+            let host = self.launch_target_label(target);
             let profile = self.profile_label(self.profile);
             panel = panel
                 .child(
@@ -377,7 +444,7 @@ impl Workspace {
                         ),
                 )
                 .child(
-                    self.button("launch-shell", Act::Start("shell"), cx)
+                    self.button("launch-shell", launch("shell"), cx)
                         .mt(px(if roomy { 26. } else { 16. }))
                         .px(px(16.))
                         .h(px(46.))
@@ -390,11 +457,13 @@ impl Workspace {
                         .child(icon("terminal", GOLD, 18.))
                         .child(label("打开 Shell", 0xffd694, Role::Emphasis))
                         .child(grow())
-                        .child(label(
-                            self.shortcut_label(Binding::Shell),
-                            0xc79c5e,
-                            Role::Key,
-                        ))
+                        .when(local, |d| {
+                            d.child(label(
+                                self.shortcut_label(Binding::Shell),
+                                0xc79c5e,
+                                Role::Key,
+                            ))
+                        })
                         .child(icon("right", GOLD, 13.)),
                 )
                 .child(
@@ -402,21 +471,40 @@ impl Workspace {
                         .w_full()
                         .mt(px(if roomy { 19. } else { 12. }))
                         .mb(px(7.))
+                        .gap(px(6.))
                         .child(
-                            row()
-                                .id("profile-launch")
+                            self.dropdown_button("launch-host", dropdown::Kind::LaunchHost, cx)
+                                .debug_selector(|| "launch-host".into())
+                                .min_w_0()
+                                .flex_shrink()
+                                .gap(px(6.))
+                                .child(icon("hosts", BLUE, 14.))
+                                .child(label(host.clone(), MAIN, Role::Body).truncate())
+                                .child(icon("down", SUB, 12.))
+                                .tooltip(layout::hint(host, None)),
+                        )
+                        .when(local, |d| {
+                            d.child(
+                                self.dropdown_button(
+                                    "profile-launch",
+                                    dropdown::Kind::LaunchAccount,
+                                    cx,
+                                )
                                 .debug_selector(|| "profile-launch".into())
                                 .min_w_0()
                                 .flex_shrink()
-                                .h(px(29.))
-                                .gap(px(7.))
-                                .px(px(3.))
+                                .gap(px(6.))
                                 .child(icon("profile", GOLD, 14.))
                                 .child(label(cut(&profile, 13), MAIN, Role::Body).truncate())
+                                .child(icon("down", SUB, 12.))
                                 .tooltip(layout::hint(profile.into(), None)),
-                        )
+                            )
+                        })
+                        .when(!local, |d| {
+                            d.child(label("使用远端登录", SUB, Role::Caption).truncate())
+                        })
                         .child(grow())
-                        .when(px(w) > Role::Body.width_for(21) + px(102.), |d| {
+                        .when(local && px(w) > Role::Body.width_for(24) + px(162.), |d| {
                             d.child(label(
                                 tr!(
                                     "已检测到 {0} / {1}",
@@ -431,11 +519,18 @@ impl Workspace {
                                 Role::Caption,
                             ))
                         })
-                        .child(
-                            self.button("launch-paths", Act::Modal(Dialog::Programs), cx)
-                                .child(label("配置", BLUE, Role::Body)),
-                        )
-                        .child(self.glyph("detect", "reload", Act::Detect, cx)),
+                        .when(local, |d| {
+                            d.child(
+                                self.button("launch-paths", Act::Modal(Dialog::Programs), cx)
+                                    .child(label("配置", BLUE, Role::Body)),
+                            )
+                            .child(self.glyph(
+                                "detect",
+                                "reload",
+                                Act::Detect,
+                                cx,
+                            ))
+                        }),
                 );
             let padding = if wide { 13. } else { 8. };
             let icon_size = if roomy { 20. } else { 17. };
@@ -459,13 +554,13 @@ impl Workspace {
                 .mb(px(8.));
             for p in AGENTS {
                 let status = self.launcher.status(p.id);
-                let ready = status == ProgramStatus::Ready;
+                let ready = !local || status == ProgramStatus::Ready;
                 let default = ready && self.settings.prefs.default_agent == p.id;
                 grid = grid.child(
                     self.button(
                         p.id,
                         if ready {
-                            Act::Start(p.id)
+                            launch(p.id)
                         } else {
                             Act::Modal(Dialog::Programs)
                         },
@@ -495,7 +590,19 @@ impl Workspace {
                         .min_w_0()
                         .overflow_hidden(),
                     )
-                    .child(dot(status.color())),
+                    .child(dot(match target {
+                        None => status.color(),
+                        Some(id)
+                            if self
+                                .hosts
+                                .detected
+                                .get(&id)
+                                .is_some_and(|found| found.contains(&p.id)) =>
+                        {
+                            GREEN
+                        }
+                        Some(_) => MUTED,
+                    })),
                 );
             }
             panel = panel.child(grid);

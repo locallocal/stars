@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     agents::is_agent,
-    engine::{Command, Sender},
+    engine::Sender,
     jobs::{Launch, Owner},
     projects::{create_worktree_at, git, matches_worktree_path, run},
     redaction::redact,
@@ -68,7 +68,9 @@ fn validate(agents: &[String], prompt: &str) -> Result<()> {
     ensure!(
         (2..=5).contains(&agents.len())
             && agents.iter().collect::<HashSet<_>>().len() == agents.len()
-            && agents.iter().all(|a| is_agent(a)),
+            && agents
+                .iter()
+                .all(|a| is_agent(a) || crate::bots::assistant_id(a).is_some()),
         "请选择 2–5 个不同的 CLI Agent"
     );
     ensure!(
@@ -144,10 +146,10 @@ pub(super) fn create(
         )?;
         return Ok(race);
     }
-    for (id, root, agent) in ready {
+    for (id, tree, agent) in ready {
         let launch = Launch {
             owner: Owner::Race(id),
-            root,
+            root: tree,
             agent,
             prompt: prompt.clone(),
             profile,
@@ -157,7 +159,7 @@ pub(super) fn create(
             "UPDATE race_entry SET state='启动中',active=1 WHERE id=?1",
             [id],
         )?;
-        if tx.send(Command::Launch(launch)).is_err() {
+        if tx.send(crate::bots::route(&root, launch)).is_err() {
             db.execute(
                 "UPDATE race_entry SET state='启动失败',active=0 WHERE id=?1",
                 [id],

@@ -7,7 +7,10 @@ use crate::{
     redaction::{redact, sensitive},
     remote::Mode,
     session::Link,
-    store::Store,
+    store::{
+        Store,
+        workspace::{Action, Setup},
+    },
 };
 use anyhow::{Context, Result, ensure};
 use std::{
@@ -21,9 +24,9 @@ pub(super) enum Scan {
     Symbols(Arc<Snapshot>, String, i64),
     Files(PathBuf, i64, Vec<PathBuf>),
     History(i64, PathBuf),
-    Read(PathBuf),
+    Read(i64, PathBuf, Option<Setup>),
     Refresh(Arc<Snapshot>),
-    Create(PathBuf, String),
+    Create(i64, PathBuf, String),
     Preview(PathBuf, String, bool),
 }
 
@@ -77,7 +80,7 @@ impl Scan {
                 let contents = projects::preview(&path, &file, diff)?;
                 Update::Preview(path, file, diff, contents)
             }
-            Self::Read(root) => return Self::inspect(tx, root),
+            Self::Read(space, root, setup) => return Self::inspect(tx, space, root, setup),
             Self::Refresh(base) => {
                 // A checkout may be briefly unavailable. Report completion on
                 // the background channel without cancelling a foreground edit.
@@ -85,18 +88,18 @@ impl Scan {
                 let _ = tx.send(Command::Refreshed(base, snapshot));
                 return Ok(());
             }
-            Self::Create(root, slug) => {
+            Self::Create(space, root, slug) => {
                 let tree = projects::create_worktree(&root, &slug)?;
-                return Self::inspect(tx, tree.path);
+                return Self::inspect(tx, space, tree.path, None);
             }
         };
         let _ = ui.send_blocking(update);
         Ok(())
     }
 
-    fn inspect(tx: &Sender, root: PathBuf) -> Result<()> {
+    fn inspect(tx: &Sender, space: i64, root: PathBuf, setup: Option<Setup>) -> Result<()> {
         let snapshot = projects::inspect(&root)?;
-        let _ = tx.send(Command::Inspected(Arc::new(snapshot)));
+        let _ = tx.send(Command::Inspected(space, Arc::new(snapshot), setup));
         Ok(())
     }
 }
@@ -125,7 +128,8 @@ impl Core {
         prompt: String,
         from_cli: bool,
     ) -> Result<String> {
-        self.jobs.send(Scan::Read(path.clone()))?;
+        self.jobs
+            .send(Scan::Read(self.db.current_workspace()?, path.clone(), None))?;
         let Some(agent) = agent else {
             return Ok(path.display().to_string());
         };
@@ -144,13 +148,83 @@ impl Core {
         Ok(format!("{} · session #{id}", path.display()))
     }
 
-    pub(super) fn inspected(&mut self, s: Arc<Snapshot>) -> Result<()> {
+    pub(super) fn workspace_action(&mut self, action: Action) -> Result<()> {
+        if let Action::Add(root, setup) = action {
+            crate::store::workspace::valid_name(&setup.name)?;
+            ensure!(
+                crate::agents::is_agent(&setup.agent) && self.db.has_profile(setup.profile)?,
+                "请选择 Agent 和账号"
+            );
+            self.jobs
+                .send(Scan::Read(self.db.current_workspace()?, root, Some(setup)))?;
+            return Ok(());
+        }
+        let switching = matches!(action, Action::Create(..) | Action::Switch(..));
+        let saving = matches!(action, Action::Save(..));
+        self.db.change_workspace(action)?;
+        if saving {
+            return Ok(());
+        }
+        if switching {
+            self.hide_browser();
+            self.run_host.close();
+            self.refresh = Default::default();
+            self.views.select(None);
+            self.views.show(Vec::new());
+        }
+        self.library()?;
+        if switching {
+            let _ = self.services.bots.send(crate::bots::Request::Refresh);
+            let _ = self.services.hosts.send(crate::hosts::Request::Refresh);
+            if let Some(path) = startup_project(&self.db, self.mobile.mode, None, true)? {
+                self.jobs
+                    .send(Scan::Read(self.db.current_workspace()?, path, None))?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn inspected(
+        &mut self,
+        space: i64,
+        s: Arc<Snapshot>,
+        setup: Option<Setup>,
+    ) -> Result<()> {
+        let active = self.db.current_workspace()? == space;
+        if !active && setup.is_none() {
+            return Ok(());
+        }
+        if let Some(main) = s.worktrees.first()
+            && main.path != s.root
+        {
+            self.db.register_tree(&main.path, &s.root)?;
+        }
+        let request = if let Some(setup) = setup
+            && let Some(id) = self.db.add_project(space, &s.root, &setup.name)?
+        {
+            crate::bots::Request::Project {
+                id,
+                agent: setup.agent,
+                profile: setup.profile,
+                host: setup.host,
+            }
+        } else {
+            crate::bots::Request::Refresh
+        };
+        if !active {
+            let _ = self.services.bots.send(request);
+            self.send(Update::Workspace(Box::new(self.db.catalog()?)));
+            return Ok(());
+        }
         if self.mobile.mode.headless() {
             self.db.visit(&s.root)?;
+            ensure!(self.db.contains_project(&s.root)?, "项目已属于其他工作区");
         } else {
             self.db.select_project(&s.root)?;
         }
         self.library()?;
+        let _ = self.services.bots.send(request);
+
         if self.host_root.as_ref().is_some_and(|r| r != &s.root) {
             self.hide_browser();
         }
@@ -158,6 +232,8 @@ impl Core {
             self.refresh.select(s.clone(), Instant::now());
         }
         self.send(Update::Project(s.clone(), true));
+        let _ = self.services.runs.send(crate::runs::Request::Refresh);
+        let _ = self.services.race.send(crate::race::Request::Select(None));
         self.send(Update::Address(
             s.root.clone(),
             self.db.preview_for(&s.root),
@@ -169,13 +245,24 @@ impl Core {
 
     pub(super) fn forget(&mut self, root: PathBuf) -> Result<()> {
         ensure!(
-            !self.live.values().any(|l| l.root == root),
+            !self.live.values().any(|l| l.root == root
+                || self
+                    .db
+                    .0
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM project WHERE root=?1 AND parent=?2)",
+                        rusqlite::params![l.root.to_string_lossy(), root.to_string_lossy()],
+                        |r| r.get::<_, bool>(0)
+                    )
+                    .unwrap_or(true)),
             "请先关闭该项目所有运行中的会话"
         );
         if self.host_root.as_ref() == Some(&root) {
             self.hide_browser();
         }
         self.db.remove_project(&root)?;
+        let _ = self.services.bots.send(crate::bots::Request::Refresh);
+        let _ = self.services.hosts.send(crate::hosts::Request::Refresh);
         self.refresh.forget(&root);
         self.library()
     }

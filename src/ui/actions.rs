@@ -3,6 +3,7 @@ use super::*;
 
 #[derive(Clone)]
 pub(super) enum Act {
+    Space(spaces::Action),
     Settings(settings::Action),
     Remote(crate::remote::Request),
     JumpFilter,
@@ -60,7 +61,6 @@ pub(super) enum Act {
 pub(super) enum PathTarget {
     Project,
     Program(&'static str),
-    BotProject,
     DataDirectory,
 }
 
@@ -88,10 +88,17 @@ impl Workspace {
                         if let Some(path) = paths.into_iter().next() {
                             match target {
                                 PathTarget::Project => {
-                                    w.busy = true;
-                                    w.send(Cmd::Inspect(path));
+                                    if w.roots.contains(&path) {
+                                        w.busy = true;
+                                        w.workspace.pending = Some(Deck::ProjectBot);
+                                        w.send(Cmd::Inspect(path));
+                                    } else {
+                                        w.space_action(
+                                            spaces::Action::Form(spaces::Form::Add(path)),
+                                            cx,
+                                        );
+                                    }
                                 }
-                                PathTarget::BotProject => w.set_bot_root(path),
                                 PathTarget::DataDirectory => w.review_data_directory(path),
                                 PathTarget::Program(id) => w.send(Cmd::Configure(id, Some(path))),
                             }
@@ -132,6 +139,9 @@ impl Workspace {
     }
     pub(super) fn apply(&mut self, action: Act, window: &mut Window, cx: &mut Cx) {
         use Act::*;
+        if !matches!(action, Submit) {
+            self.save_project_draft();
+        }
         self.layout.peek.close();
         self.error = None;
         self.focus.focus(window);
@@ -160,14 +170,31 @@ impl Workspace {
             }
         }
         match action {
+            Space(a) => self.space_action(a, cx),
             Settings(a) => self.settings_action(a, cx),
             Deck(d) => {
+                if matches!(
+                    d,
+                    Some(
+                        super::Deck::Runs
+                            | super::Deck::Race
+                            | super::Deck::ProjectBot
+                            | super::Deck::Tasks
+                            | super::Deck::Issues
+                    )
+                ) && self.project.is_none()
+                {
+                    self.open_project_picker(cx);
+                    return;
+                }
                 self.dialog.active = None;
                 self.route_deck(d);
                 self.obs.visible = false;
             }
             Hosts(a) => {
-                self.dialog.active = None;
+                if !matches!(a, hosts::Action::SelectLauncher(_)) {
+                    self.dialog.active = None;
+                }
                 self.hosts_action(a, cx);
             }
             Extensions(a) => self.extensions_action(a, cx),
@@ -229,6 +256,9 @@ impl Workspace {
             Inspect(path) => {
                 self.dismiss_dialog();
                 self.layout.collapsed_projects.remove(&path);
+                if self.workspace.project_root(&path) == path {
+                    self.workspace.pending = Some(super::Deck::ProjectBot);
+                }
                 self.busy = true;
                 self.send(Cmd::Inspect(path));
             }

@@ -22,6 +22,7 @@ pub(super) enum Action {
     Details(usize, bool),
     CopyEntry(usize),
     CopyAnswer(usize),
+    ToTask(usize),
     Return,
     Interrupt,
     UseSelection,
@@ -339,7 +340,7 @@ impl Workspace {
                     cx.write_to_clipboard(ClipboardItem::new_string(e.msg.text.clone()));
                 }
             }
-            CopyAnswer(key) => {
+            CopyAnswer(key) | ToTask(key) => {
                 if let Some(f) = self.feed()
                     && let Some(turn) = f.turns.iter().find(|t| t.id == key)
                 {
@@ -349,7 +350,11 @@ impl Workspace {
                         .map(|&i| f.entries[i].msg.text.as_str())
                         .collect::<Vec<_>>()
                         .join("\n\n");
-                    cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    if matches!(a, ToTask(_)) {
+                        self.bots_action(bots::Action::NewTask(text), cx);
+                    } else {
+                        cx.write_to_clipboard(ClipboardItem::new_string(text));
+                    }
                 }
             }
             Details(key, open) => {

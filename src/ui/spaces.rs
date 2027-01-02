@@ -1,0 +1,570 @@
+//! Desktop navigation for the active workspace. The catalog comes from the
+//! engine, so rendering and dropdown construction never open the database.
+use super::*;
+use crate::store::workspace::{Action as Change, Catalog, Setup, View};
+use dropdown::Choice;
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Picker {
+    Workspaces,
+    Project,
+    Host,
+    Agent,
+    Profile,
+}
+
+#[derive(Clone)]
+pub(super) enum Form {
+    Create,
+    Rename(i64),
+    Delete(i64),
+    Manage,
+    Add(PathBuf),
+    RenameProject(PathBuf),
+}
+impl Form {
+    pub(super) fn title(&self) -> &'static str {
+        match self {
+            Self::Create => "新建工作区",
+            Self::Rename(_) => "重命名工作区",
+            Self::Delete(_) => "删除工作区",
+            Self::Manage => "管理工作区",
+            Self::Add(_) => "添加项目",
+            Self::RenameProject(_) => "重命名项目",
+        }
+    }
+    pub(super) fn editable(&self) -> bool {
+        !matches!(self, Self::Manage | Self::Delete(_))
+    }
+}
+
+#[derive(Clone)]
+pub(super) enum Action {
+    Select(i64),
+    Fold(u8),
+    Pin(PathBuf, bool),
+    Host(Option<i64>),
+    Agent(usize),
+    Profile(i64),
+    Form(Form),
+    Reveal(PathBuf),
+}
+
+fn act(a: Action) -> Act {
+    Act::Space(a)
+}
+fn form(f: Form) -> Act {
+    act(Action::Form(f))
+}
+
+#[derive(Default)]
+pub(super) struct State {
+    pub catalog: Catalog,
+    pub project_drafts: HashMap<i64, String>,
+    pub sections: u8,
+    pub pending: Option<Deck>,
+    pub(super) restore: Option<View>,
+    pub agent: usize,
+    pub host: Option<i64>,
+    pub profile: i64,
+    // Retain conversation drafts across switches without keeping all terminal textures alive.
+    parked: HashMap<i64, chat::Feed>,
+}
+
+impl State {
+    pub(super) fn project_root<'a>(&'a self, path: &'a Path) -> &'a Path {
+        self.catalog
+            .projects
+            .get(path)
+            .and_then(|p| p.parent.as_deref())
+            .unwrap_or(path)
+    }
+    pub(super) fn project_name(&self, path: &Path) -> String {
+        self.catalog
+            .projects
+            .get(path)
+            .filter(|p| !p.name.is_empty())
+            .map_or_else(|| name(path), |p| p.name.clone())
+    }
+    pub(super) fn space_name(&self, id: i64) -> String {
+        self.catalog
+            .spaces
+            .iter()
+            .find(|s| s.id == id)
+            .filter(|s| s.name != "我的工作区")
+            .map_or_else(|| "我的工作区".ui_text().to_string(), |s| s.name.clone())
+    }
+    pub(super) fn title(&self) -> String {
+        self.space_name(self.catalog.active)
+    }
+    pub(super) fn open(&self, section: u8) -> bool {
+        self.sections & section == 0
+    }
+}
+
+impl Workspace {
+    pub(super) fn session_feed(&mut self, id: i64) -> &mut chat::Feed {
+        if let Some(feed) = self.workspace.parked.get_mut(&id) {
+            return feed;
+        }
+        self.library.feeds.entry(id).or_default()
+    }
+    pub(super) fn resume_feeds(&mut self, sessions: &[Session]) {
+        if self.workspace.parked.is_empty() {
+            return;
+        }
+        for s in sessions {
+            if let Some(feed) = self.workspace.parked.remove(&s.id) {
+                self.library.feeds.insert(s.id, feed);
+            }
+        }
+    }
+    pub(super) fn project_root(&self) -> Option<PathBuf> {
+        self.project
+            .as_ref()
+            .map(|p| self.workspace.project_root(&p.root).to_owned())
+    }
+    fn space_view(&self) -> View {
+        let page = match self.deck {
+            Some(Deck::ProjectBot) => "bot",
+            Some(Deck::Tasks) => "tasks",
+            Some(Deck::Bots) => "assistants",
+            Some(Deck::Hosts) => "hosts",
+            Some(Deck::Runs) => "runs",
+            Some(Deck::Race) => "race",
+            Some(Deck::Issues) => "issues",
+            _ if self.library.current.is_some() => "session",
+            _ => "new",
+        };
+        View {
+            session: self.library.current,
+            collapsed: self.layout.collapsed_projects.clone(),
+            sections: self.workspace.sections,
+            page: page.into(),
+        }
+    }
+    pub(super) fn save_space_view(&self) {
+        let id = self.workspace.catalog.active;
+        if id != 0 && self.panes.parent.is_none() {
+            let _ = self
+                .tx
+                .try_send(Cmd::Workspace(Change::Save(id, self.space_view())));
+        }
+    }
+    pub(super) fn sync_workspace(&mut self, mut next: Catalog, cx: &mut Cx) {
+        let old = self.workspace.catalog.active;
+        if old != next.active {
+            if old != 0 {
+                self.save_project_draft();
+                self.dismiss_dialog();
+                self.dropdown = None;
+                self.workspace.pending = None;
+                self.switch(None);
+                // Session ids are globally unique. Keep live transcripts and unsent edits only.
+                for session in self.library.items.drain(..) {
+                    if let Some(mut feed) = self.library.feeds.remove(&session.id) {
+                        if session.pid.is_none() {
+                            feed.restart();
+                        }
+                        if session.pid.is_some() || !feed.editor.text.is_empty() {
+                            self.workspace.parked.insert(session.id, feed);
+                        }
+                    }
+                }
+                self.library = Default::default();
+                self.clear_notices();
+                self.inspector.reset_project();
+                self.project = None;
+                self.roots.clear();
+                self.route_deck(None);
+                self.bots = Default::default();
+                self.hosts = Default::default();
+                self.runs = Default::default();
+                self.race = Default::default();
+                self.issues = Default::default();
+                self.issue_cache.clear();
+                self.obs = Default::default();
+                self.buckets.clear();
+                self.run_preview = None;
+                self.launcher.loading_project = false;
+                self.busy = false;
+                self.layout.reset_navigation();
+                self.layout.peek.close();
+                for (_, handle) in self.panes.windows.drain() {
+                    let _ = handle.update(cx, |_, w, _| w.remove_window());
+                }
+                self.panes = Default::default();
+            }
+            self.layout.collapsed_projects = std::mem::take(&mut next.view.collapsed);
+            self.workspace.sections = next.view.sections;
+            self.workspace.restore = Some(std::mem::take(&mut next.view));
+        }
+        self.workspace.catalog = next;
+        self.refresh_workspace_menu();
+    }
+
+    pub(super) fn restore_space_view(&mut self, changed: bool) {
+        if let Some(page) = self.workspace.pending.take() {
+            self.workspace.restore = None;
+            self.route_deck(Some(page));
+        } else if let Some(view) = self.workspace.restore.take() {
+            if let Some(id) = view.session
+                && self
+                    .library
+                    .items
+                    .iter()
+                    .any(|s| s.id == id && Some(&s.root) == self.project.as_ref().map(|p| &p.root))
+            {
+                self.switch(Some(id));
+            }
+            self.deck = match view.page.as_str() {
+                "tasks" => Some(Deck::Tasks),
+                "assistants" => Some(Deck::Bots),
+                "hosts" => Some(Deck::Hosts),
+                "runs" => Some(Deck::Runs),
+                "race" => Some(Deck::Race),
+                "issues" => Some(Deck::Issues),
+                "session" if self.library.current.is_some() => None,
+                "new" => None,
+                _ => Some(Deck::ProjectBot),
+            };
+        } else if changed
+            && self.library.current.is_none()
+            && self.deck.is_none()
+            && self.dialog.active.is_none()
+        {
+            self.deck = Some(Deck::ProjectBot);
+        }
+    }
+
+    pub(super) fn space_action(&mut self, action: Action, cx: &mut Cx) {
+        match action {
+            Action::Form(form) => {
+                let value = match &form {
+                    Form::Rename(id) => self.workspace.space_name(*id),
+                    Form::RenameProject(root) => self.workspace.project_name(root),
+                    Form::Add(root) => {
+                        self.workspace.agent = self.quick_default();
+                        self.workspace.host = None;
+                        self.workspace.profile = self.profile;
+                        name(root)
+                    }
+                    _ => String::new(),
+                };
+                self.open_dialog(Dialog::Space(form), cx);
+                self.dialog.form.insert_limited(&value, 4096, false);
+            }
+            Action::Host(host) => {
+                self.workspace.host = host;
+                if host.is_some() {
+                    self.workspace.profile = 0;
+                    if !crate::hosts::managed_agent(AGENTS[self.workspace.agent].id) {
+                        self.workspace.agent =
+                            AGENTS.iter().position(|p| p.id == "codex").unwrap_or(0);
+                    }
+                }
+            }
+            Action::Agent(index) => self.workspace.agent = index,
+            Action::Profile(id) => self.workspace.profile = id,
+            Action::Select(id) if id != self.workspace.catalog.active => {
+                self.send(Cmd::Workspace(Change::Switch(id, self.space_view())));
+            }
+            Action::Select(_) => (),
+            Action::Pin(path, pin) => self.send(Cmd::Workspace(Change::Pin(path, pin))),
+            Action::Fold(section) => self.workspace.sections ^= section,
+            Action::Reveal(path) => cx.reveal_path(&path),
+        }
+    }
+
+    pub(super) fn submit_space(&mut self, form: Form) {
+        let name = self.dialog.form.text.trim().to_owned();
+        if form.editable()
+            && let Err(e) = crate::store::workspace::valid_name(&name)
+        {
+            self.error = Some(crate::extensions::locale::diagnostic(&e.to_string()));
+            return;
+        }
+        let change = match form {
+            Form::Create => Change::Create(name, self.space_view()),
+            Form::Rename(id) => Change::Rename(id, name),
+            Form::Delete(id) => Change::Delete(id),
+            Form::Manage => return,
+            Form::RenameProject(root) => Change::RenameProject(root, name),
+            Form::Add(root) => {
+                self.workspace.pending = Some(Deck::ProjectBot);
+                self.workspace.sections &= !1;
+                self.busy = true;
+                Change::Add(
+                    root,
+                    Setup {
+                        name,
+                        agent: AGENTS[self.workspace.agent].id.into(),
+                        profile: self.workspace.profile,
+                        host: self.workspace.host,
+                    },
+                )
+            }
+        };
+        self.dismiss_dialog();
+        self.send(Cmd::Workspace(change));
+    }
+
+    pub(super) fn space_choices(&self, picker: Picker) -> Vec<Choice> {
+        let state = &self.workspace;
+        let choice =
+            |title: &'static str, action| Choice::new(title.ui_text().to_string(), false, action);
+        match picker {
+            Picker::Workspaces => {
+                let mut rows = state
+                    .catalog
+                    .spaces
+                    .iter()
+                    .map(|s| {
+                        let mut title = format!("{}   ·   {}", state.space_name(s.id), s.projects);
+                        if s.attention != 0 {
+                            title.push_str(&format!("    ● {}", s.attention));
+                        }
+                        Choice::new(
+                            title,
+                            s.id == state.catalog.active,
+                            act(Action::Select(s.id)),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                let mut add = choice("新建工作区", form(Form::Create));
+                add.icon = Some("plus");
+                let mut manage = choice("管理工作区", form(Form::Manage));
+                manage.icon = Some("settings");
+                rows.extend([add, manage]);
+                rows
+            }
+            Picker::Project => {
+                let Some(root) = self.project_root() else {
+                    return vec![];
+                };
+                let pinned = state.catalog.projects.get(&root).is_some_and(|p| p.pinned);
+                let mut rows = vec![choice(
+                    "重命名项目",
+                    form(Form::RenameProject(root.clone())),
+                )];
+                if let Some(bot) = self.bots.project_bot(&root) {
+                    rows.push(choice(
+                        "配置项目 Bot",
+                        Act::Bots(bots::Action::Configure(bot.id)),
+                    ));
+                }
+                rows.push(choice("新建临时会话", Act::New));
+                if self.project.as_ref().is_some_and(|p| p.is_git) {
+                    rows.push(choice("切换工作树", Act::Modal(Dialog::Trees)));
+                    rows.push(choice("新建工作树", Act::Modal(Dialog::Create)));
+                }
+                rows.extend([
+                    choice("在文件管理器中打开", act(Action::Reveal(root.clone()))),
+                    choice(
+                        if pinned {
+                            "取消固定"
+                        } else {
+                            "固定项目"
+                        },
+                        act(Action::Pin(root.clone(), !pinned)),
+                    ),
+                    choice("移除项目", Act::Modal(Dialog::Remove(root))),
+                ]);
+                rows
+            }
+            Picker::Agent => AGENTS
+                .iter()
+                .enumerate()
+                .filter(|(_, p)| state.host.is_none() || crate::hosts::managed_agent(p.id))
+                .map(|(i, p)| {
+                    let mut item =
+                        Choice::new(p.name.into(), i == state.agent, act(Action::Agent(i)));
+                    if state.host.is_none() && !self.launcher.available.contains(&p.id) {
+                        item.status = Some(("x", MUTED, "未安装".ui_text().to_string()));
+                    }
+                    item
+                })
+                .collect(),
+            Picker::Host => {
+                let mut rows = vec![Choice::new(
+                    "本机".ui_text().to_string(),
+                    state.host.is_none(),
+                    act(Action::Host(None)),
+                )];
+                rows.extend(
+                    self.hosts
+                        .configs()
+                        .iter()
+                        .filter(|h| h.managed())
+                        .map(|h| {
+                            Choice::new(
+                                h.name.clone(),
+                                state.host == Some(h.id),
+                                act(Action::Host(Some(h.id))),
+                            )
+                        }),
+                );
+                rows
+            }
+            Picker::Profile => self
+                .profiles
+                .iter()
+                .filter(|p| state.host.is_none() || p.id == 0)
+                .map(|p| {
+                    Choice::new(
+                        self.profile_label(p.id),
+                        state.profile == p.id,
+                        act(Action::Profile(p.id)),
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    pub(super) fn project_setup(&self, root: &Path, cx: &Cx) -> Div {
+        let state = &self.workspace;
+        let host = self
+            .hosts
+            .configs()
+            .iter()
+            .find(|h| Some(h.id) == state.host);
+        let field = |id: &'static str, title: &'static str, value: String, picker| {
+            row()
+                .flex_none()
+                .gap(px(10.))
+                .child(label(title, SUB, Role::Body).w(px(108.)))
+                .child(
+                    self.dropdown_button(id, dropdown::Kind::Space(picker), cx)
+                        .flex_1()
+                        .min_w_0()
+                        .child(fitted_label(value, MAIN, Role::Body))
+                        .child(icon("down", SUB, 12.)),
+                )
+        };
+        col()
+            .gap(px(10.))
+            .flex_none()
+            .child(label(root.display().to_string(), SUB, Role::Code).whitespace_normal())
+            .child(
+                row()
+                    .gap(px(8.))
+                    .child(label("工作区", SUB, Role::Body))
+                    .child(label(state.title(), MAIN, Role::Body).truncate()),
+            )
+            .child(div().h(px(1.)).bg(rgb(LINE)))
+            .child(label("项目 Bot", GOLD, Role::Emphasis))
+            .child(field(
+                "setup-host",
+                "运行环境",
+                host.map_or_else(|| "本机".ui_text().to_string(), |h| h.name.clone()),
+                Picker::Host,
+            ))
+            .child(field(
+                "setup-agent",
+                "Agent",
+                AGENTS[state.agent].name.into(),
+                Picker::Agent,
+            ))
+            .child(field(
+                "setup-account",
+                "账号",
+                self.profile_label(state.profile),
+                Picker::Profile,
+            ))
+            .when(host.is_some_and(|h| h.kind.remote()), |d| {
+                d.child(deck_text("请在运行环境中配置项目目录映射后再执行任务", SUB))
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{AGENTS, Action, Catalog, Change, Cmd, Form, Path, Update, act, form, px};
+    use crate::{
+        store::workspace::Space,
+        ui::tests::{act as apply, fixture},
+    };
+    use gpui::{Modifiers, TestAppContext, size};
+
+    fn catalog(active: i64) -> Catalog {
+        Catalog {
+            active,
+            spaces: vec![Space {
+                id: 1,
+                name: "我的工作区".into(),
+                projects: 1,
+                attention: 0,
+            }],
+            ..Default::default()
+        }
+    }
+
+    #[gpui::test]
+    fn dropdown_and_project_form_target_the_current_workspace(cx: &mut TestAppContext) {
+        let (view, cx, rx) = fixture(cx);
+        cx.simulate_resize(size(px(1300.), px(860.)));
+        view.update(cx, |w, cx| {
+            w.sync_workspace(catalog(1), cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let point = cx.debug_bounds("workspace-switch").unwrap().center();
+        cx.simulate_click(point, Modifiers::none());
+        let point = cx.debug_bounds("space-pick-1").unwrap().center();
+        cx.simulate_click(point, Modifiers::none());
+        cx.simulate_input("Team");
+        cx.simulate_keystrokes("enter");
+        assert!(rx.try_iter().any(|cmd|matches!(cmd,Cmd::Workspace(Change::Create(n,v)) if n=="Team" && v.session==Some(7))));
+        apply(&view, cx, form(Form::Add("/one/Stars".into())));
+        apply(
+            &view,
+            cx,
+            act(Action::Agent(
+                AGENTS.iter().position(|p| p.id == "claude").unwrap(),
+            )),
+        );
+        cx.simulate_keystrokes("enter");
+        assert!(rx.try_iter().any(|cmd|matches!(cmd,Cmd::Workspace(Change::Add(root,setup)) if root==Path::new("/one/Stars") && setup.name=="Stars" && setup.agent=="claude" && setup.profile==0 && setup.host.is_none())));
+    }
+
+    #[gpui::test]
+    fn switching_hides_old_sessions_and_restores_drafts_and_navigation(cx: &mut TestAppContext) {
+        let (view, cx, _rx) = fixture(cx);
+        cx.update(|win, app| {
+            view.update(app, |w, cx| {
+                w.sync_workspace(catalog(1), cx);
+                w.layout.collapsed_projects.insert("/test".into());
+                w.workspace.sections = 2;
+                let mut original = catalog(1);
+                original.view = w.space_view();
+                let sessions = w.library.items.clone();
+                let project = w.project.clone().unwrap();
+                w.library
+                    .feeds
+                    .get_mut(&7)
+                    .unwrap()
+                    .editor
+                    .insert("pending");
+                w.update(Update::Workspace(Box::new(catalog(2))), win, cx);
+                w.update(Update::Library(vec![], vec![]), win, cx);
+                assert!(
+                    w.library.current.is_none()
+                        && w.library.feeds.is_empty()
+                        && w.project.is_none()
+                );
+                assert!(w.workspace.open(2) && w.layout.collapsed_projects.is_empty());
+                w.update(Update::Sent(7, "earlier".into()), win, cx);
+                assert!(w.library.feeds.is_empty());
+                w.update(Update::Workspace(Box::new(original)), win, cx);
+                w.update(Update::Library(vec!["/test".into()], sessions), win, cx);
+                w.update(Update::Project(project, true), win, cx);
+                assert_eq!(w.library.current, Some(7));
+                assert_eq!(w.library.feeds[&7].editor.text, "pending");
+                assert!(
+                    !w.workspace.open(2)
+                        && w.layout.collapsed_projects.contains(Path::new("/test"))
+                );
+            })
+        });
+    }
+}

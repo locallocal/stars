@@ -52,6 +52,14 @@ pub(super) struct State {
     pub(super) host_bounds: Option<[f64; 4]>,
 }
 
+impl State {
+    pub(super) fn reset_navigation(&mut self) {
+        self.project_scroll = Default::default();
+        self.navigation_scroll = Default::default();
+        self.rail = None;
+        self.rail_current = None;
+    }
+}
 #[derive(Debug)]
 struct Columns {
     mode: SidebarMode,
@@ -250,6 +258,8 @@ impl Workspace {
             Some(Deck::Hosts) => self.hosts_view(page_width, cx),
             Some(Deck::Runs) => self.runs_view(page_width, cx),
             Some(Deck::Race) => self.race_view(page_width, cx),
+            Some(Deck::Tasks) => self.tasks_view(page_width, cx),
+            Some(Deck::ProjectBot) => self.project_bot_view(page_width, cx),
             Some(Deck::Bots) => self.bots_view(page_width, cx),
             Some(Deck::Issues) => self.issues_view(page_width, cx),
             None if self.obs.visible => self.observatory(page_width, height - HEADER, cx),

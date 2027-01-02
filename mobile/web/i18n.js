@@ -12,6 +12,8 @@ const StarsLocale=(()=>{
  ]
  const resolveLanguage=code=>languages.find(item=>item.code===code)||languages[0]
  const rows=[
+  ["项目 Bot","Bot de projet","Project bot","プロジェクト Bot","프로젝트 봇","Projekt-Bot"],
+  ["请先在桌面端添加项目","Ajoutez un projet sur le bureau.","Add a project on the desktop first.","デスクトップでプロジェクトを追加してください。","먼저 데스크톱에서 프로젝트를 추가하세요.","Zuerst am Desktop ein Projekt hinzufügen."],
   ["需在终端核对","Vérifier dans le terminal","Check terminal","端末で確認","터미널 확인","Im Terminal prüfen"],
   ["待答复","Réponse attendue","Awaiting reply","返信待ち","답변 대기","Antwort offen"],
   ["待审批","À approuver","Approval needed","承認待ち","승인 대기","Freigabe offen"],

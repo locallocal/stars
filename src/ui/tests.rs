@@ -641,7 +641,9 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
                         Act::Dashboard => "用量与监控",
                         Act::Deck(Some(Deck::Runs)) => "任务编排",
                         Act::Deck(Some(Deck::Race)) => "方案对比",
-                        Act::Deck(Some(Deck::Bots)) => "任务助手",
+                        Act::Deck(Some(Deck::Bots)) => "助手",
+                        Act::Deck(Some(Deck::Tasks)) => "任务面板",
+                        Act::Deck(Some(Deck::ProjectBot)) => "项目 Bot",
                         Act::Deck(Some(Deck::Issues)) => "外部任务 · GitHub / Linear / Jira",
                         Act::Deck(Some(Deck::Hosts)) => "运行环境",
                         Act::Settings(settings::Action::Open(settings::Page::Remote)) => {
@@ -663,7 +665,7 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
                     }
                     checked += 1;
                 }
-                assert_eq!(checked, 13);
+                assert_eq!(checked, 15);
                 w.dialog.form.text = "accounts".into();
                 assert!(w.results().iter().any(|(_, a)| matches!(
                     a,
@@ -710,7 +712,9 @@ fn ga_jump_filters_hosts_sessions_bots_and_fuzzy_issues(cx: &mut TestAppContext)
                     bots: vec![crate::bots::Bot {
                         id: 3,
                         name: "Reviewer".into(),
-                        root: "/test".into(),
+                        workspace: 1,
+                        host: None,
+                        root: Default::default(),
                         agent: "codex".into(),
                         profile: 0,
                         enabled: true,

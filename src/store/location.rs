@@ -12,7 +12,7 @@ use std::{
 #[cfg(feature = "desktop")]
 mod migrate;
 
-const LOCATOR: &str = "data-location.json";
+const LOCATOR: &str = "workspace-location.json";
 const UNAVAILABLE: &str = "应用数据目录不可用";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,7 +78,8 @@ impl Location {
             location.current.is_absolute()
                 && location.current.is_dir()
                 && location.current.canonicalize()? == location.current
-                && (location.current == base || location.current.join("stars.sqlite3").is_file()),
+                && (location.current == base
+                    || location.current.join("workspaces.sqlite3").is_file()),
             UNAVAILABLE
         );
         Ok(location)

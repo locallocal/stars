@@ -158,7 +158,7 @@ impl Dialog {
         matches!(
             self,
             Self::Create | Self::Jump | Self::Address | Self::AddProfile
-        )
+        ) || matches!(self,Self::Space(f) if f.editable())
     }
 }
 

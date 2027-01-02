@@ -4,9 +4,10 @@ pub(crate) mod location;
 mod profiles;
 mod sessions;
 mod usage;
+pub(crate) mod workspace;
 
 use anyhow::{Context, Result};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
 
 pub struct Store(pub(crate) Connection);
@@ -16,7 +17,9 @@ impl Store {
         location::directory()
     }
     pub fn open() -> Result<Self> {
-        Self::init(Connection::open(Self::directory()?.join("stars.sqlite3"))?)
+        Self::init(Connection::open(
+            Self::directory()?.join("workspaces.sqlite3"),
+        )?)
     }
     pub fn memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
@@ -45,56 +48,6 @@ impl Store {
         }
         Ok(())
     }
-    pub fn visit(&self, root: &Path) -> Result<()> {
-        self.0.execute(
-            "INSERT INTO project VALUES(?1,1+(SELECT coalesce(max(seen),0) FROM project))
-            ON CONFLICT(root) DO UPDATE SET seen=excluded.seen",
-            [root.to_string_lossy()],
-        )?;
-        Ok(())
-    }
-    // Background launches also update project.seen. Remember the desktop
-    // selection separately so those launches do not redirect the next window.
-    pub fn select_project(&self, root: &Path) -> Result<()> {
-        let tx = self.0.unchecked_transaction()?;
-        self.visit(root)?;
-        tx.execute(
-            "INSERT OR REPLACE INTO preferences VALUES('desktop_project',?1)",
-            [root.to_string_lossy()],
-        )?;
-        Ok(tx.commit()?)
-    }
-    pub fn selected_project(&self) -> Result<Option<PathBuf>> {
-        let root = self
-            .0
-            .query_row(
-                "SELECT value FROM preferences WHERE key='desktop_project'",
-                [],
-                |row| row.get::<_, String>(0),
-            )
-            .optional()?;
-        Ok(root.map(PathBuf::from))
-    }
-    pub fn roots(&self) -> Result<Vec<PathBuf>> {
-        let mut stmt = self
-            .0
-            .prepare("SELECT root FROM project ORDER BY seen DESC")?;
-        Ok(stmt
-            .query_map([], |r| Ok(PathBuf::from(r.get::<_, String>(0)?)))?
-            .collect::<Result<_, _>>()?)
-    }
-    pub fn remove_project(&self, root: &Path) -> Result<()> {
-        let tx = self.0.unchecked_transaction()?;
-        let root = root.to_string_lossy();
-        tx.execute(
-            "DELETE FROM preferences WHERE key='desktop_project' AND value=?1",
-            [root.as_ref()],
-        )?;
-        tx.execute("DELETE FROM launches WHERE root=?1", [root.as_ref()])?;
-        tx.execute("DELETE FROM project WHERE root=?1", [root.as_ref()])?;
-        Ok(tx.commit()?)
-    }
-
     pub fn preview_for(&self, root: &Path) -> Option<String> {
         self.0
             .query_row(

@@ -30,24 +30,49 @@ impl Workspace {
 
     fn host_config(&self, overview: Div, cfg: &Config, cx: &Cx) -> Div {
         let mut details = overview
-            .child(label("绑定工作目录", MUTED, Role::Caption))
-            .child(label(cfg.root.display().to_string(), MAIN, Role::Code).whitespace_normal())
             .child(label("环境", MUTED, Role::Caption))
             .child(label(cfg.target.clone(), MAIN, Role::Code).whitespace_normal());
-        if !cfg.directory.is_empty() {
+        if let Some(root) = self.root() {
             details = details
-                .child(label("远端目录", MUTED, Role::Caption))
-                .child(label(cfg.directory.clone(), SUB, Role::Code).whitespace_normal());
-        }
-        if cfg.kind == Kind::Starsd {
-            details = details.child(deck_text(
-                format!("{}  {}", "远端会话".ui_text(), cfg.session),
-                BLUE,
-            ));
+                .child(label("项目", MUTED, Role::Caption))
+                .child(label(root.display().to_string(), MAIN, Role::Code).whitespace_normal());
+            if cfg.kind.remote() {
+                if let Some((dir, session)) = cfg.mappings.get(&root) {
+                    if !dir.is_empty() {
+                        details = details
+                            .child(label("远端目录", MUTED, Role::Caption))
+                            .child(label(dir.clone(), SUB, Role::Code).whitespace_normal());
+                    }
+                    if !session.is_empty() {
+                        details = details
+                            .child(label("远端会话", MUTED, Role::Caption))
+                            .child(label(session.clone(), SUB, Role::Code).whitespace_normal());
+                    }
+                } else {
+                    details = details.child(deck_text("请先在运行环境中设置项目目录映射", GOLD));
+                }
+            }
         }
         let mut actions = row().gap(px(6.)).flex_wrap();
+        if cfg.kind.remote() && !self.roots.is_empty() {
+            actions = actions.child(self.host_button(
+                "host-map",
+                Action::Map(cfg.id),
+                "项目目录映射",
+                NAV_ACCENT,
+                cx,
+            ));
+        }
         if cfg.kind != Kind::Cloud {
+            let scan = self.hosts.scanning.contains(&cfg.id);
             let on = self.hosts.watching.contains(&cfg.id);
+            actions = actions.child(self.host_button(
+                "host-detect",
+                Action::Detect(cfg.id),
+                if scan { "正在检测" } else { "检测 Agent" },
+                if scan { MUTED } else { BLUE },
+                cx,
+            ));
             actions = actions.child(self.host_button(
                 "host-watch",
                 Action::Watch(cfg.id),
@@ -67,6 +92,18 @@ impl Workspace {
             .child(grow())
             .child(self.host_button("host-remove", Action::Remove(cfg.id), "移除", RED, cx));
         details = details.child(actions);
+        if let Some(agents) = self.hosts.detected.get(&cfg.id) {
+            let mut found = row().gap(px(6.)).flex_wrap().child(label(
+                tr!("已检测到 {0} / {1}", agents.len(), AGENTS.len()),
+                SUB,
+                Role::Caption,
+            ));
+            for agent in agents {
+                let p = preset(agent);
+                found = found.child(tag(p.name));
+            }
+            details = details.child(found);
+        }
         if let Some(e) = self.hosts.failures.get(&cfg.id) {
             details = details.child(deck_text(e.clone(), GOLD));
         } else if self.hosts.watching.contains(&cfg.id) {
@@ -76,7 +113,16 @@ impl Workspace {
     }
 
     fn host_launch(&self, cfg: &Config, cx: &Cx) -> Div {
-        let reconnect = reconnect(cfg.kind, &cfg.session);
+        let Some(root) = self.root() else {
+            return card().child(deck_text("请先打开一个项目或工作树", SUB));
+        };
+        if cfg.kind.remote() && !cfg.mappings.contains_key(&root) {
+            return card().child(deck_text(info(cfg.kind, cfg.network), SUB));
+        }
+        let reconnect = cfg
+            .mappings
+            .get(&root)
+            .is_some_and(|(_, s)| reconnect(cfg.kind, s));
         let mut start = card()
             .child(heading(if reconnect {
                 "恢复远端会话"
@@ -119,7 +165,7 @@ impl Workspace {
         let action = if let Some(root) = self.root() {
             local =
                 local.child(label(root.display().to_string(), SUB, Role::Code).whitespace_normal());
-            self.page_secondary("host-local", Act::New, cx)
+            self.page_secondary("host-local", Act::Hosts(Action::LaunchLocal), cx)
                 .child(icon("terminal", NAV_ACCENT, 15.))
                 .child(label("本地启动程序", NAV_ACCENT, Role::Emphasis))
         } else {
@@ -129,7 +175,7 @@ impl Workspace {
         };
         local = local.child(row().child(action));
         let options = "用 SSH 登录开发机，连接可持续运行的 starsd 会话，或将工作树带入临时 Docker 容器和自定义云沙箱。";
-        let scope = "每个运行环境只绑定一个项目或工作树。默认启动和自动化均在本机运行。";
+        let scope = "同一工作区的项目可共享环境。远端目录按项目或工作树分别设置。";
         let show_art = px(width) >= Role::Body.width_for(42) + px(402.);
         let guide = deck::intro()
             .child(
@@ -175,15 +221,29 @@ impl Workspace {
     }
 
     pub(super) fn host_confirm(&self, cfg: &Config, change: Pending, cx: &Cx) -> Stateful<Div> {
+        let review = self
+            .hosts
+            .review
+            .as_ref()
+            .filter(|_| matches!(change, Pending::Launch(..)));
         let (title, action, hint) = match change {
             Pending::Launch(_, agent) => (
-                if reconnect(cfg.kind, &cfg.session) {
+                if review.is_some_and(|draft| reconnect(cfg.kind, &draft.session)) {
                     "连接已有会话".ui_text().to_string()
                 } else {
                     tr!("启动 {0}", preset(agent).name)
                 },
                 "确认连接",
                 info(cfg.kind, cfg.network),
+            ),
+            Pending::Detect(_) => (
+                "检测 Agent".ui_text().to_string(),
+                "检测 Agent",
+                if cfg.kind == Kind::Docker {
+                    "启动只读、断网的临时容器检查命令路径，不挂载项目。"
+                } else {
+                    "通过已受信任的 SSH 连接检查命令路径，不会启动 Agent。"
+                },
             ),
             Pending::Watch(_) => (
                 "开始监控".ui_text().to_string(),
@@ -207,16 +267,21 @@ impl Workspace {
                 cfg.kind.title().ui_text(),
                 cfg.name
             )))
-            .child(label(cfg.root.display().to_string(), SUB, Role::Code).whitespace_normal())
+            .when_some(review, |body, d| {
+                body.child(label(d.root.display().to_string(), SUB, Role::Code).whitespace_normal())
+            })
             .child(label(cfg.target.clone(), MAIN, Role::Code).whitespace_normal());
-        if !cfg.directory.is_empty() {
-            body = body.child(label(cfg.directory.clone(), SUB, Role::Code).whitespace_normal());
-        }
-        if cfg.kind == Kind::Starsd {
-            body = body.child(deck_text(
-                format!("{}  {}", "会话".ui_text(), cfg.session),
-                BLUE,
-            ));
+        if let Some(draft) = review {
+            if !draft.directory.is_empty() {
+                body =
+                    body.child(label(draft.directory.clone(), SUB, Role::Code).whitespace_normal());
+            }
+            if !draft.session.is_empty() {
+                body = body.child(deck_text(
+                    format!("{}  {}", "会话".ui_text(), draft.session),
+                    BLUE,
+                ));
+            }
         }
         deck_overlay("host-confirm-overlay").child(
             card()

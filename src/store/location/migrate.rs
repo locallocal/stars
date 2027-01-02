@@ -5,12 +5,12 @@ use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, MAIN_DB, OpenFlags, params};
 use std::{fs, path::Path};
 
-const DB: &str = "stars.sqlite3";
+const DB: &str = "workspaces.sqlite3";
 const MANAGED: [&str; 6] = [
     "preferences.json",
     "extensions.json",
-    "profiles",
-    "bots",
+    "accounts",
+    "workspaces",
     "recipes",
     "sandbox",
 ];
@@ -71,7 +71,7 @@ impl Location {
                     },
                     UNAVAILABLE
                 );
-                copy_item(&path, &stage.join(name), name == "bots")?;
+                copy_item(&path, &stage.join(name), name == "workspaces")?;
             }
         }
 
@@ -90,7 +90,7 @@ impl Location {
         // Only managed CLI homes move. Project roots, linked worktrees and
         // external CLI transcripts retain their absolute paths.
         let snapshot = Connection::open(copy)?;
-        for scope in ["profiles", "bots"] {
+        for scope in ["accounts", "workspaces"] {
             let prefix =
                 |dir: &Path| format!("{}{}", dir.join(scope).display(), std::path::MAIN_SEPARATOR);
             snapshot.execute(

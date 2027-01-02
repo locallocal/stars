@@ -31,7 +31,9 @@ fn setup() -> Result<Fixture> {
     fs::write(root.join(".gitignore"), "generated/\n")?;
     git_text(&root, &["add", "-A"])?;
     git_text(&root, &["commit", "-qm", "base"])?;
-    let db = Store::memory()?.0;
+    let store = Store::memory()?;
+    store.select_project(&root)?;
+    let db = store.0;
     schema(&db)?;
     let (send, recv) = mpsc::sync_channel(8);
     let names = vec!["codex".to_owned(), "claude".to_owned()];
