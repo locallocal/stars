@@ -275,7 +275,9 @@ mod tests {
             (1280., "nav-observatory"),
             (1280., "open-settings"),
             (1280., "toggle-rail"),
+            (800., "nav-observatory"),
             (800., "open-settings"),
+            (800., "toggle-rail"),
             (800., "nav-folder"),
             (800., "nav-bots"),
             (800., "nav-hosts"),
@@ -299,7 +301,14 @@ mod tests {
     fn compact_sections_remain_visible_at_minimum_window_height(cx: &mut TestAppContext) {
         let (_view, cx, _rx) = fixture(cx);
         cx.simulate_resize(size(px(720.), px(480.)));
-        let controls = ["nav-folder", "nav-bots", "nav-hosts"];
+        let controls = [
+            "nav-folder",
+            "nav-bots",
+            "nav-hosts",
+            "nav-observatory",
+            "open-settings",
+            "toggle-rail",
+        ];
         let rail = cx.debug_bounds("compact-nav").unwrap();
         let before = controls.map(|id| cx.debug_bounds(id).unwrap());
         assert!(
@@ -317,7 +326,8 @@ mod tests {
         assert_eq!(controls.map(|id| cx.debug_bounds(id).unwrap()), before);
         assert!(
             cx.debug_bounds("sidebar-footer")
-                .is_none_or(|old| !old.is_contained_within(&rail))
+                .unwrap()
+                .is_contained_within(&rail)
         );
     }
 }

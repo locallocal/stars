@@ -38,8 +38,17 @@ fn sidebar(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 4] {
     .map(|name| bounds(cx, name))
 }
 
-fn workspace_rail(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 3] {
-    let icons = ["nav-folder", "nav-bots", "nav-hosts"].map(|name| bounds(cx, name));
+fn workspace_rail(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 6] {
+    let [usage, settings, expand] = FOOTER_ACTIONS;
+    let icons = [
+        "nav-folder",
+        "nav-bots",
+        "nav-hosts",
+        usage,
+        settings,
+        expand,
+    ]
+    .map(|name| bounds(cx, name));
     for pair in icons.windows(2) {
         assert_eq!(pair[0].size, pair[1].size);
         assert_eq!(pair[0].left(), pair[1].left());
@@ -50,13 +59,14 @@ fn workspace_rail(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 3] {
     // full sidebar. Only controls inside the current rail count here.
     let rail = bounds(cx, "compact-nav");
     assert!(icons.iter().all(|b| b.is_contained_within(&rail)));
+    let footer = bounds(cx, "sidebar-footer");
+    assert!(footer.is_contained_within(&rail));
+    assert!(icons[3..].iter().all(|b| b.is_contained_within(&footer)));
+    assert_eq!(footer.bottom(), rail.bottom() - px(13.));
     for name in [
         "sidebar-logo",
         "sidebar-search",
-        "sidebar-footer",
         "cycle-sessions",
-        "toggle-rail",
-        "nav-observatory",
         "new-temp-session",
         "nav-sparkle",
         "nav-grid",
@@ -349,9 +359,6 @@ fn navigation_preserves_sidebar_width_and_manual_collapse(cx: &mut TestAppContex
         assert!(cx.debug_bounds("nav-extensions").is_none());
         assert!(cx.debug_bounds("nav-phone").is_none());
         for (name, deck) in NAVIGATION {
-            if !wide && !matches!(deck, Some(Deck::Bots | Deck::Hosts)) {
-                continue;
-            }
             click(cx, name);
             view.read_with(cx, |w, _| {
                 assert_eq!(w.deck, deck, "{name}");
@@ -524,6 +531,25 @@ fn narrow_footer_preserves_all_three_buttons_at_maximum_font_size(cx: &mut TestA
 }
 
 #[gpui::test]
+fn rail_footer_expands_to_saved_width_without_leaving_dashboard(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    resize(cx, 1440.);
+    drag(cx, LEFT, 50.);
+    let expanded = sidebar(cx);
+    let toggle = bounds(cx, "toggle-left");
+    click(cx, "toggle-rail");
+    let icons = workspace_rail(cx);
+    click(cx, "nav-observatory");
+    assert!(view.read_with(cx, |w, _| w.obs.visible));
+    assert_eq!(workspace_rail(cx), icons);
+    assert_eq!(bounds(cx, "toggle-left"), toggle);
+    click(cx, "toggle-rail");
+    assert_eq!(sidebar(cx), expanded);
+    assert!(view.read_with(cx, |w, _| w.obs.visible
+        && w.layout.mode() == SidebarMode::Full));
+}
+
+#[gpui::test]
 fn switches_are_independent_and_immersive_mode_survives_settings(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
     resize(cx, 1440.);
@@ -536,7 +562,7 @@ fn switches_are_independent_and_immersive_mode_survives_settings(cx: &mut TestAp
     let rail = view.read_with(cx, |w, _| w.terminal.bounds.get());
     assert_eq!(full.left() - rail.left(), px(338. - super::RAIL));
     workspace_rail(cx);
-    assert!(bounds(cx, "open-settings").is_contained_within(&bounds(cx, "telemetry-tools")));
+    assert!(bounds(cx, "open-settings").is_contained_within(&bounds(cx, "sidebar-footer")));
     assert!(cx.debug_bounds("accounts").is_none());
     click(cx, "toggle-left");
     let immersive = view.read_with(cx, |w, _| w.terminal.bounds.get());
@@ -555,7 +581,7 @@ fn switches_are_independent_and_immersive_mode_survives_settings(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn rail_shows_only_workspace_sections_even_with_many_sessions(cx: &mut TestAppContext) {
+fn rail_keeps_workspace_sections_and_footer_even_with_many_sessions(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     cx.simulate_resize(size(px(720.), px(480.)));
     view.update(cx, |w, cx| {
@@ -570,7 +596,7 @@ fn rail_shows_only_workspace_sections_even_with_many_sessions(cx: &mut TestAppCo
     });
     cx.run_until_parked();
     let icons = workspace_rail(cx);
-    assert!(icons[2].bottom() <= px(480.));
+    assert!(icons[5].bottom() <= px(480.));
     assert!(cx.debug_bounds("rail-session-206").is_none());
     act(&view, cx, Act::Session(206));
     for (name, page) in [("nav-bots", Deck::Bots), ("nav-hosts", Deck::Hosts)] {
@@ -897,8 +923,11 @@ fn activity_aligns_with_nested_sessions_and_survives_rail_and_font_changes(
         let first = bounds(cx, "session-row-7");
         let second = bounds(cx, "session-row-8");
         let tools = bounds(cx, "telemetry-tools");
-        assert!(bounds(cx, "toggle-left").is_contained_within(&tools));
-        assert!(bounds(cx, "workspace-switch").right() <= pill.left());
+        let toggle = bounds(cx, "toggle-left");
+        let workspace = bounds(cx, "workspace-switch");
+        assert!(toggle.left() >= px(0.) && toggle.right() < workspace.left());
+        assert_eq!(toggle.center().y, workspace.center().y);
+        assert!(workspace.right() <= pill.left());
         assert_eq!(signal.size.width, px(14.));
         assert!(pill.contains(&signal.center()) && pill.right() <= tools.left());
         assert!(tools.right() <= px(width));
