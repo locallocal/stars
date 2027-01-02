@@ -47,6 +47,7 @@ impl Workspace {
         mut tile: Stateful<Div>,
         job: &Record,
         headline: String,
+        horizontal: bool,
         cx: &Cx,
     ) -> Stateful<Div> {
         if self.bots.board.tab != View::Board
@@ -62,14 +63,23 @@ impl Workspace {
             // Each half selects a distinct insertion edge. The marker is
             // absolutely positioned so a dragged card never shifts its peers.
             for after in [false, true] {
-                let area = div()
-                    .absolute()
-                    .left_0()
-                    .right_0()
-                    .when(after, |d| d.top(relative(0.5)).bottom(px(-7.)).border_b_2())
-                    .when(!after, |d| {
-                        d.bottom(relative(0.5)).top(px(-7.)).border_t_2()
-                    })
+                let area = div().absolute();
+                let area = if horizontal {
+                    area.top_0()
+                        .bottom_0()
+                        .when(after, |d| d.left(relative(0.5)).right(px(-7.)).border_r_2())
+                        .when(!after, |d| {
+                            d.right(relative(0.5)).left(px(-7.)).border_l_2()
+                        })
+                } else {
+                    area.left_0()
+                        .right_0()
+                        .when(after, |d| d.top(relative(0.5)).bottom(px(-7.)).border_b_2())
+                        .when(!after, |d| {
+                            d.bottom(relative(0.5)).top(px(-7.)).border_t_2()
+                        })
+                };
+                let area = area
                     .border_color(transparent_black())
                     .can_drop(move |drag, _, _| {
                         drag.downcast_ref::<Task>()
@@ -97,14 +107,21 @@ impl Workspace {
         empty: bool,
         cx: &Cx,
     ) -> Stateful<Div> {
-        if empty || cx.has_active_drag() {
+        if empty {
             lane = lane.child(
                 empty_lane("拖到这里分配助手")
                     .debug_selector(|| "task-drop-assign".into())
+                    .flex_1()
                     .drag_over::<Task>(|d, _, _, _| {
                         d.border_color(rgb(NAV_ACCENT)).bg(tint(NAV_ACCENT, 0.09))
                     }),
             );
+        } else {
+            // The lane heading and gaps are assignment targets. Inserting an
+            // extra tile during the drag would reflow the queue under the pointer.
+            lane = lane
+                .rounded(px(10.))
+                .drag_over::<Task>(|d, _, _, _| d.bg(tint(NAV_ACCENT, 0.07)));
         }
         lane.on_drop(cx.listener(|w, drag: &Task, window, cx| w.drop_task(*drag, None, window, cx)))
     }

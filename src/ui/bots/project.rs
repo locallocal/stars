@@ -39,6 +39,47 @@ fn action(command: Chat) -> Act {
     Act::Bots(Action::Chat(command))
 }
 
+// A percentage maximum alone lets flex layout shrink a CJK message to
+// its padding. Give it a measured width before constraining it to the row.
+#[derive(IntoElement)]
+struct Question {
+    id: usize,
+    text: String,
+    time: String,
+}
+
+impl RenderOnce for Question {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let id = self.id;
+        let width = self
+            .text
+            .lines()
+            .map(|line| Role::Body.text_width(line, window))
+            .fold(px(0.), Pixels::max);
+        let padding = px(10.);
+        row()
+            .w_full()
+            .justify_end()
+            .gap(px(8.))
+            .child(
+                deck_text(self.text, MAIN)
+                    .debug_selector(move || format!("project-question-{id}"))
+                    .w(width.ceil() + padding * 2. + px(1.))
+                    .max_w(relative(0.85))
+                    .min_w_0()
+                    .whitespace_normal()
+                    .p(padding)
+                    .rounded(px(12.))
+                    .bg(tint(NAV_ACCENT, 0.11)),
+            )
+            .child(
+                label(self.time, MUTED, Role::Caption)
+                    .debug_selector(move || format!("project-timestamp-{id}"))
+                    .flex_none(),
+            )
+    }
+}
+
 struct Resize;
 
 impl Render for Resize {
@@ -204,7 +245,7 @@ impl Workspace {
                     .child(fitted_label(
                         format!(
                             "{} · {} · {}",
-                            preset(&bot.agent).name,
+                            self.bot_agent_title(bot),
                             self.bot_host_name(bot.host),
                             self.bot_profile_name(bot)
                         ),
@@ -293,20 +334,11 @@ impl Workspace {
             .flex_none()
             .gap(px(8.))
             .debug_selector(move || format!("project-turn-{id}"))
-            .child(
-                row()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(
-                        deck_text(job.goal.clone(), MAIN)
-                            .max_w(relative(0.85))
-                            .min_w_0()
-                            .p(px(10.))
-                            .rounded(px(12.))
-                            .bg(tint(NAV_ACCENT, 0.11)),
-                    )
-                    .child(label(schedule::time(job.started), MUTED, Role::Caption)),
-            )
+            .child(Question {
+                id,
+                text: job.goal.clone(),
+                time: schedule::time(job.started),
+            })
             .child(
                 row()
                     .gap(px(8.))

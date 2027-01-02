@@ -155,8 +155,10 @@ impl Editor {
 
 impl Dialog {
     pub(in crate::ui) fn single_field(&self) -> bool {
-        matches!(self, Self::Jump | Self::Address | Self::AddProfile)
-            || matches!(self,Self::Space(f) if f.editable())
+        matches!(
+            self,
+            Self::Jump | Self::Address | Self::AddProfile | Self::TaskSearch
+        ) || matches!(self,Self::Space(f) if f.editable())
     }
 }
 
@@ -295,7 +297,7 @@ mod tests {
     fn wrapped_form_clicks_move_the_caret_and_keep_input_visible(cx: &mut TestAppContext) {
         let (view, cx, _commands) = fixture(cx);
         act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
-        act(&view, cx, Act::Bots(bots::Action::Search));
+        act(&view, cx, Act::Bots(bots::Action::NewTask(String::new())));
         caret(&view, cx, "form-text");
         cx.write_to_clipboard(ClipboardItem::new_string("screen ".repeat(250)));
         cx.simulate_keystrokes("secondary-a secondary-v");

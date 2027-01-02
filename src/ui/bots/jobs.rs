@@ -134,16 +134,23 @@ impl Workspace {
                 )))
             });
         if let Some(bot) = self.bots.data.bot(j.bot) {
+            let session = j.session.and_then(|id| {
+                self.library
+                    .items
+                    .iter()
+                    .find(|s| s.id == id && s.bot_id == Some(bot.id))
+            });
+            // A past task can predate a change to the assistant's runtime.
+            let agent = session.map_or_else(
+                || self.bot_agent_title(bot),
+                |s| runtime::agent_title(&s.agent, Some(s)),
+            );
             let mut context = format!(
-                "{} · {} · {}",
+                "{} · {agent} · {}",
                 self.bot_host_name(bot.host),
-                preset(&bot.agent).name,
                 self.bot_profile_name(bot)
             );
-            if let Some(session) = j
-                .session
-                .and_then(|id| self.library.items.iter().find(|s| s.id == id))
-            {
+            if let Some(session) = session {
                 context.push_str(&format!(
                     " · #{} · {}",
                     session.id,

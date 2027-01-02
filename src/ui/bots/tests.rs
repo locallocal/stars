@@ -153,8 +153,7 @@ fn sidebar_limits_only_visible_assistants_and_never_launches_on_selection(cx: &m
     }
     view.update(cx, |w, cx| w.bots_event(Event::Snapshot(data), cx));
     act(&view, cx, Act::Bots(Action::Home));
-    assert!(view.read_with(cx, |w, _| w.bots.count() == 12
-        && w.bots.jump_bots().len() == 12));
+    assert!(view.read_with(cx, |w, _| w.bots.count() == 12 && w.jump_bots().len() == 12));
     assert!(cx.debug_bounds("workspace-bot-10").is_some());
     assert!(cx.debug_bounds("workspace-bot-11").is_none());
     assert!(cx.debug_bounds("workspace-bot-20").is_none());

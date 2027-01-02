@@ -37,6 +37,7 @@ mod sessions;
 mod settings;
 mod single_line;
 mod spaces;
+mod thumbnail;
 mod typography;
 
 use actions::Act;

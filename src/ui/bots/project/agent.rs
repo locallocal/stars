@@ -129,7 +129,7 @@ impl Workspace {
                         format!(
                             "{}  ·  {}",
                             self.workspace.project_name(&bot.root),
-                            agent.name
+                            self.bot_agent_title(bot)
                         ),
                         MAIN,
                         Role::Body,

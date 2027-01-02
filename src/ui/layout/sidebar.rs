@@ -377,17 +377,21 @@ impl Workspace {
                 .gap(px(7.))
                 .overflow_hidden()
                 .child(
-                    if self
-                        .workspace
-                        .catalog
-                        .projects
-                        .get(root)
-                        .is_some_and(|p| p.pinned)
-                    {
-                        icon("folder", GOLD, ICON)
-                    } else {
-                        Sidebar::symbol("folder", selected, ICON)
-                    },
+                    self.workspace.project_icon(
+                        root,
+                        ICON,
+                        if self
+                            .workspace
+                            .catalog
+                            .projects
+                            .get(root)
+                            .is_some_and(|p| p.pinned)
+                        {
+                            icon("folder", GOLD, ICON)
+                        } else {
+                            Sidebar::symbol("folder", selected, ICON)
+                        },
+                    ),
                 )
                 .child(fitted_label(
                     root_name,

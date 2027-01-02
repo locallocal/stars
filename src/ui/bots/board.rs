@@ -4,7 +4,7 @@ use super::*;
 
 mod drag;
 
-const COLUMNS: [(&str, u32); 4] = [
+const LANES: [(&str, u32); 4] = [
     ("待分配", MUTED),
     ("排队中", GOLD),
     ("运行中", BLUE),
@@ -29,11 +29,10 @@ pub(super) struct Filters {
     pub(super) query: String,
     pub(super) selected: Option<i64>,
     pub(super) extended: bool,
-    scroll: ScrollHandle,
     pub(super) more: usize,
 }
 
-fn column(job: &Record) -> Option<usize> {
+fn lane_index(job: &Record) -> Option<usize> {
     match job.state.as_str() {
         "unassigned" => Some(0),
         "queued" | "blocked" => Some(1),
@@ -53,7 +52,7 @@ impl View {
             Self::Attention => job.waiting() || failed(job),
             Self::Failed => failed(job),
             Self::Cancelled => job.state == "cancelled",
-            Self::Board => column(job).is_some(),
+            Self::Board => lane_index(job).is_some(),
         }
     }
 }
@@ -61,7 +60,6 @@ impl View {
 impl Filters {
     pub(super) fn reset_view(&mut self) {
         self.selected = None;
-        self.scroll.set_offset(Point::default());
         self.more = 0;
     }
 
@@ -185,10 +183,14 @@ impl Workspace {
         );
         let attention = f.tab == View::Attention;
         let urgency = if pending > 0 || attention { GOLD } else { SUB };
-        let selected = f.extended
-            || f.source.is_some()
-            || !f.query.is_empty()
-            || matches!(f.tab, View::Failed | View::Cancelled);
+        let searching = !f.query.is_empty();
+        let search_hint = if searching {
+            format!("{} · {}", "搜索任务".ui_text(), cut(&f.query, 30)).into()
+        } else {
+            "搜索任务".ui_text()
+        };
+        let selected =
+            f.extended || f.source.is_some() || matches!(f.tab, View::Failed | View::Cancelled);
         row()
             .flex_none()
             .gap(px(8.))
@@ -237,10 +239,41 @@ impl Workspace {
             .child(
                 self.page_secondary("task-filters", Act::Bots(Action::ToggleTaskFilters), cx)
                     .debug_selector(|| "task-filters".into())
-                    .child(icon("search", if selected { NAV_ACCENT } else { SUB }, 16.))
+                    .child(icon(
+                        "settings",
+                        if selected { NAV_ACCENT } else { SUB },
+                        16.,
+                    ))
                     .when(selected, |d| d.border_color(tint(NAV_ACCENT, 0.65)))
                     .tooltip(layout::hint("筛选任务".ui_text(), None)),
             )
+            .child(
+                self.page_secondary("task-search", Act::Bots(Action::Search), cx)
+                    .debug_selector(|| "task-search".into())
+                    .max_w(px(165.))
+                    .child(icon(
+                        "search",
+                        if searching { NAV_ACCENT } else { SUB },
+                        16.,
+                    ))
+                    .when(searching, |d| {
+                        d.border_color(tint(NAV_ACCENT, 0.65)).when(!compact, |d| {
+                            d.child(
+                                label(cut(&f.query, 24), MAIN, Role::Body)
+                                    .min_w_0()
+                                    .truncate(),
+                            )
+                        })
+                    })
+                    .tooltip(layout::hint(search_hint, None)),
+            )
+            .when(searching, |bar| {
+                bar.child(
+                    self.nav_glyph("clear-task-search", "x", Act::Bots(Action::ClearSearch), cx)
+                        .debug_selector(|| "clear-task-search".into())
+                        .tooltip(layout::hint("清除".ui_text(), None)),
+                )
+            })
             .child(
                 self.page_secondary("add-task", Act::Bots(Action::NewTask(String::new())), cx)
                     .debug_selector(|| "add-task".into())
@@ -258,29 +291,13 @@ impl Workspace {
             .source
             .as_deref()
             .map_or_else(|| "全部来源".ui_text().to_string(), jobs::source_label);
-        let search = if f.query.is_empty() {
-            "搜索任务".ui_text().to_string()
-        } else {
-            f.query.clone()
-        };
-        let mut bar = row()
-            .gap(px(7.))
-            .flex_none()
-            .flex_wrap()
-            .child(
-                self.dropdown_button("task-source", dropdown::Kind::Bot(Picker::TaskSource), cx)
-                    .debug_selector(|| "task-source".into())
-                    .max_w(relative(0.4))
-                    .child(label(source, MAIN, Role::Body).min_w_0().truncate())
-                    .child(icon("down", SUB, 13.)),
-            )
-            .child(
-                self.page_secondary("task-search", Act::Bots(Action::Search), cx)
-                    .debug_selector(|| "task-search".into())
-                    .max_w(relative(0.4))
-                    .child(icon("search", SUB, 15.))
-                    .child(label(search, SUB, Role::Body).min_w_0().truncate()),
-            );
+        let mut bar = row().gap(px(7.)).flex_none().flex_wrap().child(
+            self.dropdown_button("task-source", dropdown::Kind::Bot(Picker::TaskSource), cx)
+                .debug_selector(|| "task-source".into())
+                .max_w(relative(0.4))
+                .child(label(source, MAIN, Role::Body).min_w_0().truncate())
+                .child(icon("down", SUB, 13.)),
+        );
         for (tab, key, name, count) in [
             (View::Failed, "task-filter-5", "失败", failures),
             (View::Cancelled, "task-filter-6", "已取消", cancelled),
@@ -312,7 +329,7 @@ impl Workspace {
         )
     }
 
-    fn task_tile(&self, job: &Record, cx: &Cx) -> Stateful<Div> {
+    fn task_tile(&self, job: &Record, horizontal: bool, cx: &Cx) -> Stateful<Div> {
         let id = job.id;
         let key = id as usize;
         let headline = cut(job.goal.lines().next().unwrap_or(""), 128);
@@ -406,64 +423,73 @@ impl Workspace {
                 ),
             )
             .child(meta);
-        self.draggable_tile(tile, job, headline, cx)
+        self.draggable_tile(tile, job, headline, horizontal, cx)
     }
 
-    fn kanban_columns(&self, groups: &[Vec<&Record>; 4], cx: &Cx) -> Div {
+    fn kanban_rows(&self, width: f32, groups: &[Vec<&Record>; 4], cx: &Cx) -> Div {
         let f = &self.bots.board;
-        let mut grid = div()
-            .flex()
-            .flex_row()
-            .id("board-scroll")
-            .flex_none()
-            .min_w_0()
-            .w_full()
-            .gap(px(14.))
-            .overflow_x_scroll()
-            .track_scroll(&f.scroll);
-        for (index, (name, color)) in COLUMNS.iter().enumerate() {
+        let heading = Role::Body.width_for(11) + px(42.);
+        let gap = px(12.);
+        let min_card = Role::Body.width_for(18) + px(33.);
+        let columns = ((px(width) - heading) / (min_card + gap)).floor().max(1.) as u16;
+        let mut board = col().flex_none().min_w_0().gap(px(14.));
+        for (index, (name, color)) in LANES.iter().enumerate() {
             let jobs = &groups[index];
-            let mut lane = col()
+            let mut lane = div()
+                .flex()
+                .flex_row()
+                .items_start()
                 .id(("lane", index))
-                .debug_selector(move || format!("task-column-{index}"))
-                .flex_1()
-                .min_w(Role::Body.width_for(18) + px(33.))
-                .gap(px(12.))
+                .debug_selector(move || format!("task-row-{index}"))
+                .flex_none()
+                .min_w_0()
+                .gap(gap)
                 .child(
                     row()
+                        .w(heading)
+                        .flex_none()
                         .gap(px(8.))
                         .px(px(6.))
-                        .py(px(4.))
+                        .py(px(10.))
                         .child(dot(*color).size(px(10.)))
-                        .child(label(*name, MAIN, Role::Emphasis).min_w_0().truncate())
+                        .child(
+                            label(*name, MAIN, Role::Emphasis)
+                                .min_w_0()
+                                .whitespace_normal(),
+                        )
                         .child(tag(jobs.len().to_string())),
                 );
-            for job in jobs.iter().take(CHUNK + f.more) {
-                lane = lane.child(self.task_tile(job, cx));
-            }
-            if jobs.len() > CHUNK + f.more {
-                lane = lane.child(self.bot_btn(
-                    ("more-tasks", index),
-                    Action::ShowMore,
-                    "显示更多",
-                    NAV_ACCENT,
-                    cx,
-                ));
+            if !jobs.is_empty() {
+                let cards = div()
+                    .grid()
+                    .grid_cols(columns)
+                    .gap(gap)
+                    .min_w_0()
+                    .flex_1()
+                    .children(
+                        jobs.iter()
+                            .take(CHUNK + f.more)
+                            .map(|job| self.task_tile(job, columns > 1, cx)),
+                    )
+                    .when(jobs.len() > CHUNK + f.more, |grid| {
+                        grid.child(self.bot_btn(
+                            ("more-tasks", index),
+                            Action::ShowMore,
+                            "显示更多",
+                            NAV_ACCENT,
+                            cx,
+                        ))
+                    });
+                lane = lane.child(cards);
             }
             if index == 1 {
                 lane = self.queue_target(lane, jobs.is_empty(), cx);
             } else if jobs.is_empty() {
-                lane = lane.child(empty_lane("暂无任务"));
+                lane = lane.child(empty_lane("暂无任务").flex_1());
             }
-            grid = grid.child(lane);
+            board = board.child(lane);
         }
-        col()
-            .relative()
-            .min_w_0()
-            .flex_none()
-            .pb(scrollbars::TRACK)
-            .child(grid)
-            .child(scrollbars::scrollbar_layer(f.scroll.clone(), cx).inset_0())
+        board
     }
 
     pub(super) fn project_kanban(&self, width: f32, cx: &Cx) -> Div {
@@ -518,7 +544,7 @@ impl Workspace {
             pending += usize::from(View::Attention.includes(job));
             failures += usize::from(failed(job));
             cancelled += usize::from(job.state == "cancelled");
-            if let Some(index) = column(job) {
+            if let Some(index) = lane_index(job) {
                 groups[index].push(job);
             }
             if f.tab != View::Board && f.tab.includes(job) {
@@ -539,7 +565,7 @@ impl Workspace {
                 return body.child(empty_lane("暂无任务"));
             }
             for job in filtered.iter().take(CHUNK + f.more) {
-                body = body.child(self.task_tile(job, cx));
+                body = body.child(self.task_tile(job, false, cx));
             }
             return body.when(filtered.len() > CHUNK + f.more, |d| {
                 d.child(self.bot_btn(
@@ -552,7 +578,7 @@ impl Workspace {
             });
         }
         groups[1].sort_by_key(|job| (job.state == "blocked", job.bot, job.position));
-        body.child(self.kanban_columns(&groups, cx))
+        body.child(self.kanban_rows(width, &groups, cx))
     }
 }
 

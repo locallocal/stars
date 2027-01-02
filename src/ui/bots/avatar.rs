@@ -2,8 +2,7 @@
 //! Only normalized image bytes travel with a bot. Paths never leave the picker.
 use super::Action as BotAction;
 use super::*;
-use ::image::{DynamicImage, ImageDecoder, ImageFormat as Format, ImageReader, Limits};
-use std::io::{Cursor, Read};
+use crate::ui::thumbnail::{self, IMAGE_HINT, Purpose};
 use std::sync::LazyLock;
 
 #[derive(Clone)]
@@ -69,16 +68,12 @@ impl State {
                     .filter(|i| Arc::ptr_eq(&i.source, bytes))
                     .unwrap_or_else(|| Thumbnail {
                         source: bytes.clone(),
-                        image: thumbnail(bytes),
+                        image: thumbnail::image(bytes),
                     });
                 self.images.insert(bot.id, image);
             }
         }
     }
-}
-
-fn thumbnail(bytes: &[u8]) -> Arc<Image> {
-    Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec()))
 }
 
 // Different silhouettes and expressions remain distinguishable at sidebar size.
@@ -342,103 +337,33 @@ impl Workspace {
     }
 }
 
-const INVALID: &str = "助手头像无效";
-const IMAGE_HINT: &str = "请选择不超过 10 MB 的 PNG、JPEG 或 WebP 图片";
-const MAX_FILE: u64 = 10 * 1024 * 1024;
-
 fn pick_file(target: Option<i64>, cx: &mut Cx) -> Task<()> {
-    let request = cx.prompt_for_paths(PathPromptOptions {
-        files: true,
-        directories: false,
-        multiple: false,
-        prompt: Some("选择图片".ui_text()),
-    });
-    cx.spawn(async move |weak, cx| {
-        let result = match request.await {
-            Ok(Ok(Some(paths))) => {
-                if let Some(path) = paths.into_iter().next() {
-                    Some(cx.background_spawn(async move { import(&path) }).await)
-                } else {
-                    None
-                }
-            }
-            Ok(Err(_)) => Some(Err(INVALID)),
-            _ => None,
+    thumbnail::pick(Purpose::Avatar, cx, move |w, result| {
+        let draft = match (&mut w.bots.avatars.panel, target) {
+            (Some((id, draft)), Some(target)) if *id == target => draft,
+            (None, None) => &mut w.bots.creator.avatar,
+            _ => return,
         };
-        let _ = weak.update(cx, |w, cx| {
-            let draft = match (&mut w.bots.avatars.panel, target) {
-                (Some((id, draft)), Some(target)) if *id == target => draft,
-                (None, None) => &mut w.bots.creator.avatar,
-                _ => return,
-            };
-            draft.pending = None;
-            match result {
-                Some(Ok(bytes)) => {
-                    draft.preview = Some(thumbnail(&bytes));
-                    draft.value = Avatar::Custom(bytes.into());
-                }
-                Some(Err(error)) => draft.error = Some(error),
-                None => (),
+        draft.pending = None;
+        match result {
+            Some(Ok(bytes)) => {
+                draft.preview = Some(thumbnail::image(&bytes));
+                draft.value = Avatar::Custom(bytes.into());
             }
-            cx.notify();
-        });
+            Some(Err(error)) => draft.error = Some(error),
+            None => (),
+        }
     })
-}
-
-fn import(path: &Path) -> Result<Vec<u8>, &'static str> {
-    let metadata = path.metadata().map_err(|_| INVALID)?;
-    if !metadata.is_file() || metadata.len() > MAX_FILE {
-        return Err(IMAGE_HINT);
-    }
-    let mut bytes = Vec::with_capacity(metadata.len() as usize);
-    std::fs::File::open(path)
-        .and_then(|f| f.take(MAX_FILE + 1).read_to_end(&mut bytes))
-        .map_err(|_| INVALID)?;
-    normalize(&bytes)
-}
-
-fn normalize(bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
-    let format = ::image::guess_format(bytes).map_err(|_| IMAGE_HINT)?;
-    if bytes.len() as u64 > MAX_FILE || !matches!(format, Format::Png | Format::Jpeg | Format::WebP)
-    {
-        return Err(IMAGE_HINT);
-    }
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(8192);
-    limits.max_image_height = Some(8192);
-    limits.max_alloc = Some(96 * 1024 * 1024);
-    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
-    reader.limits(limits);
-    let mut decoder = reader.into_decoder().map_err(|_| INVALID)?;
-    let (w, h) = decoder.dimensions();
-    let side = w.min(h);
-    if side == 0 || decoder.total_bytes() > 64 * 1024 * 1024 {
-        return Err(INVALID);
-    }
-    let orientation = decoder.orientation().map_err(|_| INVALID)?;
-    let target = Avatar::MAX_SIDE.min(128);
-    let mut square = DynamicImage::from_decoder(decoder)
-        .map_err(|_| INVALID)?
-        .crop_imm((w - side) / 2, (h - side) / 2, side, side)
-        .resize_exact(target, target, ::image::imageops::FilterType::Triangle);
-    square.apply_orientation(orientation);
-    let mut png = Cursor::new(Vec::new());
-    DynamicImage::ImageRgba8(square.into_rgba8())
-        .write_to(&mut png, Format::Png)
-        .map_err(|_| INVALID)?;
-    if png.get_ref().len() > Avatar::MAX_BYTES {
-        return Err(INVALID);
-    }
-    Ok(png.into_inner())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        Avatar, Cursor, DynamicImage, FACES, Format, IMAGE_HINT, MAX_FILE, import, normalize,
-    };
+    use super::{Avatar, FACES, IMAGE_HINT, Purpose};
+    use crate::ui::thumbnail::{MAX_FILE, import, normalize};
+    use ::image::{DynamicImage, ImageFormat as Format};
     use gpui::TestAppContext;
     use std::collections::HashSet;
+    use std::io::Cursor;
 
     #[gpui::test]
     fn builtin_portraits_are_distinct_and_render_in_gpui(cx: &mut TestAppContext) {
@@ -477,7 +402,7 @@ mod tests {
                     ::image::Rgb([250, 0, 0])
                 }
             });
-            let png = normalize(&encode(input.into(), format)).unwrap();
+            let png = normalize(&encode(input.into(), format), Purpose::Avatar).unwrap();
             assert!(png.len() <= Avatar::MAX_BYTES);
             let decoded = ::image::load_from_memory_with_format(&png, Format::Png)
                 .unwrap()
@@ -489,12 +414,21 @@ mod tests {
 
     #[test]
     fn invalid_large_and_unsupported_images_are_rejected_before_saving() {
-        assert!(normalize(b"<svg/>").is_err());
-        assert!(normalize(b"\x89PNG\r\n\x1a\n").is_err());
-        assert!(normalize(&encode(DynamicImage::new_rgb8(8193, 1), Format::Png)).is_err());
+        assert!(normalize(b"<svg/>", Purpose::Avatar).is_err());
+        assert!(normalize(b"\x89PNG\r\n\x1a\n", Purpose::Avatar).is_err());
+        assert!(
+            normalize(
+                &encode(DynamicImage::new_rgb8(8193, 1), Format::Png),
+                Purpose::Avatar
+            )
+            .is_err()
+        );
         let file = tempfile::NamedTempFile::new().unwrap();
         file.as_file().set_len(MAX_FILE + 1).unwrap();
-        assert_eq!(import(file.path()).unwrap_err(), IMAGE_HINT);
+        assert_eq!(
+            import(file.path(), Purpose::Avatar).unwrap_err(),
+            IMAGE_HINT
+        );
     }
 
     #[gpui::test]
@@ -510,7 +444,7 @@ mod tests {
             encode(DynamicImage::new_rgb8(16, 32), Format::Jpeg),
         )
         .unwrap();
-        bot.avatar = Avatar::Custom(import(photo.path()).unwrap().into());
+        bot.avatar = Avatar::Custom(import(photo.path(), Purpose::Avatar).unwrap().into());
         photo.close().unwrap();
         let mut state = super::State::default();
         state.sync(&data.bots);

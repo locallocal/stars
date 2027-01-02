@@ -32,6 +32,7 @@ pub(super) enum Dialog {
     Space(spaces::Form),
     FileChanges(Option<PathBuf>),
     Field(String, Field),
+    TaskSearch,
     Note,
     AddProfile,
     DeleteProfile(i64),
@@ -59,6 +60,7 @@ impl Dialog {
             // Field titles are already localized at the call site and may
             // contain user data. Never use them as language-pack keys.
             Dialog::Field(title, _) => return title.clone().into(),
+            Dialog::TaskSearch => "搜索任务",
             Dialog::Space(f) => f.title(),
             Dialog::Note => "批注",
             Dialog::FileChanges(_) => "有未保存的更改",
@@ -134,6 +136,10 @@ impl Workspace {
             return;
         }
         match self.dialog.active.clone() {
+            Some(Dialog::TaskSearch) => {
+                let query = std::mem::take(&mut self.dialog.form.text);
+                self.bots_field(bots::Action::Search, query, cx);
+            }
             Some(Dialog::Field(_, f)) => {
                 let value = self.dialog.form.text.clone();
                 self.dialog.active = None;

@@ -101,7 +101,7 @@ impl Scan {
 impl Core {
     pub(super) fn workspace_action(&mut self, action: Action) -> Result<()> {
         if let Action::Add(root, setup) = action {
-            crate::store::workspace::valid_name(&setup.name)?;
+            setup.details.validate()?;
             ensure!(
                 crate::agents::is_agent(&setup.agent) && self.db.has_profile(setup.profile)?,
                 "请选择 Agent 和账号"
@@ -145,7 +145,7 @@ impl Core {
             return Ok(());
         }
         let request = if let Some(setup) = setup
-            && let Some(id) = self.db.add_project(space, &s.root, &setup.name)?
+            && let Some(id) = self.db.add_project(space, &s.root, &setup.details)?
         {
             crate::bots::Request::Project {
                 id,

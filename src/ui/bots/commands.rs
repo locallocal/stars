@@ -190,11 +190,15 @@ impl Workspace {
                     self.bots.select_task(id);
                 }
             }
-            Search => self.field(
-                &"搜索任务".ui_text(),
-                &self.bots.board.query.clone(),
-                Field::Bots(Search),
-            ),
+            Search => {
+                self.open_dialog(Dialog::TaskSearch, cx);
+                self.dialog.form.insert(&self.bots.board.query);
+                self.dialog.form.all = !self.bots.board.query.is_empty();
+            }
+            ClearSearch => {
+                self.bots.board.query.clear();
+                self.bots.board.reset_view();
+            }
             NewTask(value) => {
                 if self.deck != Some(Deck::ProjectHome) {
                     self.route_deck(Some(Deck::ProjectHome));

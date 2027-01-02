@@ -354,3 +354,63 @@ fn project_agent_without_a_live_binding_uses_the_scheduler_and_rejects_stale_inp
     cx.simulate_keystrokes("escape");
     assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::ProjectHome));
 }
+
+#[gpui::test]
+fn project_turns_wrap_across_the_bubble_in_both_views(cx: &mut TestAppContext) {
+    use crate::ui::Role;
+    let (view, cx, _) = fixture(cx);
+    cx.simulate_resize(size(px(1560.), px(980.)));
+    let Event::Snapshot(mut data) = project_data() else {
+        unreachable!()
+    };
+    let short = "看一下当前项目的整体架构是否合理";
+    let turn = data.jobs.iter_mut().find(|turn| turn.id == 10).unwrap();
+    turn.goal = short.into();
+    turn.state = "done".into();
+    turn.detail = "可以先检查任务调度。".into();
+    let mut long = turn.clone();
+    long.id = 14;
+    long.goal = short.repeat(18);
+    let mut multi = turn.clone();
+    multi.id = 15;
+    multi.goal = format!("第一行\n{short}");
+    data.jobs.insert(0, long);
+    data.jobs.insert(0, multi);
+    view.update(cx, |w, cx| {
+        w.layout.sidebar_width = 307.;
+        w.layout.drawer = Some(false);
+        w.bots_event(Event::Snapshot(data), cx);
+    });
+    act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
+    click(cx, "toggle-project-chat");
+    for mode in ["home", "agent", "drawer", "large"] {
+        match mode {
+            "agent" => click(cx, "project-open-agent"),
+            "drawer" => act(&view, cx, Act::ToggleDrawer),
+            "large" => {
+                cx.simulate_resize(size(px(1280.), px(820.)));
+                view.update(cx, |w, cx| w.change_prefs(cx, |p| p.ui_size = 19));
+                cx.run_until_parked();
+            }
+            _ => (),
+        }
+        let natural = cx.update(|win, _| Role::Body.text_width(short, win));
+        let line = Role::Body.line_height();
+        for (key, lines) in [("project-question-10", 1.), ("project-question-15", 2.)] {
+            let bubble = cx.debug_bounds(key).unwrap();
+            assert!(bubble.size.width >= natural + px(20.), "{mode} {bubble:?}");
+            assert!(
+                (bubble.size.height - line * lines - px(20.)).abs() <= px(1.),
+                "{mode} {bubble:?}"
+            );
+        }
+        let bubble = cx.debug_bounds("project-question-14").unwrap();
+        let time = cx.debug_bounds("project-timestamp-14").unwrap();
+        let turn = cx.debug_bounds("project-turn-14").unwrap();
+        assert!(bubble.right() < time.left() && time.right() <= turn.right() + px(1.));
+        assert!(
+            bubble.size.width > turn.size.width * 0.66 && bubble.size.height > line + px(20.),
+            "{mode} {bubble:?}"
+        );
+    }
+}

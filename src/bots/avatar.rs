@@ -19,7 +19,7 @@ impl Avatar {
 
     // The picker re-encodes the image. Check the envelope and IHDR before
     // handing stored thumbnails to the renderer, including after a restart.
-    fn thumbnail(png: &[u8]) -> bool {
+    pub(crate) fn thumbnail(png: &[u8]) -> bool {
         png.len() <= Self::MAX_BYTES
             && png.starts_with(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
             && png.ends_with(b"\x00\x00\x00\x00IEND\xaeB\x60\x82")
