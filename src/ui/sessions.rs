@@ -10,9 +10,12 @@ pub(super) struct State {
 
 impl State {
     pub(super) fn frame(&self) -> &Frame {
+        self.frame_for(self.current)
+    }
+
+    pub(super) fn frame_for(&self, id: Option<i64>) -> &Frame {
         static EMPTY: std::sync::LazyLock<Frame> = std::sync::LazyLock::new(Frame::default);
-        self.current
-            .and_then(|id| self.frames.get(&id))
+        id.and_then(|id| self.frames.get(&id))
             .map_or(&EMPTY, Arc::as_ref)
     }
 
@@ -20,7 +23,9 @@ impl State {
     pub(super) fn replace(&mut self, mut incoming: Vec<Session>) {
         let exits: HashMap<_, _> = self.items.iter().map(|s| (s.id, s.exit)).collect();
         for session in &mut incoming {
-            if let Some(&exit) = exits.get(&session.id) {
+            if session.pid.is_none()
+                && let Some(&exit) = exits.get(&session.id)
+            {
                 session.exit = exit;
             }
         }
@@ -75,9 +80,7 @@ impl Workspace {
         }
         self.inspector.preview = None;
         self.inspector.pending = None;
-        self.terminal.selection = None;
-        self.terminal.selected_text = None;
-        self.marked.clear();
+        self.reset_terminal_input();
         if let Some(feed) = self.feed() {
             feed.clear_selection();
         }
@@ -89,11 +92,10 @@ impl Workspace {
         self.restore_view();
         self.split = false;
         self.chat_focus = true;
-        self.terminal.last_size.set((0, 0));
         self.send(Cmd::Select(id));
     }
     pub(super) fn restore_view(&mut self) {
-        if self.deck != Some(Deck::ProjectHome)
+        if !self.on_project()
             && let Some(id) = self.library.current
             && self.inspector.preview.is_none()
             && self

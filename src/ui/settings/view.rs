@@ -192,12 +192,7 @@ impl Workspace {
     }
     pub(in crate::ui) fn settings_view(&self, width: f32, height: f32, cx: &Cx) -> Div {
         let side = self.layout.expanded_width(width);
-        let pad = if width < 900. {
-            20.
-        } else {
-            ((width - side) * 0.05).min(54.)
-        };
-        let w = (width - side - 2. * pad - 1.).min(1080.);
+        let w = deck::PageLayout::new(width, width - side).width;
         let page = self.settings.page;
         let hits = !self.settings.query.text.is_empty();
         let title = if hits { "搜索设置" } else { page.info().0 };

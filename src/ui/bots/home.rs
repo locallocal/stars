@@ -63,8 +63,12 @@ impl Workspace {
         self.collapse_project_chat()
     }
 
+    pub(in crate::ui) fn on_project(&self) -> bool {
+        matches!(self.deck, Some(Deck::ProjectHome | Deck::ProjectAgent))
+    }
+
     pub(in crate::ui) fn home_coordinator(&self) -> Option<&Bot> {
-        if self.deck != Some(Deck::ProjectHome) {
+        if !self.on_project() {
             return None;
         }
         self.bots.project_bot(&self.project.as_ref()?.root)
@@ -73,26 +77,30 @@ impl Workspace {
     // A temporary terminal can stay selected behind the project page. Keep its
     // usage, account and model out of the coordinator's status capsule.
     pub(in crate::ui) fn status_session(&self) -> Option<&Session> {
-        if self.deck != Some(Deck::ProjectHome) {
+        if !self.on_project() {
             return self.library.active();
         }
         let bot = self.home_coordinator()?;
-        let session = self
-            .bots
-            .project_jobs(&bot.root)
-            .filter(|job| job.bot == bot.id)
-            .find_map(|job| job.session)?;
-        self.library.items.iter().find(|s| {
-            s.id == session
-                && s.bot_managed()
-                && s.root == bot.root
-                && s.agent == bot.agent
-                && s.link.profile == bot.profile
-                && self.hosts.belongs(session, bot.host)
-        })
+        // Match the scheduler's newest binding, even when the job that
+        // created the session has fallen out of the bounded task history.
+        self.library
+            .items
+            .iter()
+            .filter(|s| s.bot_id == Some(bot.id) && s.link.kind == "bot" && s.root == bot.root)
+            .max_by_key(|s| s.id)
+            .filter(|s| {
+                s.agent == bot.agent
+                    && s.link.profile == bot.profile
+                    && self.hosts.belongs(s.id, bot.host)
+            })
     }
 
-    pub(in crate::ui) fn project_home(&self, width: f32, height: f32, cx: &Cx) -> AnyElement {
+    pub(in crate::ui) fn project_home(
+        &self,
+        layout: deck::PageLayout,
+        height: f32,
+        cx: &Cx,
+    ) -> AnyElement {
         let Some(project) = self.project.as_deref() else {
             return info("folder", "项目主页", "请先打开项目").into_any_element();
         };
@@ -105,12 +113,12 @@ impl Workspace {
                         Act::Bots(Action::Refresh),
                         cx,
                     )),
+                    layout,
                     cx,
                 )
                 .into_any_element();
         };
-        let inset = if width < 830. { 14. } else { 20. };
-        let inner = width - 2. * inset;
+        let inner = layout.width;
         let name = self.workspace.project_name(root);
         let branch = project.branch.as_str();
         let git = project.is_git && !branch.is_empty();
@@ -121,18 +129,7 @@ impl Workspace {
             .gap(px(12.))
             .child(icon("folder", NAV_ACCENT, 27.))
             .child(label(name, MAIN, Role::Page).min_w_0().truncate())
-            .when(git, |d| d.child(branch_tag(branch)))
-            .child(grow())
-            .child(
-                self.page_secondary(
-                    "project-chat-history",
-                    Act::Bots(Action::ChatHistory(bot.id)),
-                    cx,
-                )
-                .debug_selector(|| "project-chat-history".into())
-                .child(icon("clock", SUB, 16.))
-                .child(label("对话记录", MAIN, Role::Body)),
-            );
+            .when(git, |d| d.child(branch_tag(branch)));
         let summary = div()
             .flex()
             .flex_row()
@@ -147,18 +144,17 @@ impl Workspace {
             .map_or(("project-home", bot.id as usize), |task| {
                 ("project-task-detail", task as usize)
             });
-        let body = deck::body(scroll_key)
+        let body = deck::body(layout, scroll_key)
             .debug_selector(|| "project-home".into())
-            .px(px(inset))
             .pt(px(16.))
             .gap(px(18.))
             .child(title)
             .child(summary)
             .child(self.project_kanban(inner, cx));
         let page = self
-            .bot_notices(deck::page(), cx)
+            .bot_notices(deck::page(), layout, cx)
             .child(scrollbars::page_viewport(body, cx))
-            .child(self.project_conversation(bot, width, height, cx));
+            .child(self.project_conversation(bot, layout, height, cx));
         self.bot_overlays(page, cx)
     }
 

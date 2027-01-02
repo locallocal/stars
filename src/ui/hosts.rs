@@ -336,9 +336,10 @@ impl Workspace {
             .child(scrollbars::page_viewport(list, cx).flex_auto())
     }
 
-    pub(super) fn hosts_view(&self, width: f32, cx: &Cx) -> AnyElement {
+    pub(super) fn hosts_view(&self, page: deck::PageLayout, cx: &Cx) -> AnyElement {
         let state = &self.hosts;
         let header = deck::header(
+            page,
             "hosts",
             "运行环境",
             "管理本机与远程环境，查看连接状态和资源用量。",
@@ -353,7 +354,7 @@ impl Workspace {
                 .child(icon("plus", CANVAS, 16.))
                 .child(label("添加环境", CANVAS, Role::Emphasis)),
         );
-        let body_width = width - 2. * deck::INSET;
+        let body_width = page.width;
         let nav_width = (body_width * 0.29).clamp(180., 272.).round();
         let available = body_width - nav_width - deck::GAP;
         let page_key = if state.draft.is_some() {
@@ -395,10 +396,10 @@ impl Workspace {
             scrollbars::page_viewport(content.child(self.host_detail(cfg, available, cx)), cx)
         };
         let mut root = deck::page().child(header).child(
-            deck::content()
+            deck::content(page)
                 .flex_row()
                 .items_start()
-                .pr(px(deck::INSET) - scrollbars::TRACK)
+                .pr(px(page.inset) - scrollbars::TRACK)
                 .child(self.hosts_nav(nav_width, cx))
                 .child(content.h_full()),
         );

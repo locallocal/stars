@@ -276,7 +276,7 @@ impl Workspace {
                 match package.content {
                     Content::Panel { .. } => {
                         self.extensions.active_panel = Some(id);
-                        if self.deck != Some(Deck::ProjectHome) {
+                        if !self.on_project() {
                             self.route_deck(None);
                         }
                         self.dialog.active = None;

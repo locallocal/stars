@@ -117,7 +117,7 @@ impl Workspace {
                 self.terminal
                     .selected_text
                     .clone()
-                    .unwrap_or_else(|| self.library.frame().copy(a, b)),
+                    .unwrap_or_else(|| self.terminal_frame().copy(a, b)),
             )
         } else {
             return;

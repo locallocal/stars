@@ -135,14 +135,16 @@ impl Store {
     fn read_sessions(&self, scoped: bool) -> Result<Vec<Session>> {
         let mut stmt = self.0.prepare(
             "SELECT id,root,agent,model,tokens,input,output,cache_read,cache_write,cost,
-                    transcript_path,d.profile,d.parent,d.kind,d.chat
+                    transcript_path,d.profile,d.parent,d.kind,d.chat,sb.bot
              FROM session JOIN session_detail d ON d.session=session.id
+             LEFT JOIN session_bot sb ON sb.session=session.id
              WHERE NOT ?1 OR root IN (SELECT root FROM current_project) ORDER BY id",
         )?;
         Ok(stmt
             .query_map([scoped], |r| {
                 Ok(Session {
                     id: r.get(0)?,
+                    bot_id: r.get(15)?,
                     link: Link {
                         profile: r.get(11)?,
                         parent: r.get(12)?,

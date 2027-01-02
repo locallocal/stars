@@ -1,9 +1,9 @@
 use super::*;
 
 impl Workspace {
-    pub(super) fn assistant_list(&self, cx: &Cx) -> Stateful<Div> {
+    pub(super) fn assistant_list(&self, page: deck::PageLayout, cx: &Cx) -> Stateful<Div> {
         let state = &self.bots;
-        let body = deck::body("bot-list").gap(px(10.));
+        let body = deck::body(page, "bot-list").gap(px(10.));
         let mut assistants = state.listed_assistants().peekable();
         if assistants.peek().is_none() {
             return body.child(
@@ -75,7 +75,12 @@ impl Workspace {
         }
     }
 
-    pub(super) fn assistant_detail(&self, bot: &Bot, cx: &Cx) -> Stateful<Div> {
+    pub(super) fn assistant_detail(
+        &self,
+        bot: &Bot,
+        page: deck::PageLayout,
+        cx: &Cx,
+    ) -> Stateful<Div> {
         let id = bot.id as usize;
         let profile = card()
             .debug_selector(move || format!("bot-detail-{id}"))
@@ -88,7 +93,7 @@ impl Workspace {
             )
             .child(div().h(px(1.)).bg(rgb(BORDER)))
             .child(self.bot_controls(bot, cx));
-        let body = deck::body(("bot-detail", id)).child(profile);
+        let body = deck::body(page, ("bot-detail", id)).child(profile);
         self.assistant_queue(body, bot, cx)
     }
 

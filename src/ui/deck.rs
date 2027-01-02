@@ -1,6 +1,29 @@
 use super::*;
 use crate::extensions::themes::NAV_ACCENT;
-pub(super) const INSET: f32 = 24.;
+
+/// Shared horizontal measure for Settings and the workspace tools. Keep the
+/// scrollable viewport full width and inset its contents, not its scrollbar.
+#[derive(Clone, Copy)]
+pub(super) struct PageLayout {
+    pub(super) width: f32,
+    pub(super) inset: f32,
+}
+
+impl PageLayout {
+    pub(super) fn new(window_width: f32, available: f32) -> Self {
+        let pad = if window_width < 900. {
+            20.
+        } else {
+            (available * 0.05).min(54.)
+        };
+        let width = (available - 2. * pad - 1.).min(1080.);
+        Self {
+            width,
+            inset: (available - width) * 0.5,
+        }
+    }
+}
+
 pub(super) const CARD_INSET: f32 = 17.;
 pub(super) const GAP: f32 = 15.;
 
@@ -10,10 +33,15 @@ pub(super) fn page() -> Div {
     col().relative().size_full().min_h_0()
 }
 
-pub(super) fn header(symbol: &'static str, title: &'static str, hint: &'static str) -> Div {
+pub(super) fn header(
+    page: PageLayout,
+    symbol: &'static str,
+    title: &'static str,
+    hint: &'static str,
+) -> Div {
     row()
         .debug_selector(|| "tool-header".into())
-        .px(px(INSET))
+        .px(px(page.inset))
         .pt(px(19.))
         .pb(px(11.))
         // Pages with tabs show the divider below the tabs instead.
@@ -37,15 +65,15 @@ pub(super) fn compact_tabs(width: f32) -> bool {
     px(width) < Role::Body.width_for(88) + px(130.)
 }
 
-pub(super) fn tabs(id: impl Into<ElementId>, width: f32) -> Stateful<Div> {
+pub(super) fn tabs(id: impl Into<ElementId>, page: PageLayout) -> Stateful<Div> {
     row()
         .id(id)
         .debug_selector(|| "tool-tabs".into())
         .overflow_x_scroll()
         .flex_none()
         .h(Role::Body.line_height() + px(26.))
-        .px(px(20.))
-        .gap(px(if compact_tabs(width) { 5. } else { 15. }))
+        .px(px(page.inset))
+        .gap(px(if compact_tabs(page.width) { 5. } else { 15. }))
         .border_b_1()
         .border_color(rgb(BORDER))
 }
@@ -58,18 +86,18 @@ pub(super) fn tab_label(text: impl Into<SharedString>, selected: bool) -> Div {
     )
 }
 
-pub(super) fn content() -> Div {
+pub(super) fn content(page: PageLayout) -> Div {
     col()
         .debug_selector(|| "tool-body".into())
         .flex_1()
         .min_h_0()
-        .px(px(INSET))
+        .px(px(page.inset))
         .py(px(20.))
         .gap(px(GAP))
 }
 
-pub(super) fn body(id: impl Into<ElementId>) -> Stateful<Div> {
-    content().id(id)
+pub(super) fn body(page: PageLayout, id: impl Into<ElementId>) -> Stateful<Div> {
+    content(page).id(id)
 }
 
 pub(super) fn card() -> Div {

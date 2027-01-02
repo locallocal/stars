@@ -365,9 +365,8 @@ impl Workspace {
                 .unwrap_or_default();
             let expanded = !indices.is_empty() && !self.layout.collapsed_projects.contains(root);
             let root_name: SharedString = self.workspace.project_name(root).into();
-            let selected = active
-                && (self.on_workspace() && !self.environment_visible()
-                    || self.deck == Some(Deck::ProjectHome));
+            let selected =
+                active && (self.on_workspace() && !self.environment_visible() || self.on_project());
             let title = self
                 .plain_button(("project", index), Act::Inspect(root.clone()), cx)
                 .tooltip(navigation::hint(root_name.clone(), None))

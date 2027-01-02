@@ -251,7 +251,7 @@ impl Workspace {
             )
     }
 
-    pub(super) fn observatory(&mut self, width: f32, _height: f32, cx: &Cx) -> AnyElement {
+    pub(super) fn observatory(&mut self, layout: deck::PageLayout, cx: &Cx) -> AnyElement {
         // Scrubbing a live chart must not reaggregate the entire usage ledger.
         let today = Local::now().date_naive();
         if self.obs.report.get().is_some_and(|r| r.today != today) {
@@ -261,14 +261,18 @@ impl Workspace {
             .obs
             .report
             .get_or_init(|| Report::new(&self.buckets, &self.obs, today));
-        let compact = deck::compact_tabs(width);
+        let compact = deck::compact_tabs(layout.width);
         let page = deck::page()
-            .child(self.obs_header(r, compact, cx))
-            .child(self.obs_periods(width, cx));
-        let content_width = width - 2. * deck::INSET;
-        let narrow = px(width) < (Role::Number.width_for(100) + px(180.)).max(px(960.));
-        let mut body =
-            deck::body("observatory-page").child(self.obs_controls(r, content_width, compact, cx));
+            .child(self.obs_header(r, layout, compact, cx))
+            .child(self.obs_periods(layout, cx));
+        let content_width = layout.width;
+        let narrow = px(content_width) < (Role::Number.width_for(100) + px(180.)).max(px(960.));
+        let mut body = deck::body(layout, "observatory-page").child(self.obs_controls(
+            r,
+            content_width,
+            compact,
+            cx,
+        ));
         let usage = self.obs_usage(r, cx);
         let quotas = self.quota_list(cx);
         body = if narrow {

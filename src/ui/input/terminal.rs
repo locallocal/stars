@@ -119,7 +119,7 @@ impl Workspace {
             if a == b {
                 self.terminal.selection = None;
             } else {
-                let selected = self.library.frame().copy(a, b);
+                let selected = self.terminal_frame().copy(a, b);
                 if selected.is_empty() {
                     self.terminal.selection = None;
                     return;
@@ -163,7 +163,10 @@ impl Workspace {
         } else {
             String::new()
         };
-        let live = focused && self.library.active().is_some_and(|s| s.pid.is_some());
+        let live = focused
+            && self
+                .terminal_session()
+                .is_some_and(|s| s.id == id && s.pid.is_some());
         // Resizing the PTY on every animation frame would reflow scrollback
         // and deliver a stream of SIGWINCH events to the running program.
         let measure = !self.layout.sliding() && (active || !self.panes.windows.contains_key(&id));
@@ -289,14 +292,14 @@ impl Workspace {
             .into_any_element()
     }
     pub(in crate::ui) fn terminal(&self, cx: &Cx) -> impl IntoElement + use<> {
-        let paint = self.canvas_for(self.library.current.unwrap_or_default(), true);
+        let paint = self.terminal_session().map(|s| self.canvas_for(s.id, true));
         div()
             .id("pty")
             .relative()
             .size_full()
             .overflow_hidden()
             .cursor_text()
-            .child(paint)
+            .children(paint)
             .when(
                 !self.terminal.selecting
                     && self.dialog.active.is_none()
@@ -316,7 +319,7 @@ impl Workspace {
                 MouseButton::Left,
                 cx.listener(|w, e: &MouseDownEvent, _, cx| {
                     let (y, x) = w.position(e.position);
-                    if w.library.frame().mouse && !e.modifiers.shift {
+                    if w.terminal_frame().mouse && !e.modifiers.shift {
                         w.input(Input::Mouse(Pointer::Press, Button::Left, x, y));
                     } else {
                         w.terminal.selecting = true;
@@ -336,7 +339,7 @@ impl Workspace {
                         *to = (y, x);
                         cx.notify();
                     }
-                } else if w.library.frame().mouse {
+                } else if w.terminal_frame().mouse {
                     w.input(Input::Mouse(Pointer::Motion, Button::Left, x, y));
                 }
             }))
@@ -345,7 +348,7 @@ impl Workspace {
                 cx.listener(|w, e: &MouseUpEvent, _, cx| {
                     if w.terminal.selecting {
                         w.finish_selection(cx);
-                    } else if w.library.frame().mouse {
+                    } else if w.terminal_frame().mouse {
                         let (y, x) = w.position(e.position);
                         w.input(Input::Mouse(Pointer::Release, Button::Left, x, y));
                     }
@@ -361,7 +364,8 @@ impl Workspace {
                 if delta == 0 {
                     return;
                 }
-                if w.library.frame().mouse && !e.modifiers.shift {
+                let frame = w.terminal_frame();
+                if frame.mouse && !e.modifiers.shift {
                     let (y, x) = w.position(e.position);
                     for _ in 0..delta.unsigned_abs() {
                         w.input(Input::Mouse(
@@ -375,7 +379,7 @@ impl Workspace {
                             y,
                         ));
                     }
-                } else if w.library.frame().alternate {
+                } else if frame.alternate {
                     for _ in 0..delta.unsigned_abs() {
                         w.input(Input::Key {
                             name: if delta < 0 {

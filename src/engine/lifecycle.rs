@@ -243,6 +243,7 @@ impl LaunchPlan {
         };
         let session = Session {
             id,
+            bot_id,
             link: self.link,
             root: self.root,
             agent: self.agent,

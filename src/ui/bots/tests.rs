@@ -929,7 +929,7 @@ fn project_thread_links_to_scoped_tasks_and_keeps_drafts(cx: &mut TestAppContext
             && w.bots.busy(1)
             && !w.bots.busy(20)
     }));
-    click(cx, "project-chat-history");
+    click(cx, "toggle-project-chat");
     click(cx, "project-input");
     cx.simulate_input("请拆分项目任务");
     click(cx, "project-step-12");
@@ -998,6 +998,7 @@ fn project_coordinator_owns_the_header_but_is_not_a_temporary_session(cx: &mut T
         session.id = 98;
         session.agent = "claude".into();
         session.link.kind = "bot".into();
+        session.bot_id = Some(20);
         w.library.items.push(session);
         w.bots_event(Event::Snapshot(data), cx);
         cx.notify();
@@ -1093,7 +1094,7 @@ fn project_and_board_keep_controls_visible_across_locales_and_themes(cx: &mut Te
         for key in [
             "project-input",
             "submit-project-message",
-            "project-chat-history",
+            "project-open-agent",
             "project-edit",
             "project-config",
         ] {
@@ -1130,6 +1131,24 @@ fn project_and_board_keep_controls_visible_across_locales_and_themes(cx: &mut Te
                 lang.code
             );
         }
+        let cite = cx.debug_bounds("project-cite-task").unwrap();
+        let open = cx.debug_bounds("project-open-agent").unwrap();
+        let send = cx.debug_bounds("submit-project-message").unwrap();
+        assert!(
+            cite.right() < open.left() && open.right() < send.left(),
+            "{} {cite:?} {open:?} {send:?}",
+            lang.code
+        );
+        assert!((cite.center().y - open.center().y).abs() <= px(1.));
+        click(cx, "project-open-agent");
+        let bar = cx.debug_bounds("project-agent-bar").unwrap();
+        let back = cx.debug_bounds("project-agent-back").unwrap();
+        assert!(
+            back.is_contained_within(&bar) && back.right() <= px(width),
+            "{} {bar:?} {back:?}",
+            lang.code
+        );
+        click(cx, "project-agent-back");
     }
 }
 
@@ -1227,4 +1246,74 @@ fn project_drawer_appends_to_the_bot_draft_and_leaves_the_parked_session_alone(
         assert_eq!(w.feed().unwrap().editor.text, "temporary draft");
     });
     assert!(changes(&commands).is_empty());
+}
+
+#[gpui::test]
+fn workspace_pages_follow_the_settings_column_after_resizing(cx: &mut TestAppContext) {
+    use crate::ui::{Deck, layout::SidebarMode, settings};
+    let (view, cx, _) = fixture(cx);
+    view.update(cx, |w, cx| w.bots_event(project_data(), cx));
+    for (width, sidebar) in [(880., 208.), (1280., 322.), (1900., 274.)] {
+        cx.simulate_resize(size(px(width), px(880.)));
+        view.update(cx, |w, cx| {
+            w.layout.sidebar_mode = Some(SidebarMode::Full);
+            w.layout.sidebar_width = sidebar;
+            w.layout.drawer = Some(false);
+            cx.notify();
+        });
+        act(&view, cx, settings::open());
+        let form = cx.debug_bounds("settings-content").unwrap();
+        let check = |cx: &mut gpui::VisualTestContext, key| {
+            let b = cx
+                .debug_bounds(key)
+                .unwrap_or_else(|| panic!("missing {key}"));
+            assert!(
+                (b.left() - form.left()).abs() <= px(1.)
+                    && (b.right() - form.right()).abs() <= px(1.),
+                "{key} at {width}: {b:?} / {form:?}"
+            );
+        };
+        act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
+        for key in [
+            "project-title",
+            "project-summary",
+            "task-board",
+            "project-composer",
+        ] {
+            check(cx, key);
+        }
+        click(cx, "toggle-project-chat");
+        check(cx, "project-composer");
+        click(cx, "toggle-project-chat");
+        click(cx, "project-open-agent");
+        assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::ProjectAgent));
+        check(cx, "project-composer");
+        click(cx, "project-agent-back");
+        act(&view, cx, Act::Bots(Action::Home));
+        check(cx, "bot-card-1");
+        act(&view, cx, Act::Bots(Action::Detail(1)));
+        check(cx, "bot-detail-1");
+        act(&view, cx, Act::Deck(Some(Deck::Hosts)));
+        let list = cx.debug_bounds("host-list-card").unwrap();
+        let add = cx.debug_bounds("host-new").unwrap();
+        assert!((list.left() - form.left()).abs() <= px(1.));
+        assert!((add.right() - form.right()).abs() <= px(1.));
+        act(&view, cx, Act::Dashboard);
+        check(cx, "observatory-monitor");
+
+        // Keep the center the same width. A narrow window overlays the drawer;
+        // a wider window has to grow by the width of the docked drawer.
+        view.update(cx, |w, cx| {
+            w.layout.drawer = Some(true);
+            w.layout.drawer_width = 300.;
+            cx.notify();
+        });
+        if width >= 900. {
+            cx.simulate_resize(size(px(width + 300.), px(880.)));
+        }
+        act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
+        assert!(cx.debug_bounds("resize-drawer").is_some());
+        check(cx, "project-summary");
+        check(cx, "project-composer");
+    }
 }

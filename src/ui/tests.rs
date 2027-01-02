@@ -31,6 +31,7 @@ pub(super) fn fixture(
     };
     let session = Session {
         id: 7,
+        bot_id: None,
         root: root.clone(),
         agent: "codex".into(),
         metrics: Metrics {
@@ -276,6 +277,7 @@ fn review_return_and_design_selection_never_submit_implicitly(cx: &mut TestAppCo
     let root = PathBuf::from("/test");
     let child = Session {
         id: 8,
+        bot_id: None,
         root: root.clone(),
         agent: "claude".into(),
         metrics: Metrics::default(),
