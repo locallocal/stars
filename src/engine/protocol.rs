@@ -32,6 +32,7 @@ pub(crate) enum Command {
     Runs(runs::Request),
     Bots(bots::Request),
     Race(race::Request),
+    RacePrepared(i64),
     Issues(issues::Request),
     Prepared(PathBuf, Option<String>, String, Option<Reply>),
     Visible(Vec<i64>),
@@ -52,7 +53,8 @@ pub(crate) enum Command {
     Hook(i64, u64, Message),
     Profile(i64),
     AddProfile(String),
-    Budget(i64, String),
+    DeleteProfile(i64),
+    Budget(i64, u64, u64),
     Dashboard,
     Notes(PathBuf, crate::notes::Request),
     #[cfg(all(feature = "desktop", target_os = "macos"))]

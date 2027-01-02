@@ -85,6 +85,7 @@ struct Core {
     tx: Sender,
     jobs: mpsc::Sender<Scan>,
     live: HashMap<i64, Live>,
+    preparing_races: Vec<i64>,
     views: Views,
     generation: u64,
     refresh: refresh::Refresh,
@@ -99,6 +100,7 @@ struct Core {
 /// Owned by the engine until the corresponding PTY exits or is closed.
 /// A session ID can survive restarts. The generation identifies this PTY only.
 struct Live {
+    profile: i64,
     bot_access: Option<String>,
     generation: u64,
     run: i64,
@@ -152,6 +154,7 @@ impl Core {
             ui,
             tx,
             live: HashMap::new(),
+            preparing_races: Vec::new(),
             views: Views::default(),
             generation: 0,
             refresh: refresh::Refresh::default(),

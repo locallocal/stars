@@ -40,6 +40,8 @@ impl Workspace {
                 .insert_limited(text, 2000, true);
         } else if matches!(self.dialog.active, Some(Dialog::Quick)) {
             self.quick_text(text);
+        } else if matches!(self.dialog.active, Some(Dialog::Budget(_))) {
+            self.dialog.budget.insert(text);
         } else if self
             .dialog
             .active
@@ -117,6 +119,7 @@ impl Workspace {
         if self.dialog.active.is_some() {
             let handled = match self.dialog.active {
                 Some(Dialog::Field(..)) => self.dialog.form.edit(key, cmd),
+                Some(Dialog::Budget(_)) => self.dialog.budget.edit_key(key, cmd, m.control, cx),
                 Some(Dialog::Note) => self.inspector.note_ui.draft.edit_key(key, cmd, cx),
                 Some(ref d) if d.single_field() => {
                     let handled = self.dialog.form.edit_key(key, cmd, cx);

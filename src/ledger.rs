@@ -1,6 +1,8 @@
 //! Account and usage snapshots shared by persistence, engine and reporting.
 use crate::session::Quota;
 
+pub const MAX_TOKEN_BUDGET: u64 = 1_000_000_000_000;
+
 #[derive(Clone, Debug)]
 pub struct Profile {
     pub id: i64,

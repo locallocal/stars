@@ -105,7 +105,12 @@ impl Page {
             Self::Accounts => (
                 "账号与配额",
                 "profile",
-                &["本地 Token 预算", "新建独立账号", "token budget account"],
+                &[
+                    "本地 Token 预算",
+                    "新建独立账号",
+                    "删除账号",
+                    "token budget account",
+                ],
             ),
             Self::Notifications => (
                 "通知",

@@ -216,7 +216,6 @@ fn dashboard_drawers_and_line_notes_route_input(cx: &mut TestAppContext) {
         cx.simulate_keystrokes("1 5 t c s r escape");
         assert!(!view.read_with(cx, |w, _| w.obs.visible));
         for dialog in [
-            Dialog::Profiles,
             Dialog::Quick,
             Dialog::Address,
             Dialog::Metrics,
@@ -390,6 +389,9 @@ fn handoff_and_shortcuts_with_realistic_dashboard_rows(cx: &mut TestAppContext) 
                 cx,
             );
             w.update(Update::Buckets(vec![record]), win, cx);
+            assert_eq!(w.profile_label(2), "Work");
+            assert_eq!(w.profile_label(9), tr!("已删除的账号 #{0}", 9));
+            assert_ne!(w.profile_label(9), w.profile_label(0));
             cx.notify();
         })
     });
@@ -645,6 +647,9 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
                         Act::Settings(settings::Action::Open(settings::Page::Remote)) => {
                             "移动端连接"
                         }
+                        Act::Settings(settings::Action::Open(settings::Page::Accounts)) => {
+                            "账号与配额"
+                        }
                         Act::Tab(InspectorTab::Browser) => "浏览器",
                         Act::Tab(InspectorTab::Diff) => "变更",
                         Act::Tab(InspectorTab::Prompts) => "提示词历史",
@@ -658,7 +663,12 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
                     }
                     checked += 1;
                 }
-                assert_eq!(checked, 12);
+                assert_eq!(checked, 13);
+                w.dialog.form.text = "accounts".into();
+                assert!(w.results().iter().any(|(_, a)| matches!(
+                    a,
+                    Act::Settings(settings::Action::Open(settings::Page::Accounts))
+                )));
                 for (query, tab) in [
                     ("diff", InspectorTab::Diff),
                     ("browser", InspectorTab::Browser),

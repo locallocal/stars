@@ -462,20 +462,16 @@ impl Workspace {
             }
             None => ("打开项目".ui_text().to_string(), Act::Open),
         };
-        let choice = |id: &'static str, symbol, title: String, action| {
-            self.plain_button(id, action, cx)
-                .debug_selector(move || id.into())
-                .flex_shrink()
+        let entry = |row: Stateful<Div>, symbol, title: String| {
+            row.flex_shrink()
                 .min_w_0()
                 .max_w(s.px(176.))
                 .h(s.px(29.))
                 .gap(s.px(6.))
                 .px(s.px(9.))
-                .hover(|el| el.bg(gpui::rgb(themes::navigation().hover)))
                 .tooltip(hint(title.clone().into(), None))
                 .child(icon(symbol, MAIN, 16. * s.0))
                 .child(s.text(title, MAIN, Role::Body).min_w_0().truncate())
-                .child(icon("down", MAIN, 12. * s.0))
         };
         let arrow = |id: &'static str, symbol: &'static str, previous| {
             s.key(symbol, MAIN)
@@ -498,15 +494,22 @@ impl Workspace {
             .gap(s.px(6.))
             .border_t_1()
             .border_color(rgb(LINE))
-            .child(choice(
-                "quick-account",
-                "profile",
-                account,
-                Act::Modal(Dialog::Profiles),
-            ))
+            .child(
+                entry(row().id("quick-account"), "profile", account)
+                    .debug_selector(|| "quick-account".into()),
+            )
             .child(div().flex_none().w(px(1.)).h(s.px(15.)).bg(rgb(LINE)))
             .when(!self.launcher.loading_project, |el| {
-                el.child(choice("quick-tree", "branch", branch, action))
+                el.child(
+                    entry(
+                        self.plain_button("quick-tree", action, cx),
+                        "branch",
+                        branch,
+                    )
+                    .debug_selector(|| "quick-tree".into())
+                    .hover(|el| el.bg(gpui::rgb(themes::navigation().hover)))
+                    .child(icon("down", MAIN, 12. * s.0)),
+                )
             })
             .when(self.launcher.loading_project, |el| {
                 el.child(s.text("读取中…", NAV_ICON, Role::Body))

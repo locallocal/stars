@@ -65,19 +65,32 @@ impl Workspace {
             if i > 0 {
                 profiles = profiles.child(divider());
             }
-            profiles = profiles.child(self.profile_preferences(account, i, width, cx));
+            profiles = profiles.child(self.profile_preferences(account, cx));
         }
         if self.profiles.is_empty() {
             profiles = profiles.child(item().child(label("暂无账号信息", SUB, Role::Hint)));
         }
-        let select = heading("会话账号").child(self.pref_button(
-            "prefs-add-profile",
-            "新建独立账号",
-            Act::Modal(Dialog::AddProfile),
-            cx,
-        ));
-        let usage = heading("当前账号用量")
-            .child(label(self.profile_label(self.profile), SUB, Role::Hint).truncate());
+        let select = row()
+            .w_full()
+            .min_w_0()
+            .gap(px(8.))
+            .flex_wrap()
+            .justify_between()
+            .child(section("会话账号"))
+            .child(
+                self.pref_button(
+                    "prefs-add-profile",
+                    "新建独立账号",
+                    Act::Modal(Dialog::AddProfile),
+                    cx,
+                )
+                .debug_selector(|| "prefs-add-profile".into()),
+            );
+        let usage = heading("当前账号用量").child(
+            label(self.profile_label(self.profile), SUB, Role::Hint)
+                .min_w_0()
+                .truncate(),
+        );
         body()
             .child(select)
             .child(profiles)
@@ -91,8 +104,9 @@ impl Workspace {
             ))
     }
 
-    fn profile_preferences(&self, profile: &Profile, index: usize, width: f32, cx: &Cx) -> Div {
-        let selected = self.profile == profile.id;
+    fn profile_preferences(&self, profile: &Profile, cx: &Cx) -> Div {
+        let id = profile.id;
+        let selected = self.profile == id;
         let identity = row()
             .gap(px(9.))
             .min_w_0()
@@ -107,8 +121,12 @@ impl Workspace {
                     .child(icon("profile", if selected { GOLD } else { SUB }, 16.)),
             )
             .child(detail(
-                profile.label.clone(),
-                if profile.id == 0 {
+                if id == 0 {
+                    "默认".ui_text()
+                } else {
+                    profile.label.clone().into()
+                },
+                if id == 0 {
                     "系统环境"
                 } else {
                     "独立环境"
@@ -120,12 +138,15 @@ impl Workspace {
                 .child(icon("check", GREEN, 14.))
                 .child(label("当前账号", GREEN, Role::Badge))
         } else {
-            row().child(self.pref_button(
-                ("prefs-choose-profile", index),
-                "选用",
-                Act::Account(profile.id),
-                cx,
-            ))
+            row().child(
+                self.pref_button(
+                    ("prefs-choose-profile", id as usize),
+                    "选用",
+                    Act::Account(id),
+                    cx,
+                )
+                .debug_selector(move || format!("prefs-choose-profile-{id}")),
+            )
         };
         let info = row()
             .gap(px(8.))
@@ -136,17 +157,36 @@ impl Workspace {
             .child(label(budget(profile.short), MAIN, Role::Number))
             .child(label("7d", MUTED, Role::Key))
             .child(label(budget(profile.long), MAIN, Role::Number));
-        let edit = self.pref_button(
-            ("prefs-budget", index),
-            "编辑预算",
-            Act::Modal(Dialog::Budget(profile.id)),
-            cx,
-        );
-        let controls = if width >= 410. {
-            item().pt_0().child(info).child(grow()).child(edit)
-        } else {
-            item().pt_0().flex_wrap().child(info).child(edit)
-        };
+        let actions = row()
+            .gap(px(8.))
+            .min_w_0()
+            .flex_wrap()
+            .child(
+                self.pref_button(
+                    ("prefs-budget", id as usize),
+                    "编辑预算",
+                    Act::Modal(Dialog::Budget(id)),
+                    cx,
+                )
+                .debug_selector(move || format!("prefs-budget-{id}")),
+            )
+            .when(id > 0, |row| {
+                row.child(
+                    self.pref_control(
+                        ("prefs-delete-profile", id as usize),
+                        Act::Modal(Dialog::DeleteProfile(id)),
+                        cx,
+                    )
+                    .debug_selector(move || format!("prefs-delete-profile-{id}"))
+                    .child(label("删除账号", RED, Role::Body)),
+                )
+            });
+        let controls = item()
+            .pt_0()
+            .flex_wrap()
+            .justify_between()
+            .child(info)
+            .child(actions);
         col()
             .w_full()
             .min_w_0()

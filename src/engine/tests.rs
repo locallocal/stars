@@ -420,6 +420,35 @@ read -r finish
     until(
         &|e| matches!(e,Update::Buckets(rows) if rows.iter().any(|r|r.profile==profile&&r.agent=="claude")),
     )?;
+    tx.send(Command::Budget(profile, 500, 1_800))?;
+    until(
+        &|e| matches!(e,Update::Profiles(rows,n) if *n == profile && rows.iter().any(|p| p.id==profile && p.short==500 && p.long==1_800)),
+    )?;
+    tx.send(Command::DeleteProfile(profile))?;
+    assert_eq!(
+        until(&|e| matches!(e, Update::Profiles(..)))
+            .err()
+            .unwrap()
+            .to_string(),
+        "请先关闭使用此账号的运行中会话"
+    );
+    tx.send(Command::Input(id, Input::Text("exit\r".into())))?;
+    until(&|e| matches!(e,Update::Exited(n,0) if *n == id))?;
+    tx.send(Command::DeleteProfile(profile))?;
+    until(&|e| matches!(e, Update::Profiles(rows,0) if rows.len()==1))?;
+    tx.send(Command::Start(
+        root.clone(),
+        "claude".into(),
+        Some(id),
+        Link::default(),
+    ))?;
+    assert_eq!(
+        until(&|e| matches!(e, Update::Started(_)))
+            .err()
+            .unwrap()
+            .to_string(),
+        "账号已删除，无法重新启动此会话"
+    );
     tx.send(Command::Configure("agy", None))?;
     until(
         &|e| matches!(e, Update::Detected(found, paths, info) if !found.contains(&"agy") && !paths.contains_key("agy") && !info.resolved.contains_key("agy") && !info.desktop_only.contains(&"agy") && info.invalid_env.contains(&"agy")),

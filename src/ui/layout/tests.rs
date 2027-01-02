@@ -11,12 +11,7 @@ use std::sync::Arc;
 
 const LEFT: &str = "resize-sidebar";
 const RIGHT: &str = "resize-drawer";
-const FOOTER_ACTIONS: [&str; 4] = [
-    "nav-observatory",
-    "accounts",
-    "open-settings",
-    "toggle-rail",
-];
+const FOOTER_ACTIONS: [&str; 3] = ["nav-observatory", "open-settings", "toggle-rail"];
 const NAVIGATION: [(&str, Option<Deck>); 6] = [
     ("nav-observatory", None),
     ("nav-runs", Some(Deck::Runs)),
@@ -401,7 +396,9 @@ fn new_session_returns_from_each_page_without_sending_terminal_input(cx: &mut Te
             "{name}"
         );
         click(cx, "sidebar-first");
+        click(cx, "profile-launch");
         view.read_with(cx, |w, _| {
+            assert!(w.dialog.active.is_none(), "{name}");
             assert!(w.deck.is_none() && !w.obs.visible, "{name}");
             assert_eq!(w.library.current, None, "{name}");
         });
@@ -454,7 +451,7 @@ fn narrow_tools_scroll_separately_and_keep_the_sidebar_reachable(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn narrow_footer_preserves_all_four_buttons_at_maximum_font_size(cx: &mut TestAppContext) {
+fn narrow_footer_preserves_all_three_buttons_at_maximum_font_size(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
     resize(cx, 1440.);
     drag(cx, LEFT, -60.);
@@ -476,8 +473,7 @@ fn narrow_footer_preserves_all_four_buttons_at_maximum_font_size(cx: &mut TestAp
         assert!(previous.right() < button.left());
         previous = button;
     }
-    click(cx, "accounts");
-    assert!(view.read_with(cx, |w, _| matches!(w.dialog.active, Some(Dialog::Profiles))));
+    assert!(cx.debug_bounds("accounts").is_none());
 }
 
 #[gpui::test]
@@ -502,9 +498,7 @@ fn switches_are_independent_and_immersive_mode_survives_settings(cx: &mut TestAp
         assert!(previous.bottom() < button.top());
         previous = button;
     }
-    click(cx, "accounts");
-    assert!(view.read_with(cx, |w, _| matches!(w.dialog.active, Some(Dialog::Profiles))));
-    act(&view, cx, Act::Dismiss);
+    assert!(cx.debug_bounds("accounts").is_none());
     click(cx, "toggle-left");
     let immersive = view.read_with(cx, |w, _| w.terminal.bounds.get());
     assert_eq!(rail.left() - immersive.left(), px(super::RAIL));

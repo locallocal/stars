@@ -55,9 +55,6 @@ impl Workspace {
                 "用量与监控".ui_text(),
                 Some(self.shortcut_label(Binding::Dashboard)),
             )),
-            self.nav_glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)
-                .debug_selector(|| "accounts".into())
-                .tooltip(navigation::hint("账号与配额".ui_text(), None)),
             self.settings_button(cx),
             switch,
         ];

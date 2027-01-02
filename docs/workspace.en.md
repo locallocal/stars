@@ -17,7 +17,7 @@ While the main window is active, Stars checks the current project's branch, work
 
 ### Agent Launcher
 
-Press **⌥Space** or click **+** on the session bar to open **Agent Launcher**. Use the controls at the bottom to change accounts or switch worktrees. The launcher keeps your search and selection when you return.
+Press **⌥Space** or click **+** on the session bar to open **Agent Launcher**. The bottom bar shows the current account and lets you switch worktrees without losing your search or selection. To switch accounts, open **Settings → Accounts & quotas**.
 
 - Hover over an agent or use **←** and **→** to move along the arc. Click the star or press **Enter** to start. Clicking an agent’s icon or name starts it directly.
 - Type an agent name or CLI command to filter the arc. **⌘K** focuses the search field and **⌘Backspace** clears it. If nothing matches, the launch button is disabled.
@@ -49,7 +49,7 @@ The title bar and the bottom of the sidebar use the same icon. Choose the button
 
 Click the arrow beside a project to collapse or expand its file changes, worktree action and all agent sessions. Agents keep running while the project is collapsed and still count toward the total in the sidebar footer. Click the project name to open it.
 
-The four icons at the bottom of the sidebar are **Usage & Monitoring**, **Accounts & quotas**, **Settings** and the **sidebar switch**, from left to right. The icon rail keeps this order from top to bottom. The last icon expands the sidebar.
+The three icons at the bottom of the sidebar are **Usage & Monitoring**, **Settings** and the **sidebar switch**, from left to right. The icon rail keeps this order from top to bottom. The last icon expands the sidebar.
 
 In immersive mode, hover over or click a colored strip at the left edge to open **Session overview**. Cyan marks running, thinking or streaming sessions. Amber flags a request for input, a failure or a suggested handoff. Green marks idle sessions and completed tasks. Only sessions with a live process appear in the list. When all processes have exited, the strips disappear.
 
@@ -139,9 +139,15 @@ Stars checks your saved path first, then an absolute path in `STARS_BIN_<ID>`, t
 
 ### Accounts and budgets
 
-The default account inherits the system environment. Open the account control in Agent Launcher or the sidebar and choose **New separate account**. Each account and agent combination gets separate home, XDG, temporary and CLI configuration directories. Sign in through the CLI on first use. Stars does not copy existing keys. Switching accounts affects future launches only. Programs still run with your OS user permissions and may share credentials through the system keychain.
+Open **Settings → Accounts & quotas** to manage accounts. Choose **New separate account** to create one or click **Use** next to an existing account. Switching affects new sessions only. **New session** and **Agent Launcher** both show the current account.
 
-The top bar and quota cards prefer CLI-reported usage for the five-hour and seven-day windows. To supply fallback token budgets per agent, enter two space-separated integers in that order on the account page. Use `0` to disable either budget. An asterisk marks a local rolling estimate based on minute buckets. The countdown shows when the oldest usage leaves the window. A dash means the cost or quota is unavailable.
+The default account inherits the system environment and cannot be deleted. Each separate account and agent combination gets its own home, XDG, temporary and CLI configuration directories. Sign in through the CLI on first use. Stars does not copy existing keys. Programs still run with your OS user permissions and may share credentials through the system keychain.
+
+Before deleting a separate account, close its running sessions, archive any bots linked to it and finish any orchestration runs that use it. Click **Delete account** and confirm. If you delete the current account, new sessions use the default account. Stars keeps the usage history, local settings and log folders. You can still view past sessions for a deleted account, but you cannot restart them.
+
+Click **Edit budget** and fill in **5-hour limit** and **7-day limit** separately. Press **Tab** to move between the fields. Each accepts a whole number from `0` to `1000000000000`. Use `0` to disable the budget for that period. Click **Save budget**. Each agent has its own budget.
+
+The top bar and quota cards prefer CLI-reported usage. For periods without a reported quota, an asterisk marks a local rolling estimate based on minute buckets. The countdown shows when the oldest usage leaves the window. A dash means the cost or quota is unavailable.
 
 ### Usage & Monitoring
 

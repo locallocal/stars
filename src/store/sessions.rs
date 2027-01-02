@@ -82,6 +82,7 @@ impl Store {
             params![root.to_string_lossy(), agent],
         )?;
         let id = tx.last_insert_rowid();
+        ensure!(self.has_profile(link.profile)?, "找不到此账号");
         tx.execute(
             "INSERT INTO session_detail(session,profile,parent,kind,chat)
              VALUES(?1,?2,?3,?4,?5)",

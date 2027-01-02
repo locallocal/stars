@@ -125,7 +125,6 @@ impl Workspace {
             }
             Dialog::Note => return self.note_dialog(cx),
             Dialog::Field(..) => body = self.text_field(body, cx),
-            Dialog::Profiles => body = body.child(self.profile_panel(cx)),
             Dialog::Branch(kind) => body = body.child(self.branch_panel(kind, cx)),
             Dialog::Quick => return self.quick_launcher(viewport, cx),
             Dialog::AddProfile => {
@@ -141,15 +140,44 @@ impl Workspace {
                     .child(paragraph("仅访问本机回环地址和项目内的预览文件。"))
                     .child(self.primary("browse", "打开预览", Act::Submit, cx));
             }
-            Dialog::Budget(id) => {
-                let hint = tr!(
-                    "{0} · 依次输入 5 小时及 7 天的 Token 上限，空格分隔，0 表示关闭。仅在 CLI 未上报配额时按每个 Agent 单独统计，顶栏以 * 标记。",
-                    self.profile_label(*id)
-                );
+            Dialog::DeleteProfile(id) => {
                 body = body
-                    .child(paragraph(hint))
-                    .child(self.single_field("50000 400000", cx))
-                    .child(self.primary("save-cap", "保存预算", Act::Submit, cx));
+                    .child(
+                        label(
+                            tr!("确定删除账号“{0}”吗？", self.profile_label(*id)),
+                            MAIN,
+                            Role::Emphasis,
+                        )
+                        .whitespace_normal(),
+                    )
+                    .child(paragraph(
+                        "账号将从列表中移除，历史用量、本地配置和日志目录会保留。",
+                    ))
+                    .child(paragraph("此账号的历史会话仍可查看，但无法重新启动。"))
+                    .when(self.profile == *id, |body| {
+                        body.child(
+                            paragraph("删除后，新会话将使用默认账号。")
+                                .debug_selector(|| "profile-delete-fallback".into()),
+                        )
+                    })
+                    .child(
+                        row().justify_end().gap(px(8.)).child(cancel()).child(
+                            danger(
+                                "confirm-delete-profile",
+                                "删除账号",
+                                Act::DeleteProfile(*id),
+                            )
+                            .debug_selector(|| "confirm-delete-profile".into()),
+                        ),
+                    );
+            }
+            Dialog::Budget(id) => {
+                body = body.child(self.budget_fields(*id, cx)).child(
+                    row().justify_end().gap(px(8.)).child(cancel()).child(
+                        self.primary("save-cap", "保存预算", Act::Submit, cx)
+                            .debug_selector(|| "save-cap".into()),
+                    ),
+                );
             }
             Dialog::Programs => body = self.programs_form(body, cx),
             Dialog::Trees => body = self.tree_choices(body, cx),
@@ -509,21 +537,16 @@ impl Workspace {
     fn session_metrics(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
         if let Some(s) = self.library.active() {
             let m = &s.metrics;
-            body = body
-                .child(
-                    row()
-                        .child(
-                            label(self.profile_label(s.link.profile), GOLD, Role::Emphasis)
-                                .min_w_0()
-                                .truncate(),
-                        )
-                        .child(grow())
-                        .child(self.quota_strip()),
-                )
-                .child(
-                    self.button("switch-account", Act::Modal(Dialog::Profiles), cx)
-                        .child(label("设置新会话账号与预算", BLUE, Role::Body)),
-                );
+            body = body.child(
+                row()
+                    .child(
+                        label(self.profile_label(s.link.profile), GOLD, Role::Emphasis)
+                            .min_w_0()
+                            .truncate(),
+                    )
+                    .child(grow())
+                    .child(self.quota_strip()),
+            );
             if !m.effort.is_empty() {
                 body = body.child(label(tr!("推理强度 · {0}", m.effort), SUB, Role::Hint));
             }

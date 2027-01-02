@@ -16,10 +16,7 @@ pub(super) fn attached_tree(tree: &Path, branch: &str) -> Result<Option<projects
 
 impl Scheduler {
     pub(super) fn create(&self, mut d: Dispatch) -> Result<i64> {
-        ensure!(
-            self.db.profiles()?.iter().any(|p| p.id == d.profile),
-            "账号不存在"
-        );
+        ensure!(self.db.has_profile(d.profile)?, "账号不存在");
         let root = projects::run(projects::git(&d.root).args(["rev-parse", "--show-toplevel"]))
             .context("编排需要 Git 仓库")?;
         d.root = std::fs::canonicalize(root.trim_end_matches(['\n', '\r']))?;

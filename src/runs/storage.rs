@@ -50,6 +50,8 @@ impl Scheduler {
     pub(super) fn insert(&self, mut run: Run) -> Result<i64> {
         let tx = self.db.0.unchecked_transaction()?;
         tx.execute("INSERT INTO rc_runs(closed,plan) VALUES(0,'')", [])?;
+        // Git preparation may have taken long enough for an account change.
+        ensure!(self.db.has_profile(run.profile)?, "账号不存在");
         let id = tx.last_insert_rowid();
         run.id = id;
         Self::store(&tx, &run)?;
