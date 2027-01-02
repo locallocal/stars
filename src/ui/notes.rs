@@ -71,6 +71,7 @@ impl Workspace {
     }
     pub(super) fn note_action(&mut self, action: Action, window: &mut Window, cx: &mut Cx) {
         let Some(root) = self.root() else { return };
+        let can_stage = self.can_insert_selection();
         let ui = &mut self.inspector.note_ui;
         match action {
             Action::Split(split) => {
@@ -182,12 +183,7 @@ impl Workspace {
                 }
             }
             Action::Stage => {
-                if !self.library.items.iter().any(|s| {
-                    Some(s.id) == self.library.current
-                        && s.pid.is_some()
-                        && s.root == root
-                        && s.agent != "shell"
-                }) {
+                if !can_stage {
                     self.error = Some(
                         "请先在当前项目启动或选择一个 Agent 会话"
                             .ui_text()
@@ -210,7 +206,7 @@ impl Workspace {
                     self.error = Some("反馈内容超过 32 KiB，请分批发送".ui_text().to_string());
                     return;
                 }
-                self.stage_feedback(&prompt);
+                self.stage_inspector_feedback(&prompt);
             }
         }
     }

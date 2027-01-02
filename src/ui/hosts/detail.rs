@@ -165,7 +165,7 @@ impl Workspace {
         let action = if let Some(root) = self.root() {
             local =
                 local.child(label(root.display().to_string(), SUB, Role::Code).whitespace_normal());
-            self.page_secondary("host-local", Act::Hosts(Action::LaunchLocal), cx)
+            self.page_secondary("host-local", Act::Hosts(Action::OpenEnvironment(None)), cx)
                 .child(icon("terminal", NAV_ACCENT, 15.))
                 .child(label("本地启动程序", NAV_ACCENT, Role::Emphasis))
         } else {

@@ -124,7 +124,7 @@ impl Workspace {
             Some(Deck::Bots) => "assistants",
             Some(Deck::Hosts) => "hosts",
             _ if self.library.current.is_some() => "session",
-            _ => "new",
+            _ => "environment",
         };
         View {
             session: self.library.current,
@@ -196,25 +196,17 @@ impl Workspace {
         self.send(Cmd::Inspect(root));
     }
 
-    pub(super) fn restore_space_view(&mut self, changed: bool) {
+    pub(super) fn restore_space_view(&mut self, changed: bool, cx: &mut Cx) {
         if let Some((root, page)) = self.workspace.pending.take() {
             self.workspace.restore = None;
-            match page {
-                ProjectPage::Home => {
-                    self.bots.close_task();
-                    self.collapse_project_chat();
-                    self.route_deck(Some(Deck::ProjectHome));
-                }
-                ProjectPage::NewSession => {
-                    if self.project.as_ref().is_some_and(|p| p.root == root) {
-                        self.deck = None;
-                        self.obs.visible = false;
-                        if self.library.current.is_some() {
-                            self.switch(None);
-                        }
-                        self.send(Cmd::Detect);
-                    }
-                }
+            self.bots.close_task();
+            self.collapse_project_chat();
+            self.route_deck(Some(Deck::ProjectHome));
+            self.obs.visible = false;
+            if matches!(page, ProjectPage::NewSession)
+                && self.project.as_ref().is_some_and(|p| p.root == root)
+            {
+                self.open_dialog(Dialog::Quick, cx);
             }
         } else if let Some(view) = self.workspace.restore.take() {
             if let Some(id) = view.session
@@ -230,7 +222,7 @@ impl Workspace {
                 "assistants" => Some(Deck::Bots),
                 "hosts" => Some(Deck::Hosts),
                 "session" if self.library.current.is_some() => None,
-                "new" => None,
+                "environment" => None,
                 _ => Some(Deck::ProjectHome),
             };
         } else if changed
@@ -277,7 +269,13 @@ impl Workspace {
             Action::Select(_) => (),
             Action::Pin(path, pin) => self.send(Cmd::Workspace(Change::Pin(path, pin))),
             Action::NewSession(root) => {
-                self.inspect_project(root, ProjectPage::NewSession);
+                if self.project.as_ref().is_some_and(|p| p.root == root)
+                    && !self.launcher.loading_project
+                {
+                    self.open_dialog(Dialog::Quick, cx);
+                } else if self.roots.contains(&root) {
+                    self.inspect_project(root, ProjectPage::NewSession);
+                }
             }
             Action::Fold(section) => self.workspace.sections ^= section,
             Action::Reveal(path) => cx.reveal_path(&path),
@@ -351,22 +349,16 @@ impl Workspace {
                     return vec![];
                 };
                 let pinned = state.catalog.projects.get(root).is_some_and(|p| p.pinned);
-                let mut rows = vec![choice(
-                    "重命名项目",
-                    form(Form::RenameProject(root.clone())),
-                )];
+                let mut rows = vec![
+                    choice("新建会话", act(Action::NewSession(root.clone()))),
+                    choice("重命名项目", form(Form::RenameProject(root.clone()))),
+                ];
                 if let Some(bot) = self.bots.project_bot(root) {
                     rows.push(choice(
                         "配置项目管理 Bot",
                         Act::Bots(bots::Action::Configure(bot.id)),
                     ));
                 }
-                let new_session = if self.project.as_ref().is_some_and(|p| p.root == *root) {
-                    Act::New
-                } else {
-                    act(Action::NewSession(root.clone()))
-                };
-                rows.push(choice("新建临时会话", new_session));
                 rows.extend([
                     choice("在文件管理器中打开", act(Action::Reveal(root.clone()))),
                     choice(

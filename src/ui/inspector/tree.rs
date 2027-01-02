@@ -17,6 +17,7 @@ impl Workspace {
         };
         let mut item = self
             .button(("entry", i), action, cx)
+            .debug_selector(move || format!("inspector-entry-{i}"))
             .w_full()
             .h((Role::Code.line_height() + px(8.)).max(px(29.)))
             .rounded(px(4.))
@@ -114,6 +115,7 @@ impl Workspace {
         cx: &Cx,
     ) -> impl IntoElement {
         let mut drawer = col()
+            .debug_selector(|| "inspector".into())
             .relative()
             .w(px(width))
             .h_full()
@@ -153,6 +155,7 @@ impl Workspace {
             let symbol = if key == "prompts" { "chat" } else { key };
             tabs = tabs.child(
                 self.button(key, Act::Tab(tab), cx)
+                    .debug_selector(move || format!("inspector-{key}"))
                     .tooltip(layout::hint(title.clone(), None))
                     .px(px(4.))
                     .gap(px(3.))

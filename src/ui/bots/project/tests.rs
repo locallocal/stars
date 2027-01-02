@@ -7,6 +7,33 @@ use gpui::{Modifiers, MouseButton, TestAppContext, point, px, size};
 use std::path::Path;
 
 #[gpui::test]
+fn launching_from_a_project_keeps_the_bot_draft(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1440.), px(900.)));
+    view.update(cx, |w, cx| w.bots_event(project_data(), cx));
+    act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
+    click(cx, "project-input");
+    cx.simulate_input("保留这段草稿");
+    for shortcut in ["secondary-n", "alt-space"] {
+        cx.simulate_keystrokes(shortcut);
+        assert!(view.read_with(cx, |w, _| matches!(
+            w.dialog.active,
+            Some(crate::ui::Dialog::Quick)
+        )));
+        cx.simulate_keystrokes("escape");
+        click(cx, "project-input");
+        view.read_with(cx, |w, _| {
+            assert_eq!(w.deck, Some(Deck::ProjectHome));
+            assert_eq!(w.dialog.form.text, "保留这段草稿");
+        });
+    }
+    assert!(!rx.try_iter().any(|cmd| matches!(
+        cmd,
+        Cmd::Start(..) | Cmd::OpenHost(..) | Cmd::Bots(Request::Change(_))
+    )));
+}
+
+#[gpui::test]
 fn expanding_and_resizing_chat_keeps_the_composer_pinned(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
     cx.simulate_resize(size(px(1480.), px(860.)));

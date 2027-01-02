@@ -27,7 +27,7 @@ While the main window is active, Stars checks the current project's branch, file
 
 ### Agent Launcher
 
-Press **⌥Space** or click **+** on the session bar to open **Agent Launcher**. The bottom bar shows the current account. To switch accounts, open **Settings → Accounts & quotas**.
+Choose **New session** from a project’s **…** menu to open its **Agent Launcher**. For the current project, press **⌘N** or **⌥Space**, or click **+** on the session bar. Use the footer to choose an environment or switch between local accounts.
 
 - Hover over an agent or use **←** and **→** to move along the arc. Click the star or press **Enter** to start. Clicking an agent’s icon or name starts it directly.
 - Type an agent name or CLI command to filter the arc. **⌘K** focuses the search field and **⌘Backspace** clears it. If nothing matches, the launch button is disabled.
@@ -64,7 +64,9 @@ The title bar and the sidebar footer use the same sidebar icon for two different
 
 Click a project name to switch projects without changing the list order. Hover over any project to reveal the **…** menu on the right. Choose **Pin project** to keep it at the top of the list, or **Remove project** to open a confirmation dialog.
 
-The project home shows project and Bot settings above a task board. Drag cards to assign work or reorder an assistant’s queue. Use the composer at the bottom to talk to the project Bot and expand the conversation to see previous messages. Click the arrow beside the project to show or hide temporary sessions. Background sessions stay on the project home. Agents keep running while the project is collapsed and still count toward the total in the sidebar footer. Press **⌘D** to see files and changes in the inspector on the right.
+The project home shows project and Bot settings above a task board. Drag cards to assign work or reorder an assistant’s queue. Use the composer at the bottom to talk to the project Bot and expand the conversation to see previous messages. Click the arrow beside the project to show or hide temporary sessions. Background sessions stay on the project home. Agents keep running while the project is collapsed and still count toward the total in the sidebar footer. Click the sidebar icon at the top right of the project home or press **⌘D** to toggle the inspector. It shows files, changes, prompt history and the browser. Press **Esc** to leave a file preview.
+
+Click **Environments** to manage connections. Select a local or remote environment beneath it to check available agents or open a terminal for the current project. Remote detection and launches require confirmation.
 
 In immersive mode, hover over or click a colored strip at the left edge to open **Session overview**. Cyan marks running, thinking or streaming sessions. Amber flags a request for input, a failure or a suggested handoff. Green marks idle sessions and completed tasks. Only sessions with a live process appear in the list. When all processes have exited, the strips disappear.
 
@@ -154,7 +156,7 @@ Stars checks your saved path first, then an absolute path in `STARS_BIN_<ID>`, t
 
 ### Accounts and budgets
 
-Open **Settings → Accounts & quotas** to manage accounts. Choose **New separate account** to create one or click **Use** next to an existing account. Switching affects new sessions only. **New session** and **Agent Launcher** both show the current account.
+Open **Settings → Accounts & quotas** to manage accounts. Choose **New separate account** to create one or click **Use** next to an existing account. Switching affects new sessions only. The local environment page and **Agent Launcher** both show the current account.
 
 The default account inherits the system environment and cannot be deleted. Each separate account and agent combination gets its own home, XDG, temporary and CLI configuration directories. Sign in through the CLI on first use. Stars does not copy existing keys. Programs still run with your OS user permissions and may share credentials through the system keychain.
 

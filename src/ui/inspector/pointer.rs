@@ -220,7 +220,7 @@ impl Workspace {
     }
 
     fn extend_preview_drag(&mut self, window: &mut Window, cx: &mut Cx) {
-        if !self.on_workspace() || self.dialog.active.is_some() {
+        if !self.has_inspector() || self.dialog.active.is_some() {
             self.end_preview_drag(cx);
             return;
         }

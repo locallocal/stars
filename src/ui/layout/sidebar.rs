@@ -16,16 +16,6 @@ fn session_action(s: &Session) -> Act {
 }
 
 impl Workspace {
-    fn new_session_link(&self, cx: &Cx) -> Stateful<Div> {
-        let new_active = self.on_workspace()
-            && self.library.current.is_none()
-            && self.inspector.preview.is_none();
-        let new_session = self
-            .plain_button("new-session", Act::New, cx)
-            .debug_selector(|| "new-temp-session".into());
-        Sidebar::item(new_session, "plus", "新建临时会话", new_active)
-    }
-
     pub(super) fn sidebar_panel(&self, wide: bool, width: f32, height: f32, cx: &Cx) -> Div {
         let sidebar = Sidebar::new(width);
         let switch_hint = if wide {
@@ -78,7 +68,7 @@ impl Workspace {
                 .debug_selector(|| "sidebar-first".into()),
         );
         if self.workspace.open(1) {
-            nav = nav.child(self.project_list(sidebar, cx).flex_shrink_0());
+            nav = nav.child(self.project_list(cx).flex_shrink_0());
         }
         nav = nav.child(Sidebar::divider()).child(self.section_header(
             2,
@@ -129,6 +119,7 @@ impl Workspace {
         ));
         if self.workspace.open(4) {
             let local = "本机".ui_text();
+            let environment = self.environment_visible().then(|| self.launch_target());
             for (id, title) in std::iter::once((None, local.as_str())).chain(
                 self.hosts
                     .configs()
@@ -136,14 +127,18 @@ impl Workspace {
                     .map(|h| (Some(h.id), h.name.as_str())),
             ) {
                 let (status, ink) = self.host_status(id);
+                let selected = environment == Some(id);
                 nav = nav.child(
                     Sidebar::interactive(
                         self.plain_button(
                             ("workspace-host", id.unwrap_or(0) as usize),
-                            Act::Hosts(hosts::Action::Select(id)),
+                            Act::Hosts(hosts::Action::OpenEnvironment(id)),
                             cx,
-                        ),
-                        false,
+                        )
+                        .debug_selector(move || {
+                            format!("workspace-host-{}", id.unwrap_or_default())
+                        }),
+                        selected,
                     )
                     .tooltip(navigation::hint(status.ui_text(), None))
                     .ml(px(INSET))
@@ -155,10 +150,14 @@ impl Workspace {
                         } else {
                             "host-rack"
                         },
-                        false,
+                        selected,
                         ICON,
                     ))
-                    .child(fitted_label(title.to_owned(), MAIN, Role::Body))
+                    .child(fitted_label(
+                        title.to_owned(),
+                        if selected { NAV_ACCENT } else { MAIN },
+                        Role::Body,
+                    ))
                     .child(dot(ink)),
                 );
             }
@@ -344,7 +343,7 @@ impl Workspace {
         rail
     }
 
-    fn project_list(&self, sidebar: Sidebar, cx: &Cx) -> Div {
+    fn project_list(&self, cx: &Cx) -> Div {
         let now = self.project.as_ref();
         let mut list = Sidebar::section();
         let mut sessions_by_project: HashMap<&Path, Vec<usize>> = HashMap::new();
@@ -365,15 +364,11 @@ impl Workspace {
             let indices = sessions_by_project
                 .remove(root.as_path())
                 .unwrap_or_default();
-            let expanded =
-                (active || !indices.is_empty()) && !self.layout.collapsed_projects.contains(root);
-            let toggle = if active || !indices.is_empty() {
-                Act::ToggleProject(root.clone())
-            } else {
-                Act::Inspect(root.clone())
-            };
+            let expanded = !indices.is_empty() && !self.layout.collapsed_projects.contains(root);
             let root_name: SharedString = self.workspace.project_name(root).into();
-            let selected = active && (self.on_workspace() || self.deck == Some(Deck::ProjectHome));
+            let selected = active
+                && (self.on_workspace() && !self.environment_visible()
+                    || self.deck == Some(Deck::ProjectHome));
             let title = self
                 .plain_button(("project", index), Act::Inspect(root.clone()), cx)
                 .tooltip(navigation::hint(root_name.clone(), None))
@@ -410,17 +405,26 @@ impl Workspace {
                         .rounded(px(6.)),
                     selected,
                 )
-                .child(
-                    self.plain_button(("toggle-project", index), toggle, cx)
-                        .debug_selector(move || format!("toggle-project-{index}"))
-                        .h(px(ROW))
-                        .pr(px(7.))
-                        .child(Sidebar::symbol(
-                            if expanded { "down" } else { "right" },
-                            false,
-                            12.,
-                        )),
-                )
+                .child(if indices.is_empty() {
+                    div().w(px(26.)).flex_none().into_any_element()
+                } else {
+                    self.plain_button(
+                        ("toggle-project", index),
+                        Act::ToggleProject(root.clone()),
+                        cx,
+                    )
+                    .debug_selector(move || format!("toggle-project-{index}"))
+                    .h(px(ROW))
+                    .w(px(26.))
+                    .px_0()
+                    .justify_center()
+                    .child(Sidebar::symbol(
+                        if expanded { "down" } else { "right" },
+                        false,
+                        12.,
+                    ))
+                    .into_any_element()
+                })
                 .child(title)
                 .child(
                     self.dropdown_button(
@@ -445,34 +449,22 @@ impl Workspace {
             if !expanded {
                 continue;
             }
+            let sessions = panels::tree(&self.library.items, indices);
+            let mut branches = Vec::with_capacity(sessions.len());
             let mut group = Sidebar::section().relative().flex_shrink_0();
-            if active {
-                let new = sidebar
-                    .with_shortcut(self.new_session_link(cx), self.shortcut_label(Binding::New));
-                group = group.child(
-                    row()
-                        .flex_none()
-                        .min_w_0()
-                        .pl(px(INSET))
-                        .child(new.flex_1().px(px(9.)).gap(px(8.))),
-                );
+            for (i, depth) in sessions {
+                let session = &self.library.items[i];
+                let (state, text) = self.session_status(session);
+                let signal = state.signal(preset(&session.agent), session.id);
+                branches.push((depth, signal));
+                group = group.child(self.session_row(session, depth, signal, text, cx));
             }
-            if !indices.is_empty() {
-                let sessions = panels::tree(&self.library.items, indices);
-                let mut branches = Vec::with_capacity(sessions.len());
-                for (i, depth) in sessions {
-                    let session = &self.library.items[i];
-                    let (state, text) = self.session_status(session);
-                    let signal = state.signal(preset(&session.agent), session.id);
-                    branches.push((depth, signal));
-                    group = group.child(self.session_row(session, depth, signal, text, cx));
-                }
-                group = group
+            list = list.child(
+                group
                     .mb(px(SPACE))
                     .debug_selector(|| format!("project-tree-{index}"))
-                    .child(connections::tree(branches, &self.layout.motion));
-            }
-            list = list.child(group);
+                    .child(connections::tree(branches, &self.layout.motion)),
+            );
         }
         if self.roots.is_empty() {
             list = list.child(Sidebar::item(

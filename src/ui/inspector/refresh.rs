@@ -9,7 +9,7 @@ enum Change {
 impl Workspace {
     fn readonly_preview(&self) -> Option<&Preview> {
         let p = self.inspector.preview.as_ref()?;
-        (self.on_workspace()
+        (self.has_inspector()
             && !self.busy
             && !self.launcher.loading_project
             && self.dialog.active.is_none()

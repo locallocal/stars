@@ -134,7 +134,7 @@ impl Workspace {
         let longest = text.split(|ch| ch != '`').map(str::len).max().unwrap_or(0);
         let fence = "`".repeat(3.max(longest + 1));
         let newline = if text.ends_with('\n') { "" } else { "\n" };
-        self.stage_feedback(&format!(
+        self.stage_inspector_feedback(&format!(
             "{}\n{fence}\n{text}{newline}{fence}",
             crate::redaction::redact(&title)
         ));

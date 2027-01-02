@@ -70,20 +70,22 @@ impl State {
             .min((width - MIN_SETTINGS).max(panel.widths().min))
     }
 
-    fn available_drawer(available: f32) -> (bool, f32) {
+    fn available_drawer(available: f32, project: bool) -> (bool, f32) {
         let min = Panel::Drawer.widths().min;
-        let overlay = available < MIN_CENTER + min;
+        let center = if project { MIN_TOOL_WIDTH } else { MIN_CENTER };
+        let overlay = available < center + min;
         // Leave room to reach the sidebar even when the inspector floats.
-        let maximum = available - if overlay { RAIL } else { MIN_CENTER };
+        let maximum = available - if overlay { RAIL } else { center };
         (overlay, maximum.max(min))
     }
 
-    pub(super) fn measure(&mut self, width: f32) -> Columns {
+    pub(super) fn measure(&mut self, width: f32, project: bool) -> Columns {
         self.compact = width < COMPACT_WINDOW;
         let mode = self.mode();
         let sidebar = self.current_width(width, std::time::Instant::now());
-        let (overlay, maximum) = Self::available_drawer(width - sidebar);
-        let drawer = if self.drawer.unwrap_or(!self.compact) {
+        let (overlay, maximum) = Self::available_drawer(width - sidebar, project);
+        self.drawer_open = self.drawer.unwrap_or(!self.compact && !overlay);
+        let drawer = if self.drawer_open {
             Panel::Drawer.preferred(self.drawer_width).min(maximum)
         } else {
             0.
@@ -174,7 +176,11 @@ impl Workspace {
                     Panel::Sidebar => (drag.initial + dx, width - MIN_SETTINGS),
                     Panel::Drawer => (
                         drag.initial - dx,
-                        State::available_drawer(width - w.layout.sidebar_size(width)).1,
+                        State::available_drawer(
+                            width - w.layout.sidebar_size(width),
+                            w.deck == Some(Deck::ProjectHome),
+                        )
+                        .1,
                     ),
                 };
                 let limits = drag.panel.widths();

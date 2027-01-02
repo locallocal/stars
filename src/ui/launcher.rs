@@ -1,7 +1,8 @@
 //! Agent availability, quick-jump matching and the launch screen.
 use super::*;
 use crate::agents::Discovery;
-use crate::extensions::Content;
+use crate::extensions::{Content, themes::NAV_ACCENT};
+use crate::hosts::Kind;
 use crate::ui::extensions::{Action as Extension, Page as ExtensionPage};
 use crate::ui::settings::shortcuts::Binding;
 
@@ -160,6 +161,35 @@ impl State {
     }
 }
 
+// A remote environment may have no scan yet. That is different from a
+// successful scan that found no usable commands.
+#[derive(Clone, Copy)]
+enum Inventory<'a> {
+    Local(&'a State),
+    Detected(&'a [&'static str]),
+    Unknown(&'static str),
+}
+
+impl Inventory<'_> {
+    fn summary(self) -> SharedString {
+        let n = match self {
+            Self::Local(state) => state.available.iter().filter(|&&id| id != "shell").count(),
+            Self::Detected(found) => found.len(),
+            Self::Unknown(reason) => return reason.ui_text(),
+        };
+        tr!("已检测到 {0} / {1}", n, AGENTS.len()).into()
+    }
+
+    fn status(self, id: &'static str) -> Option<ProgramStatus> {
+        match self {
+            Self::Local(state) => Some(state.status(id)),
+            Self::Detected(found) if found.contains(&id) => Some(ProgramStatus::Ready),
+            Self::Detected(_) => Some(ProgramStatus::Missing),
+            Self::Unknown(_) => None,
+        }
+    }
+}
+
 pub(super) const FILTERS: [&str; 6] = ["全部", "运行环境", "项目", "会话", "助手", "命令"];
 fn score(name: &str, query: &str) -> Option<usize> {
     if query.is_empty() {
@@ -185,7 +215,7 @@ impl Workspace {
             ("打开项目", Act::Open),
             ("设置", settings::open()),
             ("待办请求", Act::Bots(bots::Action::Inbox)),
-            ("新建临时会话", Act::New),
+            ("新建会话", Act::New),
             ("用量与监控", Act::Dashboard),
             ("项目主页", Act::Deck(Some(Deck::ProjectHome))),
             ("助手", Act::Deck(Some(Deck::Bots))),
@@ -319,7 +349,10 @@ impl Workspace {
         hits.into_iter().map(|(_, text, act)| (text, act)).collect()
     }
     pub(super) fn launch_target(&self) -> Option<i64> {
-        let root = &self.project.as_ref()?.root;
+        let Some(project) = self.project.as_ref() else {
+            return self.hosts.unbound_launcher.flatten();
+        };
+        let root = &project.root;
         if let Some(target) = self.hosts.launcher.get(root) {
             return *target;
         }
@@ -374,12 +407,134 @@ impl Workspace {
             .collect()
     }
 
+    fn launch_inventory(&self, target: Option<i64>) -> Inventory<'_> {
+        let Some(id) = target else {
+            return Inventory::Local(&self.launcher);
+        };
+        let Some(cfg) = self.hosts.get(id) else {
+            return Inventory::Unknown("已移除环境");
+        };
+        if cfg.kind == Kind::Cloud {
+            Inventory::Unknown("不支持检测")
+        } else if self.hosts.scanning.contains(&id) {
+            Inventory::Unknown("正在检测")
+        } else if let Some(found) = self.hosts.detected.get(&id) {
+            Inventory::Detected(found)
+        } else {
+            Inventory::Unknown("尚未检测")
+        }
+    }
+
+    fn launch_controls(
+        &self,
+        target: Option<i64>,
+        inventory: Inventory<'_>,
+        width: f32,
+        cx: &Cx,
+    ) -> Div {
+        let host = self.launch_target_label(target);
+        let local = target.is_none();
+        let compact = px(width) < Role::Body.width_for(30) + px(165.);
+        let configure = target.map_or(Act::Modal(Dialog::Programs), |id| {
+            Act::Hosts(hosts::Action::Select(Some(id)))
+        });
+        let scan = match target {
+            None => Some(Act::Detect),
+            Some(id)
+                if self
+                    .hosts
+                    .get(id)
+                    .is_some_and(|cfg| cfg.kind != Kind::Cloud) =>
+            {
+                Some(Act::Hosts(hosts::Action::Detect(id)))
+            }
+            _ => None,
+        };
+        row()
+            .w_full()
+            .mb(px(7.))
+            .gap(px(6.))
+            .child(
+                self.dropdown_button("launch-host", dropdown::Kind::LaunchHost, cx)
+                    .debug_selector(|| "launch-host".into())
+                    .max_w(relative(0.42))
+                    .min_w_0()
+                    .flex_shrink()
+                    .gap(px(6.))
+                    .child(icon("hosts", BLUE, 14.))
+                    .child(
+                        label(host.clone(), MAIN, Role::Body)
+                            .debug_selector(|| "launch-host-name".into())
+                            .min_w_0()
+                            .truncate(),
+                    )
+                    .child(icon("down", SUB, 12.))
+                    .tooltip(layout::hint(host, None)),
+            )
+            .when(local, |d| {
+                let profile = self.profile_label(self.profile);
+                d.child(
+                    self.dropdown_button("profile-launch", dropdown::Kind::LaunchAccount, cx)
+                        .debug_selector(|| "profile-launch".into())
+                        .min_w_0()
+                        .flex_shrink()
+                        .gap(px(6.))
+                        .child(icon("profile", GOLD, 14.))
+                        .child(
+                            label(cut(&profile, 13), MAIN, Role::Body)
+                                .min_w_0()
+                                .truncate(),
+                        )
+                        .child(icon("down", SUB, 12.))
+                        .tooltip(layout::hint(profile.into(), None)),
+                )
+            })
+            .when(!local && !compact, |d| {
+                d.child(
+                    label("使用远端登录", SUB, Role::Caption)
+                        .min_w_0()
+                        .truncate(),
+                )
+            })
+            .child(grow())
+            .when(
+                !local || px(width) > Role::Body.width_for(24) + px(162.),
+                |d| {
+                    d.child(
+                        label(inventory.summary(), MUTED, Role::Caption)
+                            .debug_selector(|| "launch-summary".into())
+                            .min_w_0()
+                            .truncate(),
+                    )
+                },
+            )
+            .child(
+                if compact {
+                    self.glyph("launch-paths", "settings", configure, cx)
+                        .tooltip(layout::hint("配置".ui_text(), None))
+                } else {
+                    self.button("launch-paths", configure, cx).child(label(
+                        "配置",
+                        BLUE,
+                        Role::Body,
+                    ))
+                }
+                .debug_selector(|| "launch-config".into()),
+            )
+            .when_some(scan, |d, action| {
+                d.child(
+                    self.glyph("detect", "reload", action, cx)
+                        .debug_selector(|| "launch-detect".into())
+                        .tooltip(layout::hint("检测 Agent".ui_text(), None)),
+                )
+            })
+    }
+
     pub(super) fn launchpad(&self, width: f32, height: f32, cx: &Cx) -> impl IntoElement {
-        // Eight rows fit a laptop viewport using the compact tile spacing.
-        // The illustration can keep its large size at intermediate heights.
         let roomy = height >= 850.;
         let wide = width > 510.;
         let w = (width - 48.).clamp(276., 504.);
+        let environment = self.environment_visible();
         let mut panel = col()
             .w(px(w))
             .max_w_full()
@@ -388,8 +543,8 @@ impl Workspace {
             .child(self.layout.logo.orbit(height >= 760.))
             .child(
                 label(
-                    if self.project.is_some() {
-                        "新建临时会话"
+                    if environment {
+                        "运行环境"
                     } else {
                         "欢迎使用 Stars"
                     },
@@ -399,117 +554,84 @@ impl Workspace {
                 .mt(px(5.))
                 .mb(px(5.)),
             );
-        if let Some(project) = &self.project {
+        if environment {
             let target = self.launch_target();
-            let local = target.is_none();
-            let launch = |agent| Self::launch_on(target, agent);
-            let host = self.launch_target_label(target);
-            let profile = self.profile_label(self.profile);
-            panel = panel
-                .child(
-                    row()
-                        .gap(px(6.))
-                        .mt(px(5.))
-                        .max_w_full()
-                        .child(icon("folder", MUTED, 13.))
-                        .child(
-                            label(
-                                project.root.to_string_lossy().into_owned(),
-                                MUTED,
-                                Role::Code,
+            let config = target.and_then(|id| self.hosts.get(id));
+            let inventory = self.launch_inventory(target);
+            let mapping = self
+                .project
+                .as_ref()
+                .and_then(|p| config?.mappings.get(&p.root));
+            let reconnect = config.is_some_and(|cfg| {
+                mapping.is_some_and(|(_, session)| hosts::reconnect(cfg.kind, session))
+            });
+            let unmapped = config.is_some_and(|cfg| cfg.kind.remote() && mapping.is_none());
+            if let Some(project) = &self.project {
+                panel = panel
+                    .child(
+                        row()
+                            .gap(px(6.))
+                            .mt(px(5.))
+                            .max_w_full()
+                            .child(icon("folder", MUTED, 13.))
+                            .child(
+                                label(
+                                    project.root.to_string_lossy().into_owned(),
+                                    MUTED,
+                                    Role::Code,
+                                )
+                                .min_w_0()
+                                .truncate(),
                             )
-                            .truncate(),
-                        ),
-                )
-                .child(
-                    self.button("launch-shell", launch("shell"), cx)
-                        .mt(px(if roomy { 26. } else { 16. }))
-                        .px(px(16.))
-                        .h(px(46.))
-                        .w_full()
-                        .bg(rgb(0x211d1a))
-                        .border_1()
-                        .border_color(rgb(0x694b28))
-                        .rounded(px(9.))
-                        .gap(px(10.))
-                        .child(icon("terminal", GOLD, 18.))
-                        .child(label("打开 Shell", 0xffd694, Role::Emphasis))
-                        .child(grow())
-                        .when(local, |d| {
-                            d.child(label(
+                            .when(unmapped, |d| {
+                                d.child(
+                                    label("目录未映射", GOLD, Role::Caption)
+                                        .debug_selector(|| "launch-unmapped".into())
+                                        .truncate(),
+                                )
+                            }),
+                    )
+                    .child(
+                        self.button("launch-shell", Self::launch_on(target, "shell"), cx)
+                            .debug_selector(|| "launch-shell".into())
+                            .mt(px(if roomy { 26. } else { 16. }))
+                            .px(px(16.))
+                            .h(px(46.))
+                            .w_full()
+                            .bg(Hsla::from(rgb(NAV_ACCENT)).alpha(0.09))
+                            .border_1()
+                            .border_color(Hsla::from(rgb(NAV_ACCENT)).alpha(0.38))
+                            .rounded(px(9.))
+                            .gap(px(10.))
+                            .child(icon("terminal", NAV_ACCENT, 18.))
+                            .child(label(
+                                if reconnect {
+                                    "连接指定会话"
+                                } else {
+                                    "快速终端"
+                                },
+                                NAV_ACCENT,
+                                Role::Emphasis,
+                            ))
+                            .child(grow())
+                            .child(label(
                                 self.shortcut_label(Binding::Shell),
-                                0xc79c5e,
+                                NAV_ACCENT,
                                 Role::Key,
                             ))
-                        })
-                        .child(icon("right", GOLD, 13.)),
-                )
-                .child(
-                    row()
-                        .w_full()
-                        .mt(px(if roomy { 19. } else { 12. }))
-                        .mb(px(7.))
-                        .gap(px(6.))
-                        .child(
-                            self.dropdown_button("launch-host", dropdown::Kind::LaunchHost, cx)
-                                .debug_selector(|| "launch-host".into())
-                                .min_w_0()
-                                .flex_shrink()
-                                .gap(px(6.))
-                                .child(icon("hosts", BLUE, 14.))
-                                .child(label(host.clone(), MAIN, Role::Body).truncate())
-                                .child(icon("down", SUB, 12.))
-                                .tooltip(layout::hint(host, None)),
-                        )
-                        .when(local, |d| {
-                            d.child(
-                                self.dropdown_button(
-                                    "profile-launch",
-                                    dropdown::Kind::LaunchAccount,
-                                    cx,
-                                )
-                                .debug_selector(|| "profile-launch".into())
-                                .min_w_0()
-                                .flex_shrink()
-                                .gap(px(6.))
-                                .child(icon("profile", GOLD, 14.))
-                                .child(label(cut(&profile, 13), MAIN, Role::Body).truncate())
-                                .child(icon("down", SUB, 12.))
-                                .tooltip(layout::hint(profile.into(), None)),
-                            )
-                        })
-                        .when(!local, |d| {
-                            d.child(label("使用远端登录", SUB, Role::Caption).truncate())
-                        })
-                        .child(grow())
-                        .when(local && px(w) > Role::Body.width_for(24) + px(162.), |d| {
-                            d.child(label(
-                                tr!(
-                                    "已检测到 {0} / {1}",
-                                    self.launcher
-                                        .available
-                                        .iter()
-                                        .filter(|&&a| a != "shell")
-                                        .count(),
-                                    AGENTS.len()
-                                ),
-                                MUTED,
-                                Role::Caption,
-                            ))
-                        })
-                        .when(local, |d| {
-                            d.child(
-                                self.button("launch-paths", Act::Modal(Dialog::Programs), cx)
-                                    .child(label("配置", BLUE, Role::Body)),
-                            )
-                            .child(self.glyph(
-                                "detect",
-                                "reload",
-                                Act::Detect,
-                                cx,
-                            ))
-                        }),
+                            .child(icon("right", NAV_ACCENT, 13.)),
+                    );
+            } else {
+                panel = panel.child(
+                    self.primary("open-first", "打开项目", Act::Open, cx)
+                        .debug_selector(|| "launch-open-project".into())
+                        .mt(px(16.)),
                 );
+            }
+            panel = panel.child(
+                self.launch_controls(target, inventory, w, cx)
+                    .mt(px(if roomy { 19. } else { 12. })),
+            );
             let padding = if wide { 13. } else { 8. };
             let icon_size = if roomy { 20. } else { 17. };
             let gap = 9.;
@@ -531,56 +653,45 @@ impl Workspace {
                 .gap_y(px(8.))
                 .mb(px(8.));
             for p in AGENTS {
-                let status = self.launcher.status(p.id);
-                let ready = !local || status == ProgramStatus::Ready;
-                let default = ready && self.settings.prefs.default_agent == p.id;
+                let status = inventory.status(p.id);
+                let ready = status.is_none_or(|s| s == ProgramStatus::Ready);
+                let default = status == Some(ProgramStatus::Ready)
+                    && self.settings.prefs.default_agent == p.id;
+                let action = if target.is_none() && !ready {
+                    Act::Modal(Dialog::Programs)
+                } else if self.project.is_none() {
+                    Act::Open
+                } else if reconnect {
+                    Act::Hosts(hosts::Action::Select(target))
+                } else {
+                    Self::launch_on(target, p.id)
+                };
+                let hint = status.map_or_else(|| inventory.summary(), |s| s.label().ui_text());
                 grid = grid.child(
-                    self.button(
-                        p.id,
-                        if ready {
-                            launch(p.id)
-                        } else {
-                            Act::Modal(Dialog::Programs)
-                        },
-                        cx,
-                    )
-                    .debug_selector(move || format!("launch-agent-{}", p.id))
-                    .min_w_0()
-                    .when(!ready, |d| {
-                        d.tooltip(layout::hint(status.label().ui_text(), None))
-                    })
-                    .h(px(if roomy { 43. } else { 35. }))
-                    .px(px(padding))
-                    .rounded(px(8.))
-                    .bg(rgb(SURFACE))
-                    .border_1()
-                    .border_color(rgb(if ready { LINE } else { BORDER }))
-                    .when(default, |d| d.border_color(rgb(GOLD)))
-                    .child(p.icon(icon_size))
-                    .child(
-                        label(
-                            p.name,
-                            if ready { MAIN } else { SUB },
-                            if default { Role::Emphasis } else { Role::Body },
-                        )
-                        .debug_selector(move || format!("launch-name-{}", p.id))
-                        .flex_1()
+                    self.button(p.id, action, cx)
+                        .debug_selector(move || format!("launch-agent-{}", p.id))
                         .min_w_0()
-                        .overflow_hidden(),
-                    )
-                    .child(dot(match target {
-                        None => status.color(),
-                        Some(id)
-                            if self
-                                .hosts
-                                .detected
-                                .get(&id)
-                                .is_some_and(|found| found.contains(&p.id)) =>
-                        {
-                            GREEN
-                        }
-                        Some(_) => MUTED,
-                    })),
+                        .tooltip(layout::hint(hint, None))
+                        .h(px(if roomy { 43. } else { 35. }))
+                        .px(px(padding))
+                        .rounded(px(8.))
+                        .bg(rgb(SURFACE))
+                        .border_1()
+                        .border_color(rgb(if ready { LINE } else { BORDER }))
+                        .when(default, |d| d.border_color(rgb(GOLD)))
+                        .child(p.icon(icon_size))
+                        .child(
+                            label(
+                                p.name,
+                                if ready { MAIN } else { SUB },
+                                if default { Role::Emphasis } else { Role::Body },
+                            )
+                            .debug_selector(move || format!("launch-name-{}", p.id))
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden(),
+                        )
+                        .child(dot(status.map_or(MUTED, ProgramStatus::color))),
                 );
             }
             panel = panel.child(grid);
@@ -611,3 +722,6 @@ impl Workspace {
         scrollbars::page_viewport(body, cx).size_full()
     }
 }
+
+#[cfg(test)]
+mod tests;

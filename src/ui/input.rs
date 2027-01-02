@@ -116,6 +116,20 @@ impl Workspace {
             cx.stop_propagation();
             return;
         }
+        // The project composer uses the same input state as a modal.
+        // Let navigation preserve the draft before opening the launcher.
+        if self.project_composing() && self.marked.is_empty() {
+            let action = match self.settings.prefs.shortcuts.resolve(k) {
+                Some(Binding::New | Binding::Quick) => Some(Act::New),
+                Some(Binding::Drawer) => Some(Act::ToggleDrawer),
+                _ => None,
+            };
+            if let Some(action) = action {
+                self.apply(action, window, cx);
+                cx.stop_propagation();
+                return;
+            }
+        }
         if self.dialog.active.is_some() {
             let handled = match self.dialog.active {
                 Some(Dialog::Field(..)) => self.dialog.form.edit(key, cmd),
@@ -212,19 +226,28 @@ impl Workspace {
             self.apply(settings::open(), window, cx);
             return;
         }
-        // Only shortcuts for the shared sidebar follow the user into a tool.
+        // Allow workspace navigation and quick launch from tool pages.
         let sidebar_shortcut = matches!(
             binding,
             Some(
                 Binding::Side
                     | Binding::New
+                    | Binding::Quick
                     | Binding::Dashboard
                     | Binding::Jump
                     | Binding::Cycle
                     | Binding::Open
             )
         );
-        if !self.on_workspace() && !sidebar_shortcut {
+        let project_preview =
+            self.deck == Some(Deck::ProjectHome) && self.inspector.preview.is_some();
+        let inspector_shortcut = self.deck == Some(Deck::ProjectHome)
+            && matches!(
+                binding,
+                Some(Binding::Drawer | Binding::Refresh | Binding::Shell)
+            )
+            || project_preview && matches!(binding, None | Some(Binding::Close));
+        if !self.on_workspace() && !sidebar_shortcut && !inspector_shortcut {
             if self.host_editor_active() {
                 if self.host_input_key(k, cx) {
                     cx.stop_propagation();
@@ -292,16 +315,17 @@ impl Workspace {
                     Act::Pane(panes::Action::Split(binding == Binding::Stack))
                 }
                 Binding::Detach => Act::Pane(panes::Action::Detach),
+                Binding::Close if project_preview => Act::Back,
                 Binding::Close if self.panes.multi() => Act::Pane(panes::Action::Close),
                 Binding::Close if self.inspector.preview.is_some() => Act::Back,
                 Binding::Close => Act::Close(self.library.current),
                 Binding::Drawer => Act::ToggleDrawer,
                 Binding::Side => Act::ToggleSide,
-                Binding::New => Act::New,
+                Binding::New | Binding::Quick => Act::New,
+                Binding::Shell if self.project.is_none() => Act::Open,
                 Binding::Shell => Self::launch_on(self.launch_target(), "shell"),
                 Binding::Cycle => Act::Cycle,
                 Binding::Jump => Act::Modal(Dialog::Jump),
-                Binding::Quick => Act::Modal(Dialog::Quick),
                 Binding::Refresh => Act::Refresh,
             })
         } else if cmd

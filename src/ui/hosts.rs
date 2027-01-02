@@ -21,6 +21,8 @@ pub(super) struct State {
     draft: Option<Draft>,
     mapping: Option<i64>,
     pub(super) launcher: HashMap<PathBuf, Option<i64>>,
+    // No project yet: distinguish the welcome screen from a local or remote environment.
+    pub(super) unbound_launcher: Option<Option<i64>>,
     review: Option<Draft>,
     input: input::HostInput,
     invalid: Option<(Edit, &'static str)>,
@@ -28,7 +30,7 @@ pub(super) struct State {
     form_scroll: ScrollHandle,
     pending: Option<Pending>,
     watching: HashSet<i64>,
-    scanning: HashSet<i64>,
+    pub(super) scanning: HashSet<i64>,
     pub(super) detected: HashMap<i64, Vec<&'static str>>,
     samples: HashMap<i64, Vec<Sample>>,
     failures: HashMap<i64, String>,
@@ -95,7 +97,7 @@ pub(super) enum Edit {
 pub(super) enum Action {
     Select(Option<i64>),
     SelectLauncher(Option<i64>),
-    LaunchLocal,
+    OpenEnvironment(Option<i64>),
     Map(i64),
     Refresh,
     New,
@@ -142,7 +144,7 @@ fn endpoint(cfg: &Config) -> String {
     }
 }
 
-fn reconnect(kind: Kind, session: &str) -> bool {
+pub(super) fn reconnect(kind: Kind, session: &str) -> bool {
     let session = session.trim();
     kind == Kind::Starsd && !session.is_empty() && session.bytes().all(|b| b.is_ascii_digit())
 }
@@ -228,6 +230,13 @@ impl Workspace {
             .items
             .iter()
             .filter(move |s| s.pid.is_some() && self.hosts.belongs(s.id, id))
+    }
+
+    pub(super) fn environment_visible(&self) -> bool {
+        self.on_workspace()
+            && self.library.current.is_none()
+            && self.inspector.preview.is_none()
+            && (self.project.is_some() || self.hosts.unbound_launcher.is_some())
     }
 
     pub(super) fn host_status(&self, id: Option<i64>) -> (&'static str, u32) {

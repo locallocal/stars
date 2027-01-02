@@ -39,6 +39,7 @@ pub(super) struct State {
     navigation_scroll: ScrollHandle,
     slide: Option<sidebar_mode::Slide>,
     pub(super) drawer: Option<bool>,
+    pub(super) drawer_open: bool,
     pub(super) compact: bool,
     pub(super) drawer_width: f32,
     pub(super) sidebar_width: f32,
@@ -88,7 +89,9 @@ impl Render for Workspace {
         if !allow_motion || self.deck == Some(Deck::Settings) {
             self.layout.slide = None;
         }
-        let columns = self.layout.measure(width);
+        let columns = self
+            .layout
+            .measure(width, self.deck == Some(Deck::ProjectHome));
         self.layout.logo.begin_frame(
             allow_motion && !self.layout.sliding() && self.dialog.active.is_none(),
             columns.overlay.then(|| viewport.width - px(columns.drawer)),
@@ -229,6 +232,10 @@ impl Workspace {
         self.deck.is_none() && !self.obs.visible
     }
 
+    pub(super) fn has_inspector(&self) -> bool {
+        self.on_workspace() || self.deck == Some(Deck::ProjectHome)
+    }
+
     fn main_body(
         &mut self,
         columns: Columns,
@@ -239,17 +246,26 @@ impl Workspace {
     ) -> Div {
         // Keep the sidebar and its scroll handles mounted across page changes.
         // On small windows, scroll the tool alone rather than hiding navigation.
-        let page_width = (width - columns.sidebar).max(MIN_TOOL_WIDTH);
+        let inspect = self.has_inspector();
+        let page_width = if inspect {
+            columns.center
+        } else {
+            width - columns.sidebar
+        }
+        .max(MIN_TOOL_WIDTH);
         let content = match self.deck {
             Some(Deck::Settings) => return self.settings_view(width, height, cx),
             Some(Deck::Hosts) => self.hosts_view(page_width, cx),
-            Some(Deck::ProjectHome) => self.project_home(page_width, height - HEADER, cx),
+            Some(Deck::ProjectHome) => match &self.inspector.preview {
+                Some(preview) => self.preview_panel(preview, cx).into_any_element(),
+                None => self.project_home(page_width, height - HEADER, cx),
+            },
             Some(Deck::Bots) => self.bots_view(page_width, cx),
             None if self.obs.visible => self.observatory(page_width, height - HEADER, cx),
             None => self.tiling(columns.center, height - HEADER, cx),
         };
         let center = div().flex_1().min_w_0().h_full();
-        let center = if self.on_workspace() {
+        let center = if self.on_workspace() || (inspect && self.inspector.preview.is_some()) {
             center.child(content).into_any_element()
         } else {
             let mut viewport = center
@@ -269,7 +285,7 @@ impl Workspace {
                 )
                 .into_any_element()
         };
-        let show_drawer = self.on_workspace() && columns.drawer > 0.;
+        let show_drawer = inspect && columns.drawer > 0.;
         let mut body = row()
             .relative()
             .flex_1()

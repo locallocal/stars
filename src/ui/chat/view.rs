@@ -10,12 +10,27 @@ impl Workspace {
             .overflow_y_scroll()
             .p(px(12.))
             .gap(px(9.));
-        let items: Vec<_> = self
-            .feed()
-            .into_iter()
-            .flat_map(Feed::cards)
-            .filter(|m| m.role == "user")
-            .collect();
+        let items: Vec<&str> = if self.deck == Some(Deck::ProjectHome) {
+            let mut turns: Vec<_> = self
+                .home_coordinator()
+                .into_iter()
+                .flat_map(|bot| {
+                    self.bots
+                        .project_jobs(&bot.root)
+                        .filter(move |job| job.bot == bot.id)
+                        .map(|job| job.goal.as_str())
+                })
+                .collect();
+            turns.reverse();
+            turns
+        } else {
+            self.feed()
+                .into_iter()
+                .flat_map(Feed::cards)
+                .filter(|m| m.role == "user")
+                .map(|m| m.text.as_str())
+                .collect()
+        };
         if items.is_empty() {
             list = list.child(
                 div()
@@ -24,7 +39,7 @@ impl Workspace {
                     .child("暂无提示词。发送后可在这里复制或填回本次会话的指令。".ui_text()),
             );
         }
-        for (i, m) in items.iter().enumerate().rev() {
+        for (i, text) in items.into_iter().enumerate().rev() {
             list = list.child(
                 col()
                     .bg(rgb(CODE))
@@ -32,7 +47,7 @@ impl Workspace {
                     .rounded(px(8.))
                     .p(px(10.))
                     .gap(px(5.))
-                    .child(div().typography(Role::Body).child(cut(&m.text, 220)))
+                    .child(div().typography(Role::Body).child(cut(text, 220)))
                     .child(
                         row()
                             .child(label(format!("#{}", i + 1), MUTED, Role::Key))
@@ -40,9 +55,10 @@ impl Workspace {
                             .child(
                                 self.button(
                                     ("refill", i),
-                                    Act::Chat(Action::Insert(m.text.clone())),
+                                    Act::Chat(Action::Insert(text.to_owned())),
                                     cx,
                                 )
+                                .debug_selector(move || format!("inspector-refill-{i}"))
                                 .child(label(
                                     "填回",
                                     GOLD,
@@ -52,7 +68,7 @@ impl Workspace {
                             .child(
                                 self.button(
                                     ("cp-prompt", i),
-                                    Act::Chat(Action::Copy(m.text.clone())),
+                                    Act::Chat(Action::Copy(text.to_owned())),
                                     cx,
                                 )
                                 .child(icon("copy", SUB, 13.)),

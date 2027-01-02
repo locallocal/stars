@@ -93,7 +93,8 @@ impl Workspace {
         self.send(Cmd::Select(id));
     }
     pub(super) fn restore_view(&mut self) {
-        if let Some(id) = self.library.current
+        if self.deck != Some(Deck::ProjectHome)
+            && let Some(id) = self.library.current
             && self.inspector.preview.is_none()
             && self
                 .library

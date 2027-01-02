@@ -126,6 +126,7 @@ static DICTIONARY: LazyLock<Table> = LazyLock::new(|| {
         .lines()
         .chain(include_str!("../../assets/extensions/workspaces.tsv").lines())
         .chain(include_str!("../../assets/extensions/home.tsv").lines())
+        .chain(include_str!("../../assets/extensions/launch-environment.tsv").lines())
         .chain(include_str!("../../assets/extensions/kanban.tsv").lines())
         .chain(include_str!("../../assets/extensions/project-chat.tsv").lines())
         .chain(include_str!("../../assets/extensions/assistants.tsv").lines())

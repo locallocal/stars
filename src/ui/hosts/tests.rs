@@ -453,7 +453,7 @@ fn temporary_session_uses_workspace_connection_and_confirms_current_mapping(
     let (view, cx, rx) = fixture(cx);
     cx.simulate_resize(size(px(1480.), px(980.)));
     view.update(cx, |w, cx| w.hosts_event(Event::Snapshot(fleet()), cx));
-    act(&view, cx, Act::New);
+    act(&view, cx, Act::Hosts(Action::OpenEnvironment(None)));
     click(cx, "launch-host");
     click(cx, "launcher-host-option-1");
     assert_eq!(view.read_with(cx, |w, _| w.launch_target()), Some(1));
@@ -504,7 +504,7 @@ fn quick_launch_keeps_the_picker_open_and_requires_target_confirmation(cx: &mut 
     assert!(rx.try_iter().any(|c|matches!(c,Cmd::OpenHost(1,agent,root) if agent=="codex" && root==std::path::Path::new("/test"))));
     act(&view, cx, Act::Hosts(Action::Select(None)));
     assert_eq!(view.read_with(cx, |w, _| w.launch_target()), Some(1));
-    act(&view, cx, Act::Hosts(Action::LaunchLocal));
+    act(&view, cx, Act::Hosts(Action::OpenEnvironment(None)));
     assert_eq!(view.read_with(cx, |w, _| w.launch_target()), None);
 }
 

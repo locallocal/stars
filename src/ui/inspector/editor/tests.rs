@@ -114,6 +114,41 @@ fn click(cx: &mut VisualTestContext, id: &'static str) {
 }
 
 #[gpui::test]
+fn project_drawer_parks_edited_files_when_returning_home(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    let mut initial = document("base");
+    initial.replace_selection("draft ", None).unwrap();
+    view.update(cx, |w, _| {
+        w.inspector.preview = Some(initial);
+    });
+    let home = Some(crate::ui::Deck::ProjectHome);
+    act(&view, cx, Act::Deck(home));
+    assert!(view.read_with(cx, |w, _| w.inspector.preview.is_none()));
+    act(&view, cx, Act::File("main.rs".into(), false));
+    assert!(view.read_with(cx, |w, _| w.deck == home && w.editing_file()));
+    cx.simulate_input("more ");
+    act(&view, cx, Act::Inspect("/test".into()));
+    cx.update(|win, app| {
+        view.update(app, |w, cx| {
+            w.update(Update::Project(w.project.clone().unwrap(), true), win, cx);
+            assert_eq!(w.deck, home);
+            assert!(w.inspector.preview.is_none());
+            assert!(w.inspector.pending.is_none());
+        })
+    });
+    act(&view, cx, Act::File("main.rs".into(), false));
+    view.read_with(cx, |w, _| {
+        let file = w.inspector.preview.as_ref().unwrap();
+        assert_eq!(file.save_contents(), "draft more base");
+    });
+    assert!(
+        !commands
+            .try_iter()
+            .any(|c| matches!(c, Cmd::Preview(..) | Cmd::Input(..)))
+    );
+}
+
+#[gpui::test]
 fn file_ime_undo_save_and_conflicts_are_isolated_from_the_terminal(cx: &mut TestAppContext) {
     let (view, cx, commands) = fixture(cx);
     let temp = tempfile::tempdir().unwrap();
@@ -148,7 +183,11 @@ fn file_ime_undo_save_and_conflicts_are_isolated_from_the_terminal(cx: &mut Test
         Some(Dialog::FileChanges(Some(_)))
     )));
     act(&view, cx, Act::Dismiss);
-    act(&view, cx, Act::New);
+    act(
+        &view,
+        cx,
+        Act::Hosts(crate::ui::hosts::Action::OpenEnvironment(None)),
+    );
     act(&view, cx, Act::File("main.rs".into(), false));
     assert!(view.read_with(cx, |w, _| {
         w.inspector

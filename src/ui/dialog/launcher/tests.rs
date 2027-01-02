@@ -142,7 +142,11 @@ fn launchpad_reserves_room_for_names_with_long_cli_paths_and_large_fonts(cx: &mu
             format!("/{}bin/codex", "long directory/".repeat(12)).into(),
         );
     });
-    act(&view, cx, Act::New);
+    act(
+        &view,
+        cx,
+        Act::Hosts(crate::ui::hosts::Action::OpenEnvironment(None)),
+    );
     for (width, font, two_columns) in [
         (1560., typography::DEFAULT_SIZE, true),
         (1100., typography::MAX_SIZE, false),
@@ -170,7 +174,11 @@ fn launchpad_last_row_stays_aligned_and_scrolls_into_view(cx: &mut TestAppContex
     let (view, cx, commands) = fixture(cx);
     view.update(cx, |w, _| w.launcher.available.push("dsh"));
     cx.simulate_resize(size(px(1360.), px(480.)));
-    act(&view, cx, Act::New);
+    act(
+        &view,
+        cx,
+        Act::Hosts(crate::ui::hosts::Action::OpenEnvironment(None)),
+    );
     let first = bounds(cx, "launch-agent-codex");
     let last = bounds(cx, "launch-agent-dsh");
     assert_eq!(first.left(), last.left());
@@ -246,7 +254,7 @@ fn star_and_caption_launch_the_hovered_agent_once_with_the_active_profile(cx: &m
 }
 
 #[gpui::test]
-fn read_only_project_and_account_preserve_search_and_profile(cx: &mut TestAppContext) {
+fn quick_footer_preserves_search_and_profile(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     view.update(cx, |w, _| w.profile = 12);
     act(&view, cx, Act::Modal(Dialog::Quick));
@@ -267,6 +275,34 @@ fn read_only_project_and_account_preserve_search_and_profile(cx: &mut TestAppCon
     cx.simulate_keystrokes("enter");
     assert!(rx.try_iter().any(|c| matches!(c,
         Cmd::Start(path, id, None, link) if path == root && id == "claude" && link.profile == 12)));
+}
+
+#[gpui::test]
+fn project_launcher_account_picker_keeps_the_selected_agent(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1400.), px(900.)));
+    view.update(cx, |w, _| {
+        w.profiles = [0, 8]
+            .into_iter()
+            .map(|id| crate::ledger::Profile {
+                id,
+                label: format!("account-{id}"),
+                short: 0,
+                long: 0,
+            })
+            .collect();
+    });
+    act(&view, cx, Act::Deck(Some(crate::ui::Deck::ProjectHome)));
+    cx.simulate_keystrokes("secondary-n");
+    cx.simulate_input("cla");
+    click(cx, "quick-account");
+    click(cx, "launcher-account-option-1");
+    assert!(rx.try_iter().any(|event| matches!(event, Cmd::Profile(8))));
+    view.read_with(cx, |w, _| {
+        assert!(matches!(w.dialog.active, Some(Dialog::Quick)));
+        assert_eq!(w.dialog.query, "cla");
+        assert_eq!(AGENTS[w.dialog.index].id, "claude");
+    });
 }
 
 #[gpui::test]
