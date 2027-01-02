@@ -2,6 +2,7 @@
 //! Configuration and bounded, explicit work reports are durable. No PTY output,
 //! native transcripts, webhooks or implicit model text are copied into SQLite.
 mod automation;
+mod avatar;
 mod cli;
 mod dispatch;
 mod management;
@@ -21,6 +22,7 @@ use crate::{
     redaction::{redact, sensitive},
 };
 use anyhow::{Context, Result, ensure};
+pub use avatar::Avatar;
 use chrono::Local;
 pub(crate) use management::validate_name;
 pub use memory::Document;
@@ -32,6 +34,8 @@ use std::{collections::HashSet, path::PathBuf, sync::mpsc, thread, time::Duratio
 pub struct Bot {
     pub id: i64,
     pub name: String,
+    #[serde(skip)]
+    pub avatar: Avatar,
     /// Only project coordinators have a permanent working directory.
     pub root: PathBuf,
     pub workspace: i64,
@@ -227,6 +231,7 @@ pub enum Request {
 pub enum Change {
     Create {
         name: String,
+        avatar: Avatar,
         host: Option<i64>,
         agent: String,
         profile: i64,
@@ -234,6 +239,7 @@ pub enum Change {
         soul: Option<String>,
         goal: String,
     },
+    Avatar(i64, Avatar),
     Toggle(i64, bool),
     Archive(i64),
     Save {
@@ -259,16 +265,8 @@ pub enum Change {
         after: bool,
     },
     Reply(i64, String),
-    Crew(String, Vec<i64>),
     Disband(i64),
     Group(i64, String, PathBuf),
-    Schedule {
-        root: PathBuf,
-        bot: i64,
-        rule: String,
-        goal: String,
-        filter: String,
-    },
     Enable(i64, bool),
     Remove(i64),
     Fire(i64),
@@ -320,6 +318,7 @@ type Ui = async_channel::Sender<Update>;
 
 struct Desk {
     events: std::cell::RefCell<std::collections::HashMap<i64, String>>,
+    avatars: std::cell::RefCell<avatar::Cache>,
     db: Connection,
     base: PathBuf,
     tx: Sender,

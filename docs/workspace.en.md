@@ -16,6 +16,15 @@ Stars starts with **My Workspace**. Click its name in the title bar to create, s
 
 Accounts, quotas, appearance, language and data location apply to the entire app. Workspace boundaries organize the interface and scheduling. Local processes retain the file access of the user running Stars.
 
+### Manage assistants
+
+Click **Assistants** to see the full workspace list. Each row shows an avatar, name, agent, environment, account and status. The expanded sidebar shows shortcuts for up to 10 assistants. The full list has no such limit.
+
+- **Create an assistant.** Click **New bot** at the top right of the list. Choose a role template or **Custom bot**, then set the name, avatar, environment, agent and account.
+- **Open an assistant’s details.** Click its name in the list or sidebar, or press **⌘K**, search for `@name` and press **Enter**. Here you can edit runtime settings, role and long-term memory, manage [skills and MCP servers](#add-skills-and-mcp-servers-to-one-bot) and check current tasks.
+- **Change the avatar.** Click the avatar on the details page. Choose a built-in image, the agent icon or a local PNG, JPEG or WebP image up to 10 MB.
+- **Assign a task.** Click **Assign task** on the details page. Stars uses the current project by default. Check the project and working directory before submitting.
+
 ## Project sessions
 
 1. Press **⌘O** to open a folder. Any folder supports a shell, agents and file previews. For a Git repository, use the inspector on the right to review changes.
@@ -246,11 +255,11 @@ The desktop app or daemon must be running for scheduled tasks to start. Assistan
 
 To send an assistant event from an independent terminal, use `stars trigger webhook "Documentation updated"`. This can start real tasks for all matching, enabled schedules.
 
-To accept local HTTP events, set `STARS_WEBHOOK_PORT` and a private `STARS_WEBHOOK_TOKEN` before starting Stars. The listener binds to `127.0.0.1`. Send a POST request to `/webhook` with `Authorization: Bearer <token>`, `Content-Length` and a JSON body such as `{"summary":"Documentation updated"}`. The body limit is 64 KiB. A `202` response acknowledges receipt. Check the assistant’s history for the result.
+To accept local HTTP events, set `STARS_WEBHOOK_PORT` and a private `STARS_WEBHOOK_TOKEN` before starting Stars. The listener binds to `127.0.0.1`. Send a POST request to `/webhook` with `Authorization: Bearer <token>`, `Content-Length` and a JSON body such as `{"summary":"Documentation updated"}`. The body limit is 64 KiB. A `202` response acknowledges receipt. Run `stars bot history` to check the result.
 
 ### Add skills and MCP servers to one bot
 
-Open **Assistants → My bots** and click **Skills & MCP** on the bot’s card. Choose **Add in chat**, enter your request and confirm the task. If a task is already running, choose **Open session**. For example, ask the bot to do either of the following.
+Open the [assistant’s details](#manage-assistants) and click **Skills & MCP**. Choose **Add in chat**, enter your request and confirm the task. If a task is already running, choose **Open session**. For example, ask the bot to do either of the following.
 
 - **Save a workflow** — “Create a skill called `release-check` for this bot. Before each release, check the version, test results and changelog. Report blockers and wait for my approval before publishing.”
 - **Connect a tool** — “Add a local MCP server named `builds` for this bot only. Start it with `build-mcp --read-only` and list its tools without triggering a build.”

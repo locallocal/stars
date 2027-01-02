@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS bot_resume(
 CREATE TABLE IF NOT EXISTS bot_template(
  bot INTEGER PRIMARY KEY REFERENCES bot_config(id) ON DELETE CASCADE,
  handle TEXT NOT NULL, goal TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS bot_avatar(
+ bot INTEGER PRIMARY KEY REFERENCES bot_config(id) ON DELETE CASCADE,
+ builtin INTEGER, png BLOB,
+ CHECK((builtin IS NOT NULL AND png IS NULL) OR (builtin IS NULL AND png IS NOT NULL)));
 CREATE TABLE IF NOT EXISTS bot_crew(
  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT COLLATE NOCASE NOT NULL,
  workspace INTEGER NOT NULL REFERENCES workspace(id) ON DELETE CASCADE, UNIQUE(workspace,name));
@@ -121,6 +125,7 @@ impl Desk {
             base,
             tx,
             events: Default::default(),
+            avatars: Default::default(),
         };
         desk.ensure_projects()?;
         desk.advance(now(), true)?;
@@ -135,9 +140,20 @@ impl Desk {
     }
 
     pub(super) fn bots(&self) -> Result<Vec<Bot>> {
-        self.list_bots(Some(self.workspace()?), None)
+        self.visible_bots(None)
     }
 
+    fn visible_bots(&self, selected: Option<i64>) -> Result<Vec<Bot>> {
+        let workspace = self.workspace()?;
+        let mut bots = self.list_bots(Some(workspace), selected)?;
+        self.avatars
+            .borrow_mut()
+            .populate(&self.db, workspace, &mut bots)?;
+        Ok(bots)
+    }
+
+    // Planner and worker lookups can target other workspaces. They never
+    // need to load images or evict the active desktop's thumbnail cache.
     pub(super) fn list_bots(
         &self,
         workspace: Option<i64>,
@@ -160,6 +176,7 @@ impl Desk {
                 workspace,
                 host: r.get(9)?,
                 name: r.get(1)?,
+                avatar: Default::default(),
                 root: PathBuf::from(r.get::<_, String>(2)?),
                 agent: r.get(3)?,
                 profile: r.get(4)?,
@@ -175,9 +192,7 @@ impl Desk {
     // UI requests are scoped to the selected workspace. Existing workers may
     // continue making authenticated tool calls after the user switches away.
     pub(super) fn bot(&self, id: i64) -> Result<Bot> {
-        self.list_bots(Some(self.workspace()?), Some(id))?
-            .pop()
-            .context("未找到该助手")
+        self.visible_bots(Some(id))?.pop().context("未找到该助手")
     }
     pub(super) fn worker(&self, id: i64) -> Result<Bot> {
         self.list_bots(None, Some(id))?

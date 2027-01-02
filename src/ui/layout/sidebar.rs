@@ -6,6 +6,7 @@ use crate::ui::settings::shortcuts::Binding;
 use unicode_width::UnicodeWidthStr;
 
 const FOOTER_GAP: f32 = 5.;
+const ASSISTANT_LIMIT: usize = 10;
 
 fn session_action(s: &Session) -> Act {
     if s.pid.is_none() && s.metrics.transcript.is_some() {
@@ -72,24 +73,22 @@ impl Workspace {
             cx,
         ));
         if self.workspace.open(2) {
-            for bot in self.bots.assistants() {
+            for bot in self.bots.listed_assistants().take(ASSISTANT_LIMIT) {
                 let id = bot.id;
                 let queued = self.bots.queue_len(id);
                 let busy = self.bots.busy(id);
-                let action = if busy || queued > 0 || !bot.enabled {
-                    bots::Action::Queue(id)
-                } else {
-                    bots::Action::Run(id)
-                };
+                let selected = self.deck == Some(Deck::Bots) && self.bots.detail_id() == Some(id);
+                let action = bots::Action::Detail(id);
                 nav = nav.child(
                     Sidebar::interactive(
-                        self.plain_button(("workspace-bot", id as usize), Act::Bots(action), cx),
-                        false,
+                        self.plain_button(("workspace-bot", id as usize), Act::Bots(action), cx)
+                            .debug_selector(move || format!("workspace-bot-{id}")),
+                        selected,
                     )
                     .ml(px(INSET))
                     .h(px(ROW))
                     .min_w_0()
-                    .child(preset(&bot.agent).icon(ICON))
+                    .child(self.bot_avatar(bot, 22.))
                     .child(fitted_label(
                         bot.name.clone(),
                         if bot.enabled { MAIN } else { MUTED },
@@ -200,7 +199,13 @@ impl Workspace {
             ),
             2 => (
                 "bots",
-                self.deck == Some(Deck::Bots),
+                self.deck == Some(Deck::Bots)
+                    && (!self.workspace.open(section)
+                        || !self
+                            .bots
+                            .listed_assistants()
+                            .take(ASSISTANT_LIMIT)
+                            .any(|b| Some(b.id) == self.bots.detail_id())),
                 Act::Bots(bots::Action::Home),
                 Act::Bots(bots::Action::New),
             ),

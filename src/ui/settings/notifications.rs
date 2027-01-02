@@ -367,14 +367,7 @@ impl Workspace {
                     self.history(id);
                 }
             }
-            Target::Bot(_) => self.bots_action(
-                if notice.kind == Kind::Waiting {
-                    bots::Action::Inbox
-                } else {
-                    bots::Action::History
-                },
-                cx,
-            ),
+            Target::Bot(id) => self.open_bot_job(id, cx),
             Target::Preview => {}
         }
     }

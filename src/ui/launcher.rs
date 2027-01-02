@@ -214,11 +214,10 @@ impl Workspace {
         let mut commands: Vec<(&'static str, Act)> = vec![
             ("打开项目", Act::Open),
             ("设置", settings::open()),
-            ("待办请求", Act::Bots(bots::Action::Inbox)),
             ("新建会话", Act::New),
             ("用量与监控", Act::Dashboard),
             ("项目主页", Act::Deck(Some(Deck::ProjectHome))),
-            ("助手", Act::Deck(Some(Deck::Bots))),
+            ("助手", Act::Bots(bots::Action::Home)),
             ("运行环境", Act::Deck(Some(Deck::Hosts))),
             (
                 "移动端连接",
@@ -326,7 +325,7 @@ impl Workspace {
                     Act::Hosts(_) => 1,
                     Act::Inspect(_) | Act::File(..) => 2,
                     Act::Session(_) => 3,
-                    Act::Bots(bots::Action::Run(_) | bots::Action::Home) => 4,
+                    Act::Bots(bots::Action::Detail(_)) => 4,
                     _ => 5,
                 };
                 if filter != 0 && filter != group {

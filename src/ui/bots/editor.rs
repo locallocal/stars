@@ -6,7 +6,6 @@ mod view;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::ui) enum Picker {
-    Project,
     Host,
     Account,
     TaskBot,
@@ -29,7 +28,8 @@ pub(in crate::ui) enum Edit {
 #[derive(Default)]
 pub(super) struct Creator {
     host: Option<i64>,
-    editing: Option<i64>,
+    pub(super) editing: Option<i64>,
+    pub(super) avatar: avatar::Draft,
     agent: Option<&'static str>,
     profile: i64,
     template: Option<usize>,
@@ -74,7 +74,9 @@ impl Workspace {
 
     pub(in crate::ui) fn bot_confirming(&self) -> bool {
         matches!(self.deck, Some(Deck::Bots | Deck::ProjectHome))
-            && (self.bots.pending.is_some() || self.bots.tools.is_some())
+            && (self.bots.pending.is_some()
+                || self.bots.tools.is_some()
+                || self.bots.avatars.open())
     }
 
     pub(in crate::ui) fn dismiss_bot_panel(&mut self) -> bool {
@@ -142,7 +144,7 @@ impl Workspace {
         self.send(Cmd::Detect);
     }
 
-    pub(super) fn start_bot_editor(&mut self, index: Option<usize>) {
+    pub(super) fn start_bot_editor(&mut self) {
         if self.bots.creator.saving {
             return;
         }
@@ -157,7 +159,6 @@ impl Workspace {
         self.dialog.form = Default::default();
         self.dialog.form_scroll = ScrollHandle::new();
         self.marked.clear();
-        self.choose_template(index);
         self.send(Cmd::Detect);
     }
 
@@ -257,6 +258,7 @@ impl Workspace {
         let template = c.template.map(|i| &TEMPLATES[i]);
         Ok(Change::Create {
             name: name.to_owned(),
+            avatar: c.avatar.value.clone(),
             host,
             agent: agent.into(),
             profile: c.profile,
@@ -269,7 +271,8 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn submit_bot_creation(&mut self) {
-        if self.bots.creator.saving || !self.marked.is_empty() {
+        if self.bots.creator.saving || self.bots.creator.avatar.loading() || !self.marked.is_empty()
+        {
             return;
         }
         self.dropdown = None;
@@ -309,14 +312,14 @@ impl Workspace {
                 self.bots.creator = Default::default();
                 if self.bot_editor_open() {
                     self.dismiss_dialog();
-                    self.bots.page = Page::Team;
-                    self.bots.templates_open = false;
+                    self.bots.detail = None;
                 }
                 self.bots.recent = Some(bot.id);
                 self.bots.team_scroll.set_offset(Point::default());
                 self.bots.notice = Some((tr!("已创建 @{0}", bot.name), GREEN));
                 if self.bots.data.bot(bot.id).is_none() {
                     self.bots.data.bots.insert(0, bot);
+                    self.bots.avatars.sync(&self.bots.data.bots);
                 }
             }
         }

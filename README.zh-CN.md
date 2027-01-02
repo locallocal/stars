@@ -90,8 +90,8 @@ Stars 提供[10 个 CLI 预设](docs/workspace.md#接入-cli)，Qoder 国际版�
 
 | 指南 | 可以做什么 |
 | --- | --- |
-| [项目 Bot 与工作区助手](docs/bots.md) | 设置助手角色、分配任务，在任务看板查看依赖和各个助手的结果。 |
-| [助手自动化](docs/bots.md) | 设置定时任务，或通过命令行和本地 Webhook 触发助手。 |
+| [项目 Bot 与工作区助手](docs/bots.md) | [新建助手](docs/workspace.md#管理助手)、设置头像和角色、分配任务，在任务看板查看分工和结果。 |
+| [助手自动化](docs/bots.md#自动化) | 用命令行设置定时任务，或通过本地 Webhook 触发助手。 |
 | [运行环境](docs/hosts.md) · [Stars 远程服务器](docs/remote.md) | 连接 SSH 主机或容器。需要在笔记本合盖后继续工作时，可在另一台常开主机运行 `stars daemon`。 |
 | [移动端连接](docs/companion.md) · [消息平台集成](docs/bridge.md) | 配对设备，或通过 Slack、飞书和企业微信分配任务、处理审批。 |
 | [扩展](docs/extensions.md) | 在「设置 → 扩展」搜索插件市场、查看权限。[设置 → 通用](docs/workspace.md#桌面设置)提供 16 套内置主题、9 种可关闭的背景效果和 6 种界面语言。 |

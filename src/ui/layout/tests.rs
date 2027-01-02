@@ -578,7 +578,14 @@ fn tool_pages_share_the_assistant_header_and_content_geometry(cx: &mut TestAppCo
             let page = bounds(cx, "tool-content");
             let header = bounds(cx, "tool-header");
             let heading = bounds(cx, "tool-heading");
-            let refresh = bounds(cx, "tool-refresh");
+            let refresh = bounds(
+                cx,
+                if deck == Some(Deck::Bots) {
+                    "bots-add"
+                } else {
+                    "tool-refresh"
+                },
+            );
             let body = bounds(cx, "tool-body");
             assert_eq!(header.origin, page.origin, "{name}");
             assert_eq!(header.right(), page.right(), "{name}");
@@ -589,7 +596,7 @@ fn tool_pages_share_the_assistant_header_and_content_geometry(cx: &mut TestAppCo
             );
             assert!(refresh.is_contained_within(&header), "{name}");
             assert!(heading.right() < refresh.left(), "{name}");
-            if matches!(deck, None | Some(Deck::Bots)) {
+            if deck.is_none() {
                 let tabs = bounds(cx, "tool-tabs");
                 assert_eq!(tabs.top(), header.bottom(), "{name}");
                 assert_eq!(tabs.bottom(), body.top(), "{name}");

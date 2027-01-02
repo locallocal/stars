@@ -134,16 +134,6 @@ pub(super) fn orbit([first, second, third]: [AnyElement; 3]) -> Div {
     art
 }
 
-pub(super) fn tile(symbol: &'static str, accent: u32) -> Div {
-    row()
-        .size(px(33.))
-        .flex_none()
-        .rounded(px(9.))
-        .justify_center()
-        .bg(Hsla::from(rgb(accent)).opacity(0.11))
-        .child(icon(symbol, accent, 18.))
-}
-
 pub(super) fn button_height() -> Pixels {
     (Role::Body.line_height() + px(12.)).max(px(31.))
 }

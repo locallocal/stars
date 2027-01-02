@@ -52,6 +52,7 @@ fn identical_names_belong_to_the_bot_not_the_project_or_profile() -> Result<()> 
     let root = dir.path().canonicalize()?;
     let bot = |id| Bot {
         id,
+        avatar: Default::default(),
         agent: "codex".into(),
         name: format!("bot{id}"),
         profile: 7,

@@ -94,8 +94,8 @@ These feature guides are in Simplified Chinese.
 
 | Guide | What you can do |
 | --- | --- |
-| [Project Bot and assistants](docs/bots.md) | Set up roles, assign tasks, monitor dependencies and review each assistant’s results. |
-| [Assistant automation](docs/bots.md) | Schedule recurring tasks or trigger an assistant from the CLI or a local webhook. |
+| [Project Bot and assistants](docs/bots.md) | [Create assistants](docs/workspace.en.md#manage-assistants), customize avatars and roles, assign tasks and review results on the task board. |
+| [Assistant automation](docs/bots.md#自动化) | Schedule recurring tasks from the CLI or trigger an assistant with a local webhook. |
 | [Environments](docs/hosts.md) · [Remote Stars Server](docs/remote.md) | Connect an SSH host or container. Run `stars daemon` on an always-on machine for work that needs to continue while your laptop sleeps. |
 | [Mobile Access](docs/companion.md) · [Messaging integrations](docs/bridge.md) | Pair devices or route tasks and approvals through Slack, Feishu or WeCom. |
 | [Add-ons](docs/extensions.md) | Search the marketplace and review permissions in **Settings → Add-ons**. Choose from 16 built-in themes, nine optional background effects and six interface languages in [Settings → General](docs/workspace.en.md#desktop-settings). |

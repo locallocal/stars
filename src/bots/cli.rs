@@ -85,6 +85,7 @@ impl Desk {
                     };
                     self.change(Change::Create {
                         name: opts.need("--name")?.into(),
+                        avatar: Default::default(),
                         host,
                         agent: opts.need("--agent")?.into(),
                         profile,
