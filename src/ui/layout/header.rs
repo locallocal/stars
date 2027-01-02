@@ -141,7 +141,7 @@ impl Workspace {
             .map_or("—".into(), |v| format!("{v:.1}"));
         let immersive = self.layout.immersive();
         // The previous sidebar stays mounted until its closing slide finishes.
-        let show_settings = immersive && !self.layout.sliding();
+        let show_settings = self.layout.mode() != SidebarMode::Full && !self.layout.sliding();
         let fit = HeaderFit::new(px(width), self.layout.compact, show_settings);
         let host = current.and_then(|s| self.hosts.name(s.id));
         let caption = if fit.detailed {

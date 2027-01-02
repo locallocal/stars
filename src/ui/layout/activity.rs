@@ -1,4 +1,4 @@
-//! One activity signal drives the pill, session label, rail badge and project track.
+//! One activity signal drives the pill, session label and project track.
 use super::*;
 use crate::extensions::themes::{self, color, mix};
 use crate::ui::settings::notifications::Turn;
@@ -153,53 +153,6 @@ impl Signal {
         };
         let offset = self.id.rem_euclid(97) as f64 * 0.382;
         ((seconds / if track { travel } else { spin } + offset).fract()) as f32
-    }
-
-    pub(super) fn rail_ring(self, motion: &Motion, reduce: bool) -> impl IntoElement {
-        // Reuse the indicator clock, including its reduced-motion policy.
-        let motion = (self.state.active() && !reduce).then(|| motion.clone());
-        canvas(
-            |_, _, _| (),
-            move |bounds, _, window, _| {
-                if !bounds.intersects(&window.content_mask().bounds) {
-                    return;
-                }
-                let r = bounds.size.width * 0.5;
-                let active = self.state.active();
-                window.paint_quad(
-                    fill(bounds, transparent_black())
-                        .corner_radii(r)
-                        .border_widths(px(if active { 2. } else { 1. }))
-                        .border_color(self.ink.opacity(if active { 0.32 } else { 0.45 })),
-                );
-                if !active {
-                    return;
-                }
-                let phase = motion
-                    .as_ref()
-                    .filter(|_| window.is_window_active())
-                    .and_then(|clock| clock.time(window, false))
-                    .map_or(0., |t| self.phase(t, false));
-                let (sin, cos) = (std::f32::consts::TAU * phase).sin_cos();
-                let r = r - px(1.);
-                let center = bounds.center();
-                let mut arc = PathBuilder::stroke(px(2.));
-                arc.move_to(center + point(r * sin, -r * cos));
-                arc.arc_to(
-                    point(r, r),
-                    px(0.),
-                    false,
-                    true,
-                    center + point(r * cos, r * sin),
-                );
-                if let Ok(path) = arc.build() {
-                    window.paint_path(path, self.ink);
-                }
-            },
-        )
-        .absolute()
-        .inset_0()
-        .size_full()
     }
 
     pub(super) fn indicator(self, side: f32, motion: &Motion) -> impl IntoElement {

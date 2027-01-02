@@ -41,6 +41,42 @@ fn sidebar(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 4] {
     .map(|name| bounds(cx, name))
 }
 
+fn workspace_rail(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 3] {
+    let icons = ["nav-folder", "nav-bots", "nav-hosts"].map(|name| bounds(cx, name));
+    for pair in icons.windows(2) {
+        assert_eq!(pair[0].size, pair[1].size);
+        assert_eq!(pair[0].left(), pair[1].left());
+        assert!(pair[0].bottom() < pair[1].top());
+    }
+    assert!(icons[0].left() >= px(0.) && icons[0].right() <= px(super::RAIL));
+    // GPUI retains selector bounds from previous frames, including the
+    // full sidebar. Only controls inside the current rail count here.
+    let rail = bounds(cx, "compact-nav");
+    assert!(icons.iter().all(|b| b.is_contained_within(&rail)));
+    for name in [
+        "sidebar-logo",
+        "sidebar-search",
+        "sidebar-footer",
+        "cycle-sessions",
+        "toggle-rail",
+        "nav-observatory",
+        "new-temp-session",
+        "nav-sparkle",
+        "nav-grid",
+        "nav-runs",
+        "nav-race",
+        "nav-issues",
+        "rail-session-7",
+    ] {
+        assert!(
+            cx.debug_bounds(name)
+                .is_none_or(|old| !old.is_contained_within(&rail)),
+            "unexpected rail control {name}"
+        );
+    }
+    icons
+}
+
 fn drag(cx: &mut VisualTestContext, name: &'static str, dx: f32) {
     let from = bounds(cx, name).center();
     let to = point(from.x + px(dx), from.y);
@@ -313,6 +349,9 @@ fn navigation_preserves_sidebar_width_and_manual_collapse(cx: &mut TestAppContex
         assert!(cx.debug_bounds("nav-extensions").is_none());
         assert!(cx.debug_bounds("nav-phone").is_none());
         for (name, deck) in NAVIGATION {
+            if !wide && !matches!(deck, Some(Deck::Bots | Deck::Hosts)) {
+                continue;
+            }
             click(cx, name);
             view.read_with(cx, |w, _| {
                 assert_eq!(w.deck, deck, "{name}");
@@ -331,7 +370,7 @@ fn navigation_preserves_sidebar_width_and_manual_collapse(cx: &mut TestAppContex
         assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Settings));
         cx.simulate_keystrokes("escape");
         assert!(view.read_with(cx, |w, _| w.on_workspace() && w.library.current == Some(7)));
-        click(cx, "toggle-rail");
+        click(cx, if wide { "toggle-rail" } else { "nav-folder" });
     }
     assert_eq!(sidebar(cx), expanded);
     drag(cx, LEFT, 32.);
@@ -355,7 +394,15 @@ fn tool_pages_share_the_assistant_header_and_content_geometry(cx: &mut TestAppCo
         cx.run_until_parked();
         let mut origin = None;
         for (name, deck) in NAVIGATION {
-            click(cx, name);
+            if width == 720. {
+                act(
+                    &view,
+                    cx,
+                    deck.map_or(Act::Dashboard, |d| Act::Deck(Some(d))),
+                );
+            } else {
+                click(cx, name);
+            }
             assert_eq!(view.read_with(cx, |w, _| w.deck), deck, "{name}");
             let page = bounds(cx, "tool-content");
             let header = bounds(cx, "tool-header");
@@ -418,7 +465,7 @@ fn narrow_tools_scroll_separately_and_keep_the_sidebar_reachable(cx: &mut TestAp
     } else {
         "ctrl-\\"
     };
-    click(cx, "nav-observatory");
+    act(&view, cx, Act::Dashboard);
     assert_eq!(bounds(cx, "tool-content").right(), px(720.));
     cx.simulate_keystrokes(toggle);
     assert_eq!(bounds(cx, "tool-content").left(), px(0.));
@@ -488,16 +535,8 @@ fn switches_are_independent_and_immersive_mode_survives_settings(cx: &mut TestAp
     click(cx, "toggle-rail");
     let rail = view.read_with(cx, |w, _| w.terminal.bounds.get());
     assert_eq!(full.left() - rail.left(), px(338. - super::RAIL));
-    let mut previous = bounds(cx, "cycle-sessions");
-    let footer = bounds(cx, "sidebar-footer");
-    for name in FOOTER_ACTIONS {
-        let button = bounds(cx, name);
-        assert!(button.is_contained_within(&footer), "{name}");
-        assert!(button.right() <= px(super::RAIL));
-        assert_eq!(button.size, previous.size);
-        assert!(previous.bottom() < button.top());
-        previous = button;
-    }
+    workspace_rail(cx);
+    assert!(bounds(cx, "open-settings").is_contained_within(&bounds(cx, "telemetry-tools")));
     assert!(cx.debug_bounds("accounts").is_none());
     click(cx, "toggle-left");
     let immersive = view.read_with(cx, |w, _| w.terminal.bounds.get());
@@ -516,9 +555,9 @@ fn switches_are_independent_and_immersive_mode_survives_settings(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn rail_only_builds_visible_sessions_and_handles_removed_rows(cx: &mut TestAppContext) {
+fn rail_shows_only_workspace_sections_even_with_many_sessions(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
-    resize(cx, 840.);
+    cx.simulate_resize(size(px(720.), px(480.)));
     view.update(cx, |w, cx| {
         let first = w.library.items[0].clone();
         w.library
@@ -530,21 +569,41 @@ fn rail_only_builds_visible_sessions_and_handles_removed_rows(cx: &mut TestAppCo
         cx.notify();
     });
     cx.run_until_parked();
-    let switch = bounds(cx, "toggle-rail");
+    let icons = workspace_rail(cx);
+    assert!(icons[2].bottom() <= px(480.));
     assert!(cx.debug_bounds("rail-session-206").is_none());
-    act(&view, cx, Act::Session(205));
-    assert!(bounds(cx, "rail-session-206").bottom() < switch.top());
-    click(cx, "rail-session-206");
-    assert!(view.read_with(cx, |w, _| w.library.current == Some(206)
-        && w.layout.mode() == SidebarMode::Rail));
+    act(&view, cx, Act::Session(206));
+    for (name, page) in [("nav-bots", Deck::Bots), ("nav-hosts", Deck::Hosts)] {
+        click(cx, name);
+        view.read_with(cx, |w, _| {
+            assert_eq!(w.deck, Some(page));
+            assert_eq!(w.library.current, Some(206));
+            assert_eq!(w.layout.mode(), SidebarMode::Rail);
+        });
+        assert_eq!(workspace_rail(cx), icons);
+        assert!(cx.debug_bounds("rail-session-206").is_none());
+    }
     act(&view, cx, Act::Session(7));
     view.update(cx, |w, cx| {
         w.library.items.truncate(1);
         cx.notify();
     });
     cx.run_until_parked();
-    assert_eq!(bounds(cx, "toggle-rail"), switch);
-    assert!(bounds(cx, "rail-session-7").bottom() < switch.top());
+    assert_eq!(workspace_rail(cx), icons);
+    click(cx, "nav-folder");
+    assert_eq!(
+        view.read_with(cx, |w, _| w.layout.mode()),
+        SidebarMode::Full
+    );
+    assert!(cx.debug_bounds("sidebar-project-0").is_some());
+    click(cx, "nav-folder");
+    assert!(view.read_with(cx, |w, _| !w.workspace.open(1)));
+    click(cx, "toggle-rail");
+    assert_eq!(workspace_rail(cx), icons);
+    click(cx, "nav-folder");
+    assert!(view.read_with(cx, |w, _| w.workspace.open(1)));
+    assert!(cx.debug_bounds("sidebar-project-0").is_some());
+    assert_eq!(view.read_with(cx, |w, _| w.library.current), Some(7));
     assert!(
         !rx.try_iter()
             .any(|cmd| matches!(cmd, Cmd::Input(..) | Cmd::Start(..)))
@@ -848,8 +907,9 @@ fn activity_aligns_with_nested_sessions_and_survives_rail_and_font_changes(
         act(&view, cx, Act::Session(8));
         assert_eq!(bounds(cx, "telemetry-pill"), pill);
         act(&view, cx, Act::ToggleRail);
-        assert!(bounds(cx, "nav-observatory").right() <= px(super::RAIL));
-        assert!(bounds(cx, "rail-status-8").right() <= px(super::RAIL));
+        workspace_rail(cx);
+        assert!(cx.debug_bounds("rail-status-8").is_none());
+        assert!(bounds(cx, "telemetry-pill").contains(&bounds(cx, "header-activity").center()));
         act(&view, cx, Act::Session(7));
     }
     click(cx, "telemetry-pill");

@@ -37,8 +37,6 @@ pub(super) struct State {
     pub(super) collapsed_projects: HashSet<PathBuf>,
     project_scroll: ScrollHandle,
     navigation_scroll: ScrollHandle,
-    rail: Option<ListState>,
-    rail_current: Option<i64>,
     slide: Option<sidebar_mode::Slide>,
     pub(super) drawer: Option<bool>,
     pub(super) compact: bool,
@@ -56,8 +54,6 @@ impl State {
     pub(super) fn reset_navigation(&mut self) {
         self.project_scroll = Default::default();
         self.navigation_scroll = Default::default();
-        self.rail = None;
-        self.rail_current = None;
     }
 }
 #[derive(Debug)]

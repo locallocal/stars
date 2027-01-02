@@ -55,11 +55,11 @@ To give an agent context, choose a running agent in the current project. Select 
 The title bar and the bottom of the sidebar use the same icon. Choose the button based on how much of the sidebar you want to keep.
 
 - **Title bar** — Hide the entire sidebar in immersive mode. Click again to restore the full sidebar at its saved width. The default shortcut is `⌘\` on macOS or `Ctrl+\` on Windows and Linux. Change it under **Settings → Keyboard shortcuts → Toggle immersive mode**.
-- **Bottom of the sidebar** — Switch between the full sidebar and a 56 px icon rail. Click an agent icon to switch sessions while keeping the rail in place.
+- **Bottom of the sidebar** — Switch to a 56 px rail with three icons. **Projects** expands the full sidebar and reveals the project list. **Assistants** and **Environments** open their pages while keeping the rail in place.
 
 Click the arrow beside a project to collapse or expand its file changes, worktree action and all agent sessions. Agents keep running while the project is collapsed and still count toward the total in the sidebar footer. Click the project name to open it.
 
-The three icons at the bottom of the sidebar are **Usage & Monitoring**, **Settings** and the **sidebar switch**, from left to right. The icon rail keeps this order from top to bottom. The last icon expands the sidebar.
+The full sidebar shows **Usage & Monitoring**, **Settings** and the **sidebar switch** at the bottom, from left to right.
 
 In immersive mode, hover over or click a colored strip at the left edge to open **Session overview**. Cyan marks running, thinking or streaming sessions. Amber flags a request for input, a failure or a suggested handoff. Green marks idle sessions and completed tasks. Only sessions with a live process appear in the list. When all processes have exited, the strips disappear.
 
@@ -88,7 +88,7 @@ After restarting Stars, previous sessions appear as stopped. Select **Stopped ·
 
 ## Desktop settings
 
-Click the gear at the bottom of the sidebar. In immersive mode, the gear moves to the top right of the window. You can also press **⌘,** on macOS or **Ctrl+,** on other desktops. Search by setting or agent name with **⌘F** or **Ctrl+F**. Arrow keys and Enter select a result. Esc closes the picker or search before returning to the workspace.
+Click the gear at the bottom of the sidebar. When the icon rail is visible or immersive mode is active, the gear moves to the top right of the window. You can also press **⌘,** on macOS or **Ctrl+,** on other desktops. Search by setting or agent name with **⌘F** or **Ctrl+F**. Arrow keys and Enter select a result. Esc closes the picker or search before returning to the workspace.
 
 ![General settings in Stars with theme previews and separate interface and terminal fonts](images/settings.png)
 
