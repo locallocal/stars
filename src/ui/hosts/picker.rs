@@ -55,7 +55,7 @@ impl Workspace {
             .min_w_0()
             .gap(px(7.))
             .child(
-                label("绑定项目或工作树", MAIN, Role::Emphasis)
+                label("绑定项目", MAIN, Role::Emphasis)
                     .w_full()
                     .whitespace_normal(),
             )
@@ -155,7 +155,7 @@ impl Workspace {
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(options)
             .when(self.roots.is_empty(), |el| {
-                el.child(label("请先打开一个项目或工作树", SUB, Role::Hint).m(px(8.)))
+                el.child(label("请先打开一个项目", SUB, Role::Hint).m(px(8.)))
             });
         div()
             .id("host-picker-layer")

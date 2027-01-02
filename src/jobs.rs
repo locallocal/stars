@@ -2,11 +2,7 @@
 use std::{path::PathBuf, sync::mpsc};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Owner {
-    Run(i64),
-    Race(i64),
-    Bot(i64),
-}
+pub struct Owner(pub i64);
 
 #[derive(Debug)]
 pub struct Launch {
@@ -15,7 +11,6 @@ pub struct Launch {
     pub agent: String,
     pub prompt: String,
     pub profile: i64,
-    pub parent: Option<i64>,
 }
 
 /// A human answer is valid only for the original task and its live PTY.
@@ -33,13 +28,13 @@ pub enum Event {
     ReplyRejected(String),
     Started(i64),                     // session id
     Failed(String),                   // launch / delivery failed
-    Message(crate::session::Message), // hook title worker_done, heartbeat, question, plan etc; text = payload
+    Message(crate::session::Message), // hook title worker_done, heartbeat, question etc; text = payload
     Exited(u32),
 }
 
 #[derive(Debug)]
 pub struct Cli {
-    pub args: Vec<String>, // includes domain, e.g. ["run","dispatch",...]
+    pub args: Vec<String>, // includes domain, e.g. ["bot","run",...]
     pub cwd: PathBuf,
     pub session: Option<i64>, // from STARS_SESSION_ID
     pub reply: mpsc::Sender<Result<String, String>>,

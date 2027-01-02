@@ -25,9 +25,7 @@ pub(super) struct State {
 pub(super) enum Field {
     Settings(settings::pages::Action),
     Extensions(extensions::Action),
-    Runs(runs::Action),
     Bots(bots::Action),
-    Race(race::Action),
 }
 #[derive(Clone)]
 pub(super) enum Dialog {
@@ -41,8 +39,6 @@ pub(super) enum Dialog {
     Address,
     Branch(&'static str),
     Quick,
-    Trees,
-    Create,
     Jump,
     Info,
     Programs,
@@ -76,8 +72,6 @@ impl Dialog {
                 "fork" => "新建分支会话",
                 _ => "会话交接",
             },
-            Dialog::Trees => "切换工作树",
-            Dialog::Create => "新建工作树",
             Dialog::Jump => "快速搜索",
             Dialog::Programs => "配置 CLI 程序",
             Dialog::Info => "Stars   ·   v1.0 GA",
@@ -146,8 +140,6 @@ impl Workspace {
                 match f {
                     Field::Settings(a) => self.settings_field(a, value, cx),
                     Field::Extensions(a) => self.extensions_field(a, value, cx),
-                    Field::Runs(a) => self.runs_field(a, value, cx),
-                    Field::Race(a) => self.race_field(a, value, cx),
                     Field::Bots(a) => self.bots_field(a, value, cx),
                 }
             }
@@ -170,16 +162,6 @@ impl Workspace {
             Some(Dialog::Quick) => {
                 if let Some(action) = self.quick_action(self.dialog.index) {
                     self.apply(action, window, cx);
-                }
-            }
-            Some(Dialog::Create) => {
-                if self.dialog.form.text.is_empty() {
-                    self.error = Some("请输入分支名".ui_text().to_string());
-                } else if let Some(path) = self.root() {
-                    self.busy = true;
-                    let branch = std::mem::take(&mut self.dialog.form).text;
-                    self.dismiss_dialog();
-                    self.send(Cmd::Create(path, branch));
                 }
             }
             Some(Dialog::Jump) => {

@@ -478,17 +478,6 @@ impl Workspace {
         } else {
             self.profile_label(self.profile)
         };
-        let (branch, action) = match self.project.as_deref() {
-            Some(project) => {
-                let title = if project.branch.is_empty() {
-                    name(&project.root)
-                } else {
-                    project.branch.clone()
-                };
-                (title, Act::Modal(Dialog::Trees))
-            }
-            None => ("打开项目".ui_text().to_string(), Act::Open),
-        };
         let entry = |row: Stateful<Div>, symbol, title: String| {
             row.flex_shrink()
                 .min_w_0()
@@ -542,14 +531,19 @@ impl Workspace {
             .child(div().flex_none().w(px(1.)).h(s.px(15.)).bg(rgb(LINE)))
             .when(!self.launcher.loading_project, |el| {
                 el.child(
-                    entry(
-                        self.plain_button("quick-tree", action, cx),
-                        "branch",
-                        branch,
-                    )
-                    .debug_selector(|| "quick-tree".into())
-                    .hover(|el| el.bg(gpui::rgb(themes::navigation().hover)))
-                    .child(icon("down", MAIN, 12. * s.0)),
+                    match self.project.as_deref() {
+                        Some(project) => entry(
+                            row().id("quick-project"),
+                            "folder",
+                            self.workspace.project_name(&project.root),
+                        ),
+                        None => entry(
+                            self.plain_button("quick-project", Act::Open, cx),
+                            "folder",
+                            "打开项目".ui_text().to_string(),
+                        ),
+                    }
+                    .debug_selector(|| "quick-project".into()),
                 )
             })
             .when(self.launcher.loading_project, |el| {

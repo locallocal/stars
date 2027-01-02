@@ -219,7 +219,6 @@ impl Workspace {
                 Binding::Side
                     | Binding::New
                     | Binding::Dashboard
-                    | Binding::Runs
                     | Binding::Jump
                     | Binding::Cycle
                     | Binding::Open
@@ -285,7 +284,6 @@ impl Workspace {
                 Binding::Review => Act::Modal(Dialog::Branch("review")),
                 Binding::Dashboard => Act::Dashboard,
                 Binding::Open => Act::Open,
-                Binding::Runs => Act::Deck((self.deck != Some(Deck::Runs)).then_some(Deck::Runs)),
                 Binding::Split | Binding::Stack => {
                     Act::Pane(panes::Action::Split(binding == Binding::Stack))
                 }

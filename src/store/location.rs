@@ -46,7 +46,7 @@ impl Location {
         let base = prepare(dirs.data_local_dir())?;
         #[cfg(test)]
         let base = {
-            // Never create test worktrees or change settings in the user's profile.
+            // Never create test data or change settings in the user's profile.
             thread_local! {
                 static BASE: tempfile::TempDir = tempfile::tempdir().expect("test data directory");
             }

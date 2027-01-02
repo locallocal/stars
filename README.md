@@ -17,7 +17,7 @@
   <a href="#build-and-test">Build and test</a>
 </p>
 
-Run Codex, Claude Code and your shell in one window. Give each agent its own Git worktree, compare patches and send review comments back to the agent that wrote the code.
+Run Codex, Claude Code and your shell in one window. Ask the project Bot to split up the work, track assignments on the task board and send review comments back to the agent that wrote the code.
 
 ![Stars showing a Codex conversation, a shipping calculation fix and the checkout project’s files](docs/images/workspace.png)
 
@@ -52,7 +52,7 @@ Stars has [10 CLI presets](docs/workspace.en.md#connect-a-cli). Both Qoder editi
 | Keep tests visible while an agent works | Open a shell, then press **⌘⇧D** to split right or **⌘⌥⇧D** to split below. |
 | [Edit a text file](docs/workspace.en.md#edit-a-text-file) | Open a file in **Files**, click the pencil and press **⌘S** to save. **Diff** stays read-only. |
 | [Add context to a chat](docs/workspace.en.md#select-and-copy-code) | Select text in **Files**, **Diff** or **Terminal** and click the floating icon. Review the agent’s draft before sending. |
-| Try a change in isolation | Select **New worktree**. Stars starts a branch at `HEAD` and leaves uncommitted changes in the original directory. Choose where to store new worktrees in [Settings → General → App data directory](docs/workspace.en.md#local-data). |
+| Keep parallel edits separate | Tell the coding assistant to create its own Git worktree and report the branch and path. Other assistants can stay in the project directory. Stars leaves this decision to each assistant. |
 | Ask for a second opinion | Press **⌘⇧R** for a cross-agent review or **⌘⇧H** for a handoff. Check the new session’s draft before sending. |
 | Find a session or file | Press **⌘K** to open **Quick Search** and type a name. Press **⌘.** to cycle through live sessions. |
 | Give the terminal more room | Use the bottom sidebar button to keep only icons. Press `⌘\` for [immersive mode](docs/workspace.en.md#switch-sidebar-modes) and hover over a colored strip to switch sessions. |
@@ -66,7 +66,7 @@ Stars has [10 CLI presets](docs/workspace.en.md#connect-a-cli). Both Qoder editi
 
 </details>
 
-The [workspace guide](docs/workspace.en.md) covers [code review](docs/workspace.en.md#chat-and-code-review), [CLI commands and worktree setup](docs/workspace.en.md#use-the-stars-cli), [keyboard shortcuts](docs/workspace.en.md#macos-shortcuts) and [local data storage](docs/workspace.en.md#local-data).
+The [workspace guide](docs/workspace.en.md) covers [code review](docs/workspace.en.md#chat-and-code-review), [CLI commands](docs/workspace.en.md#use-the-stars-cli), [keyboard shortcuts](docs/workspace.en.md#macos-shortcuts) and [local data storage](docs/workspace.en.md#local-data).
 
 ## Stars Mobile
 
@@ -94,8 +94,8 @@ These feature guides are in Simplified Chinese.
 
 | Guide | What you can do |
 | --- | --- |
-| [Orchestration](docs/runs.md) · [Compare Agents](docs/race.md) | Break a task into dependent steps or give 2–5 different agents the same starting commit and compare their diffs and test results. |
-| [Issues & Reviews](docs/integrations.md) · [Bots](docs/bots.md) | Start from GitHub, Linear or Jira issues, review comments or failed CI jobs. Schedule recurring work for a bot. |
+| [Project Bot and assistants](docs/bots.md) | Set up roles, assign tasks, monitor dependencies and review each assistant’s results. |
+| [Assistant automation](docs/bots.md) | Schedule recurring tasks or trigger an assistant from the CLI or a local webhook. |
 | [Environments](docs/hosts.md) · [Remote Stars Server](docs/remote.md) | Connect an SSH host or container. Run `stars daemon` on an always-on machine for work that needs to continue while your laptop sleeps. |
 | [Mobile Access](docs/companion.md) · [Messaging integrations](docs/bridge.md) | Pair devices or route tasks and approvals through Slack, Feishu or WeCom. |
 | [Add-ons](docs/extensions.md) | Search the marketplace and review permissions in **Settings → Add-ons**. Choose from 16 built-in themes, nine optional background effects and six interface languages in [Settings → General](docs/workspace.en.md#desktop-settings). |

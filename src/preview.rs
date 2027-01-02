@@ -112,9 +112,6 @@ pub use mac::Host;
 pub struct Host;
 #[cfg(not(all(feature = "desktop", target_os = "macos")))]
 impl Host {
-    pub fn docked() -> Self {
-        Self
-    }
     pub fn open(&mut self, _: &Path, _: &str, _: impl Fn(String) + Send + 'static) -> Result<()> {
         anyhow::bail!("独立预览需要 macOS 桌面版")
     }

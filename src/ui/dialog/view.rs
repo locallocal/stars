@@ -262,38 +262,13 @@ impl Workspace {
                 );
             }
             Dialog::Programs => body = self.programs_form(body, cx),
-            Dialog::Trees => body = self.tree_choices(body, cx),
-            Dialog::Create => {
-                body = body
-                    .child(paragraph(
-                        "从当前 HEAD 在应用数据目录的 worktrees 下创建独立工作树，未提交的修改保留在原工作区。",
-                    ))
-                    .child(self.single_field("名称，例如 auth-refactor", cx))
-                    .child(label(
-                        format!("wt/{}", cut(&self.dialog.form.text, 42)),
-                        GOLD,
-                        Role::Code,
-                    ))
-                    .child(label(
-                        "可用英文字母、数字、连字符和下划线",
-                        MUTED,
-                        Role::Hint,
-                    ))
-                    .child(
-                        row()
-                            .justify_end()
-                            .gap(px(8.))
-                            .child(cancel())
-                            .child(self.primary("submit", "创建并打开", Act::Submit, cx)),
-                    );
-            }
             Dialog::Jump => body = self.jump_choices(body, cx),
             Dialog::Info => body = self.about_stars(body),
             Dialog::Metrics => body = self.session_metrics(body, cx),
             Dialog::Remove(root) => {
                 body = body
                     .child(paragraph(tr!(
-                        "移除 {0} 会清除项目 Bot、会话索引、任务和自动化记录。项目文件、分支和工作树均保留。",
+                        "移除 {0} 会清除项目 Bot、会话索引、任务和自动化记录。项目文件和分支均保留。",
                         self.workspace.project_name(root)
                     )))
                     .child(row().justify_end().child(cancel()).child(danger(
@@ -484,48 +459,8 @@ impl Workspace {
                 .child(self.primary("done", "完成", Act::Dismiss, cx)),
         )
     }
-    fn tree_choices(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
-        if let Some(p) = &self.project
-            && p.is_git
-        {
-            for (i, t) in p.worktrees.iter().enumerate() {
-                body = body.child(
-                    self.button(("wt", i), Act::Inspect(t.path.clone()), cx)
-                        .h(Role::Emphasis.line_height() + Role::Code.line_height() + px(10.))
-                        .child(icon(
-                            "branch",
-                            if t.path == p.root { GOLD } else { SUB },
-                            15.,
-                        ))
-                        .child(
-                            col()
-                                .flex_1()
-                                .min_w_0()
-                                .child(label(t.branch.clone(), MAIN, Role::Emphasis).truncate())
-                                .child(
-                                    label(t.path.to_string_lossy().into_owned(), MUTED, Role::Code)
-                                        .truncate(),
-                                ),
-                        )
-                        .when(t.path == p.root, |d| d.child(icon("check", GREEN, 14.))),
-                );
-            }
-            body = body.child(self.primary("create", "新建工作树", Act::Modal(Dialog::Create), cx));
-        } else {
-            body = body.child(paragraph(
-                "此目录没有 Git 工作树，请打开已提交过的 Git 仓库。",
-            ));
-        }
-        body = body.child(
-            self.button("add-proj", Act::Open, cx)
-                .child(icon("folder", SUB, 14.))
-                .child("打开其他项目".ui_text()),
-        );
-
-        body
-    }
     fn jump_choices(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
-        body = body.child(self.single_field("搜索环境、项目、会话、任务助手、外部任务或命令…", cx));
+        body = body.child(self.single_field("搜索环境、项目、会话、助手或命令…", cx));
         let results = self.results();
         if results.is_empty() {
             body = body.child(label("没有匹配结果", SUB, Role::Body));
@@ -586,7 +521,7 @@ impl Workspace {
         body
     }
     fn about_stars(&self, mut body: Stateful<Div>) -> Stateful<Div> {
-        let about = "会话直接启动本机 CLI。SQLite 保存本地项目、批注、用量、编排任务、助手自动化与工作摘要。重新启动已停止的会话会创建新进程，历史对话由各 CLI 管理。";
+        let about = "会话直接启动本机 CLI。SQLite 保存本地项目、批注、用量、助手任务、自动化与工作摘要。重新启动已停止的会话会创建新进程，历史对话由各 CLI 管理。";
         body = body
             .child(paragraph("Rust  ·  GPUI  ·  Ghostty VT"))
             .child(paragraph(about));
@@ -594,7 +529,6 @@ impl Workspace {
             ("终端 ↔ 对话", Binding::Chat),
             ("会话交接", Binding::Handoff),
             ("跨 Agent 审查", Binding::Review),
-            ("任务编排", Binding::Runs),
             ("左右分屏", Binding::Split),
             ("上下分屏", Binding::Stack),
             ("移至独立窗口", Binding::Detach),
@@ -604,7 +538,7 @@ impl Workspace {
             ("切换活跃会话", Binding::Cycle),
             ("快速搜索", Binding::Jump),
             ("切换沉浸模式", Binding::Side),
-            ("文件与变更", Binding::Drawer),
+            ("切换右侧栏", Binding::Drawer),
             ("关闭当前会话", Binding::Close),
         ] {
             body = body.child(

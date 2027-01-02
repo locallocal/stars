@@ -71,7 +71,7 @@ main{display:grid;gap:15px}
 .heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0}
 .heading .sub{margin-top:4px}
 .card{display:grid;gap:13px;padding:16px;background:var(--surface);border:1px solid var(--edge);border-radius:19px;overflow:hidden}
-.card.gate{background:linear-gradient(135deg,#271f18 0%,#19191f 75%);border-color:#805a28}
+.card.urgent{background:linear-gradient(135deg,#271f18 0%,#19191f 75%);border-color:#805a28}
 .card .body{color:#cdd7e9;white-space:pre-wrap;font:var(--body)}
 .badge,.pill{font:var(--badge);padding:5px 9px;border-radius:7px;background:#222c41;display:inline-flex;align-items:center;gap:6px}
 .badge.gold{background:#3f301c}.badge.green{background:#15352e}.badge.red{background:#3e252d}.badge.blue{background:#142e40}
@@ -120,5 +120,5 @@ dialog::backdrop{background:#02050caa;backdrop-filter:blur(3px)}
 @media(max-width:370px){#shell{padding-inline:12px}.card{padding:13px}.row{gap:6px}button{padding:0 11px}#top{gap:4px}}
 @media(prefers-reduced-motion:reduce){button{transition:none}}
 .row button{overflow-wrap:anywhere}
-.gate .row.wrap button:not(.ghost){padding:4px 7px;font:var(--hint);font-weight:500;flex-basis:76px}
-@media(max-width:380px){.gate .row.wrap button:not(.ghost) svg{display:none}}
+.urgent .row.wrap button:not(.ghost){padding:4px 7px;font:var(--hint);font-weight:500;flex-basis:76px}
+@media(max-width:380px){.urgent .row.wrap button:not(.ghost) svg{display:none}}

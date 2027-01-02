@@ -40,7 +40,6 @@ impl Desk {
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?;
-        self.notify_source(job, &event)?;
         let Some((state, cancelled)) = state else {
             return Ok(false);
         };
@@ -129,22 +128,7 @@ impl Desk {
                     Err(e) => ("failed", clean(&format!("{e:#}"), 500)),
                 }
             }
-            "worker_done" => {
-                let tree: Option<String> = self.db.query_row(
-                    "SELECT CASE WHEN isolate IS NOT NULL THEN tree END FROM bot_job WHERE id=?1",
-                    [job],
-                    |r| r.get(0),
-                )?;
-                let summary = clean(text, 4096);
-                (
-                    "done",
-                    if let Some(tree) = tree {
-                        format!("{tree}\n{summary}")
-                    } else {
-                        summary
-                    },
-                )
-            }
+            "worker_done" => ("done", clean(text, 4096)),
             _ => return Ok(false),
         };
         self.transition(job, current, state, &detail)
@@ -185,21 +169,13 @@ impl Desk {
         )?;
         self.tx
             .try_send(Command::Reply(jobs::Reply {
-                owner: Owner::Bot(id),
+                owner: Owner(id),
                 session,
                 question,
                 text,
             }))
             .map_err(|_| anyhow::anyhow!("引擎繁忙，请重试"))?;
         tx.commit()?;
-        self.notify_source(
-            id,
-            &jobs::Event::Message(crate::session::Message {
-                role: "system".into(),
-                title: "bot_answered".into(),
-                ..Default::default()
-            }),
-        )?;
         Ok(format!("回复已提交至会话 #{session}"))
     }
 }

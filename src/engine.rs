@@ -25,12 +25,11 @@ use self::{
 use crate::{
     bots,
     collaboration::Inbox,
-    hosts, integrations as issues,
+    hosts,
     jobs::{self, Owner},
     pty::Pty,
-    race,
     redaction::redact,
-    remote, runs,
+    remote,
     session::{Message, Metrics},
     store::Store,
     telemetry::Telemetry,
@@ -85,12 +84,10 @@ struct Core {
     tx: Sender,
     jobs: mpsc::Sender<Scan>,
     live: HashMap<i64, Live>,
-    preparing_races: Vec<i64>,
     views: Views,
     generation: u64,
     refresh: refresh::Refresh,
     host: crate::preview::Host,
-    run_host: crate::preview::Host,
     host_root: Option<PathBuf>,
     quota_refresh: Instant,
     #[cfg(feature = "desktop")]
@@ -154,12 +151,10 @@ impl Core {
             ui,
             tx,
             live: HashMap::new(),
-            preparing_races: Vec::new(),
             views: Views::default(),
             generation: 0,
             refresh: refresh::Refresh::default(),
             host: Default::default(),
-            run_host: crate::preview::Host::docked(),
             host_root: None,
             quota_refresh: Instant::now(),
         };
@@ -184,32 +179,17 @@ impl Core {
 
 struct Services {
     hosts: mpsc::Sender<hosts::Request>,
-    runs: mpsc::Sender<runs::Request>,
-    race: mpsc::Sender<race::Request>,
     bots: mpsc::Sender<bots::Request>,
-    issues: mpsc::Sender<issues::Request>,
 }
 impl Services {
     fn start(tx: Sender, ui: Ui) -> Self {
+        crate::webhook::start(tx.clone());
         Self {
             hosts: hosts::start(tx.clone(), ui.clone()),
-            runs: runs::start(tx.clone(), ui.clone()),
-            bots: bots::start(tx.clone(), ui.clone()),
-            race: race::start(tx.clone(), ui.clone()),
-            issues: issues::start(tx, ui),
+            bots: bots::start(tx, ui),
         }
     }
-    fn event(&self, owner: Owner, event: jobs::Event) {
-        match owner {
-            Owner::Run(key) => {
-                let _ = self.runs.send(runs::Request::Job(key, event));
-            }
-            Owner::Bot(key) => {
-                let _ = self.bots.send(bots::Request::Job(key, event));
-            }
-            Owner::Race(key) => {
-                let _ = self.race.send(race::Request::Job(key, event));
-            }
-        }
+    fn event(&self, Owner(key): Owner, event: jobs::Event) {
+        let _ = self.bots.send(bots::Request::Job(key, event));
     }
 }

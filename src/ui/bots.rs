@@ -179,7 +179,7 @@ impl State {
             .map(|&i| &self.data.jobs[i])
     }
 
-    fn receive(&mut self, data: Box<Data>, workspace: &spaces::State) {
+    fn receive(&mut self, data: Box<Data>) {
         self.job_index.clear();
         self.latest_jobs.clear();
         self.pending_count = 0;
@@ -193,9 +193,8 @@ impl State {
             .map(|b| b.id)
             .collect();
         for (index, j) in data.jobs.iter().enumerate() {
-            let root = workspace.project_root(&j.root);
             self.job_index
-                .entry(root.to_owned())
+                .entry(j.root.clone())
                 .or_default()
                 .push(index);
             self.latest_jobs.entry(j.bot).or_insert(index);
@@ -204,7 +203,7 @@ impl State {
             }
             self.pending_count += usize::from(j.waiting());
             if !project_bots.contains(&j.bot) {
-                *self.counts.entry(root.to_owned()).or_default() += 1;
+                *self.counts.entry(j.root.clone()).or_default() += 1;
             }
             if j.executing() {
                 self.executing.insert(j.bot, index);
@@ -284,7 +283,6 @@ pub(super) enum Action {
     Configure(i64),
     Message(i64),
     NewTask(String),
-    ImportIssue(String),
     Search,
     TaskFilter(usize),
     TaskBot(Option<i64>),
@@ -535,7 +533,7 @@ impl Workspace {
         {
             return Some(root.clone());
         }
-        self.project_root()
+        self.root()
     }
 
     fn bot_profile_name(&self, bot: &Bot) -> String {

@@ -58,7 +58,7 @@ impl LaunchPlan {
         };
         let dimensions = pty::size(core.views.size, core.views.cell);
         if let Some(config) = &self.host {
-            ensure!(config.root == self.root, "目标绑定的工作树不匹配");
+            ensure!(config.root == self.root, "目标绑定的项目目录不匹配");
             let pty = if let Some(prompt) = self.managed_prompt.take() {
                 let tx = core.tx.clone();
                 Pty::spawn_managed(config, &self.agent, prompt, emit, move |answer| {
@@ -126,7 +126,7 @@ impl LaunchPlan {
 
     fn bot_id(&self, db: &crate::store::Store) -> Result<Option<i64>> {
         let id = match (self.owner, self.existing) {
-            (Some(Owner::Bot(job)), None) => {
+            (Some(Owner(job)), None) => {
                 db.job_bot_id(job, &self.root, &self.agent, self.link.profile)?
             }
             (None, Some(session)) if self.link.kind == "bot" => db.session_bot_id(session)?,
@@ -156,9 +156,10 @@ impl LaunchPlan {
         if let Some(parent) = self.link.parent {
             ensure!(
                 core.db.0.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM session s JOIN project p ON s.root=p.root
-                     WHERE s.id=?1 AND (s.root=?2 OR (?3 AND p.workspace=(SELECT workspace FROM project WHERE root=?2))))",
-                    rusqlite::params![parent,self.root.to_string_lossy(),self.owner.is_some()],|r|r.get::<_,bool>(0))?,
+                    "SELECT EXISTS(SELECT 1 FROM session WHERE id=?1 AND root=?2)",
+                    rusqlite::params![parent, self.root.to_string_lossy()],
+                    |r| r.get::<_, bool>(0)
+                )?,
                 "父会话不可用"
             );
         }
@@ -283,7 +284,7 @@ fn reserve_bot(db: &crate::store::Store, bot: i64, session: i64) -> Result<()> {
 }
 
 impl Core {
-    /// Branches, worktree requests and daemon clients cannot opt into the
+    /// Branches and daemon clients cannot opt into the
     /// desktop user's private launch arguments.
     pub(super) fn launch_plain(&mut self, root: PathBuf, agent: String, link: Link) -> Result<i64> {
         LaunchPlan::local(root, agent, link).start(self)
@@ -346,23 +347,15 @@ impl Core {
             !job.prompt.trim().is_empty() && job.prompt.len() <= super::delivery::MAX_PROMPT_BYTES,
             "任务为空或过长"
         );
-        let kind = match job.owner {
-            Owner::Run(_) => "run",
-            Owner::Bot(_) => "bot",
-            Owner::Race(_) => "race",
-        };
-        let host = if let Owner::Bot(bot_job) = job.owner {
-            let id: Option<i64> = self.db.0.query_row(
-                "SELECT b.host FROM bot_job j JOIN bot_config b ON j.bot=b.id
-                WHERE j.id=?1 AND coalesce(j.tree,j.root)=?2 AND j.state='launching' AND b.archived=0",
-                rusqlite::params![bot_job, job.root.to_string_lossy()],
-                |row| row.get(0),
-            )?;
-            id.map(|id| hosts::for_project(&self.db, id, &job.root, true))
-                .transpose()?
-        } else {
-            None
-        };
+        let host: Option<i64> = self.db.0.query_row(
+            "SELECT b.host FROM bot_job j JOIN bot_config b ON j.bot=b.id
+            WHERE j.id=?1 AND j.root=?2 AND j.state='launching' AND b.archived=0",
+            rusqlite::params![job.owner.0, job.root.to_string_lossy()],
+            |row| row.get(0),
+        )?;
+        let host = host
+            .map(|id| hosts::for_project(&self.db, id, &job.root, true))
+            .transpose()?;
         let mut prompt = Some(job.prompt);
         let id = LaunchPlan {
             root: job.root,
@@ -370,8 +363,8 @@ impl Core {
             existing: None,
             link: Link {
                 profile: job.profile,
-                parent: job.parent,
-                kind: kind.into(),
+                parent: None,
+                kind: "bot".into(),
                 chat: false,
             },
             owner: Some(job.owner),

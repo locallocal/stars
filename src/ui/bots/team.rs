@@ -1,8 +1,8 @@
 use super::*;
 
 fn template_tile(index: usize) -> Div {
-    let accent = [BLUE, NAV_ACCENT, RED, GREEN, NAV_ACCENT, BLUE][index];
-    deck::tile(TEMPLATES[index].icon, accent)
+    let colors = [BLUE, NAV_ACCENT, RED, GREEN, NAV_ACCENT, BLUE];
+    deck::tile(TEMPLATES[index].icon, colors[index % colors.len()])
 }
 
 impl Workspace {

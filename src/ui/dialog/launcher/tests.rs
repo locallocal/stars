@@ -47,7 +47,7 @@ fn orbit_controls_stay_reachable_across_themes_and_window_sizes(cx: &mut TestApp
             "quick-caption",
             "quick-close",
             "quick-account",
-            "quick-tree",
+            "quick-project",
             "quick-page",
         ] {
             assert!(bounds(cx, name).is_contained_within(&panel), "{name}");
@@ -246,36 +246,40 @@ fn star_and_caption_launch_the_hovered_agent_once_with_the_active_profile(cx: &m
 }
 
 #[gpui::test]
-fn read_only_account_and_worktree_selector_preserve_search_and_profile(cx: &mut TestAppContext) {
+fn read_only_project_and_account_preserve_search_and_profile(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     view.update(cx, |w, _| w.profile = 12);
     act(&view, cx, Act::Modal(Dialog::Quick));
     cx.simulate_input("cla");
-    click(cx, "quick-account");
+    for name in ["quick-account", "quick-project"] {
+        click(cx, name);
+        assert!(
+            view.read_with(cx, |w, _| matches!(w.dialog.active, Some(Dialog::Quick))
+                && w.dialog.query == "cla"
+                && w.profile == 12)
+        );
+    }
+    let root = Path::new("/test");
     assert!(
-        view.read_with(cx, |w, _| matches!(w.dialog.active, Some(Dialog::Quick))
-            && w.dialog.query == "cla"
-            && w.profile == 12)
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Start(..) | Cmd::Inspect(_)))
     );
-    let tree_button = bounds(cx, "quick-tree").center();
-    click(cx, "quick-tree");
-    let root = Path::new("/test-wt-branch");
+    cx.simulate_keystrokes("enter");
+    assert!(rx.try_iter().any(|c| matches!(c,
+        Cmd::Start(path, id, None, link) if path == root && id == "claude" && link.profile == 12)));
+}
+
+#[gpui::test]
+fn quick_launch_waits_until_a_project_switch_finishes(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    let root = Path::new("/next-project");
     act(&view, cx, Act::Inspect(root.into()));
-    view.read_with(cx, |w, _| {
-        assert!(matches!(w.dialog.active, Some(Dialog::Quick)));
-        assert_eq!(w.dialog.query, "cla");
-        assert!(w.dialog.quick_search);
-        assert_eq!(AGENTS[w.dialog.index].id, "claude");
-    });
-    cx.simulate_click(tree_button, Modifiers::none());
-    cx.run_until_parked();
-    assert!(view.read_with(cx, |w, _| w.launcher.loading_project
-        && matches!(w.dialog.active, Some(Dialog::Quick))));
+    act(&view, cx, Act::Modal(Dialog::Quick));
+    cx.simulate_input("cla");
     cx.simulate_keystrokes("enter");
     assert!(!rx.try_iter().any(|c| matches!(c, Cmd::Start(..))));
     let project = Snapshot {
         root: root.into(),
-        branch: "wt/branch".into(),
         ..Default::default()
     };
     cx.update(|window, app| {
@@ -286,7 +290,7 @@ fn read_only_account_and_worktree_selector_preserve_search_and_profile(cx: &mut 
     });
     cx.simulate_keystrokes("enter");
     assert!(rx.try_iter().any(|c| matches!(c,
-        Cmd::Start(path, id, None, link) if path == root && id == "claude" && link.profile == 12)));
+        Cmd::Start(path, id, None, _) if path == root && id == "claude")));
 }
 
 #[gpui::test]
@@ -328,7 +332,6 @@ fn unavailable_agents_and_footer_open_their_tools_without_starting_a_session(
     let (view, cx, rx) = fixture(cx);
     for (name, expected) in [
         ("quick-label-kimi", Some(Dialog::Programs)),
-        ("quick-tree", Some(Dialog::Trees)),
         ("quick-close", None),
     ] {
         act(&view, cx, Act::Modal(Dialog::Quick));

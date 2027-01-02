@@ -1,18 +1,17 @@
 //! Git and file reads stay on a serial worker. Only the engine may apply a
-//! snapshot to the library, select a new project or start a worktree session.
-use super::{Command, Core, Sender, Ui, Update, protocol::Reply};
+//! snapshot to the library or select a new project.
+use super::{Command, Core, Sender, Ui, Update};
 use crate::{
     notes,
     projects::{self, Snapshot},
-    redaction::{redact, sensitive},
+    redaction::sensitive,
     remote::Mode,
-    session::Link,
     store::{
         Store,
         workspace::{Action, Setup},
     },
 };
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use std::{
     path::PathBuf,
     sync::{Arc, mpsc},
@@ -26,7 +25,6 @@ pub(super) enum Scan {
     History(i64, PathBuf),
     Read(i64, PathBuf, Option<Setup>),
     Refresh(Arc<Snapshot>),
-    Create(i64, PathBuf, String),
     Preview(PathBuf, String, bool),
 }
 
@@ -88,10 +86,6 @@ impl Scan {
                 let _ = tx.send(Command::Refreshed(base, snapshot));
                 return Ok(());
             }
-            Self::Create(space, root, slug) => {
-                let tree = projects::create_worktree(&root, &slug)?;
-                return Self::inspect(tx, space, tree.path, None);
-            }
         };
         let _ = ui.send_blocking(update);
         Ok(())
@@ -105,49 +99,6 @@ impl Scan {
 }
 
 impl Core {
-    pub(super) fn prepared(
-        &mut self,
-        path: PathBuf,
-        agent: Option<String>,
-        prompt: String,
-        reply: Option<Reply>,
-    ) -> Result<()> {
-        let result = self.open_worktree(path, agent, prompt, reply.is_some());
-        if let Some(ch) = reply {
-            let _ = ch.send(result.map_err(|e| redact(&format!("{e:#}"))));
-        } else {
-            result?;
-        }
-        Ok(())
-    }
-
-    fn open_worktree(
-        &mut self,
-        path: PathBuf,
-        agent: Option<String>,
-        prompt: String,
-        from_cli: bool,
-    ) -> Result<String> {
-        self.jobs
-            .send(Scan::Read(self.db.current_workspace()?, path.clone(), None))?;
-        let Some(agent) = agent else {
-            return Ok(path.display().to_string());
-        };
-        let link = Link {
-            profile: self.db.selected_profile(),
-            ..Default::default()
-        };
-        let id = self.launch_plain(path.clone(), agent, link)?;
-        if !prompt.is_empty() {
-            if from_cli {
-                self.queue_prompt(id, prompt);
-            } else {
-                self.send(Update::Seed(id, prompt));
-            }
-        }
-        Ok(format!("{} · session #{id}", path.display()))
-    }
-
     pub(super) fn workspace_action(&mut self, action: Action) -> Result<()> {
         if let Action::Add(root, setup) = action {
             crate::store::workspace::valid_name(&setup.name)?;
@@ -167,7 +118,6 @@ impl Core {
         }
         if switching {
             self.hide_browser();
-            self.run_host.close();
             self.refresh = Default::default();
             self.views.select(None);
             self.views.show(Vec::new());
@@ -193,11 +143,6 @@ impl Core {
         let active = self.db.current_workspace()? == space;
         if !active && setup.is_none() {
             return Ok(());
-        }
-        if let Some(main) = s.worktrees.first()
-            && main.path != s.root
-        {
-            self.db.register_tree(&main.path, &s.root)?;
         }
         let request = if let Some(setup) = setup
             && let Some(id) = self.db.add_project(space, &s.root, &setup.name)?
@@ -232,8 +177,6 @@ impl Core {
             self.refresh.select(s.clone(), Instant::now());
         }
         self.send(Update::Project(s.clone(), true));
-        let _ = self.services.runs.send(crate::runs::Request::Refresh);
-        let _ = self.services.race.send(crate::race::Request::Select(None));
         self.send(Update::Address(
             s.root.clone(),
             self.db.preview_for(&s.root),
@@ -245,16 +188,7 @@ impl Core {
 
     pub(super) fn forget(&mut self, root: PathBuf) -> Result<()> {
         ensure!(
-            !self.live.values().any(|l| l.root == root
-                || self
-                    .db
-                    .0
-                    .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM project WHERE root=?1 AND parent=?2)",
-                        rusqlite::params![l.root.to_string_lossy(), root.to_string_lossy()],
-                        |r| r.get::<_, bool>(0)
-                    )
-                    .unwrap_or(true)),
+            !self.live.values().any(|l| l.root == root),
             "请先关闭该项目所有运行中的会话"
         );
         if self.host_root.as_ref() == Some(&root) {
@@ -283,30 +217,6 @@ impl Core {
     pub(super) fn notes(&mut self, request: notes::Request) -> Result<()> {
         let root = request.root().to_owned();
         self.publish_notes(root, notes::handle(&self.db.0, request)?);
-        Ok(())
-    }
-
-    pub(super) fn run_preview(&mut self, target: Option<(i64, String)>) -> Result<()> {
-        self.run_host.close();
-        let Some((id, target)) = target else {
-            return Ok(());
-        };
-        self.run_host.position(0., 0., 0., 0.);
-        let ui = self.ui.clone();
-        let result = self
-            .db
-            .sessions()?
-            .into_iter()
-            .find(|s| s.id == id)
-            .context("找不到工作树")
-            .and_then(|s| {
-                self.run_host.open(&s.root, &target, move |text| {
-                    let _ = ui.send_blocking(Update::Seed(id, text));
-                })
-            });
-        if let Err(e) = result {
-            self.send(Update::RunPreviewError(id, redact(&format!("{e:#}"))));
-        }
         Ok(())
     }
 
@@ -362,7 +272,7 @@ mod tests {
         let db = Store::memory()?;
         let dir = tempfile::tempdir()?;
         let foreground = dir.path().join("workspace");
-        let job = dir.path().join("worktree");
+        let job = dir.path().join("background");
         std::fs::create_dir(&foreground)?;
         std::fs::create_dir(&job)?;
         let startup = |initial, restore| startup_project(&db, Mode::Desktop, initial, restore);

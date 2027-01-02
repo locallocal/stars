@@ -40,7 +40,6 @@ pub(super) struct State {
     slide: Option<sidebar_mode::Slide>,
     pub(super) drawer: Option<bool>,
     pub(super) compact: bool,
-    pub(super) compact_runs: bool,
     pub(super) drawer_width: f32,
     pub(super) sidebar_width: f32,
     resize: Option<resize::Resize>,
@@ -99,13 +98,6 @@ impl Render for Workspace {
         }
         if satellite || !self.can_peek() {
             self.layout.peek.close();
-        }
-        if self.run_preview.is_some()
-            && (self.deck != Some(Deck::Runs)
-                || self.layout.compact_runs
-                || !self.runs.show_surface())
-        {
-            self.close_run_preview();
         }
         if !satellite
             && let Some(id) = self.library.current
@@ -229,7 +221,6 @@ impl Workspace {
             && self.dialog.active.is_none()
             && self.layout.resize.is_none()
             && !self.bot_confirming()
-            && !self.race_confirming()
             && !(self.deck == Some(Deck::Hosts) && self.hosts.overlay_open())
             && !self.host_editor_active()
     }
@@ -252,12 +243,9 @@ impl Workspace {
         let content = match self.deck {
             Some(Deck::Settings) => return self.settings_view(width, height, cx),
             Some(Deck::Hosts) => self.hosts_view(page_width, cx),
-            Some(Deck::Runs) => self.runs_view(page_width, cx),
-            Some(Deck::Race) => self.race_view(page_width, cx),
             Some(Deck::Tasks) => self.tasks_view(page_width, cx),
             Some(Deck::ProjectBot) => self.project_bot_view(page_width, cx),
             Some(Deck::Bots) => self.bots_view(page_width, cx),
-            Some(Deck::Issues) => self.issues_view(page_width, cx),
             None if self.obs.visible => self.observatory(page_width, height - HEADER, cx),
             None => self.tiling(columns.center, height - HEADER, cx),
         };

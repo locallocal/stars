@@ -1,13 +1,10 @@
 //! Engine updates are applied on the GPUI thread in channel order.
 use super::*;
 impl Workspace {
-    pub(super) fn update(&mut self, mut event: Update, window: &mut Window, cx: &mut Cx) {
+    pub(super) fn update(&mut self, event: Update, window: &mut Window, cx: &mut Cx) {
         let catalog = &self.workspace.catalog;
         if catalog.active != 0 {
-            match &mut event {
-                Update::Runs(crate::runs::Event::Snapshot(runs)) => {
-                    runs.retain(|r| catalog.projects.contains_key(&r.root))
-                }
+            match &event {
                 Update::Bots(crate::bots::Event::Snapshot(data))
                     if data
                         .bots
@@ -27,18 +24,9 @@ impl Workspace {
         }
         self.observe_notification(&event, cx);
         match event {
-            Update::RunPreviewError(id, e) => {
-                if self.run_preview.as_ref().is_some_and(|p| p.0 == id) {
-                    self.close_run_preview();
-                    self.error = Some(e);
-                }
-            }
             Update::Hosts(e) => self.hosts_event(e, cx),
             Update::Remote(e) => self.remote = e,
-            Update::Runs(e) => self.runs_event(e, cx),
             Update::Bots(e) => self.bots_event(e, cx),
-            Update::Race(e) => self.race_event(e, cx),
-            Update::Issues(e) => self.issues_event(e),
             Update::Profiles(p, id) => {
                 self.profiles = p;
                 self.profile = id;
@@ -162,15 +150,7 @@ impl Workspace {
         if !self.library.items.iter().any(|s| s.id == id) {
             return;
         }
-        if self.run_preview.as_ref().is_some_and(|p| p.0 == id) && self.deck == Some(Deck::Runs) {
-            self.library
-                .feeds
-                .entry(id)
-                .or_default()
-                .editor
-                .append(&text);
-            self.error = Some(tr!("元素与截图已加入 #{0} 的对话草稿", id));
-        } else if self.library.current == Some(id) {
+        if self.library.current == Some(id) {
             self.stage_feedback(&text);
         } else {
             self.library
@@ -238,14 +218,6 @@ impl Workspace {
                     self.switch(None);
                 }
                 self.inspector.reset_project();
-            }
-        }
-        if changed {
-            self.runs = Default::default();
-            self.race = Default::default();
-            self.issues = Default::default();
-            if self.run_preview.is_some() {
-                self.close_run_preview();
             }
         }
         self.project = Some(project);

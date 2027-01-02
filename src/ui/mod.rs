@@ -24,7 +24,6 @@ mod hosts;
 mod icons;
 mod input;
 mod inspector;
-mod issues;
 mod languages;
 mod launcher;
 mod layout;
@@ -33,8 +32,6 @@ mod notes;
 mod observatory;
 mod panels;
 mod panes;
-mod race;
-mod runs;
 mod scrollbars;
 mod sessions;
 mod settings;
@@ -120,10 +117,7 @@ enum Deck {
     Tasks,
     Settings,
     Hosts,
-    Runs,
-    Race,
     Bots,
-    Issues,
 }
 struct Workspace {
     workspace: spaces::State,
@@ -141,13 +135,7 @@ struct Workspace {
     hosts: hosts::State,
     extensions: extensions::State,
     remote: crate::remote::Status,
-    run_preview: Option<(i64, String)>,
-    run_bounds: Rc<Cell<Option<[f64; 4]>>>,
-    runs: runs::State,
     bots: bots::State,
-    race: race::State,
-    issues: issues::State,
-    issue_cache: HashMap<(PathBuf, crate::integrations::Source), Vec<crate::integrations::Item>>,
     panes: panes::State,
     disconnected: bool,
     split: bool,

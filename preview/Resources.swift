@@ -9,7 +9,6 @@ struct Launch: Decodable {
     let cache: String
     let scratch: String
     let screenshot: String?
-    let docked: Bool?
     let bounds: [Double]?
     let language: Int?
 }

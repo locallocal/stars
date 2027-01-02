@@ -9,8 +9,7 @@ pub(super) fn job_detail(job: &Record) -> String {
     }
 }
 
-// Compiled prompts from orchestration can be several pages long. Keep the
-// history list cheap to lay out while retaining full task details on demand.
+// Limit layout work for long task descriptions until the user expands them.
 fn history_excerpt(s: &str) -> &str {
     let end = s
         .char_indices()
@@ -251,21 +250,7 @@ impl Workspace {
         }
         let session = self.bot_job_session(j, cx);
         let mut controls = row().flex_wrap().gap(px(6.));
-        if self
-            .project
-            .as_ref()
-            .is_some_and(|p| p.root == j.root && p.is_git)
-            && j.session.is_some()
-        {
-            controls = controls.child(
-                self.page_secondary(("task-diff", id), Act::Tab(InspectorTab::Diff), cx)
-                    .child(icon("diff", NAV_ACCENT, 15.))
-                    .child(label("文件与变更", SUB, Role::Body)),
-            );
-        }
-        let coordinated = matches!(j.source.as_str(), "任务编排" | "方案对比");
-        let can_assign = !coordinated
-            && matches!(j.state.as_str(), "queued" | "blocked" | "unassigned")
+        let can_assign = matches!(j.state.as_str(), "queued" | "blocked" | "unassigned")
             && !self.bots.data.bot(j.bot).is_some_and(Bot::is_project);
         if can_assign {
             controls = controls.child(
@@ -304,12 +289,10 @@ impl Workspace {
                 RED,
                 cx,
             ));
-        } else if !coordinated
-            && matches!(
-                j.state.as_str(),
-                "failed" | "closed" | "interrupted" | "cancelled"
-            )
-            && self.bots.data.bot(j.bot).is_some_and(|b| b.enabled)
+        } else if matches!(
+            j.state.as_str(),
+            "failed" | "closed" | "interrupted" | "cancelled"
+        ) && self.bots.data.bot(j.bot).is_some_and(|b| b.enabled)
             && !self
                 .bots
                 .data
@@ -389,9 +372,7 @@ pub(super) fn assignee(j: &Record) -> String {
 
 // Only translate fixed labels. Group names are user data.
 pub(super) fn source_label(source: &str) -> String {
-    if matches!(source, "任务编排" | "方案对比" | "外部任务") {
-        crate::extensions::locale::translate(source).unwrap_or_else(|| source.to_string())
-    } else if source == "手动" {
+    if source == "手动" {
         "手动".ui_text().to_string()
     } else if let Some(name) = source.strip_prefix("Crew · ") {
         tr!("助手群组 · {0}", name)

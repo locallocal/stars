@@ -8,7 +8,6 @@ mod engine;
 #[cfg(feature = "desktop")]
 mod extensions;
 mod hosts;
-mod integrations;
 mod jobs;
 mod languages;
 mod ledger;
@@ -16,11 +15,8 @@ mod notes;
 mod preview;
 mod projects;
 mod pty;
-mod race;
-mod recipe;
 mod redaction;
 mod remote;
-mod runs;
 mod session;
 mod store;
 mod telemetry;
@@ -29,6 +25,7 @@ mod transcript;
 #[cfg(feature = "desktop")]
 mod ui;
 mod vt;
+mod webhook;
 
 fn main() {
     if let Some(result) = cli::entry() {

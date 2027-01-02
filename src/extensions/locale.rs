@@ -76,10 +76,7 @@ pub fn system_language() -> usize {
 // Resolve navigation overrides only when building the in-memory locale.
 const RENAMED_LABELS: &[(&str, &str)] = &[
     ("观星台", "用量与监控"),
-    ("星阵编排", "任务编排"),
-    ("竞速", "方案对比"),
     ("星使", "任务助手"),
-    ("任务", "外部任务"),
     ("Files", "文件"),
     ("Diff", "变更"),
     ("Prompts", "提示词历史"),
@@ -99,7 +96,6 @@ pub fn customizable(source: &str) -> bool {
             | "插件市场"
             | "已安装"
             | "概览"
-            | "文件与变更"
             | "工具适配器"
             | "检视面板"
             | "终端"
@@ -118,7 +114,6 @@ pub fn customizable(source: &str) -> bool {
             | "账号与配额"
             | "名称"
             | "进度"
-            | "工作树"
             | "默认"
     ) || RENAMED_LABELS
         .iter()

@@ -21,18 +21,17 @@ pub(super) struct Selection {
 }
 
 impl Workspace {
-    // Program and worktree dialogs share the workspace input buffer.
+    // The program dialog shares the workspace input buffer.
     // Keep the search and selected node until their own forms are finished.
     pub(super) fn save_launcher(&mut self, next: &Dialog) {
         match (&self.dialog.active, next) {
-            (Some(Dialog::Quick), Dialog::Trees | Dialog::Programs) => {
+            (Some(Dialog::Quick), Dialog::Programs) => {
                 self.dialog.origin = Some(Selection {
                     query: std::mem::take(&mut self.dialog.query),
                     index: self.dialog.index,
                     search: self.dialog.quick_search,
                 });
             }
-            (Some(Dialog::Trees), Dialog::Create) => {}
             _ => self.dialog.origin = None,
         }
     }
@@ -41,10 +40,7 @@ impl Workspace {
         self.marked.clear();
         let current = self.dialog.active.take();
         if let Some(saved) = self.dialog.origin.take()
-            && matches!(
-                current,
-                Some(Dialog::Trees | Dialog::Create | Dialog::Programs)
-            )
+            && matches!(current, Some(Dialog::Programs))
         {
             self.dialog.active = Some(Dialog::Quick);
             self.dialog.query = saved.query;
@@ -65,10 +61,7 @@ impl Workspace {
             let agent = self
                 .project
                 .as_ref()
-                .and_then(|project| {
-                    self.bots
-                        .project_bot(self.workspace.project_root(&project.root))
-                })
+                .and_then(|project| self.bots.project_bot(&project.root))
                 .map_or(self.settings.prefs.default_agent.as_str(), |bot| {
                     bot.agent.as_str()
                 });

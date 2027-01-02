@@ -153,9 +153,7 @@ impl Workspace {
             .debug_selector(|| "data-copy".into())
             .tooltip(layout::hint("复制目录路径".ui_text(), None));
         group = group
-            .child(hint(
-                "设置、会话记录和独立账号保存在此处。新建工作树位于 worktrees 子目录。",
-            ))
+            .child(hint("设置、会话记录和独立账号保存在此处。"))
             .when(state.review.is_some(), |d| {
                 d.child(label("当前目录", MAIN, Role::Body))
             })
@@ -174,7 +172,7 @@ impl Workspace {
                 group = group
                     .child(label("新目录", MAIN, Role::Body))
                     .child(path_row("data-new", new))
-                    .child(hint("选择一个私有空目录。下次启动时将复制应用数据并切换目录，原数据和已有工作树保留在原位。"));
+                    .child(hint("选择一个私有空目录。下次启动时将复制应用数据并切换目录，原数据保留在原位。"));
                 if !state.saving {
                     buttons = buttons
                         .child(

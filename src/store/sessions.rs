@@ -17,7 +17,7 @@ impl Store {
             .query_row(
                 "SELECT b.id FROM bot_job j JOIN bot_config b ON b.id=j.bot
                  WHERE j.id=?1 AND j.state='launching' AND j.session IS NULL
-                   AND coalesce(j.tree,j.root)=?2 AND (b.root IS NULL OR b.root=j.root)
+                   AND j.root=?2 AND (b.root IS NULL OR b.root=j.root)
                    AND b.workspace=(SELECT workspace FROM project WHERE root=j.root)
                    AND b.agent=?3 AND b.profile=?4 AND b.archived=0",
                 params![job, root.to_string_lossy(), agent, profile],
@@ -34,7 +34,7 @@ impl Store {
              JOIN session_bot sb ON sb.session=s.id
              JOIN bot_config b ON b.id=sb.bot AND b.workspace=p.workspace
              WHERE s.id=?1 AND d.kind='bot' AND b.archived=0
-               AND (b.root IS NULL OR b.root=coalesce(p.parent,p.root))
+               AND (b.root IS NULL OR b.root=p.root)
                AND b.agent=s.agent AND b.profile=d.profile",
                 [session],
                 |row| row.get(0),

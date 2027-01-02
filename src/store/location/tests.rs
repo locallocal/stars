@@ -26,16 +26,16 @@ fn startup_copies_committed_wal_and_owned_data_but_preserves_git_paths() -> Resu
     let root = tempdir()?;
     let base = prepare(&root.path().join("default"))?;
     let new = prepare(&root.path().join("新 目录"))?;
-    let old_tree = base.join("worktrees/repo-123/feature");
+    let project_dir = base.join("sources/example");
     let transcript = Path::new("accounts/1/codex/chat.jsonl");
     let bot_log = Path::new("workspaces/1/bots/bot-1/.codex/sessions/chat.jsonl");
     let external = root.path().join("external.jsonl");
     let db = Store::init(Connection::open(base.join("workspaces.sqlite3"))?)?;
     let next = Location::load(&base)?.schedule(Some(&new))?;
     // Last-minute changes after the setting was saved must survive the restart.
-    db.select_project(&old_tree)?;
+    db.select_project(&project_dir)?;
     for path in [base.join(transcript), external.clone(), base.join(bot_log)] {
-        let id = db.create(&old_tree, "codex", &Link::default())?;
+        let id = db.create(&project_dir, "codex", &Link::default())?;
         db.0.execute(
             "UPDATE session SET transcript_path=?1 WHERE id=?2",
             rusqlite::params![path.to_string_lossy(), id],
@@ -49,14 +49,13 @@ fn startup_copies_committed_wal_and_owned_data_but_preserves_git_paths() -> Resu
         "workspaces/1/bots/bot-1/.codex/config.toml",
         "workspaces/1/bots/bot-1/mcp/servers.json",
         "workspaces/1/bots/bot-1/.codex/sessions/chat.jsonl",
-        "recipes/approval",
         "sandbox/3/config",
         "accounts/1/codex/chat.jsonl",
     ];
     let excluded = [
         "control.path",
         "workspaces/scheduler.lock",
-        "worktrees/repo-123/feature/.git",
+        "sources/example/.git",
         "notes.txt",
     ];
     for name in managed.into_iter().chain(excluded) {
@@ -70,7 +69,7 @@ fn startup_copies_committed_wal_and_owned_data_but_preserves_git_paths() -> Resu
     assert_eq!(active.current, new);
     assert_eq!(active.pending, None);
     let copy = Store::init(Connection::open(new.join("workspaces.sqlite3"))?)?;
-    assert_eq!(copy.selected_project()?, Some(old_tree));
+    assert_eq!(copy.selected_project()?, Some(project_dir));
     let sessions = copy.sessions()?;
     assert_eq!(sessions[0].metrics.transcript, Some(new.join(transcript)));
     assert_eq!(sessions[1].metrics.transcript, Some(external));

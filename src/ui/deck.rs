@@ -1,10 +1,5 @@
 use super::*;
 use crate::extensions::themes::NAV_ACCENT;
-use crate::ui::settings::shortcuts::Binding;
-
-mod agents;
-pub(super) use agents::agent_grid;
-
 pub(super) const INSET: f32 = 24.;
 pub(super) const CARD_INSET: f32 = 17.;
 pub(super) const GAP: f32 = 15.;
@@ -210,71 +205,6 @@ impl Workspace {
 }
 
 impl Workspace {
-    pub(super) fn open_run_preview(&mut self, session: i64, target: String) {
-        self.run_bounds.set(None);
-        self.run_preview = Some((session, target));
-        self.send(Cmd::RunPreview(self.run_preview.clone()));
-    }
-    pub(super) fn close_run_preview(&mut self) {
-        if self.run_preview.take().is_some() {
-            self.send(Cmd::RunPreview(None));
-        }
-        self.run_bounds.set(None);
-    }
-    pub(super) fn run_surface(&self, _cx: &Cx) -> AnyElement {
-        let tx = self.tx.clone();
-        let last = self.run_bounds.clone();
-        // Native WebKit surfaces sit above GPUI overlays.
-        let show = self.dialog.active.is_none() && self.dropdown.is_none();
-        let live = self.run_preview.is_some();
-        col()
-            .flex_1()
-            .min_h_0()
-            .relative()
-            .justify_center()
-            .items_center()
-            .gap(px(9.))
-            .bg(rgb(CODE))
-            .rounded(px(7.))
-            .child(icon("browser", if live { BLUE } else { MUTED }, 21.))
-            .child(label(
-                if live {
-                    "在本机 WebKit 中预览"
-                } else {
-                    "选择执行 Agent 并打开本机页面"
-                },
-                SUB,
-                Role::Hint,
-            ))
-            .when(live, |el| {
-                el.child(
-                    canvas(
-                        |_, _, _| (),
-                        move |area, _, win, _| {
-                            let area = area.intersect(&win.content_mask().bounds);
-                            let origin = win.bounds().origin + area.origin;
-                            let bounds = if show
-                                && area.size.height >= px(115.)
-                                && area.size.width >= px(300.)
-                            {
-                                [origin.x, origin.y, area.size.width, area.size.height]
-                                    .map(|n| f32::from(n) as f64)
-                            } else {
-                                [0.; 4]
-                            };
-                            if last.get() != Some(bounds)
-                                && tx.try_send(Cmd::RunBounds(bounds)).is_ok()
-                            {
-                                last.set(Some(bounds));
-                            }
-                        },
-                    )
-                    .absolute()
-                    .size_full(),
-                )
-            })
-            .into_any_element()
-    }
     pub(super) fn field(&mut self, title: &str, value: &str, field: Field) {
         self.dialog.form = Default::default();
         self.dialog.form.insert(value);
@@ -283,7 +213,7 @@ impl Workspace {
         self.marked.clear();
         self.dialog.active = Some(Dialog::Field(title.into(), field));
     }
-    pub(super) fn project_navigation(&self, sidebar: layout::Sidebar, cx: &Cx) -> Stateful<Div> {
+    pub(super) fn project_navigation(&self, cx: &Cx) -> Stateful<Div> {
         let mut list = layout::Sidebar::section()
             .id("workspace-page-links")
             .flex_shrink_0();
@@ -293,13 +223,10 @@ impl Workspace {
                 Deck::Tasks,
                 "grid",
                 "任务面板",
-                self.project.as_ref().map_or(0, |p| {
-                    self.bots.task_count(self.workspace.project_root(&p.root))
-                }),
+                self.project
+                    .as_ref()
+                    .map_or(0, |p| self.bots.task_count(&p.root)),
             ),
-            (Deck::Runs, "runs", "任务编排", self.runs.needs()),
-            (Deck::Race, "race", "方案对比", 0),
-            (Deck::Issues, "issues", "外部任务", 0),
         ] {
             let selected = self.deck == Some(deck);
             let button = self
@@ -308,8 +235,6 @@ impl Workspace {
             let entry = layout::Sidebar::item(button, symbol, title, selected);
             let item = if needs > 0 {
                 entry.child(label(needs.to_string(), NAV_ACCENT, Role::Number))
-            } else if deck == Deck::Runs {
-                sidebar.with_shortcut(entry, self.shortcut_label(Binding::Runs))
             } else {
                 entry
             };

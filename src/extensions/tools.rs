@@ -174,7 +174,7 @@ impl Invocation {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        crate::integrations::scrub(&mut cmd);
+        crate::redaction::scrub(&mut cmd);
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;

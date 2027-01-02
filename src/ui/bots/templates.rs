@@ -1,4 +1,4 @@
-//! Built-in read-only roles. A rule is a suggestion only, never a new schedule.
+//! Built-in roles. A rule is a suggestion only, never a new schedule.
 #[derive(Clone, Copy)]
 pub(super) struct Template {
     pub(super) name: &'static str,
@@ -10,7 +10,7 @@ pub(super) struct Template {
     pub(super) rule: &'static str,
 }
 
-pub(super) const TEMPLATES: [Template; 6] = [
+pub(super) const TEMPLATES: [Template; 8] = [
     Template {
         name: "代码审查",
         handle: "Reviewer",
@@ -44,7 +44,7 @@ pub(super) const TEMPLATES: [Template; 6] = [
         summary: "补齐边界和异常场景",
         soul: "你负责测试设计。只读比对变更、接口约定和现有测试，不写文件或执行测试。按风险排序，给出每个缺失用例的前置条件、输入和预期结果。引用相关测试文件，注明尚未验证的假设。",
         goal: "只读检查指定 PR 或本地变更的测试覆盖情况，为缺失的正常流程、边界条件和异常路径设计最少的一组回归用例。",
-        icon: "issues",
+        icon: "checklist",
         rule: "event:github.pr",
     },
     Template {
@@ -53,7 +53,7 @@ pub(super) const TEMPLATES: [Template; 6] = [
         summary: "检查循环依赖和模块边界",
         soul: "你负责架构评审。只读追踪模块依赖和调用路径，不改动代码。依据项目约定识别循环依赖、跨层调用或职责重叠。给出具体的依赖链、影响范围和可分步验证的改进建议。",
         goal: "只读检查过去七天改动过的模块，追踪新增依赖，列出最值得处理的架构风险及验证建议。没有发现时说明检查范围。",
-        icon: "runs",
+        icon: "workflow",
         rule: "0 9 * * 1",
     },
     Template {
@@ -62,7 +62,25 @@ pub(super) const TEMPLATES: [Template; 6] = [
         summary: "核对版本和发布阻塞项",
         soul: "你负责发布前检查。只读核对版本文件、变更记录、测试报告和迁移说明，不构建、不打标签、不发布。每项附证据并标明通过、阻塞或未验证，最后说明是否建议发布和仍需确认的事项。",
         goal: "只读核对当前候选版本与上一个发布标签之间的变更，检查版本一致性、测试证据和升级说明，列出阻塞项及尚缺的材料。",
-        icon: "race",
+        icon: "flag",
+        rule: "event:webhook",
+    },
+    Template {
+        name: "程序员",
+        handle: "Developer",
+        summary: "实现功能并验证代码改动",
+        soul: "你是程序员。修改代码前先检查 Git 状态，遵守用户指定的目录和分支。需要隔离开发时，先自行创建 Git worktree 和独立分支，避免覆盖已有改动。完成后报告路径、分支和验证结果。",
+        goal: "按需求实现功能，运行相关测试并说明变更和未验证的部分。",
+        icon: "code",
+        rule: "event:webhook",
+    },
+    Template {
+        name: "设计师",
+        handle: "Designer",
+        summary: "设计页面布局与交互",
+        soul: "你是设计师。沿用项目的视觉风格，说明布局、交互和关键状态，兼顾主题、无障碍与多语言。仅在用户明确要求时修改代码或执行 Git 操作。",
+        goal: "给出页面设计方案，说明主要操作流程、空状态和异常状态。",
+        icon: "edit-file",
         rule: "event:webhook",
     },
 ];

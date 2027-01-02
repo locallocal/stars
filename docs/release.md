@@ -36,7 +36,7 @@ scripts/release-macos.sh --universal --official
 | 范围 | 已验证 | 仍需外部环境验证 |
 | --- | --- | --- |
 | macOS | Apple Silicon 启动、115 项 Rust 测试、Clippy、真实离屏 WebKit、双架构编译与本地验签 | Intel 硬件运行、正式签名公证、120 Hz 持续性能 |
-| 运行时 | 隔离 PTY 和 starsd 重连、权限校验、模拟云启动器、工作树绑定 | 真实 SSH、Docker 引擎和付费云环境 |
+| 运行时 | 隔离 PTY 和 starsd 重连、权限校验、模拟云启动器 | 真实 SSH、Docker 引擎和付费云环境 |
 | 移动端连接 | 临时仓库配对、拒绝重放、审批、局部暂存保护、撤销、Web Push 本地接收、桥接离线测试 | 私网 HTTPS、厂商投递、真实机器人及用户账号 |
 | 手机 | iOS、Android 模拟器安装冷启动，Chrome 交互与模拟推送 | 真机语音、节电和后台投递 |
 | Windows、Linux | Windows IPC 模块目标架构类型检查，Linux 临时签名和篡改校验，打包脚本与工作流 | 目标系统原生构建安装、显示后端、发行证书和签名包 |

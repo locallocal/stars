@@ -34,7 +34,7 @@ export function provider(kind, channel) {
       },
       send:async(text,card,thread)=>{
         const blocks=[{type:'section',text:{type:'plain_text',text:text.slice(0,2900)}}]
-        if(card && ['gate','approval'].includes(card.kind)){
+        if(card && card.kind==='approval'){
           blocks.push({type:'actions',elements:['approve','reject'].map((v,i)=>({
             type:'button',style:i?'danger':'primary',text:{type:'plain_text',text:i?'驳回':'批准'},
             action_id:'stars_'+v,value:card.id

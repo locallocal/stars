@@ -1,7 +1,6 @@
 //! A deliberately small remote command vocabulary. Client data never selects
 //! executable names, IPC methods, filesystem paths or terminal control bytes.
 use super::*;
-use crate::runs::{Mode as RunMode, Run, Stage};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 pub(super) fn hostname() -> String {
@@ -27,35 +26,6 @@ pub(super) fn active(tx: &Sender) -> Result<HashMap<i64, Info>> {
 pub(super) fn cards(db: &Store, live: &HashMap<i64, Info>) -> Result<Vec<Value>> {
     let mut all = vec![];
     let mut owned = HashSet::new();
-    let mut stmt=db.0.prepare("SELECT r.plan FROM rc_runs r JOIN current_project p ON p.root=r.root
-        WHERE r.closed=0 OR r.id IN (SELECT k.id FROM rc_runs k JOIN current_project q ON q.root=k.root
-        WHERE k.closed=1 ORDER BY k.id DESC LIMIT 24) ORDER BY r.id DESC")?;
-    for row in stmt.query_map([], |r| r.get::<_, String>(0))? {
-        let r: Run = serde_json::from_str(&row?)?;
-        if r.mode == RunMode::Cancelled {
-            continue;
-        }
-        for t in r.tasks {
-            if let Some(s) = t.session {
-                owned.insert(s);
-            }
-            let kind = if t.pending() {
-                "gate"
-            } else if t.stage == Stage::Done {
-                "done"
-            } else {
-                continue;
-            };
-            let body = if !t.note.is_empty() {
-                &t.note
-            } else {
-                t.spec.gate.as_ref().unwrap_or(&t.spec.prompt)
-            };
-            all.push(json!({"kind":kind,"run":r.id,"task":t.spec.id,"session":t.session,
-                "title":summary(&format!("#{} · {} · {}",r.id,t.spec.id,r.goal)),"text":summary(body),"time":t.updated,
-                "decision":t.stage,"instructions":summary(&t.instructions)}));
-        }
-    }
     let mut stmt=db.0.prepare("SELECT j.id,b.name,j.state,j.session,j.detail,j.started,j.goal FROM bot_job j JOIN bot_config b ON b.id=j.bot WHERE b.workspace=(SELECT id FROM active_workspace) AND (j.state IN ('approval','waiting','running','launching','queued') OR j.id IN (SELECT id FROM bot_job WHERE root IN (SELECT root FROM current_project) ORDER BY id DESC LIMIT 48)) ORDER BY j.id DESC")?;
     let mut rows = stmt.query([])?;
     while let Some(row) = rows.next()? {
@@ -117,7 +87,7 @@ pub(super) fn cards(db: &Store, live: &HashMap<i64, Info>) -> Result<Vec<Value>>
 fn urgent(card: &Value) -> bool {
     matches!(
         card["kind"].as_str(),
-        Some("approval" | "waiting" | "question" | "gate" | "native")
+        Some("approval" | "waiting" | "question" | "native")
     )
 }
 pub(super) fn state(db: &Store, tx: &Sender) -> Result<Value> {
@@ -126,7 +96,6 @@ pub(super) fn state(db: &Store, tx: &Sender) -> Result<Value> {
     let projects = catalog
         .projects
         .iter()
-        .filter(|(_, p)| p.parent.is_none())
         .map(|(root, p)| {
             let name = if p.name.is_empty() {
                 root.file_name()
@@ -170,8 +139,7 @@ pub(super) fn state(db: &Store, tx: &Sender) -> Result<Value> {
             (0, 0)
         };
         totals.insert(s.id, changes);
-        let project = catalog.projects.get(&s.root);
-        let root = project.and_then(|p| p.parent.as_ref()).unwrap_or(&s.root);
+        let root = &s.root;
         let name = catalog
             .projects
             .get(root)
@@ -255,28 +223,6 @@ pub(super) fn action(db: &Store, tx: &Sender, v: &Value) -> Result<Value> {
             .context("审批已变更或处理，请刷新动态")
     };
     let message = match field("action")? {
-        "gate" => {
-            let card = event("gate")?;
-            ensure!(
-                v["run"] == card["run"] && v["task"] == card["task"],
-                "审批目标不匹配"
-            );
-            let run = id("run")?.to_string();
-            let mut args = vec![
-                "run",
-                "gate",
-                "--run",
-                &run,
-                "--task",
-                field("task")?,
-                "--decision",
-                field("decision")?,
-            ];
-            if !text.is_empty() {
-                args.extend(["--message", text]);
-            }
-            invoke(tx, &args)?
-        }
         "answer" => {
             ensure!(event("question")?["job"] == v["job"], "待答复目标不匹配");
             invoke(
@@ -303,7 +249,7 @@ pub(super) fn action(db: &Store, tx: &Sender, v: &Value) -> Result<Value> {
         "bot" => {
             let project = id("project")?;
             let bot = id("bot")?;
-            let root:String=db.0.query_row("SELECT p.root FROM current_project p JOIN bot_config b ON p.workspace=b.workspace WHERE p.parent IS NULL AND p.id=?1 AND b.id=?2 AND (b.root IS NULL OR b.root=p.root) AND b.archived=0 AND b.enabled=1",params![project,bot], |r|r.get(0)).context("项目或助手不在当前工作区")?;
+            let root:String=db.0.query_row("SELECT p.root FROM current_project p JOIN bot_config b ON p.workspace=b.workspace WHERE p.id=?1 AND b.id=?2 AND (b.root IS NULL OR b.root=p.root) AND b.archived=0 AND b.enabled=1",params![project,bot], |r|r.get(0)).context("项目或助手不在当前工作区")?;
             invoke_in(
                 tx,
                 &["bot", "run", "--bot", &bot.to_string(), "--prompt", text],

@@ -52,7 +52,7 @@ impl Workspace {
 
     fn bot_confirmation(&self, change: &Change) -> (&'static str, String, &'static str) {
         match change {
-            Change::Run(0, goal, root) | Change::External(goal, root) => (
+            Change::Run(0, goal, root) => (
                 "新建任务",
                 format!("{}\n{}\n\n{}", root.display(), "待分配".ui_text(), goal),
                 "创建",

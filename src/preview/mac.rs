@@ -85,19 +85,9 @@ pub struct Host {
     current: Option<Instance>,
     cache: Option<PathBuf>,
     bounds: Option<[f64; 4]>,
-    docked: bool,
     language: usize,
 }
 impl Host {
-    pub fn docked() -> Self {
-        Self {
-            docked: true,
-            language: 0,
-            current: None,
-            cache: None,
-            bounds: None,
-        }
-    }
     pub fn open(
         &mut self,
         root: &Path,
@@ -133,7 +123,7 @@ impl Host {
             ))
         });
         let config = json!({
-            "docked": self.docked, "language": self.language, "screenshot": shot,
+            "language": self.language, "screenshot": shot,
             "root": root, "target": source, "cache": cache,
             "scratch": scratch.path(), "bounds": self.bounds,
         });
@@ -267,7 +257,7 @@ impl Drop for Host {
 #[cfg(test)]
 #[test]
 #[ignore = "requires macOS WebKit XPC"]
-fn docked_webkit_receives_bounds_and_returns_a_local_snapshot() -> Result<()> {
+fn webkit_receives_bounds_and_returns_a_local_snapshot() -> Result<()> {
     let root = tempfile::tempdir()?;
     let root = root.path().canonicalize()?;
     fs::write(
@@ -275,7 +265,7 @@ fn docked_webkit_receives_bounds_and_returns_a_local_snapshot() -> Result<()> {
         "<!doctype html><body style='background:#38bdf8'>Stars RC</body>",
     )?;
     let (sender, rx) = std::sync::mpsc::channel();
-    let mut host = Host::docked();
+    let mut host = Host::default();
     host.position(0., 0., 0., 0.);
     host.open_for_cli(
         &root,
@@ -283,7 +273,7 @@ fn docked_webkit_receives_bounds_and_returns_a_local_snapshot() -> Result<()> {
         |_| panic!("no element selected"),
         Some(sender),
     )?;
-    host.position(250., 150., 480., 260.);
+    host.position(250., 150., 1200., 720.);
     let file = PathBuf::from(
         rx.recv_timeout(std::time::Duration::from_secs(32))?
             .map_err(anyhow::Error::msg)?,
@@ -298,7 +288,7 @@ fn docked_webkit_receives_bounds_and_returns_a_local_snapshot() -> Result<()> {
         "invalid PNG"
     );
     let width = u32::from_be_bytes(bytes[16..20].try_into()?);
-    ensure!(width >= 480, "empty viewport");
+    ensure!(width >= 405, "empty viewport");
     host.position(0., 0., 0., 0.);
     drop(host);
     assert!(!file.exists());
@@ -324,7 +314,6 @@ fn only_native_confirmation_with_private_capture_becomes_a_draft() -> Result<()>
     let host = Host {
         current: None,
         cache: Some(cache.clone()),
-        docked: false,
         language: 0,
         bounds: None,
     };

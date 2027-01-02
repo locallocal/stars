@@ -1,17 +1,15 @@
-//! Snapshot only owned data. A linked checkout must stay at the path recorded
-//! by Git and by the session/race tables, even after the database moves.
+//! Snapshot only owned data. Leave project directories untouched.
 use super::{Location, UNAVAILABLE};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, MAIN_DB, OpenFlags, params};
 use std::{fs, path::Path};
 
 const DB: &str = "workspaces.sqlite3";
-const MANAGED: [&str; 6] = [
+const MANAGED: [&str; 5] = [
     "preferences.json",
     "extensions.json",
     "accounts",
     "workspaces",
-    "recipes",
     "sandbox",
 ];
 
@@ -87,7 +85,7 @@ impl Location {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&copy, fs::Permissions::from_mode(0o600))?;
         }
-        // Only managed CLI homes move. Project roots, linked worktrees and
+        // Only managed CLI homes move. Project roots and
         // external CLI transcripts retain their absolute paths.
         let snapshot = Connection::open(copy)?;
         for scope in ["accounts", "workspaces"] {

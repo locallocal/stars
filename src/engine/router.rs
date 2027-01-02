@@ -14,7 +14,6 @@ impl Core {
         use Command::*;
         match cmd {
             Hosts(r) => forward(&self.services.hosts, r, "运行环境")?,
-            Runs(r) => forward(&self.services.runs, r, "任务编排")?,
             Bots(r @ crate::bots::Request::Change(crate::bots::Change::Create { .. })) => {
                 if let Err(error) = forward(&self.services.bots, r, "助手") {
                     self.send(Update::Bots(crate::bots::Event::Created(Err(
@@ -23,25 +22,6 @@ impl Core {
                 }
             }
             Bots(r) => forward(&self.services.bots, r, "助手")?,
-            Race(r) => {
-                let profile = match &r {
-                    crate::race::Request::New { profile, .. } => {
-                        ensure!(self.db.has_profile(*profile)?, "找不到此账号");
-                        Some(*profile)
-                    }
-                    _ => None,
-                };
-                forward(&self.services.race, r, "方案对比")?;
-                if let Some(id) = profile {
-                    self.preparing_races.push(id);
-                }
-            }
-            RacePrepared(id) => {
-                if let Some(i) = self.preparing_races.iter().position(|&p| p == id) {
-                    self.preparing_races.swap_remove(i);
-                }
-            }
-            Issues(r) => forward(&self.services.issues, r, "外部任务")?,
             Remote(r) => {
                 self.mobile.run(r, &self.db)?;
             }
@@ -71,7 +51,6 @@ impl Core {
                 let id = self.launch_plain(root, agent, link)?;
                 self.send(Update::Seed(id, text));
             }
-            Prepared(path, agent, prompt, reply) => self.prepared(path, agent, prompt, reply)?,
             Inspect(path) => {
                 self.jobs
                     .send(Scan::Read(self.db.current_workspace()?, path, None))?
@@ -88,10 +67,6 @@ impl Core {
             Forget(root) => self.forget(root)?,
             Failed(e) => self.error(e),
             Preview(path, file, diff) => self.jobs.send(Scan::Preview(path, file, diff))?,
-            Create(path, slug) => {
-                self.jobs
-                    .send(Scan::Create(self.db.current_workspace()?, path, slug))?
-            }
             Symbols(project, q, id) => self.jobs.send(Scan::Symbols(project, q, id))?,
             Files(root, id, files) => self.jobs.send(Scan::Files(root, id, files))?,
             History(id) => self.history(id)?,
@@ -114,10 +89,6 @@ impl Core {
             DeleteProfile(id) => {
                 ensure!(id != 0, "默认账号不能删除");
                 ensure!(
-                    !self.preparing_races.contains(&id),
-                    "请等待方案对比启动完成"
-                );
-                ensure!(
                     !self.live.values().any(|l| l.profile == id),
                     "请先关闭使用此账号的运行中会话"
                 );
@@ -132,12 +103,9 @@ impl Core {
             View(id, chat) => self.db.set_view(id, chat)?,
             Hook(id, g, msg) => self.hook(id, g, msg),
             Deliver(id, text, notes) => self.deliver(id, text, notes)?,
-            RunPreview(target) => self.run_preview(target)?,
-            RunBounds([x, y, w, h]) => self.run_host.position(x, y, w, h),
             #[cfg(all(feature = "desktop", target_os = "macos"))]
             PreviewLanguage(index) => {
                 self.host.set_language(index);
-                self.run_host.set_language(index);
             }
             Browser(root, target) => self.browser(root, target)?,
             HideBrowser => self.hide_browser(),

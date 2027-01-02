@@ -272,11 +272,8 @@ impl Pty {
             cmd.env("STARS_CLI", exe);
         }
         cmd.env("PATH", env::join_paths(dirs)?);
-        for key in crate::integrations::PRIVATE {
+        for key in crate::redaction::PRIVATE {
             cmd.env_remove(key);
-        }
-        if let Some(port) = crate::recipe::port(cwd) {
-            cmd.env("PORT", port.to_string());
         }
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");

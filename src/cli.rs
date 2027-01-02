@@ -18,12 +18,6 @@ use windows::request;
 pub use windows::{Server, listen};
 const HELP: &str = r#"Stars · 原生工作台与本地自动化
   stars [项目路径]
-  stars worktree create --name <slug> [--agent codex --prompt "..."]
-  stars recipe show | trust <SHA-256> | revoke
-  stars run dispatch --prompt "..." [--agent codex] [--json JSON]
-  stars run status [--run ID] | pause | resume | retry | cancel
-  stars run plan --run ID --json JSON
-  stars run gate --run ID --task KEY --decision approve|reject|revise [--message "..."]
   stars worker done|heartbeat|question|approval [text]
   stars bot list | create | run | crew
   stars bot skill list | install NAME < SKILL.md   (仅当前助手会话)
@@ -32,7 +26,6 @@ const HELP: &str = r#"Stars · 原生工作台与本地自动化
   stars schedule add --bot ID --cron "0 9 * * 1-5" --prompt "..."
   stars trigger webhook|github.pr|github.ci|linear.assigned|jira.assigned "..."
   stars preview open <localhost-url 或项目文件> [--screenshot]
-  stars issues github|linear|jira|ci|"PR Review"
   stars daemon [--listen 127.0.0.1:7827] [--root PATH] | daemon status | daemon stop
   stars remote start [127.0.0.1:7827] | stop | status
   stars pair | devices | revoke ID
@@ -76,17 +69,8 @@ pub fn entry() -> Option<Result<String>> {
         "bot" if matches!(args.get(1).map(String::as_str), Some("skill" | "mcp")) => {
             Some(crate::bots::tools::request(args, request))
         }
-        "recipe" => Some((|| {
-            ensure!(
-                std::env::var_os("STARS_SESSION_ID").is_none()
-                    || args.get(1).is_none_or(|s| s == "show"),
-                "请从独立终端授权项目初始化配置"
-            );
-            crate::recipe::configure(&std::env::current_dir()?, &args[1..])
-        })()),
-        "run" | "bot" | "schedule" | "trigger" | "issues" | "worktree" | "preview" | "status" => {
-            Some(request(args))
-        }
+        "bot" | "schedule" | "trigger" | "preview" | "status" => Some(request(args)),
+        _ if args.len() > 1 => Some(Err(anyhow::anyhow!("未知命令，请执行 stars --help"))),
         _ => None,
     }
 }

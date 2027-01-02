@@ -1,11 +1,7 @@
 //! Bounded blocking receive with deadlines for drawing, telemetry and initial
 //! prompts. Check timers after each command so heavy PTY traffic cannot starve them.
 use super::{Command, Core, Live, Ui, Update};
-use crate::{
-    jobs::{self, Owner},
-    session::Message,
-    store::Store,
-};
+use crate::{jobs, session::Message, store::Store};
 use anyhow::Result;
 use std::{
     ops::ControlFlow,
@@ -68,10 +64,9 @@ impl Core {
         self.mobile.tick(&self.db)?;
         let mut changed = false;
         for (&id, live) in &mut self.live {
-            let bot = live.owner.filter(|o| matches!(o, Owner::Bot(_)));
-            let prior = bot.and_then(|_| live.approval().cloned());
+            let prior = live.owner.and_then(|_| live.approval().cloned());
             changed |= live.sample(&self.db, &self.ui, id, None)?;
-            if let Some(owner) = bot {
+            if let Some(owner) = live.owner {
                 let current = live.approval();
                 if current != prior.as_ref() {
                     let msg = current.cloned().unwrap_or_else(|| Message {

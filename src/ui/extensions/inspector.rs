@@ -161,7 +161,7 @@ impl Workspace {
                                     Role::Emphasis,
                                 ))
                                 .child(panel_row(
-                                    "工作树",
+                                    "项目目录",
                                     Role::Body,
                                     project.branch.clone(),
                                     Role::Code,

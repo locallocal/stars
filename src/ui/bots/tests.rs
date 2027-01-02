@@ -350,6 +350,40 @@ fn create_from_empty_state_preserves_choices_on_retry_and_never_dispatches(
 }
 
 #[gpui::test]
+fn development_and_design_templates_send_distinct_roles_without_starting_a_task(
+    cx: &mut TestAppContext,
+) {
+    for (handle, expects_isolation) in [("Developer", true), ("Designer", false)] {
+        let (view, cx, recv) = fixture(cx);
+        let index = super::TEMPLATES
+            .iter()
+            .position(|t| t.handle == handle)
+            .unwrap();
+        act(&view, cx, Act::Bots(Action::Home));
+        act(&view, cx, Act::Bots(Action::Template(index)));
+        cx.simulate_keystrokes("enter");
+        let requests = changes(&recv);
+        let [
+            Change::Create {
+                name,
+                template,
+                soul: Some(soul),
+                goal,
+                ..
+            },
+        ] = requests.as_slice()
+        else {
+            panic!("expected only a creation request for {handle}, got {requests:?}");
+        };
+        assert_eq!(name, handle);
+        assert_eq!(template, handle);
+        assert!(!goal.is_empty());
+        assert!(soul.contains("Git"));
+        assert_eq!(soul.contains("worktree"), expects_isolation);
+    }
+}
+
+#[gpui::test]
 fn template_and_cli_configuration_preserve_a_custom_name(cx: &mut TestAppContext) {
     let (view, cx, recv) = fixture(cx);
     cx.simulate_resize(size(px(1220.), px(820.)));
@@ -844,35 +878,6 @@ fn busy_assistant_accepts_queued_work_and_shows_all_project_tickets(cx: &mut Tes
     click(cx, "bot-confirm");
     assert!(
         matches!(changes(&commands).as_slice(),[Change::Run(1,_,root)] if root==std::path::Path::new("/test"))
-    );
-}
-
-#[gpui::test]
-fn worktree_and_external_tasks_resolve_to_parent_project(cx: &mut TestAppContext) {
-    let (view, cx, commands) = fixture(cx);
-    view.update(cx, |w, cx| {
-        let tree = crate::store::workspace::Project {
-            parent: Some("/test".into()),
-            ..Default::default()
-        };
-        w.workspace
-            .catalog
-            .projects
-            .insert("/different".into(), tree);
-        w.bots_event(project_data(), cx);
-    });
-    act(&view, cx, Act::Deck(Some(super::Deck::Tasks)));
-    assert!(cx.debug_bounds("task-job-13").is_some());
-    assert_eq!(
-        view.read_with(cx, |w, _| w.bots.task_count(std::path::Path::new("/test"))),
-        4
-    );
-    act(&view, cx, Act::Bots(Action::ImportIssue("issue 1".into())));
-    cx.simulate_keystrokes("enter");
-    click(cx, "bot-confirm");
-    assert!(
-        matches!(changes(&commands).as_slice(),[Change::External(goal,root)]
-        if goal=="issue 1" && root==std::path::Path::new("/test"))
     );
 }
 

@@ -22,7 +22,7 @@ const languages=['zh-CN','fr','en','ja','ko','de']
 const titles=['Stars 移动端','Stars Mobile','Stars Mobile','Stars モバイル','Stars 모바일','Stars Mobile']
 const mobileSettings=['设置 → 移动端连接','Réglages → Accès mobile','Settings → Mobile Access','設定 → モバイル接続','설정 → 모바일 연결','Einstellungen → Mobiler Zugriff']
 const botTabs=['任务助手','Assistants','Bots','タスクアシスタント','작업 도우미','Assistenten']
-const approvals=['人工审批','Approbation manuelle','Manual approval','手動承認','수동 승인','Manuelle Freigabe']
+const approvals=['待审批','À approuver','Approval needed','承認待ち','승인 대기','Freigabe offen']
 const flags=['cn','fr','us','jp','kr','de'].map(code=>'flags/'+code+'.svg')
 // The native shells read this local file independently of the web view.
 const nativeStrings=JSON.parse(await readFile(new URL('native.json',web),'utf8'))
@@ -35,7 +35,7 @@ for(const code of languages){
 }
 const untrusted=['shell','unknown','__proto__','toString','../icon','"><img src=x onerror=alert(1)>']
 const feed=[
- {id:'plan',kind:'gate',run:14,task:'api',session:7,title:'Checkout · 迁移前确认',text:'接口检查通过。确认后生成数据库迁移计划。',added:37,deleted:6},
+ {id:'plan',kind:'approval',job:14,session:7,title:'Checkout · 迁移前确认',text:'接口检查通过。确认后生成数据库迁移计划。',added:37,deleted:6},
  {id:'waiting',kind:'waiting',session:7,title:'Codex · 等待答复',text:'是否继续执行单元测试？',added:8,deleted:1},
  {id:'question',kind:'question',job:10,title:'需要选择环境',text:'应使用哪个测试环境？',added:8,deleted:1},
  {id:'approval',kind:'approval',job:11,title:'任务助手等待授权',text:'运行本地构建',added:0,deleted:0},
@@ -44,6 +44,7 @@ const feed=[
  {id:'done',kind:'done',title:'测试完成',text:'全部通过',added:0,deleted:0}
 ]
 const state={
+ workspace:{id:1,name:'我的工作区'},projects:[{id:5,name:'checkout'}],
  host:'Studio',pushEnabled:false,pushKey:Buffer.from([4,...Array(64).fill(123)]).toString('base64url'),profiles:[{id:1,label:'Work'},{id:2,label:'Personal'}],profile:1,
  quota:[{profile:1,agent:'codex',five:18,week:24.5}],
  sessions:[{id:7,agent:'codex',project:'checkout',status:'等待输入',live:true,profile:1,tokens:243863,cost:.39,summary:'服务端适配已完成',added:37,deleted:6},
@@ -212,10 +213,10 @@ try{
  await shot('feed')
  assert.equal(await evaluate('Array.from(document.querySelectorAll("article")).find(x=>x.innerText.includes("原生安全确认")).querySelectorAll("button").length'),0)
  await action('decision')
- assert.deepEqual(received.at(-1),{action:'gate',event:'plan',run:14,task:'api',decision:'approve',text:''})
- await action('respond',1);await field('运行测试');await submit()
+ assert.deepEqual(received.at(-1),{action:'approval',event:'plan',job:14,decision:'approve',text:''})
+ await action('respond',0);await field('运行测试');await submit()
  assert.deepEqual(received.at(-1),{action:'reply',event:'waiting',session:7,text:'运行测试'})
- await action('respond',2);await field('测试机');await submit()
+ await action('respond',1);await field('测试机');await submit()
  assert.deepEqual(received.at(-1),{action:'answer',event:'question',job:10,text:'测试机'})
  await action('decision',2)
  assert.equal(received.at(-1).event,'approval')
@@ -223,7 +224,7 @@ try{
  assert.equal(await evaluate('document.querySelector("main h1").textContent'),botTabs[0])
  assert.equal(await evaluate('document.querySelector("[data-act=bot]").textContent'),'分配任务')
  await action('bot');await field('运行审查');await submit()
- assert.deepEqual(received.at(-1),{action:'bot',bot:1,text:'运行审查'})
+ assert.deepEqual(received.at(-1),{action:'bot',bot:1,project:5,text:'运行审查'})
  await tab(2);await checkIcons('main article',agentFiles)
  assert.equal(await evaluate('Array.from(document.querySelectorAll("main .tile svg")).filter(svg=>getComputedStyle(svg).display!=="none").length'),untrusted.length)
  assert(await evaluate('document.body.scrollWidth<=innerWidth'))

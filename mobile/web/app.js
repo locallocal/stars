@@ -81,8 +81,8 @@ const small=s=>'<span class="sub">'+e(s)+'</span>'
 const empty=(name,title,text)=>'<section class="empty"><div class="tile">'+icon(name)+'</div><h2>'+e(title)+'</h2><p>'+e(text)+'</p></section>'
 const change=v=>'<span class="mono"><span class="green">+'+e(v.added??0)+'</span> <span class="red">−'+e(v.deleted??0)+'</span></span>'
 const count=n=>Number(n||0).toLocaleString(language)
-const need=['gate','question','approval','waiting','native']
-const eventKinds=new Map([['native','需在终端核对'],['gate','人工审批'],['question','待答复'],['approval','待审批'],['waiting','等待输入'],['done','已完成'],['bot','任务助手']])
+const need=['question','approval','waiting','native']
+const eventKinds=new Map([['native','需在终端核对'],['question','待答复'],['approval','待审批'],['waiting','等待输入'],['done','已完成'],['bot','任务助手']])
 const eventKind=kind=>eventKinds.has(kind)?t(eventKinds.get(kind)):null
 const tabLabels={Feed:'动态',Bots:'任务助手',Sessions:'会话',Activity:'用量'}
 const name=host=>snapshots.get(host)?.host||new URL(host).host
@@ -269,23 +269,21 @@ function feedCard({host,state,v},history=false){
  const ref={host,id:v.id}
  const session=state.sessions.find(s=>s.id===v.session)
  let actions=''
- if(urgent&&['gate','approval'].includes(v.kind)){
+ if(urgent&&v.kind==='approval'){
    actions+=button('decision',t('批准'),'check',{...ref,decision:'approve'},'primary fill')
    actions+=button('decision',t('驳回'),'close',{...ref,decision:'reject'},'fill')
  }
- if(urgent&&!['approval','native'].includes(v.kind))actions+=button('respond',v.kind==='gate'?t('补充指示'):t('回复'),'message',ref,'fill')
- return '<article data-event="'+e(v.id)+'" class="card '+(urgent?'gate':'')+'"><div class="row">'+badge(eventKind(v.kind)||v.kind,urgent?'gold':v.kind==='done'?'green':'blue')+
+ if(urgent&&!['approval','native'].includes(v.kind))actions+=button('respond',t('回复'),'message',ref,'fill')
+ return '<article data-event="'+e(v.id)+'" class="card '+(urgent?'urgent':'')+'"><div class="row">'+badge(eventKind(v.kind)||v.kind,urgent?'gold':v.kind==='done'?'green':'blue')+
  '<div class="fill ellipsis sub">'+e(name(host))+'</div>'+change(v)+'</div><h2>'+e(v.title)+'</h2>'+(detail?'<p class="body">'+e(detail)+'</p>':'')+
  (v.time?small(tapTime(v.time)):'')+
- (v.instructions?'<div class="warning">'+t('补充指示')+' · '+e(v.instructions)+'</div>':'')+
- (v.decision==='rejected'?small(t('已驳回，当前任务处于挂起状态')):'')+
  (v.kind==='native'?'<p class="warning">'+t('请在原终端核对并处理安全确认。')+'</p>':session?'<div class="row wrap">'+button('session',session.agent+' · #'+v.session,'Sessions',{host,id:v.session},'ghost',session.agent)+
  button('diff',t('变更'),'diff',{host,id:v.session},'ghost')+'</div>':'')+
  (actions?'<div class="row wrap">'+actions+'</div>':'')+'</article>'
 }
 function sessionCard(host,s,v,detail=false){
  const ref={host,id:v.id}
- const locked=s.feed.some(item=>item.session===v.id&&['gate','native','approval','question'].includes(item.kind))
+ const locked=s.feed.some(item=>item.session===v.id&&['native','approval','question'].includes(item.kind))
  const status=badge(v.status,v.live?'green':'')
  return '<article class="card"><div class="row"><div class="tile">'+icon('Sessions',v.agent)+'</div><div class="fill"><h3>'+e(v.agent)+' · #'+e(v.id)+'</h3>'+small(name(host)+' · '+profile(s,v.profile))+'</div>'+status+'</div>'+
  '<strong>'+e(v.project)+'</strong>'+(v.summary?'<p class="body">'+e(v.summary)+'</p>':'')+
@@ -412,10 +410,9 @@ async function pair(form){
  await refresh()
 }
 function eventCommand(v,decision,text){
- if(v.run!=null&&v.task)return {action:'gate',run:v.run,task:v.task,decision:decision||'revise',text}
- if(v.kind==='approval')return {action:'approval',job:v.job,decision:decision||'approve',text}
+ if(v.kind==='approval' && ['approve','reject'].includes(decision))return {action:'approval',job:v.job,decision,text}
  if(v.kind==='question'&&v.job!=null)return {action:'answer',job:v.job,text}
- if(v.session!=null)return {action:'reply',session:v.session,text}
+ if(v.kind==='waiting'&&v.session!=null)return {action:'reply',session:v.session,text}
  throw Error(t('此事件没有可用的回复通道'))
 }
 function showSettings(){
@@ -496,7 +493,7 @@ async function act(action,data){
    }
    if(decision==='approve')return confirm('')
    if(decision==='reject')return composer(t('驳回请求'),context,t('确认驳回'),confirm,true)
-   return composer(event.kind==='gate'?t('补充指示'):t('回复请求'),context,event.kind==='gate'?t('保存指示'):event.kind==='approval'?t('回复并批准'):t('发送答复'),confirm)
+   return composer(t('回复请求'),context,t('发送答复'),confirm)
  }
  if(action==='profile'){
    return modal(t('切换默认账号'),small(name(host)+' · '+t('仅影响后续启动'))+'<form><label>'+t('账号')+'<select name="profile">'+state.profiles.map(p=>'<option value="'+e(p.id)+'" '+(p.id===state.profile?'selected':'')+'>'+e(p.label)+'</option>').join('')+'</select></label><button class="primary">'+t('确认切换')+'</button></form>',f=>perform(host,{action:'profile',profile:Number(f.get('profile'))}))

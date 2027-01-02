@@ -120,13 +120,7 @@ impl Workspace {
             deck: None,
             hosts: Default::default(),
             remote: Default::default(),
-            run_preview: None,
-            run_bounds: Default::default(),
-            runs: Default::default(),
             bots: Default::default(),
-            race: Default::default(),
-            issues: Default::default(),
-            issue_cache: Default::default(),
             panes: Default::default(),
             disconnected: false,
             split: false,
@@ -165,9 +159,9 @@ impl Workspace {
 
     pub(super) fn send(&mut self, cmd: Cmd) {
         use std::sync::mpsc::TrySendError;
-        // A launcher reopened by the worktree picker must not start in the
-        // previous checkout while the selected directory is being inspected.
-        let switching = matches!(cmd, Cmd::Inspect(_) | Cmd::Create(..));
+        // A launcher opened during a project switch must not start in the
+        // previous project while the selected directory is being inspected.
+        let switching = matches!(cmd, Cmd::Inspect(_));
         let Err(error) = self.tx.try_send(cmd) else {
             if switching {
                 self.launcher.loading_project = true;
@@ -184,11 +178,7 @@ impl Workspace {
                 self.error = Some("后台忙，请重试".ui_text().to_string());
                 match cmd {
                     Cmd::Check(_) => self.checking = false,
-                    Cmd::Start(..)
-                    | Cmd::Branch(..)
-                    | Cmd::Inspect(_)
-                    | Cmd::Create(..)
-                    | Cmd::Issues(crate::integrations::Request::Create(..)) => self.busy = false,
+                    Cmd::Start(..) | Cmd::Branch(..) | Cmd::Inspect(_) => self.busy = false,
                     Cmd::Deliver(id, ..) => {
                         if let Some(feed) = self.library.feeds.get_mut(&id) {
                             feed.sending = false;
