@@ -1,0 +1,8 @@
+编辑项目	Modifier le projet	Edit project	プロジェクトを編集	프로젝트 편집	Projekt bearbeiten
+项目名称	Nom du projet	Project name	プロジェクト名	프로젝트 이름	Projektname
+项目描述	Description du projet	Project description	プロジェクトの説明	프로젝트 설명	Projektbeschreibung
+项目图标	Icône du projet	Project logo	プロジェクトアイコン	프로젝트 아이콘	Projektlogo
+简单介绍这个项目（选填）	Décrivez brièvement le projet (facultatif)	Briefly describe this project (optional)	プロジェクトの概要（任意）	프로젝트를 간단히 소개하세요 (선택 사항)	Kurzbeschreibung des Projekts (optional)
+项目描述应在 512 个字符以内，请勿填写凭据	Limitez la description à 512 caractères et n’y incluez aucun identifiant.	Use up to 512 characters and leave out credentials.	説明は 512 文字以内にし、認証情報は含めないでください。	설명은 512자 이내로 작성하고 인증 정보는 포함하지 마세요.	Die Beschreibung darf bis zu 512 Zeichen lang sein und keine Zugangsdaten enthalten.
+项目图标无效	Icône de projet non valide	Invalid project logo	プロジェクトアイコンが無効です	올바르지 않은 프로젝트 아이콘입니다	Ungültiges Projektlogo
+图片无效	Image non valide	Invalid image	画像が無効です	올바르지 않은 이미지입니다	Ungültiges Bild

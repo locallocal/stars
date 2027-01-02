@@ -80,19 +80,7 @@ impl Workspace {
         if !self.on_project() {
             return self.library.active();
         }
-        let bot = self.home_coordinator()?;
-        // Match the scheduler's newest binding, even when the job that
-        // created the session has fallen out of the bounded task history.
-        self.library
-            .items
-            .iter()
-            .filter(|s| s.bot_id == Some(bot.id) && s.link.kind == "bot" && s.root == bot.root)
-            .max_by_key(|s| s.id)
-            .filter(|s| {
-                s.agent == bot.agent
-                    && s.link.profile == bot.profile
-                    && self.hosts.belongs(s.id, bot.host)
-            })
+        self.bot_session(self.home_coordinator()?)
     }
 
     pub(in crate::ui) fn project_home(
@@ -127,8 +115,17 @@ impl Workspace {
             .min_w_0()
             .flex_none()
             .gap(px(12.))
-            .child(icon("folder", NAV_ACCENT, 27.))
-            .child(label(name, MAIN, Role::Page).min_w_0().truncate())
+            .child(
+                self.workspace
+                    .project_icon(root, 27., icon("folder", NAV_ACCENT, 27.)),
+            )
+            .child(
+                label(name.clone(), MAIN, Role::Page)
+                    .min_w_0()
+                    .truncate()
+                    .id("project-name-title")
+                    .tooltip(layout::hint(name.into(), None)),
+            )
             .when(git, |d| d.child(branch_tag(branch)));
         let summary = div()
             .flex()
@@ -163,13 +160,13 @@ impl Workspace {
             .nav_glyph(
                 "project-edit",
                 "edit-file",
-                Act::Space(spaces::Action::Form(spaces::Form::RenameProject(
+                Act::Space(spaces::Action::Form(spaces::Form::EditProject(
                     root.to_owned(),
                 ))),
                 cx,
             )
             .debug_selector(|| "project-edit".into())
-            .tooltip(layout::hint("重命名项目".ui_text(), None));
+            .tooltip(layout::hint("编辑项目".ui_text(), None));
         let path = root.display().to_string();
         let directory = self
             .plain_button(
@@ -196,12 +193,31 @@ impl Workspace {
                 .max_w(relative(0.4))
                 .truncate()
         };
+        let description = self
+            .workspace
+            .catalog
+            .projects
+            .get(root)
+            .map(|p| p.details.description.as_str())
+            .filter(|d| !d.is_empty());
+        let mut detail = summary_row()
+            .id("project-summary-description")
+            .debug_selector(|| "project-summary-description".into())
+            .child(field("项目描述"));
+        detail = if let Some(text) = description {
+            detail
+                .child(fitted_label(text.to_owned(), MAIN, Role::Body))
+                .tooltip(layout::hint(text.to_owned().into(), None))
+        } else {
+            detail.child(label("—", MUTED, Role::Body))
+        };
         summary_card()
             .child(
                 summary_heading("folder", "项目配置")
                     .child(grow())
                     .child(edit),
             )
+            .child(detail)
             .child(
                 summary_row()
                     .child(field("项目目录"))
@@ -241,12 +257,8 @@ impl Workspace {
         } else {
             self.bot_profile_name(bot)
         };
-        let configuration = format!(
-            "{}   ·   {}   ·   {}",
-            agent.name,
-            self.bot_host_name(bot.host),
-            account
-        );
+        let runtime = self.bot_agent_title(bot);
+        let configuration = format!("{}   ·   {}", self.bot_host_name(bot.host), account);
         let mut actions = summary_row().gap(px(4.));
         for (key, text, action) in [
             (
@@ -292,11 +304,21 @@ impl Workspace {
                     .child(grow())
                     .child(edit),
             )
-            .child(summary_row().child(agent.icon(18.)).child(fitted_label(
-                configuration,
-                MAIN,
-                Role::Body,
-            )))
+            .child(
+                summary_row()
+                    .id("project-bot-runtime")
+                    .debug_selector(|| "project-bot-runtime".into())
+                    .tooltip(layout::hint(runtime.clone().into(), None))
+                    .child(agent.icon(18.))
+                    .child(fitted_label(runtime, MAIN, Role::Body)),
+            )
+            .child(
+                summary_row()
+                    .id("project-bot-account")
+                    .tooltip(layout::hint(configuration.clone().into(), None))
+                    .child(icon("hosts", SUB, 18.))
+                    .child(fitted_label(configuration, SUB, Role::Body)),
+            )
             .child(actions)
     }
 }

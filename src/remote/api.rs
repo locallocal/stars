@@ -97,13 +97,13 @@ pub(super) fn state(db: &Store, tx: &Sender) -> Result<Value> {
         .projects
         .iter()
         .map(|(root, p)| {
-            let name = if p.name.is_empty() {
+            let name = if p.details.name.is_empty() {
                 root.file_name()
                     .unwrap_or_default()
                     .to_string_lossy()
                     .into_owned()
             } else {
-                p.name.clone()
+                p.details.name.clone()
             };
             json!({"id":p.id,"name":summary(&name)})
         })
@@ -143,10 +143,10 @@ pub(super) fn state(db: &Store, tx: &Sender) -> Result<Value> {
         let name = catalog
             .projects
             .get(root)
-            .filter(|p| !p.name.is_empty())
+            .filter(|p| !p.details.name.is_empty())
             .map_or_else(
                 || root.file_name().unwrap_or_default().to_string_lossy(),
-                |p| p.name.as_str().into(),
+                |p| p.details.name.as_str().into(),
             );
         let status = info.map_or("休眠", |i| {
             if i.status.is_empty() {

@@ -437,6 +437,9 @@ fn decks_and_fields_do_not_type_into_hidden_terminals(cx: &mut TestAppContext) {
     }
     act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
     act(&view, cx, Act::Bots(bots::Action::Search));
+    cx.simulate_input("搜索单行");
+    cx.simulate_keystrokes("escape");
+    act(&view, cx, Act::Bots(bots::Action::NewTask(String::new())));
     cx.simulate_input("检查多行");
     cx.simulate_keystrokes("shift-enter");
     cx.simulate_input("审批");
@@ -446,6 +449,10 @@ fn decks_and_fields_do_not_type_into_hidden_terminals(cx: &mut TestAppContext) {
     );
     cx.simulate_keystrokes("enter");
     assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Input(..) | Cmd::Deliver(..)))
+    );
     cx.simulate_keystrokes("escape");
 }
 

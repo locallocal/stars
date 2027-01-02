@@ -286,7 +286,7 @@ impl Workspace {
             entries.push((tr!("打开 {0}", name(root)), Act::Inspect(root.clone())));
         }
         entries.extend(self.host_results());
-        entries.extend(self.bots.jump_bots());
+        entries.extend(self.jump_bots());
         for item in self.extensions.settings.installed.values() {
             let package = &item.package;
             if item.enabled && matches!(package.content, Content::Adapter { .. }) {

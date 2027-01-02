@@ -148,6 +148,10 @@ impl Workspace {
             let handled = match self.dialog.active {
                 Some(Dialog::Field(..)) => self.dialog.form.edit(key, cmd),
                 Some(Dialog::Budget(_)) => self.dialog.budget.edit_key(key, cmd, m.control, cx),
+                Some(Dialog::Space(ref form)) if form.project() && key == "tab" => {
+                    self.toggle_project_field();
+                    true
+                }
                 Some(Dialog::Note) => self.inspector.note_ui.draft.edit_key(key, cmd, cx),
                 Some(ref d) if d.single_field() => {
                     let handled = self.dialog.form.edit_key(key, cmd, cx);

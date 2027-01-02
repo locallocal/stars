@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS project (
     pinned INTEGER NOT NULL DEFAULT 0,
     seen INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS project_details (
+    project INTEGER PRIMARY KEY REFERENCES project(id) ON DELETE CASCADE,
+    description TEXT NOT NULL,
+    logo BLOB
+);
 CREATE INDEX IF NOT EXISTS workspace_projects ON project(workspace,pinned DESC,seen DESC);
 CREATE VIEW IF NOT EXISTS current_project AS
     SELECT * FROM project WHERE workspace=(SELECT id FROM active_workspace);

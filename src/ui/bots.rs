@@ -16,6 +16,7 @@ mod editor;
 mod home;
 mod jobs;
 mod project;
+mod runtime;
 mod team;
 mod templates;
 mod tools;
@@ -210,17 +211,6 @@ impl State {
         self.data = data;
     }
 
-    pub(super) fn jump_bots(&self) -> Vec<(String, Act)> {
-        self.assistants()
-            .map(|b| {
-                (
-                    format!("@{}  ·  {}", b.name, b.agent),
-                    Act::Bots(Action::Detail(b.id)),
-                )
-            })
-            .collect()
-    }
-
     pub(super) fn detail_id(&self) -> Option<i64> {
         self.detail
     }
@@ -264,6 +254,7 @@ pub(super) enum Action {
     CiteTask(i64),
     NewTask(String),
     Search,
+    ClearSearch,
     TaskFilter(board::View),
     ToggleTaskFilters,
     TaskBot(Option<i64>),

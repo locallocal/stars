@@ -1,17 +1,17 @@
 use super::*;
 
+fn template_width() -> Pixels {
+    (Role::Body.width_for(15) + px(60.)).clamp(px(184.), px(235.))
+}
+
 fn field_label(key: &'static str) -> Div {
     label(key, SUB, Role::Emphasis).flex_none()
 }
 
 impl Workspace {
-    fn bot_template_list(&self, cx: &Cx) -> Stateful<Div> {
+    fn bot_template_list(&self, cx: &Cx) -> Div {
         let mut list = col()
             .id("bot-editor-templates")
-            .w((Role::Body.width_for(15) + px(60.)).clamp(px(184.), px(235.)))
-            .flex_none()
-            .h_full()
-            .overflow_y_scroll()
             .p(px(12.))
             .gap(px(5.))
             .bg(rgb(SIDE))
@@ -45,7 +45,11 @@ impl Workspace {
                 );
             list = list.child(layout::Sidebar::interactive(button, selected));
         }
-        list
+        col()
+            .w(template_width())
+            .flex_none()
+            .h_full()
+            .child(scrollbars::page_viewport(list, cx))
     }
 
     fn bot_name_field(&self, cx: &Cx) -> Div {
@@ -103,6 +107,16 @@ impl Workspace {
 
     fn bot_agent_picker(&self, cx: &Cx) -> Div {
         let selected = self.bot_agent();
+        let form = &self.bots.creator;
+        let session = form
+            .editing
+            .and_then(|id| self.bots.data.bot(id))
+            .filter(|bot| {
+                selected == Some(bot.agent.as_str())
+                    && form.profile == bot.profile
+                    && form.host == bot.host
+            })
+            .and_then(|bot| self.bot_session(bot));
         let mut list = row().flex_wrap().gap(px(7.));
         let mut any = false;
         for agent in AGENTS.iter().filter(|p| self.agent_available_for_bot(p.id)) {
@@ -136,7 +150,25 @@ impl Workspace {
             .gap(px(4.))
             .child(
                 row()
+                    .gap(px(10.))
                     .child(field_label("Agent"))
+                    .when_some(selected, |d, _| {
+                        let model = runtime::model_name(session);
+                        let name: SharedString =
+                            if session.is_some_and(|s| !s.metrics.model.trim().is_empty()) {
+                                format!("{} · {model}", "模型".ui_text()).into()
+                            } else {
+                                model
+                            };
+                        d.child(
+                            label(name.clone(), SUB, Role::Hint)
+                                .id("bot-editor-model")
+                                .debug_selector(|| "bot-editor-model".into())
+                                .tooltip(layout::hint(name, None))
+                                .min_w_0()
+                                .truncate(),
+                        )
+                    })
                     .child(grow())
                     .child(configure),
             )
@@ -279,7 +311,7 @@ impl Workspace {
         let c = &self.bots.creator;
         let w = (viewport.width - px(36.)).min(Role::Body.width_for(77) + px(220.));
         let h = (viewport.height - px(42.)).min(if c.editing.is_some() {
-            Role::Body.line_height() * 8. + px(254.)
+            Role::Body.line_height() * 11. + px(388.)
         } else {
             Role::Body.line_height() * 12. + px(490.)
         });
@@ -302,13 +334,18 @@ impl Workspace {
             ))
             .child(grow())
             .child(self.nav_glyph("bot-close", "x", Act::Dismiss, cx));
+        // Wrapped agent and avatar rows need the final inner width before
+        // GPUI measures their height inside the scrollable viewport.
         let fields = col()
             .id("bot-editor-form")
-            .track_scroll(&self.dialog.form_scroll)
-            .flex_1()
+            .debug_selector(|| "bot-editor-form".into())
+            .w(w - px(2.)
+                - if c.editing.is_none() {
+                    template_width()
+                } else {
+                    px(0.)
+                })
             .min_w_0()
-            .h_full()
-            .overflow_y_scroll()
             .p(px(20.))
             .gap(px(15.))
             .when(c.editing.is_none(), |d| {
@@ -432,10 +469,28 @@ impl Workspace {
                     .min_h_0()
                     .flex_1()
                     .when(c.editing.is_none(), |d| d.child(self.bot_template_list(cx)))
-                    .child(fields),
+                    .child(
+                        scrollbars::tracked_page_viewport(fields, &self.dialog.form_scroll, cx)
+                            .h_full(),
+                    ),
             )
             .child(footer);
+        // The modal occludes the workspace mouse handlers. Continue a
+        // scrollbar drag even if the pointer leaves the thumb or form.
         deck_overlay("bot-create-modal")
+            .on_mouse_move(cx.listener(|w, event: &MouseMoveEvent, _, cx| {
+                if w.move_scrollbar(event, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|w, _, _, cx| {
+                    if w.finish_scrollbar(cx) {
+                        cx.stop_propagation();
+                    }
+                }),
+            )
             .bg(if themes::is_light() {
                 tint(MAIN, 0.26)
             } else {

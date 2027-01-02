@@ -1,8 +1,10 @@
 //! Desktop navigation for the active workspace. The catalog comes from the
 //! engine, so rendering and dropdown construction never open the database.
 use super::*;
-use crate::store::workspace::{Action as Change, Catalog, Setup, View};
+use crate::store::workspace::{Action as Change, Catalog, ProjectDetails, Setup, View};
 use dropdown::Choice;
+mod project;
+use project::ProjectEditor;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Picker {
@@ -20,7 +22,7 @@ pub(super) enum Form {
     Delete(i64),
     Manage,
     Add(PathBuf),
-    RenameProject(PathBuf),
+    EditProject(PathBuf),
 }
 impl Form {
     pub(super) fn title(&self) -> &'static str {
@@ -30,8 +32,11 @@ impl Form {
             Self::Delete(_) => "删除工作区",
             Self::Manage => "管理工作区",
             Self::Add(_) => "添加项目",
-            Self::RenameProject(_) => "重命名项目",
+            Self::EditProject(_) => "编辑项目",
         }
+    }
+    pub(super) fn project(&self) -> bool {
+        matches!(self, Self::Add(_) | Self::EditProject(_))
     }
     pub(super) fn editable(&self) -> bool {
         !matches!(self, Self::Manage | Self::Delete(_))
@@ -41,6 +46,8 @@ impl Form {
 #[derive(Clone)]
 pub(super) enum Action {
     Select(i64),
+    ChooseLogo,
+    ResetLogo,
     Fold(u8),
     Pin(PathBuf, bool),
     NewSession(PathBuf),
@@ -67,6 +74,8 @@ pub(super) enum ProjectPage {
 #[derive(Default)]
 pub(super) struct State {
     pub catalog: Catalog,
+    logos: HashMap<i64, Arc<Image>>,
+    project_editor: ProjectEditor,
     pub project_drafts: HashMap<i64, bots::ProjectDraft>,
     pub sections: u8,
     pub pending: Option<(PathBuf, ProjectPage)>,
@@ -83,8 +92,10 @@ impl State {
         self.catalog
             .projects
             .get(path)
-            .filter(|p| !p.name.is_empty())
-            .map_or_else(|| name(path), |p| p.name.clone())
+            .map(|p| &p.details.name)
+            .filter(|name| !name.is_empty())
+            .cloned()
+            .unwrap_or_else(|| name(path))
     }
     pub(super) fn space_name(&self, id: i64) -> String {
         self.catalog
@@ -185,6 +196,7 @@ impl Workspace {
             self.workspace.sections = next.view.sections;
             self.workspace.restore = Some(std::mem::take(&mut next.view));
         }
+        self.workspace.sync_logos(&next);
         self.workspace.catalog = next;
         self.refresh_workspace_menu();
     }
@@ -239,10 +251,23 @@ impl Workspace {
 
     pub(super) fn space_action(&mut self, action: Action, cx: &mut Cx) {
         match action {
+            Action::ChooseLogo => self.change_project_logo(false, cx),
+            Action::ResetLogo => self.change_project_logo(true, cx),
             Action::Form(form) => {
+                self.workspace.project_editor = ProjectEditor::default();
                 let value = match &form {
                     Form::Rename(id) => self.workspace.space_name(*id),
-                    Form::RenameProject(root) => self.workspace.project_name(root),
+                    Form::EditProject(root) => {
+                        self.workspace.project_editor = ProjectEditor::new(
+                            self.workspace
+                                .catalog
+                                .projects
+                                .get(root)
+                                .map(|p| &p.details),
+                            self.workspace.project_logo(root).cloned(),
+                        );
+                        self.workspace.project_name(root)
+                    }
                     Form::Add(root) => {
                         self.workspace.agent = self.quick_default();
                         self.workspace.host = None;
@@ -286,32 +311,43 @@ impl Workspace {
     }
 
     pub(super) fn submit_space(&mut self, form: Form) {
-        let name = self.dialog.form.text.trim().to_owned();
-        if form.editable()
-            && let Err(e) = crate::store::workspace::valid_name(&name)
-        {
-            self.error = Some(crate::extensions::locale::diagnostic(&e.to_string()));
-            return;
-        }
-        let change = match form {
-            Form::Create => Change::Create(name, self.space_view()),
-            Form::Rename(id) => Change::Rename(id, name),
-            Form::Delete(id) => Change::Delete(id),
-            Form::Manage => return,
-            Form::RenameProject(root) => Change::RenameProject(root, name),
-            Form::Add(root) => {
+        let change = if let Form::Add(root) | Form::EditProject(root) = &form {
+            let Some(details) = self.workspace.project_editor.details(&self.dialog.form) else {
+                return;
+            };
+            if let Err(error) = details.validate() {
+                self.error = Some(crate::extensions::locale::diagnostic(&error.to_string()));
+                return;
+            }
+            if matches!(form, Form::EditProject(_)) {
+                Change::EditProject(root.clone(), details)
+            } else {
                 self.workspace.pending = Some((root.clone(), ProjectPage::Home));
                 self.workspace.sections &= !1;
                 self.busy = true;
                 Change::Add(
-                    root,
+                    root.clone(),
                     Setup {
-                        name,
+                        details,
                         agent: AGENTS[self.workspace.agent].id.into(),
                         profile: self.workspace.profile,
                         host: self.workspace.host,
                     },
                 )
+            }
+        } else {
+            let name = self.dialog.form.text.trim().to_owned();
+            if form.editable()
+                && let Err(e) = crate::store::workspace::valid_name(&name)
+            {
+                self.error = Some(crate::extensions::locale::diagnostic(&e.to_string()));
+                return;
+            }
+            match form {
+                Form::Create => Change::Create(name, self.space_view()),
+                Form::Rename(id) => Change::Rename(id, name),
+                Form::Delete(id) => Change::Delete(id),
+                _ => return,
             }
         };
         self.dismiss_dialog();
@@ -354,7 +390,7 @@ impl Workspace {
                 let pinned = state.catalog.projects.get(root).is_some_and(|p| p.pinned);
                 let mut rows = vec![
                     choice("新建会话", act(Action::NewSession(root.clone()))),
-                    choice("重命名项目", form(Form::RenameProject(root.clone()))),
+                    choice("编辑项目", form(Form::EditProject(root.clone()))),
                 ];
                 if let Some(bot) = self.bots.project_bot(root) {
                     rows.push(choice(
@@ -520,6 +556,8 @@ mod tests {
         cx.simulate_keystrokes("enter");
         assert!(rx.try_iter().any(|cmd|matches!(cmd,Cmd::Workspace(Change::Create(n,v)) if n=="Team" && v.session==Some(7))));
         apply(&view, cx, form(Form::Add("/one/Stars".into())));
+        cx.simulate_keystrokes("tab");
+        cx.simulate_input("负责集成测试");
         apply(
             &view,
             cx,
@@ -528,7 +566,7 @@ mod tests {
             )),
         );
         cx.simulate_keystrokes("enter");
-        assert!(rx.try_iter().any(|cmd|matches!(cmd,Cmd::Workspace(Change::Add(root,setup)) if root==Path::new("/one/Stars") && setup.name=="Stars" && setup.agent=="claude" && setup.profile==0 && setup.host.is_none())));
+        assert!(rx.try_iter().any(|cmd|matches!(cmd,Cmd::Workspace(Change::Add(root,setup)) if root==Path::new("/one/Stars") && setup.details.name=="Stars" && setup.details.description=="负责集成测试" && setup.agent=="claude" && setup.profile==0 && setup.host.is_none())));
     }
 
     #[gpui::test]

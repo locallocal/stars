@@ -1194,3 +1194,45 @@ fn project_drawer_resizes_in_place_and_uses_overlay_only_when_needed(cx: &mut Te
     });
     assert_eq!(bounds(cx, "tool-content").right(), wider.left());
 }
+
+#[gpui::test]
+fn project_switch_preserves_the_previous_page_until_the_target_is_ready(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    resize(cx, 1440.);
+    view.update(cx, |w, cx| {
+        w.roots.push("/other".into());
+        w.switch(None);
+        cx.notify();
+    });
+    act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
+    for fail in [true, false] {
+        click(cx, "sidebar-project-1");
+        view.read_with(cx, |w, _| {
+            assert!(w.launcher.loading_project);
+            assert!(!w.environment_visible());
+            assert_eq!(w.deck, Some(Deck::ProjectHome));
+            assert_eq!(w.root(), Some("/test".into()));
+        });
+        cx.update(|window, app| {
+            view.update(app, |w, cx| {
+                let event = if fail {
+                    Update::Error("无法读取目录".into())
+                } else {
+                    Update::Project(
+                        Arc::new(crate::projects::Snapshot {
+                            root: "/other".into(),
+                            ..Default::default()
+                        }),
+                        true,
+                    )
+                };
+                w.update(event, window, cx);
+                assert!(!w.launcher.loading_project && !w.environment_visible());
+                assert_eq!(w.deck, Some(Deck::ProjectHome));
+                assert_eq!(w.root(), Some(if fail { "/test" } else { "/other" }.into()));
+                cx.notify();
+            })
+        });
+        cx.run_until_parked();
+    }
+}

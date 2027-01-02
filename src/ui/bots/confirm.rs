@@ -8,7 +8,7 @@ impl Workspace {
                 format!(
                     "@{} · {} · {}\n{}",
                     b.name,
-                    preset(&b.agent).name,
+                    self.bot_agent_title(b),
                     self.bot_profile_name(b),
                     self.bot_host_name(b.host)
                 )

@@ -1,12 +1,14 @@
 //! The workspace switch only changes the desktop projection. Running jobs keep
 //! their original project and workspace even when the desktop moves elsewhere.
 use super::Store;
+use crate::bots::Avatar;
 use anyhow::{Context, Result, ensure};
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -29,8 +31,42 @@ pub(crate) struct Space {
 #[derive(Debug, Default)]
 pub(crate) struct Project {
     pub id: i64,
-    pub name: String,
+    pub details: ProjectDetails,
     pub pinned: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct ProjectDetails {
+    pub name: String,
+    pub description: String,
+    pub logo: Option<Arc<[u8]>>,
+}
+
+impl ProjectDetails {
+    pub fn validate(&self) -> Result<()> {
+        valid_name(&self.name)?;
+        let description = self.description.trim();
+        ensure!(
+            description.chars().count() <= 512
+                && !description.contains(char::is_control)
+                && !crate::redaction::sensitive(description),
+            "项目描述应在 512 个字符以内，请勿填写凭据"
+        );
+        ensure!(
+            self.logo.as_deref().is_none_or(Avatar::thumbnail),
+            "项目图标无效"
+        );
+        Ok(())
+    }
+
+    fn write(&self, tx: &rusqlite::Transaction<'_>, id: i64) -> Result<()> {
+        tx.execute(
+            "INSERT INTO project_details(project, description, logo) VALUES(?1,?2,?3)
+             ON CONFLICT(project) DO UPDATE SET description=excluded.description, logo=excluded.logo",
+            params![id, self.description.trim(), self.logo.as_deref()],
+        )?;
+        Ok(())
+    }
 }
 
 #[derive(Debug, Default)]
@@ -43,7 +79,7 @@ pub(crate) struct Catalog {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Setup {
-    pub name: String,
+    pub details: ProjectDetails,
     pub agent: String,
     pub profile: i64,
     pub host: Option<i64>,
@@ -57,7 +93,7 @@ pub(crate) enum Action {
     Delete(i64),
     Save(i64, View),
     Pin(PathBuf, bool),
-    RenameProject(PathBuf, String),
+    EditProject(PathBuf, ProjectDetails),
     Add(PathBuf, Setup),
 }
 
@@ -127,13 +163,27 @@ impl Store {
             .collect::<Result<Vec<_>, _>>()?;
         let projects = self
             .0
-            .prepare("SELECT root,id,name,pinned FROM current_project")?
-            .query_map([], |r| {
+            .prepare(
+                "SELECT p.root,p.id,p.name,p.pinned,coalesce(d.description,''),
+                     CASE WHEN length(d.logo)<=?1 THEN d.logo END
+                 FROM current_project p LEFT JOIN project_details d ON d.project=p.id",
+            )?
+            .query_map([Avatar::MAX_BYTES], |r| {
+                let logo = r
+                    .get_ref(5)?
+                    .as_blob()
+                    .ok()
+                    .filter(|bytes| Avatar::thumbnail(bytes))
+                    .map(Arc::from);
                 Ok((
                     PathBuf::from(r.get::<_, String>(0)?),
                     Project {
                         id: r.get(1)?,
-                        name: r.get(2)?,
+                        details: ProjectDetails {
+                            name: r.get(2)?,
+                            description: r.get(4)?,
+                            logo,
+                        },
                         pinned: r.get(3)?,
                     },
                 ))
@@ -202,14 +252,17 @@ impl Store {
                     "找不到工作区"
                 );
             }
-            Action::RenameProject(root, name) => {
-                ensure!(
-                    tx.execute(
-                        "UPDATE project SET name=?1 WHERE root=?2 AND workspace=?3",
-                        params![valid_name(&name)?, root.to_string_lossy(), current]
-                    )? == 1,
-                    "找不到项目"
-                );
+            Action::EditProject(root, details) => {
+                details.validate()?;
+                let id = tx
+                    .query_row(
+                        "UPDATE project SET name=?1 WHERE root=?2 AND workspace=?3 RETURNING id",
+                        params![details.name.trim(), root.to_string_lossy(), current],
+                        |r| r.get(0),
+                    )
+                    .optional()?
+                    .context("找不到项目")?;
+                details.write(&tx, id)?;
             }
             Action::Pin(root, pin) => {
                 tx.execute(
@@ -224,21 +277,29 @@ impl Store {
 
     /// Directory scans finish asynchronously. Bind explicit additions to the
     /// workspace that opened the picker, even if another one is now visible.
-    pub(crate) fn add_project(&self, space: i64, root: &Path, name: &str) -> Result<Option<i64>> {
+    pub(crate) fn add_project(
+        &self,
+        space: i64,
+        root: &Path,
+        details: &ProjectDetails,
+    ) -> Result<Option<i64>> {
+        details.validate()?;
         let path = root.to_string_lossy();
-        let id = self
-            .0
+        let tx = self.0.unchecked_transaction()?;
+        let id = tx
             .query_row(
                 "INSERT INTO project(root,workspace,name,seen)
              SELECT ?1,id,?2,1+(SELECT coalesce(max(seen),0) FROM project)
              FROM workspace WHERE id=?3 ON CONFLICT(root) DO NOTHING RETURNING id",
-                params![path, valid_name(name)?, space],
+                params![path, details.name.trim(), space],
                 |r| r.get(0),
             )
             .optional()?;
-        if id.is_none() {
+        if let Some(id) = id {
+            details.write(&tx, id)?;
+        } else {
             ensure!(
-                !self.0.query_row(
+                !tx.query_row(
                     "SELECT EXISTS(SELECT 1 FROM project WHERE root=?1 AND workspace<>?2)",
                     params![path, space],
                     |r| r.get::<_, bool>(0)
@@ -246,6 +307,7 @@ impl Store {
                 "项目已属于其他工作区"
             );
         }
+        tx.commit()?;
         Ok(id)
     }
 
@@ -299,13 +361,72 @@ impl Store {
 mod tests {
     use super::*;
 
+    fn details(name: &str) -> ProjectDetails {
+        ProjectDetails {
+            name: name.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn project_details_are_scoped_and_never_replaced_by_a_duplicate_scan() -> Result<()> {
+        let db = Store::memory()?;
+        let root = Path::new("/test");
+        let initial = ProjectDetails {
+            description: "检查本地构建".into(),
+            ..details("Stars")
+        };
+        let id = db.add_project(1, root, &initial)?.unwrap();
+        assert!(db.add_project(1, root, &details("Duplicate"))?.is_none());
+        assert_eq!(db.catalog()?.projects[root].details, initial);
+        let edit = |description: &str, logo| {
+            Action::EditProject(
+                root.into(),
+                ProjectDetails {
+                    name: "Changed".into(),
+                    description: description.into(),
+                    logo,
+                },
+            )
+        };
+        for invalid in [
+            edit("test", Some(b"invalid".as_slice().into())),
+            edit("token=abc", None),
+            edit(&"项".repeat(513), None),
+        ] {
+            assert!(db.change_workspace(invalid).is_err());
+        }
+        db.change_workspace(Action::Create("Other".into(), View::default()))?;
+        assert!(
+            db.change_workspace(edit("Another workspace", None))
+                .is_err()
+        );
+        db.change_workspace(Action::Switch(1, View::default()))?;
+        assert_eq!(db.catalog()?.projects[root].details, initial);
+        db.change_workspace(edit("", None))?;
+        assert_eq!(db.catalog()?.projects[root].id, id);
+        assert_eq!(db.catalog()?.projects[root].details, details("Changed"));
+        db.remove_project(root)?;
+        assert_eq!(
+            db.0.query_row("SELECT count(*) FROM project_details", [], |r| r
+                .get::<_, i64>(0))?,
+            0
+        );
+        db.visit(root)?;
+        assert_eq!(
+            db.catalog()?.projects[root].details,
+            ProjectDetails::default()
+        );
+        Ok(())
+    }
+
     #[test]
     fn selecting_and_revisiting_projects_preserves_sidebar_order() -> Result<()> {
         let db = Store::memory()?;
         let [a, b, c, d] = ["/a", "/b", "/c", "/d"].map(Path::new);
         db.select_project(a)?;
         db.visit(b)?;
-        db.add_project(1, c, "C")?;
+        db.add_project(1, c, &details("C"))?;
         assert_eq!(db.roots()?, [c, b, a]);
 
         db.select_project(a)?;
@@ -315,7 +436,7 @@ mod tests {
 
         db.change_workspace(Action::Pin(a.into(), true))?;
         db.change_workspace(Action::Pin(b.into(), true))?;
-        db.add_project(1, d, "D")?;
+        db.add_project(1, d, &details("D"))?;
         assert_eq!(db.roots()?, [b, a, d, c]);
         db.select_project(c)?;
         db.select_project(a)?;
@@ -331,15 +452,15 @@ mod tests {
         let path = Path::new("/delayed");
         db.change_workspace(Action::Create("Team".into(), View::default()))?;
         db.select_project(Path::new("/team"))?;
-        let id = db.add_project(1, path, "Original")?.unwrap();
+        let id = db.add_project(1, path, &details("Original"))?.unwrap();
         assert_eq!(db.selected_project()?.as_deref(), Some(Path::new("/team")));
         assert!(!db.contains_project(path)?);
-        assert!(db.add_project(2, path, "Duplicate").is_err());
-        assert!(db.add_project(1, path, "Duplicate")?.is_none());
+        assert!(db.add_project(2, path, &details("Duplicate")).is_err());
+        assert!(db.add_project(1, path, &details("Duplicate"))?.is_none());
         db.change_workspace(Action::Switch(1, View::default()))?;
         let c = db.catalog()?;
         assert_eq!(c.projects[path].id, id);
-        assert_eq!(c.projects[path].name, "Original");
+        assert_eq!(c.projects[path].details.name, "Original");
         Ok(())
     }
 

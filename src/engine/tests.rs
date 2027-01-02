@@ -420,13 +420,19 @@ read -r finish
     tx.send(Command::Workspace(Action::Add(
         other.clone(),
         Setup {
-            name: "Other".into(),
+            details: crate::store::workspace::ProjectDetails {
+                name: "Other".into(),
+                description: "A second project".into(),
+                ..Default::default()
+            },
             agent: "codex".into(),
             profile: 0,
             host: None,
         },
     )))?;
-    until(&|e| matches!(e,Update::Workspace(c) if c.active==2 && c.projects.contains_key(&other)))?;
+    until(
+        &|e| matches!(e,Update::Workspace(c) if c.active==2 && c.projects.get(&other).is_some_and(|p| p.details.description == "A second project")),
+    )?;
     until(
         &|e| matches!(e,Update::Bots(crate::bots::Event::Snapshot(data)) if data.project(&other).is_some_and(|b|b.agent=="codex") && data.project(&root).is_none()),
     )?;

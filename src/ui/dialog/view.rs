@@ -128,6 +128,14 @@ impl Workspace {
                     );
             }
             Dialog::Note => return self.note_dialog(cx),
+            Dialog::TaskSearch => {
+                body = body.child(self.single_field("搜索任务", cx)).child(
+                    row().justify_end().gap(px(8.)).child(cancel()).child(
+                        self.primary("submit-task-search", "搜索", Act::Submit, cx)
+                            .debug_selector(|| "submit-task-search".into()),
+                    ),
+                );
+            }
             Dialog::Field(..) => body = self.text_field(body, cx),
             Dialog::Branch(kind) => body = body.child(self.branch_panel(kind, cx)),
             Dialog::Quick => return self.quick_launcher(viewport, cx),
@@ -193,20 +201,26 @@ impl Workspace {
                     );
             }
             Dialog::Space(form) => {
-                body = body.child(self.single_field("名称", cx));
-                if let spaces::Form::Add(root) = form {
-                    body = body.child(self.project_setup(root, cx));
-                }
+                body = body.child(if form.project() {
+                    self.project_fields(form, cx)
+                } else {
+                    self.single_field("名称", cx)
+                });
                 let verb = match form {
                     spaces::Form::Add(_) => "添加项目",
                     spaces::Form::Create => "新建工作区",
                     _ => "保存",
                 };
                 body = body.child(
-                    row().justify_end().gap(px(8.)).child(cancel()).child(
-                        self.primary("space-submit", verb, Act::Submit, cx)
-                            .debug_selector(|| "space-submit".into()),
-                    ),
+                    row()
+                        .flex_none()
+                        .justify_end()
+                        .gap(px(8.))
+                        .child(cancel())
+                        .child(
+                            self.primary("space-submit", verb, Act::Submit, cx)
+                                .debug_selector(|| "space-submit".into()),
+                        ),
                 );
             }
             Dialog::AddProfile => {

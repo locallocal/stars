@@ -188,7 +188,6 @@ impl Workspace {
                 Session(_)
                     | History(_)
                     | Cycle
-                    | Inspect(_)
                     | Tab(_)
                     | File(_, _)
                     | Dashboard
@@ -293,6 +292,8 @@ impl Workspace {
             Child(kind, agent) => self.child_session(kind, agent),
             History(id) => self.history(id),
             Open => self.open_project_picker(cx),
+            // Keep the current view until the matching snapshot arrives. A
+            // cleared deck without a selected session renders the environment.
             Inspect(path) => self.inspect_project(path, spaces::ProjectPage::Home),
             ToggleProject(root) => {
                 if !self.layout.collapsed_projects.remove(&root) {

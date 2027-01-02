@@ -22,6 +22,7 @@ impl Workspace {
                     ),
             );
         }
+        let agent_title = self.assistant_titles();
         body.children(assistants.map(|bot| {
             let id = bot.id;
             self.plain_button(("bot-card", id as usize), Act::Bots(Action::Detail(id)), cx)
@@ -40,16 +41,16 @@ impl Workspace {
                 })
                 .hover(|d| d.bg(rgb(RAISED)).border_color(tint(NAV_ACCENT, 0.5)))
                 .child(self.bot_avatar(bot, 42.))
-                .child(self.assistant_identity(bot))
+                .child(self.assistant_identity(bot, agent_title(bot)))
                 .child(self.assistant_status(bot))
                 .child(icon("right", MUTED, 16.))
         }))
     }
 
-    fn assistant_identity(&self, bot: &Bot) -> Div {
+    fn assistant_identity(&self, bot: &Bot, runtime: String) -> Div {
+        let id = bot.id as usize;
         let summary = format!(
-            "{}  ·  {}  ·  {}",
-            preset(&bot.agent).name,
+            "{runtime}  ·  {}  ·  {}",
             self.bot_host_name(bot.host),
             self.bot_profile_name(bot)
         );
@@ -58,7 +59,13 @@ impl Workspace {
             .min_w_0()
             .gap(px(4.))
             .child(label(format!("@{}", bot.name), MAIN, Role::Heading).truncate())
-            .child(label(summary, SUB, Role::Caption).truncate())
+            .child(
+                label(summary.clone(), SUB, Role::Caption)
+                    .id(("assistant-runtime", id))
+                    .debug_selector(move || format!("assistant-runtime-{id}"))
+                    .tooltip(layout::hint(summary.into(), None))
+                    .truncate(),
+            )
     }
 
     fn assistant_status(&self, bot: &Bot) -> Div {
@@ -88,7 +95,7 @@ impl Workspace {
                 row()
                     .gap(px(16.))
                     .child(self.avatar_button(bot, 64., cx))
-                    .child(self.assistant_identity(bot))
+                    .child(self.assistant_identity(bot, self.bot_agent_title(bot)))
                     .child(self.assistant_status(bot)),
             )
             .child(div().h(px(1.)).bg(rgb(BORDER)))
