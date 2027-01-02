@@ -66,7 +66,7 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn bot_confirming(&self) -> bool {
-        self.deck == Some(Deck::Bots) && self.bots.pending.is_some()
+        self.deck == Some(Deck::Bots) && (self.bots.pending.is_some() || self.bots.tools.is_some())
     }
 
     pub(in crate::ui) fn dismiss_bot_panel(&mut self) -> bool {

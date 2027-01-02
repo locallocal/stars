@@ -16,7 +16,7 @@ impl Core {
         }
     }
 
-    fn cli(&mut self, c: Cli) -> Result<()> {
+    fn cli(&mut self, mut c: Cli) -> Result<()> {
         let action = c.args.get(1).map(String::as_str);
         if let Some(id) = c.session {
             ensure!(self.live.contains_key(&id), "来源会话不可用");
@@ -31,6 +31,23 @@ impl Core {
                     .runs
                     .send(runs::Request::Cli(c))
                     .map_err(|_| anyhow::anyhow!("任务编排服务不可用"))?;
+            }
+            Some("bot") if matches!(action, Some("skill" | "mcp")) => {
+                use bots::tools::REQUIRED;
+                use subtle::ConstantTimeEq;
+                let id = c.session.context(REQUIRED)?;
+                let access = self.live[&id].bot_access.as_ref().context(REQUIRED)?;
+                let proof = c.args.get(2).context(REQUIRED)?;
+                ensure!(
+                    bool::from(proof.as_bytes().ct_eq(access.as_bytes())),
+                    REQUIRED
+                );
+                c.args.remove(2);
+                let bot = self.db.session_bot_id(id)?;
+                self.services
+                    .bots
+                    .send(bots::Request::Tools(bot, c))
+                    .map_err(|_| anyhow::anyhow!("助手服务不可用"))?;
             }
             Some("bot" | "schedule") => {
                 ensure!(c.session.is_none(), "请在工作台或独立终端管理自动化");

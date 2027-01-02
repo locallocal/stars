@@ -46,6 +46,13 @@ CREATE TABLE IF NOT EXISTS session_detail (
     chat INTEGER NOT NULL DEFAULT 0
 );
 
+-- Task IDs change on every dispatch. Persist the assistant independently of
+-- the scheduler's asynchronous acknowledgement and job history.
+CREATE TABLE IF NOT EXISTS session_bot (
+    session INTEGER PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE,
+    bot INTEGER NOT NULL CHECK(bot > 0)
+);
+
 -- Closing a session keeps its usage. Removing the project clears its launches.
 CREATE TABLE IF NOT EXISTS launches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

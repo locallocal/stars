@@ -18,6 +18,150 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+fn wait_for_update(
+    events: &async_channel::Receiver<Update>,
+    matches: &dyn Fn(&Update) -> bool,
+) -> Result<Update> {
+    let end = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < end {
+        if let Ok(e) = events.try_recv() {
+            if let Update::Error(message) | Update::Unavailable(message) = e {
+                anyhow::bail!(message);
+            }
+            if matches(&e) {
+                return Ok(e);
+            }
+        } else {
+            thread::sleep(Duration::from_millis(3));
+        }
+    }
+    anyhow::bail!("timed out waiting for Stars engine");
+}
+
+#[test]
+fn bot_sessions_keep_their_home_across_engine_restarts() -> Result<()> {
+    let Some(test_root) = env::var_os("STARS_BOT_TEST_ROOT") else {
+        let d = tempfile::tempdir()?;
+        let root = d.path().canonicalize()?;
+        fs::create_dir(root.join("workspace"))?;
+        fs::create_dir(root.join("normal"))?;
+        let script = root.join("probe-agent");
+        fs::write(
+            &script,
+            r#"#!/bin/sh
+[ -n "$STARS_SESSION_ID" ] || exit 0
+printf '%s\n' "$HOME" "$CODEX_HOME" "$STARS_BOT_HOME" "${STARS_BOT_ACCESS:+yes}" > probe
+"#,
+        )?;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700))?;
+        for phase in ["launch", "restart"] {
+            let output = Child::new(env::current_exe()?)
+                .env("STARS_BOT_TEST_ROOT", &root)
+                .env("STARS_BOT_TEST_PHASE", phase)
+                .env("STARS_DATA_DIR", root.join("state"))
+                .env("HOME", root.join("normal"))
+                .env_remove("CODEX_HOME")
+                .env(crate::agents::bin_var("codex"), &script)
+                .args([
+                    "--exact",
+                    "engine::tests::bot_sessions_keep_their_home_across_engine_restarts",
+                    "--nocapture",
+                ])
+                .output()?;
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        return Ok(());
+    };
+    let test_root = PathBuf::from(test_root);
+    let root = test_root.join("workspace");
+    let (tx, events) = start(Some(root.clone()));
+    wait_for_update(&events, &|e| matches!(e, Update::Project(_, true)))?;
+    let db = Store::open()?;
+    let cli = |args: &[&str]| -> Result<()> {
+        let (reply, rx) = mpsc::channel();
+        tx.send(Command::Cli(Cli {
+            args: args.iter().map(|s| s.to_string()).collect(),
+            cwd: root.clone(),
+            session: None,
+            reply,
+        }))?;
+        rx.recv_timeout(Duration::from_secs(5))?
+            .map_err(anyhow::Error::msg)?;
+        Ok(())
+    };
+    let probe = || -> Result<(i64, String)> {
+        let Update::Exited(id, code) =
+            wait_for_update(&events, &|e| matches!(e, Update::Exited(..)))?
+        else {
+            unreachable!()
+        };
+        assert_eq!(code, 0);
+        let contents = fs::read_to_string(root.join("probe"))?;
+        fs::remove_file(root.join("probe"))?;
+        Ok((id, contents))
+    };
+    let sessions = db.sessions()?;
+    let restart = env::var("STARS_BOT_TEST_PHASE")? == "restart";
+    assert_eq!(sessions.len(), if restart { 3 } else { 0 });
+    if !restart {
+        for name in ["A", "B"] {
+            cli(&["bot", "create", "--name", name, "--agent", "codex"])?;
+        }
+    }
+    // The third job shares the first bot's tools even though the two bots
+    // share a project, agent and account. Reopen using desktop history only.
+    for (index, (name, bot)) in [("A", 1), ("B", 2), ("A", 1)].into_iter().enumerate() {
+        if !restart {
+            cli(&["bot", "run", "--bot", name, "--prompt", "test"])?;
+        } else {
+            tx.send(Command::Start(
+                root.clone(),
+                "codex".into(),
+                Some(sessions[index].id),
+                Link::default(),
+            ))?;
+        }
+        let (id, contents) = probe()?;
+        assert_eq!(db.session_bot_id(id)?, bot);
+        let home = test_root.join(format!("state/bots/bot-{bot}"));
+        assert_eq!(
+            contents,
+            format!("{0}\n{0}/.codex\n{0}\nyes\n", home.display())
+        );
+    }
+    if restart {
+        tx.send(Command::Start(
+            root.clone(),
+            "codex".into(),
+            None,
+            Link::default(),
+        ))?;
+        let (id, contents) = probe()?;
+        assert!(db.session_bot_id(id).is_err());
+        assert_eq!(contents, format!("{}/normal\n\n\n\n", test_root.display()));
+        tx.send(Command::Start(
+            root.clone(),
+            "codex".into(),
+            None,
+            Link {
+                kind: "bot".into(),
+                ..Default::default()
+            },
+        ))?;
+        let result = wait_for_update(&events, &|e| matches!(e, Update::Started(_)));
+        assert!(matches!(result, Err(e) if e.to_string().contains("无法验证此会话所属的助手")));
+    }
+    tx.send(Command::Close(None))?;
+    wait_for_update(&events, &|e| matches!(e, Update::Quit))?;
+    Ok(())
+}
+
 // Run in a fresh process to isolate data, PATH and CLI profiles even under
 // cargo's parallel test runner. The probe never invokes a real model CLI.
 #[test]
@@ -78,22 +222,7 @@ read -r finish
     fs::create_dir(&root)?;
     fs::write(root.join("hello.rs"), "fn main() {}")?;
     let (tx, events) = start(Some(root.clone()));
-    let until = |matches: &dyn Fn(&Update) -> bool| -> Result<Update> {
-        let end = Instant::now() + Duration::from_secs(8);
-        while Instant::now() < end {
-            if let Ok(e) = events.try_recv() {
-                if let Update::Error(message) | Update::Unavailable(message) = e {
-                    anyhow::bail!(message);
-                }
-                if matches(&e) {
-                    return Ok(e);
-                }
-            } else {
-                thread::sleep(Duration::from_millis(3));
-            }
-        }
-        anyhow::bail!("timed out waiting for Stars engine");
-    };
+    let until = |matches: &dyn Fn(&Update) -> bool| wait_for_update(&events, matches);
     until(&|e| matches!(e,Update::Project(p,true) if p.files==["hello.rs"]))?;
     tx.send(Command::Preview(root.clone(), "hello.rs".into(), false))?;
     until(&|e| matches!(e,Update::Preview(_,_,_,s) if s=="fn main() {}"))?;

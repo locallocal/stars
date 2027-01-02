@@ -233,6 +233,16 @@ impl Workspace {
             }
         }
         actions = actions
+            .child(
+                self.bot_btn(
+                    ("bot-tools", id),
+                    Action::Tools(b.id),
+                    "Skill 与 MCP",
+                    NAV_ACCENT,
+                    cx,
+                )
+                .debug_selector(move || format!("bot-tools-{id}")),
+            )
             .child(self.bot_btn(
                 ("bot-plans", id),
                 Action::Target(b.id),
@@ -270,12 +280,7 @@ impl Workspace {
         let id = b.id as usize;
         let agent = preset(&b.agent);
         let latest = self.bots.data.jobs.iter().find(|j| j.bot == b.id);
-        let active = self
-            .bots
-            .data
-            .jobs
-            .iter()
-            .find(|j| j.bot == b.id && j.active());
+        let active = self.bots.active_job(b.id);
         let (status, ink) = if let Some(j) = active {
             (j.label(), tone(j))
         } else if !b.enabled {

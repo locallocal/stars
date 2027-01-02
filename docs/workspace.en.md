@@ -223,6 +223,36 @@ The agent CLI must allow these commands. Completing a task can start dependent w
 
 Scheduling runs while the desktop app or daemon is active. Check unfinished orchestration runs before resuming after a restart. Manual approvals determine when tasks can start. Processes already running keep the permissions of the local account. Only automate trusted repositories and reviewed tasks. See [Mobile Access](remote.md) for mobile approvals.
 
+### Add skills and MCP servers to one bot
+
+Open **Bots → My bots** and click **Skills & MCP** on the bot’s card. Choose **Add in chat**, enter your request and confirm the task. If a task is already running, choose **Open session**. For example, ask the bot to do either of the following.
+
+- **Save a workflow** — “Create a skill called `release-check` for this bot. Before each release, check the version, test results and changelog. Report blockers and wait for my approval before publishing.”
+- **Connect a tool** — “Add a local MCP server named `builds` for this bot only. Start it with `build-mcp --read-only` and list its tools without triggering a build.”
+
+Use **Refresh** to check the names after installation. The folder icons open the bot’s skills and MCP configuration directories. **All sessions of this bot share these installations.** Other bots and ordinary project sessions do not inherit them, even if they use the same project, agent and account.
+
+Stars rebuilds the skill index for each task. The agent can read the relevant `SKILL.md` on demand. Agents that support native discovery can load the configuration in a new session. Support varies by agent and version. Refreshing the list leaves the running agent unchanged.
+
+In the current session, the agent can use the following commands directly. Stars checks which bot owns the session. These commands are unavailable in ordinary project sessions and standalone terminals. Replace the sample program and URL with trusted ones. Check the tool list for the actual name and JSON arguments before calling a tool.
+
+| Action | Command inside the bot session |
+| --- | --- |
+| List installed skills | `"$STARS_CLI" bot skill list` |
+| Install a single skill file from standard input | `"$STARS_CLI" bot skill install release-check < ./SKILL.md` |
+| List configured MCP servers | `"$STARS_CLI" bot mcp list` |
+| Add a local server | `"$STARS_CLI" bot mcp add builds -- build-mcp --read-only` |
+| Add a remote server | `"$STARS_CLI" bot mcp add docs --url https://docs.example.com/mcp` |
+| Discover tools on a server | `"$STARS_CLI" bot mcp tools builds` |
+| Call a tool with a JSON object on standard input | `"$STARS_CLI" bot mcp call builds latest_build < ./arguments.json` |
+| Remove a server configuration | `"$STARS_CLI" bot mcp remove builds` |
+
+Existing names are never overwritten. Single-file installs accept nonempty UTF-8 text up to 64 KiB. For a multi-file skill, place the manifest at `<bot home>/skills/<name>/SKILL.md` and keep its resources in the same skill directory. Skill names accept 1–64 letters, digits, hyphens or underscores.
+
+The built-in MCP client lists and calls tools over local stdio or Streamable HTTP with JSON or SSE responses. Use HTTPS for remote servers. Loopback addresses also accept HTTP. The client does not handle OAuth sign-in or legacy SSE endpoints. Calls have a 30-second timeout, a 128 KiB request limit and a 1 MiB response limit.
+
+**Check permissions before connecting.** Each bot uses a separate `HOME`, so the agent may ask you to sign in again. Processes retain the permissions of your OS account. Even listing tools starts the configured local program. Remote calls send your arguments to the server. Keep credentials out of chat, skill files and command lines.
+
 ### Initialize worktrees with stars.yaml
 
 Place `stars.yaml` at the original repository root. Every field is optional. This example shares credentials and dependencies with the new worktree. Remove any entries you do not need. Shared files expose their contents to both worktrees, and concurrent dependency changes can interfere with each other.
@@ -311,7 +341,7 @@ Stars stores its database in `stars.sqlite3` and uses SQLite in WAL mode.
 
 - The database stores projects, environment bindings, pairing-token digests, optional push subscriptions, executable paths, account aliases, session relationships, log paths, preview URLs, notes and aggregate metrics.
 - Stars keeps terminal scrollback in memory and omits ordinary conversation bodies and terminal output from the database. Agent CLIs may keep their own logs.
-- Recovery data includes orchestration goals, tasks, human instructions, up to 96 recent redacted reports, agent comparison metadata and test results, bot schedules and task summaries. `SOUL.md` and `MEMORY.md` live in separate files.
+- Recovery data includes orchestration goals, tasks, human instructions, up to 96 recent redacted reports, agent comparison metadata and test results, bot schedules and task summaries. Each bot keeps its `SOUL.md`, `MEMORY.md`, skills and MCP configuration under `<data>/bots/bot-<id>/`.
 - **Pause related schedules before removing a project.** Removing the project clears local session, note and usage indexes. Automation records are managed separately. Source files, Git worktrees, branches and CLI logs remain on disk.
 
 The file index lists up to 20,000 items. **Files** can preview and edit UTF-8 text up to 512 KiB. In **Diff**, the working file and the patch can each be up to 2 MiB.

@@ -3,6 +3,7 @@
 use super::{Command, Core, Live, Update};
 use crate::{
     agents::{SHELL, is_agent, is_program},
+    bots::tools::Runtime,
     collaboration::Inbox,
     hosts,
     jobs::{self, Owner},
@@ -41,7 +42,13 @@ impl LaunchPlan {
         }
     }
 
-    fn spawn(&self, core: &Core, id: i64, home: Option<&Path>) -> Result<(Pty, Option<Inbox>)> {
+    fn spawn(
+        &self,
+        core: &Core,
+        id: i64,
+        home: Option<&Path>,
+        bot: Option<&Runtime>,
+    ) -> Result<(Pty, Option<Inbox>)> {
         let generation = core.generation;
         let tx = core.tx.clone();
         let emit = move |event| {
@@ -57,10 +64,15 @@ impl LaunchPlan {
         let paths = core.db.launchers()?;
         let inbox = if is_agent(&self.agent) {
             let hook = core.tx.clone();
-            Inbox::open(move |msg| {
+            let result = Inbox::open(move |msg| {
                 let _ = hook.send(Command::Hook(id, generation, msg));
-            })
-            .ok()
+            });
+            // The bot's authenticated commands and job reports require IPC.
+            if bot.is_some() {
+                Some(result?)
+            } else {
+                result.ok()
+            }
         } else {
             None
         };
@@ -69,6 +81,7 @@ impl LaunchPlan {
                 id: &self.agent,
                 configured: paths.get(&self.agent).map(PathBuf::as_path),
                 args: &self.args,
+                bot,
             },
             &self.root,
             home,
@@ -93,6 +106,25 @@ impl LaunchPlan {
         core.db.begin_run(id)
     }
 
+    fn bot_id(&self, db: &crate::store::Store) -> Result<Option<i64>> {
+        let id = match (self.owner, self.existing) {
+            (Some(Owner::Bot(job)), None) => {
+                db.job_bot_id(job, &self.root, &self.agent, self.link.profile)?
+            }
+            (None, Some(session)) if self.link.kind == "bot" => db.session_bot_id(session)?,
+            _ => {
+                // The link on a fresh desktop/branch request is caller-supplied.
+                ensure!(self.link.kind != "bot", "无法验证此会话所属的助手");
+                return Ok(None);
+            }
+        };
+        ensure!(
+            self.host.is_none() && is_agent(&self.agent) && self.root.canonicalize()? == self.root,
+            "无法验证此会话所属的助手"
+        );
+        Ok(Some(id))
+    }
+
     fn start(mut self, core: &mut Core) -> Result<i64> {
         ensure!(is_program(&self.agent), "未知的启动程序");
         if let Some(parent) = self.link.parent {
@@ -104,27 +136,39 @@ impl LaunchPlan {
                 "父会话不可用"
             );
         }
+        let bot_id = self.bot_id(&core.db)?;
         if self.agent == SHELL.id || self.host.is_some() {
             self.link = Link::default();
         }
         let home = core.db.profile_home(self.link.profile, &self.agent)?;
+        let bot = bot_id
+            .map(|id| Runtime::prepare(id, &self.agent, self.link.profile, home.as_deref()))
+            .transpose()?;
+        let log_home = bot
+            .as_ref()
+            .map(|scope| scope.home.as_path())
+            .or(home.as_deref());
         let (cols, rows) = core.views.size;
         let vt = Vt::new(cols, rows, &core.views.settings, core.views.cell)?;
         let stats = if self.host.is_some() || !core.views.settings.native_logs {
             Telemetry::terminal_only(&self.root)
-        } else if home.is_none() {
+        } else if log_home.is_none() {
             Telemetry::new(&self.agent, &self.root)
         } else {
-            Telemetry::for_profile(&self.agent, &self.root, home.as_deref())
+            Telemetry::for_profile(&self.agent, &self.root, log_home)
         };
         core.db.visit(&self.root)?;
-        let id = match self.existing {
-            Some(id) => id,
-            None => core.db.create(&self.root, &self.agent, &self.link)?,
+        let id = match (self.existing, bot_id) {
+            (Some(id), _) => id,
+            (None, Some(bot_id)) => {
+                core.db
+                    .create_bot_session(&self.root, &self.agent, &self.link, bot_id)?
+            }
+            (None, None) => core.db.create(&self.root, &self.agent, &self.link)?,
         };
         core.generation += 1;
         let started = self
-            .spawn(core, id, home.as_deref())
+            .spawn(core, id, home.as_deref(), bot.as_ref())
             .and_then(|(pty, inbox)| {
                 let run = self.register(core, id)?;
                 Ok((pty, inbox, run))
@@ -156,6 +200,7 @@ impl LaunchPlan {
             clients: vec![],
             worker: Default::default(),
             owner: self.owner,
+            bot_access: bot.map(|scope| scope.access),
             size: (cols, rows),
             initial: None,
             vt,

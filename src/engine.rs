@@ -99,6 +99,7 @@ struct Core {
 /// Owned by the engine until the corresponding PTY exits or is closed.
 /// A session ID can survive restarts. The generation identifies this PTY only.
 struct Live {
+    bot_access: Option<String>,
     generation: u64,
     run: i64,
     root: PathBuf,

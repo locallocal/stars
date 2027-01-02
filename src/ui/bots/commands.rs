@@ -22,6 +22,12 @@ impl Workspace {
                     self.bots.filter.clear();
                 }
                 self.bots.members.retain(|&id| data.bot(id).is_some());
+                if let Some(panel) = &self.bots.tools
+                    && self.bots.data.bot(panel.id).map(|b| (&b.home, &b.agent))
+                        != data.bot(panel.id).map(|b| (&b.home, &b.agent))
+                {
+                    self.bots.tools = None;
+                }
                 self.bots.data = data;
             }
             Event::Notice(msg) => {
@@ -165,6 +171,9 @@ impl Workspace {
         if !matches!(a, Confirm) {
             self.bots.pending = None;
         }
+        if !matches!(a, Tools(_) | ToolFolder(_) | AddTool) {
+            self.bots.tools = None;
+        }
         match a {
             Home | Inbox | Crew | Schedule | History => {
                 self.route_deck(Some(Deck::Bots));
@@ -189,6 +198,9 @@ impl Workspace {
             Template(index) => self.start_bot_editor(Some(index)),
             ToggleTemplates => self.bots.templates_open = !self.bots.templates_open,
             Edit(edit) => self.edit_bot(edit, cx),
+            Tools(id) => self.show_bot_tools(id, cx),
+            ToolFolder(folder) => self.open_bot_tool_folder(folder, cx),
+            AddTool => self.add_bot_tool(cx),
             Run(id) => {
                 // Quick jump also opens this field from outside the bot deck.
                 // Its confirmation must be visible before anything can be sent.

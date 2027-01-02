@@ -1,5 +1,5 @@
-//! Native bot deck. All filesystem access and calendar calculation lives in
-//! the bot actor; the UI only holds the most recent snapshot and edit drafts.
+//! Native bot deck. The scheduler owns bot mutations. The UI keeps snapshots,
+//! edit drafts and a background inventory for the selected assistant.
 use super::*;
 use crate::bots::{Bot, Change, Data, Document, Event, Plan, Record, Request, schedule};
 use crate::extensions::themes::{self, NAV_ACCENT};
@@ -15,6 +15,7 @@ mod editor;
 mod jobs;
 mod team;
 mod templates;
+mod tools;
 
 #[cfg(test)]
 mod tests;
@@ -115,6 +116,7 @@ pub(super) struct State {
     rule: String,
     filter: String,
     pending: Option<Change>,
+    tools: Option<tools::Panel>,
     notice: Option<(String, u32)>,
     unsaved: std::collections::HashMap<(i64, Document), String>,
     expanded: HashSet<i64>,
@@ -144,6 +146,10 @@ impl State {
 
     pub(super) fn count(&self) -> usize {
         self.data.bots.len()
+    }
+
+    fn active_job(&self, bot: i64) -> Option<&Record> {
+        self.data.jobs.iter().find(|j| j.bot == bot && j.active())
     }
 
     fn target(&self) -> Option<&Bot> {
@@ -178,6 +184,9 @@ pub(super) enum Action {
     Edit(Edit),
     Create,
     Run(i64),
+    Tools(i64),
+    ToolFolder(tools::Folder),
+    AddTool,
     Read(i64, Document),
     Write(i64, Document, String),
     Member(i64),
@@ -393,6 +402,10 @@ impl Workspace {
         });
         if let Some(change) = &state.pending {
             root = root.child(self.bot_confirm(change, cx));
+        } else if let Some(panel) = &state.tools
+            && let Some(bot) = state.data.bot(panel.id)
+        {
+            root = root.child(self.bot_tools(bot, panel, cx));
         }
         root.into_any_element()
     }

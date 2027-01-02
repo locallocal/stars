@@ -226,3 +226,85 @@ fn cumulative_samples_do_not_double_count_or_erase_closed_runs() -> Result<()> {
     assert!(db.buckets()?.is_empty());
     Ok(())
 }
+
+fn bot_fixture(db: &Store) -> Result<()> {
+    db.visit(Path::new("/work"))?;
+    db.0.execute_batch(
+        "CREATE TABLE bot_config(id INTEGER PRIMARY KEY,root TEXT,agent TEXT,profile INTEGER,archived INTEGER);
+         CREATE TABLE bot_job(id INTEGER PRIMARY KEY,bot INTEGER,state TEXT,session INTEGER);
+         INSERT INTO bot_config VALUES(7,'/work','codex',0,0),(8,'/work','codex',0,0);
+         INSERT INTO bot_job VALUES(42,7,'launching',NULL),(51,8,'launching',NULL);",
+    )?;
+    Ok(())
+}
+
+#[test]
+fn bot_session_uses_stable_identity_before_job_acknowledgement_and_after_restart() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let file = tmp.path().join("store.sqlite3");
+    let db = Store::init(Connection::open(&file)?)?;
+    bot_fixture(&db)?;
+    let root = Path::new("/work");
+    let link = Link {
+        kind: "bot".into(),
+        ..Default::default()
+    };
+    assert!(db.create(root, "codex", &link).is_err());
+    assert!(db.job_bot_id(7, root, "codex", 0).is_err());
+    assert!(db.job_bot_id(42, Path::new("/other"), "codex", 0).is_err());
+    assert!(db.job_bot_id(42, root, "claude", 0).is_err());
+    assert!(db.job_bot_id(42, root, "codex", 4).is_err());
+    let mut sessions = Vec::new();
+    for (job, bot) in [(42, 7), (51, 8)] {
+        assert_eq!(db.job_bot_id(job, root, "codex", 0)?, bot);
+        let session = db.create_bot_session(root, "codex", &link, bot)?;
+        assert_eq!(db.session_bot_id(session)?, bot);
+        sessions.push((session, bot));
+    }
+    db.0.execute("DELETE FROM bot_job", [])?;
+    drop(db);
+    let db = Store::init(Connection::open(&file)?)?;
+    for (session, bot) in sessions {
+        assert_eq!(db.session_bot_id(session)?, bot);
+        db.delete(session)?;
+        assert!(db.session_bot_id(session).is_err());
+    }
+    assert_eq!(
+        db.0.query_row("SELECT count(*) FROM session_bot", [], |r| r
+            .get::<_, i64>(0))?,
+        0
+    );
+    Ok(())
+}
+
+#[test]
+fn historical_binding_requires_a_unique_job_and_matching_session_details() -> Result<()> {
+    let db = Store::memory()?;
+    bot_fixture(&db)?;
+    let session = db.create(Path::new("/work"), "codex", &Link::default())?;
+    db.0.execute(
+        "UPDATE bot_job SET state='done',session=?1 WHERE id=42",
+        [session],
+    )?;
+    assert!(
+        db.session_bot_id(session).is_err(),
+        "plain session cannot claim a job"
+    );
+    assert!(db.job_bot_id(42, Path::new("/work"), "codex", 0).is_err());
+    db.0.execute("UPDATE session_detail SET kind='bot'", [])?;
+    db.0.execute("UPDATE bot_job SET session=?1 WHERE id=51", [session])?;
+    assert!(db.session_bot_id(session).is_err(), "ambiguous job");
+    db.0.execute("DELETE FROM bot_job WHERE id=51", [])?;
+    assert_eq!(db.session_bot_id(session)?, 7);
+    db.0.execute("DELETE FROM bot_job", [])?;
+    assert_eq!(db.session_bot_id(session)?, 7);
+    for change in ["agent='claude'", "profile=2", "root='/other'", "archived=1"] {
+        let tx = db.0.unchecked_transaction()?;
+        tx.execute(&format!("UPDATE bot_config SET {change} WHERE id=7"), [])?;
+        assert!(db.session_bot_id(session).is_err(), "{change}");
+        tx.rollback()?;
+    }
+    db.0.execute("DELETE FROM session_bot", [])?;
+    assert!(db.session_bot_id(session).is_err(), "missing binding");
+    Ok(())
+}
