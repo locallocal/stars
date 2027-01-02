@@ -39,6 +39,7 @@ pub(super) enum Act {
     End(Option<i64>),
     Keep(Option<i64>),
     Cycle,
+    ShowProjects,
     ToggleSide,
     ToggleRail,
     ToggleDrawer,
@@ -312,6 +313,16 @@ impl Workspace {
                 } else {
                     self.switch(None);
                 }
+            }
+            ShowProjects => {
+                self.obs.visible = false;
+                self.workspace.sections &= !1;
+                self.layout.reset_navigation();
+                if matches!(self.deck, Some(super::Deck::Bots | super::Deck::Hosts)) {
+                    let show_bot = self.library.current.is_none() && self.project.is_some();
+                    self.route_deck(show_bot.then_some(super::Deck::ProjectBot));
+                }
+                self.toggle_sidebar(layout::SidebarMode::Full, window);
             }
             ToggleSide => self.toggle_sidebar(layout::SidebarMode::Immersive, window),
             ToggleRail => self.toggle_sidebar(layout::SidebarMode::Rail, window),

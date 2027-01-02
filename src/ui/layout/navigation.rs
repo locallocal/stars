@@ -227,7 +227,7 @@ impl Sidebar {
             ))
     }
 
-    pub(in crate::ui) fn rail_item(
+    pub(super) fn rail_item(
         button: Stateful<Div>,
         symbol: &'static str,
         title: &'static str,
@@ -235,11 +235,10 @@ impl Sidebar {
     ) -> Stateful<Div> {
         Self::interactive(button, selected)
             .tooltip(hint(title.ui_text(), None))
-            .relative()
-            .size(px(31.))
+            .size(px(ROW))
             .px_0()
             .justify_center()
-            .child(Self::symbol(symbol, selected, 16.))
+            .child(Self::symbol(symbol, selected, ICON))
     }
 
     pub(super) fn selection() -> Rgba {
@@ -269,17 +268,17 @@ mod tests {
     use std::time::Duration;
 
     #[gpui::test]
-    fn visibility_density_and_session_controls_show_hints(cx: &mut TestAppContext) {
+    fn sidebar_controls_and_workspace_sections_show_hints(cx: &mut TestAppContext) {
         let (_view, cx, _rx) = fixture(cx);
         for (width, control) in [
             (1280., "toggle-left"),
             (1280., "nav-observatory"),
             (1280., "open-settings"),
             (1280., "toggle-rail"),
-            (800., "nav-observatory"),
             (800., "open-settings"),
-            (800., "toggle-rail"),
-            (800., "rail-session-7"),
+            (800., "nav-folder"),
+            (800., "nav-bots"),
+            (800., "nav-hosts"),
         ] {
             cx.simulate_resize(size(px(width), px(880.)));
             let target = cx.debug_bounds(control).unwrap();
@@ -297,22 +296,18 @@ mod tests {
     }
 
     #[gpui::test]
-    fn compact_footer_stays_reachable_when_scrolling(cx: &mut TestAppContext) {
+    fn compact_sections_remain_visible_at_minimum_window_height(cx: &mut TestAppContext) {
         let (_view, cx, _rx) = fixture(cx);
         cx.simulate_resize(size(px(720.), px(480.)));
-        let controls = [
-            "cycle-sessions",
-            "nav-observatory",
-            "open-settings",
-            "toggle-rail",
-        ];
+        let controls = ["nav-folder", "nav-bots", "nav-hosts"];
+        let rail = cx.debug_bounds("compact-nav").unwrap();
         let before = controls.map(|id| cx.debug_bounds(id).unwrap());
         assert!(
             before
                 .windows(2)
                 .all(|pair| pair[0].bottom() < pair[1].top())
         );
-        assert!(before.last().unwrap().bottom() <= px(480.));
+        assert!(before.iter().all(|rect| rect.is_contained_within(&rail)));
         cx.simulate_event(ScrollWheelEvent {
             position: point(px(26.), px(180.)),
             delta: ScrollDelta::Pixels(point(px(0.), px(-420.))),
@@ -320,6 +315,9 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(controls.map(|id| cx.debug_bounds(id).unwrap()), before);
-        assert!(cx.debug_bounds("rail-session-7").unwrap().bottom() < before[0].top());
+        assert!(
+            cx.debug_bounds("sidebar-footer")
+                .is_none_or(|old| !old.is_contained_within(&rail))
+        );
     }
 }

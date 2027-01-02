@@ -283,7 +283,7 @@ impl Workspace {
         self.marked.clear();
         self.dialog.active = Some(Dialog::Field(title.into(), field));
     }
-    pub(super) fn navigation(&self, sidebar: Option<layout::Sidebar>, cx: &Cx) -> Stateful<Div> {
+    pub(super) fn project_navigation(&self, sidebar: layout::Sidebar, cx: &Cx) -> Stateful<Div> {
         let mut list = layout::Sidebar::section()
             .id("workspace-page-links")
             .flex_shrink_0();
@@ -299,38 +299,19 @@ impl Workspace {
             ),
             (Deck::Runs, "runs", "任务编排", self.runs.needs()),
             (Deck::Race, "race", "方案对比", 0),
-            (Deck::Bots, "bots", "助手", self.bots.needs()),
             (Deck::Issues, "issues", "外部任务", 0),
-            (Deck::Hosts, "hosts", "运行环境", 0),
         ] {
-            if sidebar.is_some() && matches!(deck, Deck::Bots | Deck::Hosts) {
-                continue;
-            }
-            if self.project.is_none() && !matches!(deck, Deck::Bots | Deck::Hosts) {
-                continue;
-            }
             let selected = self.deck == Some(deck);
-            let action = if deck == Deck::Bots && needs > 0 && !selected {
-                Act::Bots(bots::Action::Inbox)
-            } else {
-                Act::Deck((!selected).then_some(deck))
-            };
             let button = self
-                .plain_button(symbol, action, cx)
+                .plain_button(symbol, Act::Deck((!selected).then_some(deck)), cx)
                 .debug_selector(move || format!("nav-{symbol}"));
-            let item = if let Some(sidebar) = sidebar {
-                let entry = layout::Sidebar::item(button, symbol, title, selected);
-                if needs > 0 {
-                    entry.child(label(needs.to_string(), NAV_ACCENT, Role::Number))
-                } else if deck == Deck::Runs {
-                    sidebar.with_shortcut(entry, self.shortcut_label(Binding::Runs))
-                } else {
-                    entry
-                }
+            let entry = layout::Sidebar::item(button, symbol, title, selected);
+            let item = if needs > 0 {
+                entry.child(label(needs.to_string(), NAV_ACCENT, Role::Number))
+            } else if deck == Deck::Runs {
+                sidebar.with_shortcut(entry, self.shortcut_label(Binding::Runs))
             } else {
-                layout::Sidebar::rail_item(button, symbol, title, selected).when(needs > 0, |el| {
-                    el.child(dot(NAV_ACCENT).absolute().right(px(1.)).top(px(1.)))
-                })
+                entry
             };
             list = list.child(item);
         }

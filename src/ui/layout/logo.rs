@@ -276,7 +276,7 @@ mod tests {
         assert!(slot.get().is_none());
         act(&view, cx, Act::Dismiss);
         for (mode, width) in [
-            (SidebarMode::Rail, Some(22.)),
+            (SidebarMode::Rail, None),
             (SidebarMode::Immersive, None),
             (SidebarMode::Full, Some(27.)),
         ] {
@@ -299,38 +299,19 @@ mod tests {
     }
 
     #[gpui::test]
-    fn rail_clips_the_mark_then_stops_animating_offscreen(cx: &mut TestAppContext) {
+    fn rail_does_not_schedule_sidebar_logo_animation(cx: &mut TestAppContext) {
         let (view, cx, _rx) = fixture(cx);
-        cx.simulate_resize(size(px(960.), px(470.)));
+        cx.simulate_resize(size(px(800.), px(620.)));
         activate(&view, cx);
-        let slot = view.update(cx, |w, cx| {
-            w.layout.sidebar_mode = Some(SidebarMode::Rail);
-            let mut session = w.library.items[0].clone();
-            for id in 8..30 {
-                session.id = id;
-                w.library.items.push(session.clone());
-            }
-            cx.notify();
-            w.layout.logo.placement.clone()
-        });
+        let slot = view.read_with(cx, |w, _| w.layout.logo.placement.clone());
+        assert!(slot.get().is_none());
+        assert!(cx.debug_bounds("compact-nav").is_some());
+        cx.simulate_resize(size(px(1440.), px(900.)));
         cx.run_until_parked();
-        for offset in [18., 40., 0.] {
-            view.update(cx, |w, cx| {
-                w.layout.rail.as_ref().unwrap().scroll_to(gpui::ListOffset {
-                    item_ix: 0,
-                    offset_in_item: px(offset),
-                });
-                cx.notify();
-            });
-            cx.run_until_parked();
-            match slot.get() {
-                Some(s) => {
-                    assert!(offset < 40.);
-                    assert_eq!(s.bounds.top() < s.clip.top(), offset > 0.);
-                }
-                None => assert_eq!(offset, 40.),
-            }
-        }
+        assert!(slot.get().is_some());
+        cx.simulate_resize(size(px(800.), px(620.)));
+        cx.run_until_parked();
+        assert!(slot.get().is_none());
     }
 
     #[gpui::test]
