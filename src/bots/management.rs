@@ -247,6 +247,7 @@ impl Desk {
     pub(super) fn change(&self, change: Change) -> Result<String> {
         Ok(match self.apply(change)? {
             Receipt::Created(bot) => format!("已创建 @{} · #{}", bot.name, bot.id),
+            Receipt::ProjectMessage => "已发送".into(),
             Receipt::Saved(_, _, notice) | Receipt::Notice(notice) => notice,
         })
     }
@@ -291,6 +292,7 @@ impl Desk {
             Change::Cancel(job) => self.cancel(job),
             Change::Retry(job) => self.retry(job),
             Change::Prioritize(job) => self.prioritize(job),
+            Change::Reorder { job, anchor, after } => self.reorder(job, anchor, after),
             Change::Assign(job, bot) => self.assign(job, bot),
             Change::Toggle(id, enabled) => self.toggle(id, enabled),
             Change::Archive(id) => self.archive(id),
@@ -308,7 +310,7 @@ impl Desk {
                     format!("已更新 {}，下次分配任务时生效", doc.name()),
                 ));
             }
-            Change::Run(id, goal, root) => self.run(id, &goal, &root, "手动"),
+            Change::Run(id, goal, root) => return self.run(id, &goal, &root, "手动"),
             Change::Reply(id, text) => self.reply(id, &text),
             Change::Crew(name, ids) => self.add_crew(&name, ids),
             Change::Group(id, text, root) => self.group(id, &text, &root),

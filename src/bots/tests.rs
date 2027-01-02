@@ -754,6 +754,29 @@ fn serial_across_projects_despite_workspace_switch_and_waiting_for_approval() ->
 }
 
 #[test]
+fn project_messages_refresh_the_thread_without_announcing_an_assignment() -> Result<()> {
+    let (dir, desk, rx) = fixture()?;
+    let root = dir.path().canonicalize()?;
+    desk.ensure_projects()?;
+    let bot = desk.snapshot()?.project(&root).context("缺少项目助手")?.id;
+    let (ui, events) = async_channel::unbounded();
+    let send = |id| {
+        desk.handle(
+            Request::Change(Change::Run(id, "进度".into(), root.clone())),
+            &ui,
+        )
+    };
+    assert!(send(bot)?);
+    assert!(events.is_empty());
+    let (turn, _) = launch(&rx)?;
+    desk.job_event(turn, report("worker_done", "已回答"))?;
+    assert_eq!(desk.jobs()?.len(), 1);
+    assert!(send(1)?);
+    assert!(matches!(events.try_recv()?, Update::Bots(Event::Notice(_))));
+    Ok(())
+}
+
+#[test]
 fn project_plan_resolves_dependencies_retries_and_collects_reports() -> Result<()> {
     let (dir, desk, rx) = fixture()?;
     let root = dir.path().canonicalize()?;
@@ -770,7 +793,13 @@ fn project_plan_resolves_dependencies_retries_and_collects_reports() -> Result<(
     assert_eq!(tasks[0].state, "blocked");
     assert_eq!(tasks[0].dependencies, [first]);
     assert_eq!(tasks[2].state, "planning");
-    desk.change(Change::Run(bot, "现在怎么样".into(), root))?;
+    desk.job_event(first, jobs::Event::Started(89))?;
+    desk.job_event(first, report("heartbeat", "正在实现组件"))?;
+    desk.change(Change::Run(bot, "现在怎么样".into(), root.clone()))?;
+    let (status, turn) = launch(&rx)?;
+    assert!(turn.prompt.contains("正在实现组件") && turn.prompt.contains("等待依赖"));
+    desk.job_event(status, jobs::Event::Started(88))?;
+    desk.change(Change::Run(bot, "验证结果".into(), root))?;
     assert!(rx.try_recv().is_err());
     assert_eq!(desk.jobs()?[0].state, "queued");
     desk.job_event(first, jobs::Event::Failed("失败".into()))?;
@@ -783,8 +812,10 @@ fn project_plan_resolves_dependencies_retries_and_collects_reports() -> Result<(
     let (second, task) = launch(&rx)?;
     assert!(task.prompt.contains("已实现"));
     desk.job_event(second, report("worker_done", "测试通过"))?;
+    assert!(rx.try_recv().is_err());
+    desk.job_event(status, report("worker_done", "已经分派"))?;
     let (chat, prompt) = launch(&rx)?;
-    assert!(prompt.prompt.contains("测试通过"));
+    assert!(prompt.prompt.contains("测试通过") && prompt.prompt.contains("已经分派"));
     desk.job_event(chat, report("worker_done", "已完成"))?;
     let result = desk
         .jobs()?
@@ -829,6 +860,49 @@ fn invalid_plan_is_atomic_and_unknown_assistant_waits_for_assignment() -> Result
     assert!(desk.change(Change::Assign(task.id, bot)).is_err());
     desk.change(Change::Assign(task.id, 1))?;
     assert_eq!(launch(&rx)?.0, task.id);
+    Ok(())
+}
+
+#[test]
+fn card_drops_reorder_one_projects_slots_even_with_tied_tickets() -> Result<()> {
+    let (dir, desk, rx) = fixture()?;
+    let here = dir.path().canonicalize()?;
+    let other = here.join("elsewhere");
+    std::fs::create_dir(&other)?;
+    desk.db.execute(
+        "INSERT INTO project(root,workspace,seen) VALUES(?1,1,2)",
+        [other.to_string_lossy()],
+    )?;
+    for root in [&here, &here, &other, &here, &here, &here] {
+        desk.change(Change::Run(1, "A".into(), root.clone()))?;
+    }
+    let (running, _) = launch(&rx)?;
+    desk.change(Change::Run(2, "B".into(), here.clone()))?;
+    desk.change(Change::Run(2, "C".into(), here))?;
+    assert_eq!(launch(&rx)?.0, 7);
+    desk.db
+        .execute("UPDATE bot_job SET ticket=9 WHERE state='queued'", [])?;
+    let order = || -> Result<Vec<i64>> {
+        let mut jobs = desk.jobs()?;
+        jobs.retain(|j| j.state == "queued" && j.bot == 1);
+        jobs.sort_by_key(|j| j.position);
+        Ok(jobs.into_iter().map(|j| j.id).collect())
+    };
+    let drop = |job, anchor, after| desk.change(Change::Reorder { job, anchor, after });
+    for (a, b) in [(2, 3), (2, 8), (2, running), (2, 2), (8, 5)] {
+        assert!(drop(a, b, false).is_err());
+    }
+    assert_eq!(order()?, [2, 3, 4, 5, 6]);
+    drop(2, 5, true)?;
+    assert_eq!(order()?, [4, 3, 5, 2, 6]);
+    drop(6, 5, false)?;
+    assert_eq!(order()?, [4, 3, 6, 5, 2]);
+    desk.change(Change::Cancel(5))?;
+    assert!(drop(2, 5, true).is_err());
+    assert_eq!(order()?, [4, 3, 6, 2]);
+    assert!(rx.try_recv().is_err());
+    desk.job_event(running, report("worker_done", "done"))?;
+    assert_eq!(launch(&rx)?.0, 4);
     Ok(())
 }
 

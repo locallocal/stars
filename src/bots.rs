@@ -253,6 +253,11 @@ pub enum Change {
     Retry(i64),
     Assign(i64, i64),
     Prioritize(i64),
+    Reorder {
+        job: i64,
+        anchor: i64,
+        after: bool,
+    },
     Reply(i64, String),
     Crew(String, Vec<i64>),
     Disband(i64),
@@ -283,6 +288,7 @@ pub enum Event {
 enum Receipt {
     Created(Bot),
     Saved(i64, Document, String),
+    ProjectMessage,
     Notice(String),
 }
 
@@ -298,7 +304,7 @@ pub(crate) fn clean(text: &str, limit: usize) -> String {
         .take(limit)
         .collect()
 }
-fn prompt(text: &str) -> Result<String> {
+pub(crate) fn prompt(text: &str) -> Result<String> {
     let text = text.trim();
     ensure!(
         !text.is_empty() && text.len() <= 16_384,
@@ -354,6 +360,9 @@ impl Desk {
                 let event = match self.apply(change) {
                     Ok(Receipt::Created(bot)) => Event::Created(Ok(bot)),
                     Ok(Receipt::Saved(id, doc, notice)) => Event::Saved(id, doc, notice),
+                    // The message appears inline in the conversation. Don't
+                    // announce the internal ticket as a new task.
+                    Ok(Receipt::ProjectMessage) => return Ok(true),
                     Ok(Receipt::Notice(notice)) => Event::Notice(notice),
                     Err(error) if creating => {
                         Event::Created(Err(clean(&format!("{error:#}"), 500)))

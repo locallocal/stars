@@ -81,6 +81,7 @@ CREATE TABLE IF NOT EXISTS session_bot (
     session INTEGER PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE,
     bot INTEGER NOT NULL CHECK(bot > 0)
 );
+CREATE INDEX IF NOT EXISTS sessions_by_bot ON session_bot(bot,session DESC);
 
 -- Closing a session keeps its usage. Removing the project clears its launches.
 CREATE TABLE IF NOT EXISTS launches (

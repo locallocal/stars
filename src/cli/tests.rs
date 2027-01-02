@@ -30,6 +30,17 @@ fn wait_for(args: &[&str], pred: impl Fn(&Value) -> bool) -> Result<Value> {
     }
 }
 #[test]
+fn coordinator_reports_require_a_turn_and_keep_it_separate_from_the_answer() -> Result<()> {
+    let args = ["worker", "done", "--turn", "17", "STARS_PLAN []"].map(str::to_owned);
+    assert!(worker_event(&args[..2], true).is_err());
+    let (_, event) = worker_event(&args, true)?;
+    let event: serde_json::Value = serde_json::from_slice(&event)?;
+    assert_eq!(event["turn"], 17);
+    assert_eq!(event["text"], "STARS_PLAN []");
+    Ok(())
+}
+
+#[test]
 fn desktop_ipc_dispatches_assistant_events() -> Result<()> {
     if std::env::var_os("STARS_RC_CHILD").is_none() {
         let dir = tempfile::tempdir()?;

@@ -330,14 +330,27 @@ pub fn remember(store: &Store, session: i64, host: i64) -> Result<()> {
     );
     Ok(())
 }
-pub fn for_session(store: &Store, session: i64) -> Result<Option<Config>> {
+fn session_binding(store: &Store, session: i64) -> Result<Option<(Option<i64>, String)>> {
     init(store)?;
-    // A tombstone prevents an old SSH session from ever reopening locally.
-    let binding = store.0.query_row(
+    Ok(store.0.query_row(
             "SELECT hs.host,s.root FROM host_session hs JOIN session s ON s.id=hs.session WHERE hs.session=?1",
             [session], |r| Ok((r.get::<_,Option<i64>>(0)?,r.get::<_,String>(1)?)),
-        ).optional()?;
-    match binding {
+        ).optional()?)
+}
+
+// A background coordinator may belong to a different workspace. Compare
+// its persisted binding without using the desktop's current selection.
+pub(crate) fn session_matches(store: &Store, session: i64, host: Option<i64>) -> Result<bool> {
+    Ok(match session_binding(store, session)? {
+        None => host.is_none(),
+        Some((None, _)) => false,
+        Some((Some(id), _)) => host == Some(id),
+    })
+}
+
+pub fn for_session(store: &Store, session: i64) -> Result<Option<Config>> {
+    // A tombstone prevents an old SSH session from ever reopening locally.
+    match session_binding(store, session)? {
         None => Ok(None),
         Some((None, _)) => bail!("此会话原先的运行环境已移除，请重新选择环境"),
         Some((Some(id), root)) => for_project(store, id, Path::new(&root), false).map(Some),

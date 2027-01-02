@@ -59,16 +59,16 @@ fn form(f: Form) -> Act {
 }
 
 pub(super) enum ProjectPage {
-    Bot,
-    NewSession(PathBuf),
+    Home,
+    NewSession,
 }
 
 #[derive(Default)]
 pub(super) struct State {
     pub catalog: Catalog,
-    pub project_drafts: HashMap<i64, String>,
+    pub project_drafts: HashMap<i64, bots::ProjectDraft>,
     pub sections: u8,
-    pub pending: Option<ProjectPage>,
+    pub pending: Option<(PathBuf, ProjectPage)>,
     pub(super) restore: Option<View>,
     pub agent: usize,
     pub host: Option<i64>,
@@ -120,8 +120,7 @@ impl Workspace {
     }
     fn space_view(&self) -> View {
         let page = match self.deck {
-            Some(Deck::ProjectBot) => "bot",
-            Some(Deck::Tasks) => "tasks",
+            Some(Deck::ProjectHome) => "project",
             Some(Deck::Bots) => "assistants",
             Some(Deck::Hosts) => "hosts",
             _ if self.library.current.is_some() => "session",
@@ -192,17 +191,21 @@ impl Workspace {
     pub(super) fn inspect_project(&mut self, root: PathBuf, page: ProjectPage) {
         self.dismiss_dialog();
         self.layout.collapsed_projects.remove(&root);
-        self.workspace.pending = Some(page);
+        self.workspace.pending = Some((root.clone(), page));
         self.busy = true;
         self.send(Cmd::Inspect(root));
     }
 
     pub(super) fn restore_space_view(&mut self, changed: bool) {
-        if let Some(page) = self.workspace.pending.take() {
+        if let Some((root, page)) = self.workspace.pending.take() {
             self.workspace.restore = None;
             match page {
-                ProjectPage::Bot => self.route_deck(Some(Deck::ProjectBot)),
-                ProjectPage::NewSession(root) => {
+                ProjectPage::Home => {
+                    self.bots.close_task();
+                    self.collapse_project_chat();
+                    self.route_deck(Some(Deck::ProjectHome));
+                }
+                ProjectPage::NewSession => {
                     if self.project.as_ref().is_some_and(|p| p.root == root) {
                         self.deck = None;
                         self.obs.visible = false;
@@ -224,19 +227,18 @@ impl Workspace {
                 self.switch(Some(id));
             }
             self.deck = match view.page.as_str() {
-                "tasks" => Some(Deck::Tasks),
                 "assistants" => Some(Deck::Bots),
                 "hosts" => Some(Deck::Hosts),
                 "session" if self.library.current.is_some() => None,
                 "new" => None,
-                _ => Some(Deck::ProjectBot),
+                _ => Some(Deck::ProjectHome),
             };
         } else if changed
             && self.library.current.is_none()
             && self.deck.is_none()
             && self.dialog.active.is_none()
         {
-            self.deck = Some(Deck::ProjectBot);
+            self.deck = Some(Deck::ProjectHome);
         }
     }
 
@@ -275,7 +277,7 @@ impl Workspace {
             Action::Select(_) => (),
             Action::Pin(path, pin) => self.send(Cmd::Workspace(Change::Pin(path, pin))),
             Action::NewSession(root) => {
-                self.inspect_project(root.clone(), ProjectPage::NewSession(root));
+                self.inspect_project(root, ProjectPage::NewSession);
             }
             Action::Fold(section) => self.workspace.sections ^= section,
             Action::Reveal(path) => cx.reveal_path(&path),
@@ -297,7 +299,7 @@ impl Workspace {
             Form::Manage => return,
             Form::RenameProject(root) => Change::RenameProject(root, name),
             Form::Add(root) => {
-                self.workspace.pending = Some(ProjectPage::Bot);
+                self.workspace.pending = Some((root.clone(), ProjectPage::Home));
                 self.workspace.sections &= !1;
                 self.busy = true;
                 Change::Add(
@@ -355,7 +357,7 @@ impl Workspace {
                 )];
                 if let Some(bot) = self.bots.project_bot(root) {
                     rows.push(choice(
-                        "配置项目 Bot",
+                        "配置项目管理 Bot",
                         Act::Bots(bots::Action::Configure(bot.id)),
                     ));
                 }
@@ -459,7 +461,7 @@ impl Workspace {
                     .child(label(state.title(), MAIN, Role::Body).truncate()),
             )
             .child(div().h(px(1.)).bg(rgb(LINE)))
-            .child(label("项目 Bot", GOLD, Role::Emphasis))
+            .child(label("项目管理 Bot", GOLD, Role::Emphasis))
             .child(field(
                 "setup-host",
                 "运行环境",

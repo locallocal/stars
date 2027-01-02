@@ -11,6 +11,9 @@ pub(in crate::ui) enum Picker {
     Account,
     TaskBot,
     TaskSource,
+    MentionAssistant,
+    CiteTask,
+    TaskActions(i64),
     Assign(i64),
 }
 
@@ -70,7 +73,7 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn bot_confirming(&self) -> bool {
-        matches!(self.deck, Some(Deck::Bots | Deck::ProjectBot | Deck::Tasks))
+        matches!(self.deck, Some(Deck::Bots | Deck::ProjectHome))
             && (self.bots.pending.is_some() || self.bots.tools.is_some())
     }
 

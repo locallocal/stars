@@ -7,7 +7,7 @@ fn toggle(set: &mut HashSet<i64>, id: i64) {
 }
 
 impl Workspace {
-    fn bot_submit(&mut self, c: Change) {
+    pub(super) fn bot_submit(&mut self, c: Change) {
         self.bots.notice = None;
         self.send(Cmd::Bots(Request::Change(c)));
     }
@@ -22,7 +22,7 @@ impl Workspace {
                     // A scheduler refresh can finish just after switching workspaces.
                     return;
                 }
-                if self.deck == Some(Deck::ProjectBot) {
+                if self.deck == Some(Deck::ProjectHome) {
                     let scroll = &self.bots.project_scroll;
                     if scroll.max_offset().height + scroll.offset().y <= px(10.) {
                         scroll.scroll_to_bottom();
@@ -59,12 +59,12 @@ impl Workspace {
                     && let Some(b) = self.bots.data.bot(id)
                     && match self.deck {
                         Some(Deck::Bots) => !b.is_project(),
-                        Some(Deck::ProjectBot) => self.root().as_ref() == Some(&b.root),
+                        Some(Deck::ProjectHome) => self.root().as_ref() == Some(&b.root),
                         _ => false,
                     }
                 {
                     let bot = if b.is_project() {
-                        "项目 Bot".ui_text().to_string()
+                        "项目管理 Bot".ui_text().to_string()
                     } else {
                         b.name.clone()
                     };
@@ -89,18 +89,7 @@ impl Workspace {
                     self.bots.notice = Some(("请先打开项目".ui_text().to_string(), GOLD));
                 }
             }
-            Action::Message(id) => {
-                if let Some(bot) = self.bots.data.bot(id).filter(|b| b.is_project()) {
-                    let root = bot.root.clone();
-                    if !value.trim().is_empty() && self.root().as_ref() == Some(&root) {
-                        self.workspace.project_drafts.remove(&id);
-                        self.bots.project_scroll.scroll_to_bottom();
-                        self.bot_submit(Change::Run(id, value, root));
-                    } else {
-                        self.workspace.project_drafts.insert(id, value);
-                    }
-                }
-            }
+            Action::Message(id) => self.submit_project_message(id, value),
             Action::Search => {
                 self.bots.board.query = value.trim().to_owned();
                 self.bots.board.reset_view();
@@ -256,10 +245,11 @@ impl Workspace {
             }
             Configure(id) => self.configure_bot(id),
             SelectRoot(path) => self.bots.assigned_root = Some(path),
-            TaskFilter(index) => {
-                self.bots.board.tab = index;
+            TaskFilter(tab) => {
+                self.bots.board.tab = tab;
                 self.bots.board.reset_view();
             }
+            ToggleTaskFilters => self.bots.board.extended = !self.bots.board.extended,
             TaskBot(id) => {
                 self.bots.board.bot = id;
                 self.bots.board.reset_view();
@@ -270,17 +260,10 @@ impl Workspace {
             }
             ClearFilters => self.bots.board = Default::default(),
             ShowMore => self.bots.board.more += 32,
+            CloseTask => self.bots.close_task(),
             SelectTask(id) => {
-                if self.deck != Some(Deck::Tasks) {
-                    self.bots.board = Default::default();
-                    self.bots.board.reveal = Some(id);
-                }
-                self.bots.board.selected = if self.bots.board.selected == Some(id) {
-                    None
-                } else {
-                    Some(id)
-                };
-                self.route_deck(Some(Deck::Tasks));
+                self.bots.select_task(id);
+                self.route_deck(Some(Deck::ProjectHome));
                 self.obs.visible = false;
             }
             Search => self.field(
@@ -289,8 +272,8 @@ impl Workspace {
                 Field::Bots(Search),
             ),
             NewTask(value) => {
-                if self.deck != Some(Deck::Tasks) {
-                    self.route_deck(Some(Deck::Tasks));
+                if self.deck != Some(Deck::ProjectHome) {
+                    self.route_deck(Some(Deck::ProjectHome));
                     self.obs.visible = false;
                 }
                 self.bots.board = Default::default();
@@ -300,7 +283,10 @@ impl Workspace {
                     self.bots.notice = Some(("请先打开项目".ui_text().to_string(), GOLD));
                 }
             }
+            ChatHistory(id) => self.expand_project_chat(id),
             Message(id) => self.begin_project_message(id),
+            Chat(edit) => self.edit_project_chat(edit, cx),
+            CiteTask(id) => self.edit_project_chat(project::Chat::Cite(id), cx),
             Template(index) => self.start_bot_editor(Some(index)),
             ToggleTemplates => self.bots.templates_open = !self.bots.templates_open,
             Edit(edit) => self.edit_bot(edit, cx),
@@ -374,6 +360,9 @@ impl Workspace {
             Ask(change) => self.bots.pending = Some(change),
             Confirm => {
                 if let Some(change) = self.bots.pending.take() {
+                    if let Change::Reply(job, _) = &change {
+                        self.confirmed_project_reply(*job);
+                    }
                     self.bot_submit(change)
                 }
             }

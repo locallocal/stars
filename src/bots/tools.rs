@@ -32,6 +32,7 @@ pub(crate) struct Runtime {
     pub home: PathBuf,
     pub access: String,
     pub mcp: Option<PathBuf>,
+    pub coordinator: bool,
 }
 
 pub(crate) struct Inventory {
@@ -96,7 +97,12 @@ impl Runtime {
         let mut bytes = [0u8; 16];
         getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("系统随机源不可用"))?;
         let access = format!("{:032x}", u128::from_be_bytes(bytes));
-        Ok(Self { home, access, mcp })
+        Ok(Self {
+            home,
+            access,
+            mcp,
+            coordinator: project.is_some(),
+        })
     }
 }
 

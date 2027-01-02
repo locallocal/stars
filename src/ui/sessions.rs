@@ -38,7 +38,11 @@ impl State {
     }
 
     pub(super) fn next_running(&self) -> Option<i64> {
-        let ids = self.items.iter().filter(|s| s.pid.is_some()).map(|s| s.id);
+        let ids = self
+            .items
+            .iter()
+            .filter(|s| s.pid.is_some() && !s.bot_managed())
+            .map(|s| s.id);
         let first = ids.clone().next();
         ids.skip_while(|id| Some(*id) != self.current)
             .nth(1)

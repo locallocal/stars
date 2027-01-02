@@ -65,6 +65,7 @@ impl LaunchPlan {
                     let _ = tx.send(Command::Hook(
                         id,
                         generation,
+                        None,
                         crate::session::Message {
                             role: "system".into(),
                             title: "worker_done".into(),
@@ -82,8 +83,8 @@ impl LaunchPlan {
         let paths = core.db.launchers()?;
         let inbox = if is_agent(&self.agent) {
             let hook = core.tx.clone();
-            let result = Inbox::open(move |msg| {
-                let _ = hook.send(Command::Hook(id, generation, msg));
+            let result = Inbox::open(move |turn, msg| {
+                let _ = hook.send(Command::Hook(id, generation, turn, msg));
             });
             // The bot's authenticated commands and job reports require IPC.
             if bot.is_some() {
@@ -126,8 +127,12 @@ impl LaunchPlan {
 
     fn bot_id(&self, db: &crate::store::Store) -> Result<Option<i64>> {
         let id = match (self.owner, self.existing) {
-            (Some(Owner(job)), None) => {
-                db.job_bot_id(job, &self.root, &self.agent, self.link.profile)?
+            (Some(Owner(job)), existing) => {
+                let bot = db.job_bot_id(job, &self.root, &self.agent, self.link.profile)?;
+                if let Some(id) = existing {
+                    ensure!(db.session_bot_id(id)? == bot, "无法验证此会话所属的助手");
+                }
+                bot
             }
             (None, Some(session)) if self.link.kind == "bot" => db.session_bot_id(session)?,
             _ => {
@@ -254,6 +259,7 @@ impl LaunchPlan {
             clients: vec![],
             worker: Default::default(),
             owner: self.owner,
+            coordinator: bot.as_ref().is_some_and(|scope| scope.coordinator),
             bot_access: bot.map(|scope| scope.access),
             size: (cols, rows),
             initial: None,
@@ -281,6 +287,16 @@ fn reserve_bot(db: &crate::store::Store, bot: i64, session: i64) -> Result<()> {
             SELECT 1 FROM bot_job WHERE bot=?1 AND state IN ('launching','running','waiting','approval','planning','queued')
         )",rusqlite::params![bot,session])?==1,"该助手已有任务或活动会话");
     Ok(())
+}
+
+impl Live {
+    pub(super) fn idle_job(&self) -> bool {
+        self.owner.is_some()
+            && self.worker.done()
+            && self.initial.is_none()
+            && self.outbox.is_none()
+            && self.approval().is_none()
+    }
 }
 
 impl Core {
@@ -314,7 +330,7 @@ impl Core {
             }
             if plan.link.kind == "bot" {
                 let bot = self.db.session_bot_id(id)?;
-                ensure!(plan.host.is_none(), "请在任务面板中重新执行远程任务");
+                ensure!(plan.host.is_none(), "请在任务看板中重新执行远程任务");
                 // A reopened historical PTY has no scheduler job. It must
                 // reserve the same execution slot as a queued assignment.
                 reserve_bot(&self.db, bot, id)?;
@@ -347,12 +363,37 @@ impl Core {
             !job.prompt.trim().is_empty() && job.prompt.len() <= super::delivery::MAX_PROMPT_BYTES,
             "任务为空或过长"
         );
-        let host: Option<i64> = self.db.0.query_row(
-            "SELECT b.host FROM bot_job j JOIN bot_config b ON j.bot=b.id
-            WHERE j.id=?1 AND j.root=?2 AND j.state='launching' AND b.archived=0",
-            rusqlite::params![job.owner.0, job.root.to_string_lossy()],
-            |row| row.get(0),
-        )?;
+        let bot = self
+            .db
+            .job_bot_id(job.owner.0, &job.root, &job.agent, job.profile)?;
+        let host: Option<i64> =
+            self.db
+                .0
+                .query_row("SELECT host FROM bot_config WHERE id=?1", [bot], |row| {
+                    row.get(0)
+                })?;
+        let mut existing = None;
+        if let Some((id, same_runtime)) = self.db.project_chat(bot)? {
+            let compatible = same_runtime && hosts::session_matches(&self.db, id, host)?;
+            if let Some(live) = self.live.get_mut(&id) {
+                ensure!(
+                    live.pty.has_exited() || live.idle_job(),
+                    "该助手已有任务或活动会话"
+                );
+                if compatible && !live.remote && !live.pty.has_exited() {
+                    ensure!(job.root.canonicalize()? == job.root, "工作目录已变化");
+                    // Only the scheduler ticket changes between turns. Keep
+                    // the native conversation, process and usage ledger.
+                    live.owner = Some(job.owner);
+                    self.queue_prompt(id, job.prompt);
+                    return Ok(id);
+                }
+                // Remote commands are one-shot. Their completion hook may
+                // precede the matching PTY exit by a single engine tick.
+                self.exited(id, 0)?;
+            }
+            existing = compatible.then_some(id);
+        }
         let host = host
             .map(|id| hosts::for_project(&self.db, id, &job.root, true))
             .transpose()?;
@@ -360,7 +401,7 @@ impl Core {
         let id = LaunchPlan {
             root: job.root,
             agent: job.agent,
-            existing: None,
+            existing,
             link: Link {
                 profile: job.profile,
                 parent: None,
@@ -436,7 +477,9 @@ impl Core {
         let mut running = 0;
         for (&id, l) in &self.live {
             if target.is_none_or(|t| t == id) {
-                running += 1;
+                if target.is_some() || !l.idle_job() {
+                    running += 1;
+                }
                 match l.pty.ports() {
                     Ok(p) => ports.extend(p),
                     Err(_) => failed = true,

@@ -5,6 +5,7 @@ use crate::bots::{Bot, Change, Data, Document, Event, Plan, Record, Request, sch
 use crate::extensions::themes::{self, NAV_ACCENT};
 use deck::button_height;
 pub(super) use editor::{Edit, Picker};
+pub(super) use project::ProjectDraft;
 use templates::{TEMPLATES, Template};
 
 mod automation;
@@ -13,6 +14,7 @@ mod commands;
 mod confirm;
 mod crew;
 mod editor;
+mod home;
 mod jobs;
 mod project;
 mod team;
@@ -54,6 +56,7 @@ fn bot_notice(text: &str) -> String {
         "正在分配",
         "已保存助手配置",
         "已移至队首",
+        "已调整队列顺序",
         "已取消任务",
     ];
     if let Some(key) = fixed.into_iter().find(|&key| key == text) {
@@ -122,7 +125,7 @@ pub(super) struct State {
     board: board::Filters,
     queue: Option<i64>,
     project_scroll: ScrollHandle,
-    current_thread: Cell<Option<i64>>,
+    conversation: project::Conversation,
     job_index: HashMap<PathBuf, Vec<usize>>,
     latest_jobs: HashMap<i64, usize>,
     pending_count: usize,
@@ -130,7 +133,6 @@ pub(super) struct State {
     assigned_root: Option<PathBuf>,
     executing: HashMap<i64, usize>,
     queued: HashMap<i64, usize>,
-    counts: HashMap<PathBuf, usize>,
     page: Page,
     creator: editor::Creator,
     templates_open: bool,
@@ -166,10 +168,6 @@ impl State {
         self.executing.contains_key(&id)
     }
 
-    pub(super) fn task_count(&self, root: &Path) -> usize {
-        self.counts.get(root).copied().unwrap_or(0)
-    }
-
     // Sidebar and cards share indices built once per scheduler snapshot.
     fn project_jobs<'a>(&'a self, root: &Path) -> impl Iterator<Item = &'a Record> {
         self.job_index
@@ -185,13 +183,6 @@ impl State {
         self.pending_count = 0;
         self.executing.clear();
         self.queued.clear();
-        self.counts.clear();
-        let project_bots: HashSet<_> = data
-            .bots
-            .iter()
-            .filter(|b| b.is_project())
-            .map(|b| b.id)
-            .collect();
         for (index, j) in data.jobs.iter().enumerate() {
             self.job_index
                 .entry(j.root.clone())
@@ -202,9 +193,6 @@ impl State {
                 continue;
             }
             self.pending_count += usize::from(j.waiting());
-            if !project_bots.contains(&j.bot) {
-                *self.counts.entry(j.root.clone()).or_default() += 1;
-            }
             if j.executing() {
                 self.executing.insert(j.bot, index);
             } else if j.state == "queued" {
@@ -281,16 +269,21 @@ pub(super) enum Action {
     Run(i64),
     Queue(i64),
     Configure(i64),
+    ChatHistory(i64),
     Message(i64),
+    Chat(project::Chat),
+    CiteTask(i64),
     NewTask(String),
     Search,
-    TaskFilter(usize),
+    TaskFilter(board::View),
+    ToggleTaskFilters,
     TaskBot(Option<i64>),
     TaskSource(Option<String>),
     ClearFilters,
     SelectRoot(PathBuf),
     ShowMore,
     SelectTask(i64),
+    CloseTask,
     Tools(i64),
     ToolFolder(tools::Folder),
     AddTool,
@@ -536,7 +529,7 @@ impl Workspace {
         self.root()
     }
 
-    fn bot_profile_name(&self, bot: &Bot) -> String {
+    pub(super) fn bot_profile_name(&self, bot: &Bot) -> String {
         if bot.host.is_some() {
             "环境默认账号".ui_text().to_string()
         } else {

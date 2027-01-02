@@ -211,8 +211,8 @@ impl Workspace {
             return;
         }
         if select {
-            // An earlier selection must not consume a pending session for another project.
-            if let Some(spaces::ProjectPage::NewSession(root)) = &self.workspace.pending
+            // A slower inspection must not consume a newer navigation request.
+            if let Some((root, _)) = &self.workspace.pending
                 && *root != project.root
                 && self.roots.contains(root)
             {
@@ -221,6 +221,8 @@ impl Workspace {
             self.launcher.loading_project = false;
             self.busy = false;
             if changed {
+                self.collapse_project_chat();
+                self.bots.reset_board();
                 if self.library.active().is_none_or(|s| s.root != project.root) {
                     self.switch(None);
                 }

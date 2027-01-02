@@ -18,7 +18,7 @@ use windows::request;
 pub use windows::{Server, listen};
 const HELP: &str = r#"Stars · 原生工作台与本地自动化
   stars [项目路径]
-  stars worker done|heartbeat|question|approval [text]
+  stars worker done|heartbeat|question|approval [--turn ID] [text]
   stars bot list | create | run | crew
   stars bot skill list | install NAME < SKILL.md   (仅当前助手会话)
   stars bot mcp list | add NAME (--url URL | -- COMMAND ...) | remove NAME
@@ -75,7 +75,7 @@ pub fn entry() -> Option<Result<String>> {
     }
 }
 
-fn worker(args: &[String]) -> Result<String> {
+fn worker_event(args: &[String], coordinator: bool) -> Result<(&'static str, Vec<u8>)> {
     let kind = match args.get(1).map(String::as_str) {
         Some("done" | "worker_done") => "worker_done",
         Some("question") => "question",
@@ -83,13 +83,27 @@ fn worker(args: &[String]) -> Result<String> {
         Some("heartbeat") => "heartbeat",
         _ => bail!("stars worker done | heartbeat | question | approval [text]"),
     };
-    let text = args[2..].join(" ");
+    let (turn, body) = match &args[2..] {
+        [flag, id, rest @ ..] if flag == "--turn" => {
+            let id: i64 = id.parse().context("无效的对话轮次")?;
+            ensure!(id > 0, "无效的对话轮次");
+            (Some(id), rest)
+        }
+        _ if coordinator => bail!("项目管理 Bot 需要使用当前提示中的 --turn 编号"),
+        rest => (None, rest),
+    };
+    let text = body.join(" ");
     ensure!(
         !matches!(kind, "question" | "waiting_user") || !text.trim().is_empty(),
         "请输入问题"
     );
-    let raw = serde_json::to_vec(&serde_json::json!({"type":kind,"text":text}))?;
+    let raw = serde_json::to_vec(&serde_json::json!({"type":kind,"text":text,"turn":turn}))?;
     ensure!(raw.len() <= 32768, "事件太长");
+    Ok((kind, raw))
+}
+
+fn worker(args: &[String]) -> Result<String> {
+    let (kind, raw) = worker_event(args, std::env::var_os("STARS_PROJECT_BOT").is_some())?;
     #[cfg(windows)]
     windows::send_worker(&raw)?;
     #[cfg(unix)]

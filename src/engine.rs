@@ -99,6 +99,7 @@ struct Core {
 struct Live {
     profile: i64,
     bot_access: Option<String>,
+    coordinator: bool,
     generation: u64,
     run: i64,
     root: PathBuf,

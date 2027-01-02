@@ -107,13 +107,20 @@ fn counter(value: String, ink: u32, cells: usize) -> Div {
 
 impl Workspace {
     pub(super) fn header(&self, width: f32, cx: &Cx) -> impl IntoElement {
-        let current = self.library.active();
+        let current = self.status_session();
         let (agent, signal, symbol) = if let Some(s) = current {
             let a = preset(&s.agent);
             (
                 SharedString::from(a.name),
                 Some(self.session_activity(s).signal(a, s.id)),
                 a.icon(14.).into_any_element(),
+            )
+        } else if let Some(bot) = self.home_coordinator() {
+            let agent = preset(&bot.agent);
+            (
+                SharedString::from(agent.name),
+                None,
+                agent.icon(14.).into_any_element(),
             )
         } else {
             (
@@ -142,7 +149,11 @@ impl Workspace {
         let host = current.and_then(|s| self.hosts.name(s.id));
         let caption = if fit.detailed {
             let account = host.unwrap_or_else(|| {
-                self.profile_label(current.map_or(self.profile, |s| s.link.profile))
+                self.home_coordinator()
+                    .map_or_else(
+                        || self.profile_label(current.map_or(self.profile, |s| s.link.profile)),
+                        |bot| self.bot_profile_name(bot),
+                    )
                     .into()
             });
             format!(

@@ -129,6 +129,10 @@ impl AssetSource for Assets {
             "plus" => "M12 4V20M4 12H20",
             "x" => "M6 6L18 18M18 6L6 18",
             "down" => "M6 9L12 15L18 9",
+            "up" => "M6 15L12 9L18 15",
+            "paperclip" => {
+                "M21 11L12 20A6 6 0 0 1 3.5 11.5L13 2A4 4 0 0 1 18.6 7.6L9 17.2A2 2 0 0 1 6.2 14.4L15 5.6"
+            }
             "right" => "M9 6L15 12L9 18",
             "open" => "M5 19L19 5M7 5H19V17",
             "back" => "M20 12H4M10 6L4 12L10 18",

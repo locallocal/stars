@@ -242,6 +242,7 @@ impl Pty {
         cmd.args(args);
         cmd.env_remove("STARS_BOT_ACCESS");
         cmd.env_remove("STARS_BOT_HOME");
+        cmd.env_remove("STARS_PROJECT_BOT");
         if let Some(scope) = bot {
             isolate(&mut cmd, &scope.home)?;
             if !batch && let Some(file) = &scope.mcp {
@@ -259,6 +260,9 @@ impl Pty {
             }
             cmd.env("STARS_BOT_ACCESS", &scope.access);
             cmd.env("STARS_BOT_HOME", &scope.home);
+            if scope.coordinator {
+                cmd.env("STARS_PROJECT_BOT", "1");
+            }
         } else if let Some(home) = profile_home {
             isolate(&mut cmd, home)?;
         }
@@ -374,6 +378,10 @@ impl Pty {
         self.pid
     }
 
+    pub(crate) fn has_exited(&self) -> bool {
+        self.exited.load(Ordering::Acquire)
+    }
+
     fn master(&self) -> Option<&dyn MasterPty> {
         match &self.transport {
             Transport::Terminal(master, _) => Some(master.as_ref()),
@@ -420,7 +428,7 @@ impl Pty {
     }
 
     fn enqueue(&self, packet: InputPacket) -> Result<()> {
-        ensure!(!self.exited.load(Ordering::Acquire), "会话已退出");
+        ensure!(!self.has_exited(), "会话已退出");
         fn send<T>(tx: &SyncSender<T>, packet: T) -> Result<()> {
             tx.try_send(packet).map_err(|err| match err {
                 mpsc::TrySendError::Full(_) => anyhow::anyhow!("终端输入队列已满"),
@@ -442,14 +450,14 @@ impl Pty {
     }
 
     pub fn ports(&self) -> Result<Vec<u16>> {
-        if self.exited.load(Ordering::Acquire) {
+        if self.has_exited() {
             return Ok(Vec::new());
         }
         listening_ports(self.pid())
     }
 
     pub fn kill(&mut self) -> Result<()> {
-        if self.closing || self.exited.load(Ordering::Acquire) {
+        if self.closing || self.has_exited() {
             return Ok(());
         }
         #[cfg(unix)]

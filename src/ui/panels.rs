@@ -92,10 +92,15 @@ impl Workspace {
             .map_or_else(|| tr!("已删除的账号 #{0}", id), |p| p.label.clone())
     }
     pub(super) fn quota_strip(&self) -> Div {
-        let l = self.library.active().and_then(|s| {
+        let account = if let Some(bot) = self.home_coordinator() {
+            bot.host.is_none().then_some((bot.profile, &bot.agent))
+        } else {
+            self.library.active().map(|s| (s.link.profile, &s.agent))
+        };
+        let l = account.and_then(|(profile, agent)| {
             self.limits
                 .iter()
-                .find(|l| l.profile == s.link.profile && l.agent == s.agent)
+                .find(|l| l.profile == profile && &l.agent == agent)
         });
         let mut bar = row().gap(px(QUOTA_GAP)).w(quota_width()).flex_shrink_0();
         for (key, q, k) in [

@@ -45,7 +45,7 @@ pub(crate) enum Command {
     View(i64, bool),
     History(i64),
     Deliver(i64, String, Option<crate::notes::Request>),
-    Hook(i64, u64, Message),
+    Hook(i64, u64, Option<i64>, Message),
     Profile(i64),
     AddProfile(String),
     DeleteProfile(i64),

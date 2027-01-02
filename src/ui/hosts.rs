@@ -59,7 +59,7 @@ impl State {
         self.fleet.configs.iter().find(|cfg| cfg.id == id)
     }
 
-    fn belongs(&self, session: i64, host: Option<i64>) -> bool {
+    pub(super) fn belongs(&self, session: i64, host: Option<i64>) -> bool {
         match host {
             None => !self.fleet.sessions.contains_key(&session),
             Some(id) => self.fleet.sessions.get(&session) == Some(&Some(id)),

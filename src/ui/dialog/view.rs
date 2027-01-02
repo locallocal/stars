@@ -552,7 +552,7 @@ impl Workspace {
         body
     }
     fn session_metrics(&self, mut body: Stateful<Div>, cx: &Cx) -> Stateful<Div> {
-        if let Some(s) = self.library.active() {
+        if let Some(s) = self.status_session() {
             let m = &s.metrics;
             body = body.child(
                 row()

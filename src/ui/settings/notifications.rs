@@ -140,7 +140,7 @@ impl State {
     }
 
     fn session_event(&mut self, session: &Session, event: &Update) -> Option<Notice> {
-        if session.pid.is_none() || session.agent == SHELL.id || session.link.kind == "bot" {
+        if session.pid.is_none() || session.agent == SHELL.id || session.bot_managed() {
             return None;
         }
         let id = session.id;

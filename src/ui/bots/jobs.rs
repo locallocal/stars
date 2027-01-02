@@ -209,7 +209,7 @@ impl Workspace {
         }
         if let Some(parent) = j.parent {
             panel = panel.child(label(
-                tr!("项目 Bot · 请求 #{0}", parent),
+                tr!("项目管理 Bot · 请求 #{0}", parent),
                 NAV_ACCENT,
                 Role::Hint,
             ));
@@ -382,7 +382,7 @@ pub(super) fn source_label(source: &str) -> String {
     {
         tr!("自动化 #{0} · {1}", plan, schedule_title(title))
     } else if source == "项目 Bot" {
-        "项目 Bot".ui_text().to_string()
+        "项目管理 Bot".ui_text().to_string()
     } else {
         source.to_owned()
     }

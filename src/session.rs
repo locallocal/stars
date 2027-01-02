@@ -13,6 +13,13 @@ pub struct Session {
     pub exit: Option<u32>,
 }
 
+impl Session {
+    /// Managed terminals remain available to their job, outside user session navigation.
+    pub fn bot_managed(&self) -> bool {
+        self.link.kind == "bot"
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Link {
     pub profile: i64,

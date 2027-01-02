@@ -386,6 +386,14 @@ fn bot_session_uses_stable_identity_before_job_acknowledgement_and_after_restart
     db.0.execute("DELETE FROM bot_job", [])?;
     drop(db);
     let db = Store::init(Connection::open(&file)?)?;
+    assert_eq!(db.project_chat(7)?, None, "assistant jobs are isolated");
+    assert_eq!(db.project_chat(8)?, Some((sessions[1].0, true)));
+    for change in ["agent='claude'", "profile=1"] {
+        let tx = db.0.unchecked_transaction()?;
+        tx.execute(&format!("UPDATE bot_config SET {change} WHERE id=8"), [])?;
+        assert_eq!(db.project_chat(8)?, Some((sessions[1].0, false)));
+        tx.rollback()?;
+    }
     for (session, bot) in sessions {
         assert_eq!(db.session_bot_id(session)?, bot);
         db.delete(session)?;

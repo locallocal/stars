@@ -420,8 +420,7 @@ fn decks_and_fields_do_not_type_into_hidden_terminals(cx: &mut TestAppContext) {
     for (width, height) in [(1440., 860.), (760., 490.)] {
         cx.simulate_resize(size(px(width), px(height)));
         for action in [
-            Act::Deck(Some(Deck::ProjectBot)),
-            Act::Deck(Some(Deck::Tasks)),
+            Act::Deck(Some(Deck::ProjectHome)),
             Act::Deck(Some(Deck::Bots)),
             Act::Deck(Some(Deck::Hosts)),
             Act::Settings(settings::Action::Open(settings::Page::Remote)),
@@ -434,7 +433,7 @@ fn decks_and_fields_do_not_type_into_hidden_terminals(cx: &mut TestAppContext) {
             );
         }
     }
-    act(&view, cx, Act::Deck(Some(Deck::Tasks)));
+    act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
     act(&view, cx, Act::Bots(bots::Action::Search));
     cx.simulate_input("检查多行");
     cx.simulate_keystrokes("shift-enter");
@@ -590,8 +589,7 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
                     let key = match action {
                         Act::Dashboard => "用量与监控",
                         Act::Deck(Some(Deck::Bots)) => "助手",
-                        Act::Deck(Some(Deck::Tasks)) => "任务面板",
-                        Act::Deck(Some(Deck::ProjectBot)) => "项目 Bot",
+                        Act::Deck(Some(Deck::ProjectHome)) => "项目主页",
                         Act::Deck(Some(Deck::Hosts)) => "运行环境",
                         Act::Settings(settings::Action::Open(settings::Page::Remote)) => {
                             "移动端连接"
@@ -611,7 +609,7 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
                     }
                     checked += 1;
                 }
-                assert_eq!(checked, 11);
+                assert_eq!(checked, 10);
                 w.dialog.form.text = "accounts".into();
                 assert!(w.results().iter().any(|(_, a)| matches!(
                     a,
