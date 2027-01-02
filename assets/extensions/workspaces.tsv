@@ -12,7 +12,6 @@
 移除项目	Retirer le projet	Remove project	プロジェクトを除外	프로젝트 제거	Projekt entfernen
 在文件管理器中打开	Afficher dans le gestionnaire de fichiers	Show in file manager	ファイル管理アプリで表示	파일 관리자에서 보기	Im Dateimanager anzeigen
 配置项目管理 Bot	Configurer le bot du projet	Configure project bot	プロジェクト Bot を設定	프로젝트 봇 설정	Projekt-Bot konfigurieren
-新建临时会话	Nouvelle session temporaire	New temporary session	一時セッションを作成	새 임시 세션	Neue temporäre Sitzung
 添加到任务看板	Ajouter au tableau des tâches	Add to task board	タスクボードに追加	작업 보드에 추가	Zum Aufgabenboard hinzufügen
 请在运行环境中配置项目目录映射后再执行任务	Associez le dossier du projet à l’environnement avant de lancer une tâche.	Map the project directory in Environments before running tasks.	実行環境でプロジェクトディレクトリを割り当ててください。	작업을 실행하기 전에 환경에서 프로젝트 폴더를 연결하세요.	Vor dem Start das Projektverzeichnis in den Umgebungen zuordnen.
 仅可删除空工作区，项目文件会保留。	Seuls les espaces vides peuvent être supprimés. Les fichiers sont conservés.	Only empty workspaces can be deleted. Project files are kept.	空のワークスペースのみ削除できます。ファイルは保持されます。	빈 작업 공간만 삭제할 수 있습니다. 프로젝트 파일은 유지됩니다.	Nur leere Arbeitsbereiche können gelöscht werden. Projektdateien bleiben erhalten.

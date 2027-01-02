@@ -523,9 +523,16 @@ impl Workspace {
                 )
             })
             .when(target.is_none(), |footer| {
+                let can_choose = self.project.is_some() && self.profiles.len() > 1;
+                let button = if can_choose {
+                    self.dropdown_button("quick-account", dropdown::Kind::LaunchAccount, cx)
+                } else {
+                    row().id("quick-account")
+                };
                 footer.child(
-                    entry(row().id("quick-account"), "profile", account)
-                        .debug_selector(|| "quick-account".into()),
+                    entry(button, "profile", account)
+                        .debug_selector(|| "quick-account".into())
+                        .when(can_choose, |d| d.child(icon("down", SUB, 12. * s.0))),
                 )
             })
             .child(div().flex_none().w(px(1.)).h(s.px(15.)).bg(rgb(LINE)))

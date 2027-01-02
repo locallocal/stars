@@ -1033,3 +1033,74 @@ fn project_documents_are_bound_to_the_original_coordinator(cx: &mut TestAppConte
         matches!(changes(&commands).as_slice(),[Change::Save{bot:20,doc:Document::Memory,text,original}] if original=="project" && text=="project-notes")
     );
 }
+
+#[gpui::test]
+fn project_drawer_appends_to_the_bot_draft_and_leaves_the_parked_session_alone(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, commands) = fixture(cx);
+    cx.simulate_resize(size(px(1440.), px(900.)));
+    view.update(cx, |w, cx| {
+        w.bots_event(project_data(), cx);
+        w.library
+            .feeds
+            .entry(7)
+            .or_default()
+            .editor
+            .insert("temporary draft");
+    });
+    act(&view, cx, Act::Deck(Some(super::Deck::ProjectHome)));
+    click(cx, "project-input");
+    cx.simulate_input("project draft");
+    let drawer = if cfg!(target_os = "macos") {
+        "cmd-d"
+    } else {
+        "ctrl-d"
+    };
+    cx.simulate_keystrokes(drawer);
+    view.read_with(cx, |w, _| {
+        assert!(!w.layout.drawer_open);
+        assert!(w.project_composing());
+        assert_eq!(w.dialog.form.text, "project draft");
+    });
+    cx.simulate_keystrokes(drawer);
+    click(cx, "inspector-prompts");
+    click(cx, "inspector-refill-0");
+    assert!(view.read_with(cx, |w, _| w.project_composing()
+        && w.dialog.form.text == "project draft\n验证版本"));
+    click(cx, "inspector-files");
+    click(cx, "inspector-entry-1");
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            w.update(
+                crate::ui::Update::Preview(
+                    "/test".into(),
+                    "index.html".into(),
+                    false,
+                    "<body>".into(),
+                ),
+                window,
+                cx,
+            );
+        })
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-a"
+    } else {
+        "ctrl-a"
+    });
+    click(cx, "add-selection");
+    view.read_with(cx, |w, _| {
+        assert!(w.project_composing());
+        assert!(
+            w.dialog
+                .form
+                .text
+                .starts_with("project draft\n验证版本\nindex.html:L1")
+        );
+        assert!(w.dialog.form.text.contains("<body>"));
+        assert_eq!(w.feed().unwrap().editor.text, "temporary draft");
+    });
+    assert!(changes(&commands).is_empty());
+}

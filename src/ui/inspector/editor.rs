@@ -116,7 +116,7 @@ fn error_message(error: anyhow::Error) -> String {
 impl Workspace {
     pub(in crate::ui) fn editing_file(&self) -> bool {
         self.dialog.active.is_none()
-            && self.on_workspace()
+            && self.has_inspector()
             && self
                 .inspector
                 .preview

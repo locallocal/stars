@@ -169,7 +169,7 @@ impl State {
     }
 
     // Sidebar and cards share indices built once per scheduler snapshot.
-    fn project_jobs<'a>(&'a self, root: &Path) -> impl Iterator<Item = &'a Record> {
+    pub(super) fn project_jobs<'a>(&'a self, root: &Path) -> impl Iterator<Item = &'a Record> {
         self.job_index
             .get(root)
             .into_iter()

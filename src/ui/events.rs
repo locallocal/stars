@@ -180,7 +180,7 @@ impl Workspace {
                 .as_ref()
                 .is_some_and(|v| matches!(v.page.as_str(), "assistants" | "hosts"))
         {
-            self.restore_space_view(false);
+            self.restore_space_view(false, cx);
         }
         let removed = self
             .project
@@ -231,7 +231,7 @@ impl Workspace {
         }
         self.project = Some(project);
         if select {
-            self.restore_space_view(changed);
+            self.restore_space_view(changed, cx);
             self.restore_view();
         } else {
             self.refresh_readonly_preview(cx);

@@ -335,6 +335,9 @@ fn act(a: Action) -> Act {
 
 impl Workspace {
     pub(super) fn route_deck(&mut self, next: Option<Deck>) {
+        if next == Some(Deck::ProjectHome) {
+            self.inspector.park_preview();
+        }
         if self.deck == Some(Deck::Settings) {
             self.leave_settings();
             self.settings.child = next.filter(|d| *d == Deck::Hosts);

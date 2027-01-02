@@ -108,6 +108,10 @@ fn counter(value: String, ink: u32, cells: usize) -> Div {
 impl Workspace {
     pub(super) fn header(&self, width: f32, cx: &Cx) -> impl IntoElement {
         let current = self.status_session();
+        let remote = self
+            .environment_visible()
+            .then(|| self.launch_target())
+            .flatten();
         let (agent, signal, symbol) = if let Some(s) = current {
             let a = preset(&s.agent);
             (
@@ -121,6 +125,12 @@ impl Workspace {
                 SharedString::from(agent.name),
                 None,
                 agent.icon(14.).into_any_element(),
+            )
+        } else if let Some(id) = remote {
+            (
+                self.launch_target_label(Some(id)),
+                None,
+                icon("host-rack", NAV_ACCENT, 14.).into_any_element(),
             )
         } else {
             (
@@ -147,7 +157,7 @@ impl Workspace {
         let show_settings = immersive && !self.layout.sliding();
         let fit = HeaderFit::new(px(width), self.layout.compact, show_settings);
         let host = current.and_then(|s| self.hosts.name(s.id));
-        let caption = if fit.detailed {
+        let caption = if fit.detailed && remote.is_none() {
             let account = host.unwrap_or_else(|| {
                 self.home_coordinator()
                     .map_or_else(
@@ -289,8 +299,13 @@ impl Workspace {
             })
             .when(show_settings, |r| r.child(self.settings_button(cx)))
             .child(self.nav_glyph("help", "info", Act::Modal(Dialog::Info), cx))
-            .child(if self.on_workspace() {
+            .child(if self.has_inspector() {
                 self.nav_glyph("toggle-right", "drawer", Act::ToggleDrawer, cx)
+                    .debug_selector(|| "toggle-right".into())
+                    .tooltip(navigation::hint(
+                        "切换右侧栏".ui_text(),
+                        Some(self.shortcut_label(Binding::Drawer)),
+                    ))
             } else {
                 self.nav_glyph("back-workspace", "back", Act::Deck(None), cx)
                     .debug_selector(|| "back-workspace".into())

@@ -114,7 +114,7 @@ fn double_click(cx: &mut VisualTestContext, name: &'static str) {
 }
 
 #[gpui::test]
-fn project_disclosure_collapses_only_its_own_actions_and_sessions(cx: &mut TestAppContext) {
+fn project_disclosure_collapses_only_its_own_sessions(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     cx.simulate_resize(size(px(1440.), px(1200.)));
     view.update(cx, |w, cx| {
@@ -135,9 +135,9 @@ fn project_disclosure_collapses_only_its_own_actions_and_sessions(cx: &mut TestA
     let gap = px(super::navigation::SPACE);
     assert!(cx.debug_bounds("nav-sparkle").is_none());
     assert!(cx.debug_bounds("nav-grid").is_none());
-    let session = bounds(cx, "new-temp-session");
-    assert_eq!(session.top(), first.bottom() + gap);
-    assert_eq!(bounds(cx, "session-row-7").top(), session.bottom() + gap);
+    assert!(cx.debug_bounds("new-temp-session").is_none());
+    assert!(cx.debug_bounds("toggle-project-2").is_none());
+    assert_eq!(bounds(cx, "session-row-7").top(), first.bottom() + gap);
     assert!(bounds(cx, "session-row-8").bottom() < second.top());
     assert!(other_height > second.size.height + gap);
 
@@ -257,7 +257,25 @@ fn only_the_last_clicked_project_can_open_its_home(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn inactive_project_menu_opens_a_temporary_session_in_that_project(cx: &mut TestAppContext) {
+fn new_session_shortcut_preserves_the_selected_session(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    resize(cx, 1440.);
+    rx.try_iter().for_each(drop);
+    cx.simulate_keystrokes("secondary-n");
+    assert!(cx.debug_bounds("quick-agent-codex").is_some());
+    cx.simulate_keystrokes("escape");
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.library.current, Some(7));
+        assert!(w.dialog.active.is_none() && w.on_workspace());
+    });
+    assert!(!rx.try_iter().any(|cmd| matches!(
+        cmd,
+        Cmd::Start(..) | Cmd::Close(..) | Cmd::Select(_) | Cmd::Input(..)
+    )));
+}
+
+#[gpui::test]
+fn inactive_project_menu_launches_only_after_the_target_is_ready(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     resize(cx, 1440.);
     let other = std::path::PathBuf::from("/other");
@@ -270,7 +288,8 @@ fn inactive_project_menu_opens_a_temporary_session_in_that_project(cx: &mut Test
     cx.simulate_mouse_move(menu.center(), None, Modifiers::none());
     cx.run_until_parked();
     click(cx, "project-options-1");
-    click(cx, "space-pick-1");
+    click(cx, "space-pick-0");
+    assert!(cx.debug_bounds("quick-agent-codex").is_none());
     assert!(
         rx.try_iter()
             .any(|cmd| matches!(cmd, Cmd::Inspect(root) if root == other))
@@ -289,10 +308,22 @@ fn inactive_project_menu_opens_a_temporary_session_in_that_project(cx: &mut Test
             };
             w.update(Update::Project(Arc::new(snapshot), true), window, cx);
             assert!(!w.busy && !w.launcher.loading_project);
-            assert!(w.on_workspace() && w.library.current.is_none());
-            assert_eq!(w.root(), Some(other));
+            assert_eq!(w.deck, Some(Deck::ProjectHome));
+            assert!(matches!(w.dialog.active, Some(Dialog::Quick)));
+            assert_eq!(w.root(), Some(other.clone()));
+            cx.notify();
         })
     });
+    cx.run_until_parked();
+    assert!(
+        !rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Start(..) | Cmd::OpenHost(..)))
+    );
+    click(cx, "quick-agent-codex");
+    assert!(
+        rx.try_iter()
+            .any(|cmd| matches!(cmd,Cmd::Start(path, agent,_,_) if path==other && agent=="codex"))
+    );
 }
 
 #[gpui::test]
@@ -324,10 +355,14 @@ fn project_disclosure_survives_refresh_and_reordering_but_not_removal(cx: &mut T
 }
 
 #[gpui::test]
-fn new_session_scrollbar_stays_within_the_center_pane(cx: &mut TestAppContext) {
+fn environment_scrollbar_stays_within_the_center_pane(cx: &mut TestAppContext) {
     let (view, cx, _) = fixture(cx);
     cx.simulate_resize(size(px(1200.), px(480.)));
-    act(&view, cx, Act::New);
+    act(
+        &view,
+        cx,
+        Act::Hosts(crate::ui::hosts::Action::OpenEnvironment(None)),
+    );
     let track = bounds(cx, "page-scrollbar");
     let agent = bounds(cx, "launch-agent-codex");
     let footer = bounds(cx, "sidebar-footer");
@@ -479,7 +514,8 @@ fn navigation_preserves_sidebar_width_and_manual_collapse(cx: &mut TestAppContex
     assert_eq!(sidebar(cx), expanded);
     drag(cx, LEFT, 32.);
     let wider = sidebar(cx);
-    click(cx, "new-temp-session");
+    click(cx, "workspace-host-0");
+    assert!(cx.debug_bounds("launch-agent-codex").is_some());
     assert_eq!(sidebar(cx), wider);
 }
 
@@ -536,7 +572,7 @@ fn tool_pages_share_the_assistant_header_and_content_geometry(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn new_session_returns_from_each_page_without_sending_terminal_input(cx: &mut TestAppContext) {
+fn new_session_opens_quick_launch_and_preserves_the_underlying_page(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     resize(cx, 1440.);
     for (name, _) in NAVIGATION {
@@ -546,12 +582,17 @@ fn new_session_returns_from_each_page_without_sending_terminal_input(cx: &mut Te
             view.read_with(cx, |w, _| w.deck.is_some() || w.obs.visible),
             "{name}"
         );
-        click(cx, "new-temp-session");
-        click(cx, "profile-launch");
+        let before = view.read_with(cx, |w, _| (w.deck, w.obs.visible, w.library.current));
+        let project = bounds(cx, "sidebar-project-0");
+        cx.simulate_mouse_move(project.center(), None, Modifiers::none());
+        cx.run_until_parked();
+        click(cx, "project-options-0");
+        click(cx, "space-pick-0");
+        assert!(cx.debug_bounds("quick-agent-codex").is_some());
+        cx.simulate_keystrokes("escape");
         view.read_with(cx, |w, _| {
             assert!(w.dialog.active.is_none(), "{name}");
-            assert!(w.deck.is_none() && !w.obs.visible, "{name}");
-            assert_eq!(w.library.current, None, "{name}");
+            assert_eq!((w.deck, w.obs.visible, w.library.current), before, "{name}");
         });
     }
     assert!(!rx.try_iter().any(|cmd| matches!(
@@ -932,13 +973,13 @@ fn resizing_over_a_mouse_aware_terminal_only_changes_its_size(cx: &mut TestAppCo
 #[test]
 fn narrow_windows_only_limit_the_rendered_widths() {
     let mut state = super::State::default();
-    let narrow = state.measure(720.);
+    let narrow = state.measure(720., false);
     assert!(state.compact && narrow.mode == SidebarMode::Rail);
     assert_eq!(
         (narrow.sidebar, narrow.drawer, narrow.center),
         (56., 0., 664.)
     );
-    let normal = state.measure(1100.);
+    let normal = state.measure(1100., false);
     assert!(normal.mode == SidebarMode::Full && !normal.overlay);
     assert_eq!(
         (normal.sidebar, normal.drawer, normal.center),
@@ -950,7 +991,7 @@ fn narrow_windows_only_limit_the_rendered_widths() {
     state.drawer_width = 600.;
     state.sidebar_width = 400.;
     for width in [720., 800., 960., 1000., 1020., 1100., 1280., 1360., 1440.] {
-        let columns = state.measure(width);
+        let columns = state.measure(width, false);
         assert_eq!(columns.sidebar, state.expanded_width(width));
         assert!((200.0..=400.).contains(&columns.sidebar));
         assert!((260.0..=600.).contains(&columns.drawer));
@@ -958,7 +999,7 @@ fn narrow_windows_only_limit_the_rendered_widths() {
         assert_eq!(columns.overlay, width - columns.sidebar < 620.);
         assert!(columns.sidebar + columns.drawer <= width);
     }
-    let wide = state.measure(1440.);
+    let wide = state.measure(1440., false);
     assert_eq!((wide.sidebar, wide.drawer, wide.center), (400., 600., 440.));
 }
 
@@ -1045,4 +1086,69 @@ fn activity_aligns_with_nested_sessions_and_survives_rail_and_font_changes(
         w.dialog.active,
         Some(crate::ui::Dialog::Metrics)
     )));
+}
+
+#[gpui::test]
+fn project_drawer_resizes_in_place_and_uses_overlay_only_when_needed(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    resize(cx, 1440.);
+    act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
+    let right = bounds(cx, "inspector");
+    assert_eq!(right.right(), px(1440.));
+    assert_eq!(right.left(), bounds(cx, "tool-content").right());
+    drag(cx, RIGHT, -60.);
+    let wider = bounds(cx, "inspector");
+    assert_eq!(wider.left(), right.left() - px(60.));
+    click(cx, "toggle-right");
+    assert_eq!(bounds(cx, "tool-content").right(), px(1440.));
+    assert!(!view.read_with(cx, |w, _| w.layout.drawer_open));
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-d"
+    } else {
+        "ctrl-d"
+    });
+    assert_eq!(bounds(cx, "inspector"), wider);
+    resize(cx, 760.);
+    let overlay = bounds(cx, "inspector");
+    assert_eq!(overlay.right(), px(760.));
+    assert_eq!(bounds(cx, "tool-content").right(), overlay.right());
+    assert_eq!(overlay.left(), bounds(cx, RIGHT).center().x);
+    for (key, tab) in [
+        ("inspector-diff", InspectorTab::Diff),
+        ("inspector-prompts", InspectorTab::Prompts),
+        ("inspector-browser", InspectorTab::Browser),
+        ("inspector-files", InspectorTab::Files),
+    ] {
+        click(cx, key);
+        view.read_with(cx, |w, _| {
+            assert_eq!(w.inspector.tab, tab);
+            assert_eq!(w.deck, Some(Deck::ProjectHome));
+            assert_eq!(w.library.current, Some(7));
+        });
+    }
+    resize(cx, 1440.);
+    assert_eq!(bounds(cx, "inspector"), wider);
+    click(cx, "inspector-entry-1");
+    assert!(
+        rx.try_iter()
+            .any(|cmd| matches!(cmd,Cmd::Preview(root, file, false)
+        if root == std::path::Path::new("/test") && file == "index.html"))
+    );
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            w.update(
+                Update::Preview("/test".into(), "index.html".into(), false, "<body>".into()),
+                window,
+                cx,
+            );
+        })
+    });
+    cx.run_until_parked();
+    assert!(bounds(cx, "close-preview").right() <= wider.left());
+    cx.simulate_keystrokes("escape");
+    view.read_with(cx, |w, _| {
+        assert!(w.inspector.preview.is_none());
+        assert_eq!(w.deck, Some(Deck::ProjectHome));
+    });
+    assert_eq!(bounds(cx, "tool-content").right(), wider.left());
 }

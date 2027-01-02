@@ -135,7 +135,14 @@ impl Workspace {
     }
     pub(super) fn apply(&mut self, action: Act, window: &mut Window, cx: &mut Cx) {
         use Act::*;
-        if !matches!(action, Submit) {
+        // The launch controls may remain visible while another directory loads.
+        // Never start a process against that previous project.
+        if self.launcher.loading_project
+            && matches!(action, Start(_) | Hosts(hosts::Action::Launch(..)))
+        {
+            return;
+        }
+        if !matches!(action, Submit | ToggleDrawer) {
             self.save_project_draft();
         }
         self.layout.peek.close();
@@ -144,19 +151,33 @@ impl Workspace {
         if !matches!(action, Dropdown(..)) {
             self.dropdown = None;
         }
-        if matches!(
-            action,
-            Session(_)
-                | History(_)
-                | New
-                | Cycle
-                | Inspect(_)
-                | Tab(_)
-                | File(_, _)
-                | Dashboard
-                | Pane(_)
-                | Chat(_)
-        ) {
+        // A project can use the same inspector as the session workspace
+        // without selecting the terminal underneath it.
+        let project_inspector = self.deck == Some(super::Deck::ProjectHome)
+            && matches!(
+                action,
+                Tab(_)
+                    | File(..)
+                    | Chat(
+                        chat::Action::Insert(_)
+                            | chat::Action::Copy(_)
+                            | chat::Action::UseSelection
+                    )
+            );
+        if !project_inspector
+            && matches!(
+                action,
+                Session(_)
+                    | History(_)
+                    | Cycle
+                    | Inspect(_)
+                    | Tab(_)
+                    | File(_, _)
+                    | Dashboard
+                    | Pane(_)
+                    | Chat(_)
+            )
+        {
             if self.deck == Some(super::Deck::Settings) {
                 self.leave_settings();
             }
@@ -197,6 +218,15 @@ impl Workspace {
             }
             Pane(a) => self.pane_action(a, window, cx),
             Note(a) => self.note_action(a, window, cx),
+            Chat(chat::Action::Insert(text)) if project_inspector => {
+                self.stage_inspector_feedback(&text);
+            }
+            Chat(chat::Action::Copy(text)) if project_inspector => {
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+            }
+            Chat(chat::Action::UseSelection) if project_inspector => {
+                self.insert_browser_selection();
+            }
             Chat(a) => self.chat_action(a, window, cx),
             Obs(a) => self.obs_action(a, cx),
             Dropdown(kind, bounds) => self.toggle_dropdown(kind, bounds.get()),
@@ -255,11 +285,7 @@ impl Workspace {
                     }
                 }
             }
-            New => {
-                self.dialog.active = None;
-                self.switch(None);
-                self.send(Cmd::Detect);
-            }
+            New => self.open_dialog(Dialog::Quick, cx),
             Pick(id) => self.choose_path(PathTarget::Program(id), cx),
             Reset(id) => self.send(Cmd::Configure(id, None)),
             Start(agent) => self.start_agent(agent, cx),
@@ -301,7 +327,7 @@ impl Workspace {
             ToggleSide => self.toggle_sidebar(layout::SidebarMode::Immersive, window),
             ToggleRail => self.toggle_sidebar(layout::SidebarMode::Rail, window),
             ToggleDrawer => {
-                self.layout.drawer = Some(!self.layout.drawer.unwrap_or(!self.layout.compact));
+                self.layout.drawer = Some(!self.layout.drawer_open);
                 self.remember_layout();
             }
             Modal(d) => self.open_dialog(d, cx),

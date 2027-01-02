@@ -167,14 +167,13 @@ impl Workspace {
         let Some(menu) = &self.dropdown else { return };
         let valid = match menu.kind {
             Kind::Usage(_) => self.obs.visible && self.dialog.active.is_none(),
-            Kind::LaunchHost if matches!(self.dialog.active, Some(Dialog::Quick)) => {
+            Kind::LaunchHost | Kind::LaunchAccount
+                if matches!(self.dialog.active, Some(Dialog::Quick)) =>
+            {
                 self.project.is_some()
             }
             Kind::LaunchHost | Kind::LaunchAccount => {
-                self.project.is_some()
-                    && self.deck.is_none()
-                    && self.dialog.active.is_none()
-                    && !self.obs.visible
+                self.environment_visible() && self.dialog.active.is_none()
             }
             Kind::Space(spaces::Picker::Workspaces | spaces::Picker::Project(_)) => {
                 self.dialog.active.is_none() || self.project_composing()

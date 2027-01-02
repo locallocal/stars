@@ -236,6 +236,9 @@ impl Workspace {
         true
     }
     pub(super) fn can_insert_selection(&self) -> bool {
+        if self.deck == Some(Deck::ProjectHome) {
+            return self.home_coordinator().is_some();
+        }
         self.library.active().is_some_and(|s| {
             s.agent != SHELL.id
                 && s.pid.is_some()
@@ -252,7 +255,7 @@ impl Workspace {
         let Some(text) = self.inspector.picked.take() else {
             return false;
         };
-        if self.stage_feedback(&text) {
+        if self.stage_inspector_feedback(&text) {
             true
         } else {
             self.inspector.picked = Some(text);

@@ -322,7 +322,11 @@ mod tests {
         let desktop = cx.update(|win, _| win.root::<background::Desktop>().flatten().unwrap());
         let slot = view.read_with(cx, |w, _| w.layout.logo.placement.clone());
         let full = slot.get().unwrap().bounds;
-        act(&view, cx, Act::New);
+        act(
+            &view,
+            cx,
+            Act::Hosts(crate::ui::hosts::Action::OpenEnvironment(None)),
+        );
         let orbit = view.read_with(cx, |w, _| w.layout.logo.orbit.clone());
         let art = orbit.get().unwrap().bounds;
         assert_eq!(art.size, size(px(330.), px(119.)));
@@ -346,7 +350,11 @@ mod tests {
         activate(&view, cx);
         let slot = view.read_with(cx, |w, _| w.layout.logo.orbit.clone());
         assert!(slot.get().is_none());
-        act(&view, cx, Act::New);
+        act(
+            &view,
+            cx,
+            Act::Hosts(crate::ui::hosts::Action::OpenEnvironment(None)),
+        );
         let art = slot.get().unwrap().bounds;
         act(&view, cx, Act::Modal(Dialog::Quick));
         assert!(slot.get().is_none());
@@ -358,7 +366,11 @@ mod tests {
         assert_eq!(slot.get().unwrap().bounds, art);
         act(&view, cx, Act::Session(7));
         assert!(slot.get().is_none());
-        act(&view, cx, Act::New);
+        act(
+            &view,
+            cx,
+            Act::Hosts(crate::ui::hosts::Action::OpenEnvironment(None)),
+        );
         view.update(cx, |w, cx| {
             w.project = None;
             cx.notify();
@@ -385,7 +397,11 @@ mod tests {
             w.layout.drawer_width = 340.;
             cx.notify();
         });
-        act(&view, cx, Act::New);
+        act(
+            &view,
+            cx,
+            Act::Hosts(crate::ui::hosts::Action::OpenEnvironment(None)),
+        );
         let orbit = view.read_with(cx, |w, _| w.layout.logo.orbit.clone());
         let visible = orbit.get().unwrap();
         assert_eq!(visible.clip.right(), px(480.));
@@ -408,7 +424,11 @@ mod tests {
             w.layout.sidebar_mode = Some(SidebarMode::Immersive);
             cx.notify();
         });
-        act(&view, cx, Act::New);
+        act(
+            &view,
+            cx,
+            Act::Hosts(crate::ui::hosts::Action::OpenEnvironment(None)),
+        );
         let (orbit, mark) = view.read_with(cx, |w, _| {
             (w.layout.logo.orbit.clone(), w.layout.logo.placement.clone())
         });

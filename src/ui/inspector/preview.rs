@@ -233,7 +233,10 @@ impl Workspace {
                             Some(format!("{MOD}C")),
                         )),
                 )
-                .child(self.glyph("close-preview", "x", Act::Back, cx)),
+                .child(
+                    self.glyph("close-preview", "x", Act::Back, cx)
+                        .debug_selector(|| "close-preview".into()),
+                ),
         );
         let split = p.diff_rows.is_some() && self.inspector.note_ui.split;
         let count = p

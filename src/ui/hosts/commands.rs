@@ -246,6 +246,14 @@ impl Workspace {
         }
     }
 
+    fn select_launch_environment(&mut self, target: Option<i64>) {
+        if let Some(root) = self.root() {
+            self.hosts.launcher.insert(root, target);
+        } else {
+            self.hosts.unbound_launcher = Some(target);
+        }
+    }
+
     pub(in crate::ui) fn hosts_action(&mut self, a: Action, cx: &mut Cx) {
         self.hosts.notice = None;
         self.hosts.picker = None;
@@ -258,12 +266,15 @@ impl Workspace {
                 self.hosts.set_draft(None);
                 self.send(Cmd::Hosts(Request::Refresh));
             }
-            Action::LaunchLocal => {
-                if let Some(root) = self.root() {
-                    self.hosts.launcher.insert(root, None);
-                    self.deck = None;
-                    self.obs.visible = false;
-                    self.switch(None);
+            Action::OpenEnvironment(id) => {
+                self.hosts.set_draft(None);
+                self.hosts.review = None;
+                self.hosts.selected = id;
+                self.select_launch_environment(id);
+                self.deck = None;
+                self.obs.visible = false;
+                self.switch(None);
+                if id.is_none() {
                     self.send(Cmd::Detect);
                 }
             }
@@ -274,8 +285,12 @@ impl Workspace {
                 self.host_add_draft();
             }
             Action::SelectLauncher(id) => {
-                if let Some(root) = self.root() {
-                    self.hosts.launcher.insert(root, id);
+                self.select_launch_environment(id);
+                if self.environment_visible() {
+                    self.hosts.selected = id;
+                }
+                if id.is_none() {
+                    self.send(Cmd::Detect);
                 }
             }
             Action::Map(id) => self.host_map_draft(id),
@@ -333,6 +348,10 @@ impl Workspace {
                         .get(id)
                         .is_some_and(|cfg| cfg.kind != Kind::Cloud)
                 {
+                    self.deck = Some(Deck::Hosts);
+                    self.obs.visible = false;
+                    self.hosts.selected = Some(id);
+                    self.hosts.set_draft(None);
                     self.hosts.pending = Some(Pending::Detect(id));
                 }
             }

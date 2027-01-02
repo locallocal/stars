@@ -1,6 +1,33 @@
 use super::*;
 
 impl Workspace {
+    // An active terminal may be parked behind the project page. Its draft
+    // must not receive excerpts, prompt history, review notes or browser picks.
+    pub(in crate::ui) fn stage_inspector_feedback(&mut self, text: &str) -> bool {
+        if self.deck != Some(Deck::ProjectHome) {
+            return self.stage_feedback(text);
+        }
+        let Some(id) = self.home_coordinator().map(|bot| bot.id) else {
+            return false;
+        };
+        if self.dialog.active.is_some() && !self.project_composing() {
+            return false;
+        }
+        self.save_project_draft();
+        let draft = self.workspace.project_drafts.entry(id).or_default();
+        if draft.text.len() + text.len() + usize::from(!draft.text.is_empty()) > 16_384 {
+            self.error = Some("草稿已满，请缩短内容后重试".ui_text().to_string());
+            return false;
+        }
+        if !draft.text.is_empty() {
+            draft.text.push('\n');
+        }
+        draft.text.push_str(text);
+        self.inspector.park_preview();
+        self.begin_project_message(id);
+        true
+    }
+
     pub(in crate::ui) fn project_composing(&self) -> bool {
         self.deck == Some(Deck::ProjectHome)
             && matches!(
