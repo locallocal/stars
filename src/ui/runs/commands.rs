@@ -3,7 +3,9 @@ use super::*;
 impl Workspace {
     pub(in crate::ui) fn runs_event(&mut self, e: Event, cx: &mut Cx) {
         match e {
-            Event::Snapshot(list) => {
+            Event::Snapshot(mut list) => {
+                let current = self.project_root();
+                list.retain(|r| current.as_deref() == Some(self.workspace.project_root(&r.root)));
                 self.runs.replace_runs(list);
                 if self
                     .run_preview
@@ -137,8 +139,21 @@ impl Workspace {
                 super::Field::Runs(EditPlan),
             ),
             Template => self.runs.plan = editor::EXAMPLE.to_string(),
-            Clear => self.runs.plan.clear(),
-            Agent(i) => self.runs.agent = Some(i),
+            Clear => {
+                self.runs.plan.clear();
+                self.runs.assistant = None;
+            }
+            Agent(i) => {
+                self.runs.agent = Some(i);
+                self.runs.assistant = None;
+            }
+            Assistant(i) => {
+                if self.target_available(&format!("bot-{i}")) {
+                    self.runs.assistant = Some(i);
+                } else {
+                    self.dialog.active = Some(Dialog::Programs);
+                }
+            }
             Slots(n) => self.runs.slots = Some(n),
             Start => self.start_run(),
             Signal(id, control) => self.send(Cmd::Runs(Request::Control(id, control))),

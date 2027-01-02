@@ -537,6 +537,17 @@ fn all_pages_render_at_minimum_size_without_sending_terminal_input(cx: &mut Test
 fn quit_preference_respects_explicit_session_and_port_checks(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     act(&view, cx, open());
+    cx.update(|window, app| {
+        view.update(app, |w, cx| {
+            w.library.items.clear();
+            w.update(Update::Guard(None, vec![], false, 2), window, cx);
+            assert!(matches!(
+                w.dialog.active,
+                Some(Dialog::Confirm { running: 2, .. })
+            ));
+        })
+    });
+    act(&view, cx, Act::Dismiss);
     act(&view, cx, Act::Settings(Action::ConfirmQuit));
     for (target, ports, unknown) in [
         (Some(7), vec![], false),
@@ -545,7 +556,7 @@ fn quit_preference_respects_explicit_session_and_port_checks(cx: &mut TestAppCon
     ] {
         cx.update(|window, app| {
             view.update(app, |w, cx| {
-                w.update(Update::Guard(target, ports, unknown), window, cx)
+                w.update(Update::Guard(target, ports, unknown, 1), window, cx)
             })
         });
         assert!(view.read_with(cx, |w, _| matches!(
@@ -557,7 +568,7 @@ fn quit_preference_respects_explicit_session_and_port_checks(cx: &mut TestAppCon
     assert!(!rx.try_iter().any(|c| matches!(c, Cmd::Close(..))));
     cx.update(|window, app| {
         view.update(app, |w, cx| {
-            w.update(Update::Guard(None, vec![], false), window, cx)
+            w.update(Update::Guard(None, vec![], false, 1), window, cx)
         })
     });
     assert!(rx.try_iter().any(|c| matches!(c, Cmd::Close(None))));

@@ -201,13 +201,22 @@ impl Workspace {
             .child(grow())
             .children(activity);
         if !t.answer.is_empty() {
-            head = head.child(
-                self.button(("copy-answer", id), Act::Chat(Action::CopyAnswer(id)), cx)
-                    .debug_selector(move || format!("copy-answer-{id}"))
-                    .px(px(4.))
-                    .h(Role::Hint.line_height() + px(6.))
-                    .child(icon("copy", MUTED, 13.)),
-            );
+            head = head
+                .child(
+                    self.button(("task-answer", id), Act::Chat(Action::ToTask(id)), cx)
+                        .debug_selector(move || format!("task-answer-{id}"))
+                        .tooltip(layout::hint("添加到任务面板".ui_text(), None))
+                        .px(px(4.))
+                        .h(Role::Hint.line_height() + px(6.))
+                        .child(icon("grid", MUTED, 13.)),
+                )
+                .child(
+                    self.button(("copy-answer", id), Act::Chat(Action::CopyAnswer(id)), cx)
+                        .debug_selector(move || format!("copy-answer-{id}"))
+                        .px(px(4.))
+                        .h(Role::Hint.line_height() + px(6.))
+                        .child(icon("copy", MUTED, 13.)),
+                );
         } else if let Some(i) = t.preview() {
             head = head.child(
                 self.button(

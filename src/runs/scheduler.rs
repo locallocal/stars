@@ -1,6 +1,7 @@
 //! Handle engine callbacks, manage worktrees and dispatch runnable tasks.
 use super::{Control, Dispatch, Mode, PLAN, Run, Scheduler, Stage, safe};
 use crate::{
+    bots::{RunControl, assistant_id},
     engine::Command,
     jobs::{self, Launch, Owner},
     projects,
@@ -29,14 +30,48 @@ impl Scheduler {
 
     pub(super) fn act(&self, id: i64, action: Control) -> Result<()> {
         let mut run = self.get(id)?;
+        let control = match &action {
+            Control::Pause => Some(RunControl::Pause),
+            Control::Resume => Some(RunControl::Resume),
+            Control::Cancel => Some(RunControl::Cancel),
+            Control::Complete(_, text) => Some(RunControl::Complete(text.clone())),
+            _ => None,
+        };
+        let attempts: Vec<i64> = run
+            .tasks
+            .iter()
+            .filter(|t| assistant_id(&t.spec.agent).is_some())
+            .filter(|t| !matches!(&action, Control::Complete(key, _) if *key != t.spec.id))
+            .filter_map(|t| t.job)
+            .collect();
         let reply = run.control(action)?;
+        if let Some(control) = control
+            && !attempts.is_empty()
+        {
+            let tx = self.db.0.unchecked_transaction()?;
+            self.save(&run)?;
+            self.tx
+                .try_send(Command::Bots(crate::bots::Request::RunControl(
+                    attempts, control,
+                )))
+                .map_err(|_| anyhow::anyhow!("主引擎不可用"))?;
+            return Ok(tx.commit()?);
+        }
         let Some(reply) = reply else {
             return self.save(&run);
         };
         let tx = self.db.0.unchecked_transaction()?;
         self.save(&run)?;
+        let delegated = run.tasks.iter().any(|t| {
+            t.session == Some(reply.session) && crate::bots::assistant_id(&t.spec.agent).is_some()
+        });
+        let command = if delegated {
+            Command::Bots(crate::bots::Request::DelegateAnswer(reply))
+        } else {
+            Command::Reply(reply)
+        };
         self.tx
-            .try_send(Command::Reply(reply))
+            .try_send(command)
             .map_err(|_| anyhow::anyhow!("未能提交回复，请重试"))?;
         Ok(tx.commit()?)
     }
@@ -82,14 +117,17 @@ impl Scheduler {
         // Persist the worktree mapping *before* the irreversible PTY hand-off.
         self.save(run)?;
         self.tx
-            .send(Command::Launch(Launch {
-                owner: Owner::Run(owner),
-                root,
-                agent,
-                prompt: run.prompt(&run.tasks[i]),
-                profile: run.profile,
-                parent: None,
-            }))
+            .send(crate::bots::route(
+                &run.root,
+                Launch {
+                    owner: Owner::Run(owner),
+                    root,
+                    agent,
+                    prompt: run.prompt(&run.tasks[i]),
+                    profile: run.profile,
+                    parent: None,
+                },
+            ))
             .map_err(|_| anyhow::anyhow!("主引擎不可用"))
     }
     pub(super) fn pump(&self, id: i64) -> Result<()> {

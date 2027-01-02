@@ -78,7 +78,7 @@ pub(super) struct State {
     pub(super) visible: bool,
     period: Period,
     metric: Metric,
-    filters: [Option<String>; 4],
+    filters: [Option<String>; 5],
     day: Option<NaiveDate>,
     page: i64,
     copied: bool,

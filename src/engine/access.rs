@@ -15,10 +15,11 @@ impl Core {
     pub(super) fn companion(&mut self, req: Mobile) {
         match req {
             Mobile::Snapshot(tx) => {
+                let roots = self.db.roots().unwrap_or_default();
                 let rows = self
                     .live
                     .iter()
-                    .filter(|(_, l)| !l.remote)
+                    .filter(|(_, l)| !l.remote && roots.contains(&l.root))
                     .map(|(&id, l)| {
                         let metrics = l.stats.snapshot();
                         let summary = if !l.worker.summary.is_empty() {
@@ -76,6 +77,10 @@ impl Core {
             }
         };
         let live = self.live.get(&id).context("会话已结束")?;
+        ensure!(
+            self.db.contains_project(&live.root)?,
+            "会话不属于当前工作区"
+        );
         ensure!(!live.remote && is_agent(&live.agent), "仅可回复本机 Agent");
         ensure!(live.approval().is_none(), "请在原生终端核对安全提示");
         if !decision {

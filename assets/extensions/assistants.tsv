@@ -1,0 +1,43 @@
+助手	Assistants	Assistants	アシスタント	도우미	Assistenten
+项目 Bot	Bot du projet	Project Bot	プロジェクト Bot	프로젝트 Bot	Projekt-Bot
+任务面板	Tableau des tâches	Task board	タスクボード	작업 보드	Aufgabenübersicht
+任务所属项目	Projet cible	Target project	対象プロジェクト	대상 프로젝트	Zielprojekt
+工作区内的项目可共享助手。每位助手逐一执行任务。	Les projets de cet espace partagent les assistants. Chaque assistant traite une tâche à la fois.	Projects in this workspace share assistants. Each assistant runs one task at a time.	ワークスペース内でアシスタントを共有できます。各アシスタントはタスクを順番に実行します。	워크스페이스에서 도우미를 공유합니다. 각 도우미는 한 번에 하나의 작업을 처리합니다.	Projekte dieses Arbeitsbereichs teilen sich Assistenten. Jeder bearbeitet jeweils eine Aufgabe.
+选择运行环境、Agent 和账号。助手在工作区内共享，拥有独立的角色和长期记忆。	Choisissez un environnement, un agent et un compte. Chaque assistant partagé possède un rôle et une mémoire propres.	Choose an environment, agent and account. Each shared assistant has its own role and long-term memory.	実行環境、エージェント、アカウントを選択します。共有アシスタントは個別の役割と長期記憶を持ちます。	실행 환경, 에이전트 및 계정을 선택하세요. 공유 도우미마다 고유한 역할과 장기 기억이 있습니다.	Wähle Umgebung, Agent und Konto. Jeder gemeinsam genutzte Assistent hat eine eigene Rolle und ein eigenes Langzeitgedächtnis.
+运行配置	Configuration d’exécution	Runtime settings	実行設定	실행 설정	Ausführungseinstellungen
+环境默认账号	Compte de l’environnement	Environment account	環境の既定アカウント	환경 기본 계정	Umgebungskonto
+使用环境内已安装的 Agent 和已登录的账号，不会传输本机凭据。	L’agent et le compte connecté de cet environnement sont utilisés. Les identifiants locaux ne sont pas transmis.	Uses the agent and signed-in account in this environment. Local credentials stay on this device.	この環境のエージェントとログイン済みのアカウントを使用します。ローカルの認証情報は送信されません。	환경에 설치한 에이전트와 로그인된 계정을 사용합니다. 로컬 인증 정보는 전송되지 않습니다.	Nutzt den dort installierten Agenten und das angemeldete Konto. Lokale Anmeldedaten werden nicht übertragen.
+配置仅影响后续任务。	Les changements s’appliqueront aux prochaines tâches.	Changes apply to future tasks.	変更は今後のタスクに適用されます。	설정은 이후 작업에만 적용됩니다.	Änderungen gelten für künftige Aufgaben.
+已保存助手配置	Configuration enregistrée	Assistant settings saved	アシスタント設定を保存しました	도우미 설정 저장됨	Assistenteneinstellungen gespeichert
+已分配给 @{0}	Attribué à @{0}	Assigned to @{0}	@{0} に割り当てました	@{0}에게 할당됨	@{0} zugewiesen
+已重新分配 · #{0}	Réattribuée · nº {0}	Rescheduled · #{0}	再割り当て済み · #{0}	다시 할당됨 · #{0}	Neu zugewiesen · #{0}
+已取消任务	Tâche annulée	Task canceled	タスクをキャンセルしました	작업 취소됨	Aufgabe abgebrochen
+已移至队首	Placée en tête de file	Moved to front of queue	キューの先頭に移動しました	대기열 맨 앞으로 이동함	An den Anfang verschoben
+待分配	Non attribuée	Unassigned	未割り当て	미할당	Nicht zugewiesen
+任务队列 · {0}	File d’attente · {0}	Task queue · {0}	タスクキュー · {0}	작업 대기열 · {0}	Warteschlange · {0}
+全部助手	Tous les assistants	All assistants	すべてのアシスタント	모든 도우미	Alle Assistenten
+全部来源	Toutes les sources	All sources	すべてのソース	모든 출처	Alle Quellen
+排队中	En attente	Queued	キュー内	대기 중	Eingereiht
+等待依赖	Dépendances en attente	Waiting for dependencies	依存タスク待ち	선행 작업 대기 중	Wartet auf Abhängigkeiten
+等待子任务	Sous-tâches en cours	Waiting for subtasks	サブタスク待ち	하위 작업 대기 중	Wartet auf Teilaufgaben
+已取消	Annulée	Canceled	キャンセル済み	취소됨	Abgebrochen
+搜索任务	Rechercher une tâche	Search tasks	タスクを検索	작업 검색	Aufgaben suchen
+新建任务	Nouvelle tâche	New task	新規タスク	새 작업	Neue Aufgabe
+创建	Créer	Create	作成	생성	Erstellen
+新建任务，或请项目 Bot 拆分需求并分配给助手。	Créez une tâche ou demandez au bot du projet de la décomposer et de la répartir entre les assistants.	Create a task or ask the project Bot to break down your request and assign work to assistants.	タスクを作成するか、プロジェクト Bot に分割と割り当てを依頼しましょう。	작업을 만들거나 프로젝트 Bot에 작업 분할과 할당을 요청하세요.	Erstelle eine Aufgabe oder lass den Projekt-Bot deine Anfrage aufteilen und zuweisen.
+显示更多	Afficher plus	Show more	さらに表示	더 보기	Mehr anzeigen
+暂无任务	Aucune tâche	No tasks yet	タスクはまだありません	아직 작업이 없습니다	Noch keine Aufgaben
+查看当前项目的任务、依赖关系和执行结果。	Consultez les tâches, les dépendances et les résultats du projet actif.	Review tasks, dependencies and results for this project.	現在のプロジェクトのタスク、依存関係、実行結果を確認します。	현재 프로젝트의 작업, 의존 관계 및 실행 결과를 확인합니다.	Aufgaben, Abhängigkeiten und Ergebnisse des aktuellen Projekts.
+清除筛选	Effacer les filtres	Clear filters	絞り込みを解除	필터 지우기	Filter zurücksetzen
+取消任务	Annuler la tâche	Cancel task	タスクをキャンセル	작업 취소	Aufgabe abbrechen
+任务进度	Progression	Task progress	進捗状況	작업 진행률	Fortschritt
+在主会话中讨论项目、拆分任务并查看执行结果。	Discutez du projet, répartissez les tâches et consultez les résultats dans cette conversation.	Discuss the project, break down tasks and review results in this conversation.	メインの会話でプロジェクトについて相談し、タスクを分割して結果を確認できます。	기본 대화에서 프로젝트를 논의하고 작업을 나누고 결과를 확인합니다.	Besprich das Projekt, teile Aufgaben auf und prüfe die Ergebnisse im Hauptchat.
+正在准备项目助手…	Préparation du bot du projet…	Preparing the project Bot…	プロジェクト Bot を準備中…	프로젝트 Bot 준비 중…	Projekt-Bot wird vorbereitet…
+直接提问，或描述开发目标。需要执行时，项目 Bot 会将任务发送给工作区助手。	Posez une question ou décrivez votre objectif. Le bot du projet peut confier les tâches aux assistants de cet espace.	Ask a question or describe your goal. The project Bot can delegate work to assistants in this workspace.	質問や開発目標を入力してください。必要に応じてプロジェクト Bot がワークスペースのアシスタントにタスクを割り当てます。	질문이나 개발 목표를 입력하세요. 필요하면 프로젝트 Bot이 워크스페이스의 도우미에게 작업을 맡깁니다.	Stelle eine Frage oder beschreibe dein Ziel. Der Projekt-Bot kann Aufgaben an Assistenten dieses Arbeitsbereichs delegieren.
+输入消息	Écrire	Write message	メッセージ入力	메시지 입력	Nachricht schreiben
+输入问题或描述任务，项目 Bot 将协调助手执行…	Indiquez votre question ou une tâche à répartir…	Ask a question or describe work for the project Bot to coordinate…	質問やプロジェクト Bot に依頼するタスクを入力…	질문이나 프로젝트 Bot에 맡길 작업을 입력하세요…	Frage oder Aufgabe für den Projekt-Bot eingeben…
+前置任务 · {0}	Prérequis · {0}	Prerequisites · {0}	先行タスク · {0}	선행 작업 · {0}	Voraussetzungen · {0}
+改派助手	Réattribuer	Reassign	再割り当て	다시 할당	Neu zuweisen
+移至队首	Placer en tête	Move to front	先頭に移動	맨 앞으로 이동	An den Anfang
+项目 Bot · 请求 #{0}	Bot du projet · demande nº {0}	Project Bot · request #{0}	プロジェクト Bot · リクエスト #{0}	프로젝트 Bot · 요청 #{0}	Projekt-Bot · Anfrage #{0}
+加入队列	Mettre en attente	Add to queue	キューに追加	대기열에 추가	Einreihen

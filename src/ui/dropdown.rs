@@ -5,7 +5,10 @@ use crate::extensions::themes::NAV_ACCENT;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Kind {
+    Space(spaces::Picker),
     Usage(usize),
+    LaunchHost,
+    LaunchAccount,
     Runs,
     Bot(bots::Picker),
 }
@@ -13,7 +16,10 @@ pub(super) enum Kind {
 impl Kind {
     fn row_id(self) -> &'static str {
         match self {
+            Self::Space(_) => "space-pick",
             Self::Usage(_) => "obs-pick",
+            Self::LaunchHost => "launcher-host-option",
+            Self::LaunchAccount => "launcher-account-option",
             Self::Runs => "run-pick",
             Self::Bot(_) => "bot-option",
         }
@@ -123,8 +129,15 @@ impl Workspace {
         if self.dropdown.take().is_some_and(|menu| menu.kind == kind) {
             return;
         }
+        if kind == Kind::Space(spaces::Picker::Workspaces) {
+            // Refresh attention counts on demand, without polling while closed.
+            self.send(Cmd::RefreshWorkspace);
+        }
         let items = match kind {
+            Kind::Space(picker) => self.space_choices(picker),
             Kind::Usage(k) => self.obs_choices(k),
+            Kind::LaunchHost => self.launch_host_choices(),
+            Kind::LaunchAccount => self.launch_account_choices(),
             Kind::Runs => self.run_choices(),
             Kind::Bot(picker) => self.bot_choices(picker),
         };
@@ -143,12 +156,39 @@ impl Workspace {
         });
     }
 
+    pub(super) fn refresh_workspace_menu(&mut self) {
+        if !self.dropdown_open(Kind::Space(spaces::Picker::Workspaces)) {
+            return;
+        }
+        let items = self.space_choices(spaces::Picker::Workspaces);
+        if let Some(menu) = &mut self.dropdown {
+            menu.cursor = menu.cursor.min(items.len().saturating_sub(1));
+            menu.items = items;
+        }
+    }
+
     pub(super) fn dismiss_stale_dropdown(&mut self) {
         let Some(menu) = &self.dropdown else { return };
         let valid = match menu.kind {
             Kind::Usage(_) => self.obs.visible && self.dialog.active.is_none(),
+            Kind::LaunchHost if matches!(self.dialog.active, Some(Dialog::Quick)) => {
+                self.project.is_some()
+            }
+            Kind::LaunchHost | Kind::LaunchAccount => {
+                self.project.is_some()
+                    && self.deck.is_none()
+                    && self.dialog.active.is_none()
+                    && !self.obs.visible
+            }
             Kind::Runs => self.can_switch_runs() && self.dialog.active.is_none(),
-            Kind::Bot(_) => self.bot_editor_open() && !self.bot_editor_locked(),
+            Kind::Space(spaces::Picker::Workspaces | spaces::Picker::Project) => {
+                self.dialog.active.is_none() || self.project_composing()
+            }
+            Kind::Space(_) => matches!(
+                self.dialog.active,
+                Some(Dialog::Space(spaces::Form::Add(_)))
+            ),
+            Kind::Bot(kind) => self.bot_dropdown_available(kind),
         };
         if !valid {
             self.dropdown = None;

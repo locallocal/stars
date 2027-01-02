@@ -14,8 +14,8 @@ impl Store {
         let t = Local::now().timestamp();
         let tx = self.0.unchecked_transaction()?;
         let run: i64 = tx.query_row(
-            "INSERT INTO launches(session,profile,agent,root,started,last_seen)
-             SELECT s.id,d.profile,s.agent,s.root,?2,?2
+            "INSERT INTO launches(session,profile,agent,root,started,last_seen,bot)
+             SELECT s.id,d.profile,s.agent,s.root,?2,?2,(SELECT bot FROM session_bot WHERE session=s.id)
              FROM session s JOIN session_detail d ON s.id=d.session WHERE s.id=?1
              RETURNING id",
             params![session, t],
@@ -144,11 +144,12 @@ impl Store {
         Ok(limits)
     }
     pub fn buckets(&self) -> Result<Vec<Bucket>> {
-        let mut stmt=self.0.prepare("SELECT run,date(stamp,'unixepoch','localtime') AS day,profile,root,agent,model,started,last_seen,exit,response,sum(i),sum(o),sum(r),sum(w),sum(usd)
-        FROM usage_minute u JOIN launches l ON l.id=u.run GROUP BY run,day,model ORDER BY day,run")?;
+        let mut stmt=self.0.prepare("SELECT run,date(stamp,'unixepoch','localtime') AS day,profile,coalesce(p.parent,p.root),agent,model,started,last_seen,exit,response,sum(i),sum(o),sum(r),sum(w),sum(usd),l.bot
+        FROM usage_minute u JOIN launches l ON l.id=u.run JOIN current_project p ON p.root=l.root GROUP BY run,day,model ORDER BY day,run")?;
         Ok(stmt
             .query_map([], |r| {
                 Ok(Bucket {
+                    bot: r.get(15)?,
                     run: r.get(0)?,
                     day: r.get(1)?,
                     profile: r.get(2)?,

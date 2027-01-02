@@ -60,12 +60,7 @@ fn display(text: &str) -> String {
     redact(&plain).replace('\n', "\r\n")
 }
 
-pub(super) fn start(
-    cmd: CommandBuilder,
-    cwd: &str,
-    servers: Vec<Value>,
-    emit: impl Fn(Event) + Send + Sync + 'static,
-) -> Result<Pty> {
+pub(super) fn piped(cmd: CommandBuilder) -> Result<Command> {
     let argv = cmd.get_argv();
     let mut process = Command::new(&argv[0]);
     process
@@ -95,6 +90,16 @@ pub(super) fn start(
         use std::os::windows::process::CommandExt;
         process.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
+    Ok(process)
+}
+
+pub(super) fn start(
+    cmd: CommandBuilder,
+    cwd: &str,
+    servers: Vec<Value>,
+    emit: impl Fn(Event) + Send + Sync + 'static,
+) -> Result<Pty> {
+    let mut process = piped(cmd)?;
     let mut child = process.spawn().context("DeepSeek Harness ACP")?;
     let stdin = child.stdin.take().context("Missing ACP stdin")?;
     let stdout = child.stdout.take().context("Missing ACP stdout")?;

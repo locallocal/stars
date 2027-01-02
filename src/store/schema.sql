@@ -5,10 +5,34 @@ CREATE TABLE IF NOT EXISTS launcher (
     agent TEXT PRIMARY KEY,
     path TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS project (
-    root TEXT PRIMARY KEY,
-    seen INTEGER NOT NULL
+CREATE TABLE IF NOT EXISTS workspace (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    selected TEXT,
+    view TEXT NOT NULL DEFAULT '{}'
 );
+INSERT INTO workspace(id,name) SELECT 1,'我的工作区' WHERE NOT EXISTS (SELECT 1 FROM workspace);
+CREATE TABLE IF NOT EXISTS desktop (
+    singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+    workspace INTEGER NOT NULL REFERENCES workspace(id)
+);
+INSERT OR IGNORE INTO desktop VALUES (1,(SELECT min(id) FROM workspace));
+CREATE VIEW IF NOT EXISTS active_workspace AS
+    SELECT w.* FROM workspace w JOIN desktop d ON w.id=d.workspace;
+CREATE TABLE IF NOT EXISTS project (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    root TEXT NOT NULL UNIQUE,
+    workspace INTEGER NOT NULL REFERENCES workspace(id),
+    parent TEXT REFERENCES project(root) ON DELETE CASCADE,
+    name TEXT NOT NULL DEFAULT '',
+    pinned INTEGER NOT NULL DEFAULT 0,
+    seen INTEGER NOT NULL,
+    CHECK(parent IS NULL OR parent<>root)
+);
+CREATE INDEX IF NOT EXISTS workspace_projects ON project(workspace,pinned DESC,seen DESC);
+CREATE INDEX IF NOT EXISTS project_parent ON project(parent);
+CREATE VIEW IF NOT EXISTS current_project AS
+    SELECT * FROM project WHERE workspace=(SELECT id FROM active_workspace);
 CREATE TABLE IF NOT EXISTS preview_target (
     root TEXT PRIMARY KEY REFERENCES project(root) ON DELETE CASCADE,
     url TEXT
@@ -45,6 +69,7 @@ CREATE TABLE IF NOT EXISTS session (
     cost REAL,
     transcript_path TEXT
 );
+CREATE INDEX IF NOT EXISTS sessions_by_root ON session(root);
 CREATE TABLE IF NOT EXISTS session_detail (
     session INTEGER PRIMARY KEY REFERENCES session(id) ON DELETE CASCADE,
     profile INTEGER NOT NULL DEFAULT 0 REFERENCES profile(id),
@@ -64,6 +89,7 @@ CREATE TABLE IF NOT EXISTS session_bot (
 CREATE TABLE IF NOT EXISTS launches (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     session INTEGER NOT NULL,
+    bot INTEGER,
     profile INTEGER NOT NULL,
     agent TEXT NOT NULL,
     root TEXT NOT NULL,

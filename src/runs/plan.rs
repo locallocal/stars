@@ -62,7 +62,11 @@ impl Spec {
         if self.agent.is_empty() {
             self.agent = default_agent.to_owned();
         }
-        ensure!(is_agent(&self.agent), "任务 {} 使用了无效的 Agent", self.id);
+        ensure!(
+            is_agent(&self.agent) || crate::bots::assistant_id(&self.agent).is_some(),
+            "任务 {} 使用了无效的 Agent",
+            self.id
+        );
         ensure!(
             !self.prompt.trim().is_empty() && self.prompt.len() <= 16384,
             "任务 {} 的 prompt 为空或超过 16 KiB",
@@ -145,7 +149,11 @@ impl Task {
 }
 impl Run {
     pub(crate) fn new(id: i64, d: Dispatch, base: String) -> Result<Self> {
-        ensure!(is_agent(&d.agent), "请选择 CLI Agent");
+        ensure!(
+            is_agent(&d.agent)
+                || (d.plan.is_some() && crate::bots::assistant_id(&d.agent).is_some()),
+            "请选择 CLI Agent"
+        );
         ensure!((1..=5).contains(&d.parallel), "并发数须在 1–5 之间");
         ensure!(d.goal.len() <= 16384, "目标超过 16 KiB");
         let goal = safe(&d.goal, 16384);

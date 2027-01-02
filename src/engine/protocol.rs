@@ -21,7 +21,9 @@ pub(super) type Reply = mpsc::Sender<Result<String, String>>;
 
 pub(crate) enum Command {
     Hosts(hosts::Request),
-    OpenHost(i64, String),
+    OpenHost(i64, String, PathBuf),
+    Workspace(crate::store::workspace::Action),
+    RefreshWorkspace,
     Remote(remote::Request),
     Mobile(remote::Mobile),
     #[cfg(unix)]
@@ -72,7 +74,7 @@ pub(crate) enum Command {
     Check(Option<i64>),
     Close(Option<i64>),
     Stream(i64, u64, pty::Event),
-    Inspected(Arc<Snapshot>),
+    Inspected(i64, Arc<Snapshot>, Option<crate::store::workspace::Setup>),
     Refreshed(Arc<Snapshot>, Option<Arc<Snapshot>>),
     Failed(String),
     Shutdown,
@@ -85,6 +87,7 @@ pub(crate) enum Update {
     Bots(bots::Event),
     Race(race::Event),
     Issues(issues::Event),
+    Workspace(Box<crate::store::workspace::Catalog>),
     Library(Vec<PathBuf>, Vec<Session>),
     Detected(
         Vec<&'static str>,
@@ -110,7 +113,7 @@ pub(crate) enum Update {
     Frame(i64, Arc<Frame>),
     Metrics(i64, Metrics),
     Exited(i64, u32),
-    Guard(Option<i64>, Vec<u16>, bool),
+    Guard(Option<i64>, Vec<u16>, bool, usize),
     #[cfg(feature = "desktop")]
     Health(super::HealthSample),
     Error(String),

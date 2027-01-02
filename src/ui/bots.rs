@@ -8,11 +8,13 @@ pub(super) use editor::{Edit, Picker};
 use templates::{TEMPLATES, Template};
 
 mod automation;
+mod board;
 mod commands;
 mod confirm;
 mod crew;
 mod editor;
 mod jobs;
+mod project;
 mod team;
 mod templates;
 mod tools;
@@ -50,9 +52,21 @@ fn bot_notice(text: &str) -> String {
         "自动化已暂停",
         "离线期间已错过，不补发",
         "正在分配",
+        "已保存助手配置",
+        "已移至队首",
+        "已取消任务",
     ];
     if let Some(key) = fixed.into_iter().find(|&key| key == text) {
         return key.ui_text().to_string();
+    }
+    if let Some(bot) = text.strip_prefix("已分配给 @") {
+        return tr!("已分配给 @{0}", bot);
+    }
+    if let Some(id) = text.strip_prefix("待分配 · #") {
+        return format!("{} · #{id}", "待分配".ui_text());
+    }
+    if let Some(id) = text.strip_prefix("已重新分配 · #") {
+        return tr!("已重新分配 · #{0}", id);
     }
     if let Some(bot) = text.strip_prefix("已创建 @") {
         return tr!("已创建 @{0}", bot);
@@ -105,6 +119,18 @@ enum Page {
 #[derive(Default)]
 pub(super) struct State {
     data: Box<Data>,
+    board: board::Filters,
+    queue: Option<i64>,
+    project_scroll: ScrollHandle,
+    current_thread: Cell<Option<i64>>,
+    job_index: HashMap<PathBuf, Vec<usize>>,
+    latest_jobs: HashMap<i64, usize>,
+    pending_count: usize,
+
+    assigned_root: Option<PathBuf>,
+    executing: HashMap<i64, usize>,
+    queued: HashMap<i64, usize>,
+    counts: HashMap<PathBuf, usize>,
     page: Page,
     creator: editor::Creator,
     templates_open: bool,
@@ -120,16 +146,83 @@ pub(super) struct State {
     notice: Option<(String, u32)>,
     unsaved: std::collections::HashMap<(i64, Document), String>,
     expanded: HashSet<i64>,
+    expanded_jobs: HashSet<i64>,
 }
 
 impl State {
-    pub(super) fn jump_bots(&self) -> Vec<(String, Act)> {
-        self.data
+    pub(super) fn assistants(&self) -> impl Iterator<Item = &Bot> {
+        self.data.bots.iter().filter(|b| !b.is_project())
+    }
+
+    pub(super) fn project_bot(&self, root: &Path) -> Option<&Bot> {
+        self.data.project(root)
+    }
+
+    pub(super) fn queue_len(&self, id: i64) -> usize {
+        self.queued.get(&id).copied().unwrap_or(0)
+    }
+
+    pub(super) fn busy(&self, id: i64) -> bool {
+        self.executing.contains_key(&id)
+    }
+
+    pub(super) fn task_count(&self, root: &Path) -> usize {
+        self.counts.get(root).copied().unwrap_or(0)
+    }
+
+    // Sidebar and cards share indices built once per scheduler snapshot.
+    fn project_jobs<'a>(&'a self, root: &Path) -> impl Iterator<Item = &'a Record> {
+        self.job_index
+            .get(root)
+            .into_iter()
+            .flatten()
+            .map(|&i| &self.data.jobs[i])
+    }
+
+    fn receive(&mut self, data: Box<Data>, workspace: &spaces::State) {
+        self.job_index.clear();
+        self.latest_jobs.clear();
+        self.pending_count = 0;
+        self.executing.clear();
+        self.queued.clear();
+        self.counts.clear();
+        let project_bots: HashSet<_> = data
             .bots
             .iter()
+            .filter(|b| b.is_project())
+            .map(|b| b.id)
+            .collect();
+        for (index, j) in data.jobs.iter().enumerate() {
+            let root = workspace.project_root(&j.root);
+            self.job_index
+                .entry(root.to_owned())
+                .or_default()
+                .push(index);
+            self.latest_jobs.entry(j.bot).or_insert(index);
+            if !j.active() {
+                continue;
+            }
+            self.pending_count += usize::from(j.waiting());
+            if !project_bots.contains(&j.bot) {
+                *self.counts.entry(root.to_owned()).or_default() += 1;
+            }
+            if j.executing() {
+                self.executing.insert(j.bot, index);
+            } else if j.state == "queued" {
+                *self.queued.entry(j.bot).or_default() += 1;
+            }
+        }
+
+        self.expanded_jobs
+            .retain(|id| data.jobs.iter().any(|j| j.id == *id));
+        self.data = data;
+    }
+
+    pub(super) fn jump_bots(&self) -> Vec<(String, Act)> {
+        self.assistants()
             .map(|b| {
                 (
-                    format!("@{}  ·  {}  ·  {}", b.name, b.agent, name(&b.root)),
+                    format!("@{}  ·  {}", b.name, b.agent),
                     Act::Bots(if b.enabled {
                         Action::Run(b.id)
                     } else {
@@ -141,21 +234,24 @@ impl State {
     }
 
     pub(super) fn needs(&self) -> usize {
-        self.data.jobs.iter().filter(|j| j.waiting()).count()
+        self.pending_count
     }
 
     pub(super) fn count(&self) -> usize {
-        self.data.bots.len()
+        self.assistants().count()
     }
 
     fn active_job(&self, bot: i64) -> Option<&Record> {
-        self.data.jobs.iter().find(|j| j.bot == bot && j.active())
+        self.executing
+            .get(&bot)
+            .and_then(|i| self.data.jobs.get(*i))
     }
 
     fn target(&self) -> Option<&Bot> {
         self.target
             .and_then(|id| self.data.bot(id))
-            .or_else(|| self.data.bots.first())
+            .filter(|b| !b.is_project())
+            .or_else(|| self.assistants().next())
     }
 
     fn selected_rule(&self) -> &str {
@@ -184,6 +280,19 @@ pub(super) enum Action {
     Edit(Edit),
     Create,
     Run(i64),
+    Queue(i64),
+    Configure(i64),
+    Message(i64),
+    NewTask(String),
+    ImportIssue(String),
+    Search,
+    TaskFilter(usize),
+    TaskBot(Option<i64>),
+    TaskSource(Option<String>),
+    ClearFilters,
+    SelectRoot(PathBuf),
+    ShowMore,
+    SelectTask(i64),
     Tools(i64),
     ToolFolder(tools::Folder),
     AddTool,
@@ -205,6 +314,7 @@ pub(super) enum Action {
     Cancel,
     Copy(String),
     Expand(i64),
+    ExpandJob(i64),
 }
 
 fn card() -> Div {
@@ -240,10 +350,11 @@ fn line(s: &str, n: usize) -> String {
 
 fn tone(job: &Record) -> u32 {
     match job.state.as_str() {
-        "approval" | "waiting" => GOLD,
+        "approval" | "waiting" | "unassigned" | "blocked" => GOLD,
         "done" => GREEN,
         "failed" => RED,
-        "running" | "launching" => BLUE,
+        "running" | "launching" | "planning" => BLUE,
+        "queued" => NAV_ACCENT,
         _ => MUTED,
     }
 }
@@ -339,11 +450,15 @@ impl Workspace {
     }
 
     fn bots_header(&self, width: f32, cx: &Cx) -> Div {
-        let running = self.bots.data.jobs.iter().filter(|j| j.active()).count();
+        let running = self
+            .bots
+            .assistants()
+            .filter(|b| self.bots.busy(b.id))
+            .count();
         deck::header(
             "bots",
-            "任务助手",
-            "创建具有独立角色和长期记忆的助手，手动或自动执行任务。",
+            "助手",
+            "工作区内的项目可共享助手。每位助手逐一执行任务。",
         )
         .when(
             running > 0 && px(width) > Role::Body.width_for(72) + px(100.),
@@ -371,7 +486,79 @@ impl Workspace {
         let mut root = deck::page()
             .child(self.bots_header(width, cx))
             .child(self.bots_nav(needs, width, cx));
-        if let Some((message, ink)) = &state.notice {
+        let mut body = deck::body(("bot-page", state.page as usize));
+        if matches!(state.page, Page::Team | Page::Crew | Page::Schedule)
+            && self.bots.data.bots.iter().any(Bot::is_project)
+        {
+            let assigned = self.assignment_root();
+            let value = assigned.as_deref().map_or_else(
+                || "选择项目".ui_text().to_string(),
+                |root| self.workspace.project_name(root),
+            );
+            body = body.child(
+                row()
+                    .flex_none()
+                    .gap(px(8.))
+                    .child(label("任务所属项目", SUB, Role::Hint))
+                    .child(
+                        self.dropdown_button(
+                            "bot-target-project",
+                            dropdown::Kind::Bot(Picker::Project),
+                            cx,
+                        )
+                        .max_w(relative(0.7))
+                        .child(icon("folder", MUTED, 15.))
+                        .child(label(value, MAIN, Role::Body).min_w_0().truncate())
+                        .child(icon("down", SUB, 14.)),
+                    ),
+            );
+        }
+        root = self.bot_notices(root, cx);
+        let body = match state.page {
+            Page::Team => self.bots_team(body, needs, width - 2. * deck::INSET, cx),
+            Page::Crew => self.bots_crews(body, cx),
+            Page::Schedule => self.bots_schedules(body, cx),
+            Page::Inbox | Page::History => self.bots_jobs(body, needs, cx),
+        };
+        root = root.child(if state.page == Page::Team {
+            scrollbars::tracked_page_viewport(body, &state.team_scroll, cx)
+        } else {
+            scrollbars::page_viewport(body, cx)
+        });
+        self.bot_overlays(root, cx)
+    }
+
+    fn assignment_root(&self) -> Option<PathBuf> {
+        if self.deck == Some(Deck::Bots)
+            && let Some(root) = &self.bots.assigned_root
+            && self.bots.project_bot(root).is_some()
+        {
+            return Some(root.clone());
+        }
+        self.project_root()
+    }
+
+    fn bot_profile_name(&self, bot: &Bot) -> String {
+        if bot.host.is_some() {
+            "环境默认账号".ui_text().to_string()
+        } else {
+            self.profile_label(bot.profile)
+        }
+    }
+
+    fn bot_host_name(&self, host: Option<i64>) -> String {
+        let Some(id) = host else {
+            return "本机".ui_text().to_string();
+        };
+        self.hosts
+            .configs()
+            .iter()
+            .find(|c| c.id == id)
+            .map_or_else(|| "已移除环境".ui_text().to_string(), |c| c.name.clone())
+    }
+
+    fn bot_notices(&self, mut root: Div, cx: &Cx) -> Div {
+        if let Some((message, ink)) = &self.bots.notice {
             root = root.child(
                 row()
                     .flex_none()
@@ -388,18 +575,11 @@ impl Workspace {
                     .child(self.nav_glyph("bots-dismiss", "x", Act::Bots(Action::Dismiss), cx)),
             );
         }
-        let body = deck::body(("bot-page", state.page as usize));
-        let body = match state.page {
-            Page::Team => self.bots_team(body, needs, width - 2. * deck::INSET, cx),
-            Page::Crew => self.bots_crews(body, cx),
-            Page::Schedule => self.bots_schedules(body, cx),
-            Page::Inbox | Page::History => self.bots_jobs(body, needs, cx),
-        };
-        root = root.child(if state.page == Page::Team {
-            scrollbars::tracked_page_viewport(body, &state.team_scroll, cx)
-        } else {
-            scrollbars::page_viewport(body, cx)
-        });
+        root
+    }
+
+    fn bot_overlays(&self, mut root: Div, cx: &Cx) -> AnyElement {
+        let state = &self.bots;
         if let Some(change) = &state.pending {
             root = root.child(self.bot_confirm(change, cx));
         } else if let Some(panel) = &state.tools

@@ -32,7 +32,12 @@ fn race_notice(text: String) -> String {
 impl Workspace {
     pub(in crate::ui) fn race_event(&mut self, event: Event, cx: &mut Cx) {
         match event {
-            Event::Board(recent, board) => {
+            Event::Board(mut recent, board) => {
+                let current = self.project_root();
+                recent.retain(|s| current.as_deref() == Some(self.workspace.project_root(&s.root)));
+                let board = board.filter(|b| {
+                    current.as_deref() == Some(self.workspace.project_root(&b.summary.root))
+                });
                 if self.race.board.as_ref().map(|b| b.summary.id)
                     != board.as_ref().map(|b| b.summary.id)
                 {

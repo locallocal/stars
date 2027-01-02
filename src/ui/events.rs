@@ -1,7 +1,30 @@
 //! Engine updates are applied on the GPUI thread in channel order.
 use super::*;
 impl Workspace {
-    pub(super) fn update(&mut self, event: Update, window: &mut Window, cx: &mut Cx) {
+    pub(super) fn update(&mut self, mut event: Update, window: &mut Window, cx: &mut Cx) {
+        let catalog = &self.workspace.catalog;
+        if catalog.active != 0 {
+            match &mut event {
+                Update::Runs(crate::runs::Event::Snapshot(runs)) => {
+                    runs.retain(|r| catalog.projects.contains_key(&r.root))
+                }
+                Update::Bots(crate::bots::Event::Snapshot(data))
+                    if data
+                        .bots
+                        .first()
+                        .is_some_and(|b| b.workspace != catalog.active) =>
+                {
+                    return;
+                }
+                Update::Frame(id, _)
+                    if self.library.current != Some(*id)
+                        && !self.library.items.iter().any(|s| s.id == *id) =>
+                {
+                    return;
+                }
+                _ => (),
+            }
+        }
         self.observe_notification(&event, cx);
         match event {
             Update::RunPreviewError(id, e) => {
@@ -41,7 +64,7 @@ impl Workspace {
             }
             Update::Picked(root, text) => self.receive_pick(root, text),
             Update::Sent(id, text) => {
-                let f = self.library.feeds.entry(id).or_default();
+                let f = self.session_feed(id);
                 f.sending = false;
                 if f.editor.text == text {
                     f.editor = Default::default();
@@ -49,11 +72,11 @@ impl Workspace {
                 f.add_prompt(text);
             }
             Update::Messages(id, messages) => {
-                let f = self.library.feeds.entry(id).or_default();
+                let f = self.session_feed(id);
                 f.receive(messages);
             }
             Update::Hook(id, m) => {
-                self.library.feeds.entry(id).or_default().hook(m);
+                self.session_feed(id).hook(m);
             }
             Update::Seed(id, text) => self.seed_draft(id, text),
             Update::Symbols(id, q, items) => {
@@ -64,6 +87,7 @@ impl Workspace {
                 }
             }
 
+            Update::Workspace(data) => self.sync_workspace(*data, cx),
             Update::Library(roots, sessions) => self.sync_library(roots, sessions, cx),
             Update::Detected(list, paths, discovery) => {
                 let refresh_default = matches!(self.dialog.active, Some(Dialog::Quick))
@@ -113,7 +137,9 @@ impl Workspace {
                 }
                 self.sync_children(cx);
             }
-            Update::Guard(target, ports, unknown) => self.close_checked(target, ports, unknown),
+            Update::Guard(target, ports, unknown, running) => {
+                self.close_checked(target, ports, unknown, running)
+            }
             Update::Health(sample) => self.track_health(sample),
             Update::Unavailable(e) => {
                 self.disconnected = true;
@@ -157,6 +183,7 @@ impl Workspace {
     }
 
     fn sync_library(&mut self, roots: Vec<PathBuf>, sessions: Vec<Session>, cx: &mut Cx) {
+        self.resume_feeds(&sessions);
         self.library.replace(sessions);
         self.sync_children(cx);
         self.panes.retain(&self.library.items);
@@ -166,11 +193,21 @@ impl Workspace {
                 .retain(|root| roots.contains(root));
         }
         self.roots = roots;
+        if self.roots.is_empty()
+            && self
+                .workspace
+                .restore
+                .as_ref()
+                .is_some_and(|v| matches!(v.page.as_str(), "assistants" | "hosts"))
+        {
+            self.restore_space_view(false);
+        }
         let removed = self
             .project
             .as_ref()
             .is_some_and(|p| !self.roots.contains(&p.root));
         if removed {
+            self.deck = None;
             self.project = None;
             self.inspector.reset_project();
         }
@@ -203,8 +240,17 @@ impl Workspace {
                 self.inspector.reset_project();
             }
         }
+        if changed {
+            self.runs = Default::default();
+            self.race = Default::default();
+            self.issues = Default::default();
+            if self.run_preview.is_some() {
+                self.close_run_preview();
+            }
+        }
         self.project = Some(project);
         if select {
+            self.restore_space_view(changed);
             self.restore_view();
         } else {
             self.refresh_readonly_preview(cx);
@@ -230,15 +276,16 @@ impl Workspace {
         }
     }
 
-    fn close_checked(&mut self, target: Option<i64>, ports: Vec<u16>, unknown: bool) {
+    fn close_checked(
+        &mut self,
+        target: Option<i64>,
+        ports: Vec<u16>,
+        unknown: bool,
+        running: usize,
+    ) {
         self.checking = false;
-        let alive = target.map_or(self.library.running() > 0, |id| {
-            self.library
-                .items
-                .iter()
-                .any(|s| s.id == id && s.pid.is_some())
-        });
-        if (!alive || (target.is_none() && !self.settings.prefs.confirm_quit))
+        // The visible library excludes live sessions in other workspaces.
+        if (running == 0 || (target.is_none() && !self.settings.prefs.confirm_quit))
             && ports.is_empty()
             && !unknown
         {
@@ -248,6 +295,7 @@ impl Workspace {
                 target,
                 ports,
                 unknown,
+                running,
             });
         }
     }

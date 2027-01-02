@@ -129,6 +129,9 @@ type Table = HashMap<Text, [Text; LANGUAGES.len()]>;
 static DICTIONARY: LazyLock<Table> = LazyLock::new(|| {
     include_str!("../../assets/extensions/locales.tsv")
         .lines()
+        .chain(include_str!("../../assets/extensions/workspaces.tsv").lines())
+        .chain(include_str!("../../assets/extensions/assistants.tsv").lines())
+        .chain(include_str!("../../assets/extensions/environments.tsv").lines())
         .filter(|row| !row.is_empty())
         .map(|row| {
             let columns: [&str; LANGUAGES.len()] = row

@@ -296,7 +296,7 @@ impl Workspace {
                 Binding::Drawer => Act::ToggleDrawer,
                 Binding::Side => Act::ToggleSide,
                 Binding::New => Act::New,
-                Binding::Shell => Act::Start("shell"),
+                Binding::Shell => Self::launch_on(self.launch_target(), "shell"),
                 Binding::Cycle => Act::Cycle,
                 Binding::Jump => Act::Modal(Dialog::Jump),
                 Binding::Quick => Act::Modal(Dialog::Quick),

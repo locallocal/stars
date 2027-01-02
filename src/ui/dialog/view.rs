@@ -45,6 +45,10 @@ impl Workspace {
         viewport: Size<Pixels>,
         cx: &Cx,
     ) -> AnyElement {
+        // Project messages share the IME-aware field but render inline in the thread.
+        if self.project_composing() {
+            return div().absolute().into_any_element();
+        }
         if self.bot_editor_open() {
             return self.bot_editor(viewport, cx);
         }
@@ -127,6 +131,84 @@ impl Workspace {
             Dialog::Field(..) => body = self.text_field(body, cx),
             Dialog::Branch(kind) => body = body.child(self.branch_panel(kind, cx)),
             Dialog::Quick => return self.quick_launcher(viewport, cx),
+            Dialog::Space(spaces::Form::Manage) => {
+                for space in &self.workspace.catalog.spaces {
+                    let id = space.id;
+                    let current = id == self.workspace.catalog.active;
+                    body = body.child(
+                        row()
+                            .gap(px(8.))
+                            .flex_none()
+                            .child(fitted_label(
+                                self.workspace.space_name(id),
+                                if current { GOLD } else { MAIN },
+                                Role::Emphasis,
+                            ))
+                            .child(tag(space.projects.to_string()))
+                            .child(
+                                self.button(
+                                    ("rename-space", id as usize),
+                                    Act::Space(spaces::Action::Form(spaces::Form::Rename(id))),
+                                    cx,
+                                )
+                                .child(label(
+                                    "重命名",
+                                    SUB,
+                                    Role::Body,
+                                )),
+                            )
+                            .when(!current, |b| {
+                                b.child(
+                                    self.button(
+                                        ("delete-space", id as usize),
+                                        Act::Space(spaces::Action::Form(spaces::Form::Delete(id))),
+                                        cx,
+                                    )
+                                    .child(label(
+                                        "删除",
+                                        RED,
+                                        Role::Body,
+                                    )),
+                                )
+                            }),
+                    );
+                }
+                body = body.child(self.primary(
+                    "add-space",
+                    "新建工作区",
+                    Act::Space(spaces::Action::Form(spaces::Form::Create)),
+                    cx,
+                ));
+            }
+            Dialog::Space(spaces::Form::Delete(id)) => {
+                body = body
+                    .child(label(self.workspace.space_name(*id), MAIN, Role::Emphasis))
+                    .child(paragraph("仅可删除空工作区，项目文件会保留。"))
+                    .child(
+                        row()
+                            .justify_end()
+                            .gap(px(8.))
+                            .child(cancel())
+                            .child(danger("delete-space", "删除工作区", Act::Submit)),
+                    );
+            }
+            Dialog::Space(form) => {
+                body = body.child(self.single_field("名称", cx));
+                if let spaces::Form::Add(root) = form {
+                    body = body.child(self.project_setup(root, cx));
+                }
+                let verb = match form {
+                    spaces::Form::Add(_) => "添加项目",
+                    spaces::Form::Create => "新建工作区",
+                    _ => "保存",
+                };
+                body = body.child(
+                    row().justify_end().gap(px(8.)).child(cancel()).child(
+                        self.primary("space-submit", verb, Act::Submit, cx)
+                            .debug_selector(|| "space-submit".into()),
+                    ),
+                );
+            }
             Dialog::AddProfile => {
                 let hint = "使用独立 HOME、配置和日志目录。请勿在此输入密钥。";
                 body = body
@@ -211,8 +293,8 @@ impl Workspace {
             Dialog::Remove(root) => {
                 body = body
                     .child(paragraph(tr!(
-                        "将移除 {0} 的本地项目和会话索引。磁盘文件、分支和工作树均保留。",
-                        name(root)
+                        "移除 {0} 会清除项目 Bot、会话索引、任务和自动化记录。项目文件、分支和工作树均保留。",
+                        self.workspace.project_name(root)
                     )))
                     .child(row().justify_end().child(cancel()).child(danger(
                         "forget",
@@ -224,6 +306,7 @@ impl Workspace {
                 target,
                 ports,
                 unknown,
+                running,
             } => {
                 if !ports.is_empty() {
                     body = body.child(
@@ -243,7 +326,7 @@ impl Workspace {
                     .child(paragraph(if target.is_none() {
                         tr!(
                             "退出会终止 {0} 个会话及其子进程。可最小化窗口，让任务继续运行。",
-                            self.library.running()
+                            running
                         )
                     } else {
                         "终止后无法恢复进程。保留运行可在侧栏重新进入会话。"

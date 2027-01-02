@@ -58,17 +58,24 @@ impl Core {
                 self.services.event(owner, result);
             }
             Reply(reply) => self.reply_to_job(reply)?,
-            OpenHost(id, agent) => self.open_host(id, agent)?,
+            OpenHost(id, agent, root) => self.open_host(id, agent, root)?,
+            Workspace(action) => self.workspace_action(action)?,
+            RefreshWorkspace => self.send(Update::Workspace(Box::new(self.db.catalog()?))),
             Start(root, agent, existing, link) => {
+                ensure!(self.db.contains_project(&root)?, "项目不在此工作区");
                 self.start_desktop(root, agent, existing, link)?;
             }
             Branch(root, agent, link, text) => {
+                ensure!(self.db.contains_project(&root)?, "项目不在此工作区");
                 ensure!(link.parent.is_some() && is_agent(&agent), "请选择 Agent");
                 let id = self.launch_plain(root, agent, link)?;
                 self.send(Update::Seed(id, text));
             }
             Prepared(path, agent, prompt, reply) => self.prepared(path, agent, prompt, reply)?,
-            Inspect(path) => self.jobs.send(Scan::Read(path))?,
+            Inspect(path) => {
+                self.jobs
+                    .send(Scan::Read(self.db.current_workspace()?, path, None))?
+            }
             WindowActive(active) => {
                 self.refresh
                     .window_active(active, &self.jobs, Instant::now())?
@@ -76,12 +83,15 @@ impl Core {
             // A save refreshes the tree without reselecting a project that
             // the user may already have left while the write was in flight.
             FileSaved(path) => self.refresh.mark(&path),
-            Inspected(s) => self.inspected(s)?,
+            Inspected(workspace, s, setup) => self.inspected(workspace, s, setup)?,
             Refreshed(base, snapshot) => self.refreshed(base, snapshot),
             Forget(root) => self.forget(root)?,
             Failed(e) => self.error(e),
             Preview(path, file, diff) => self.jobs.send(Scan::Preview(path, file, diff))?,
-            Create(path, slug) => self.jobs.send(Scan::Create(path, slug))?,
+            Create(path, slug) => {
+                self.jobs
+                    .send(Scan::Create(self.db.current_workspace()?, path, slug))?
+            }
             Symbols(project, q, id) => self.jobs.send(Scan::Symbols(project, q, id))?,
             Files(root, id, files) => self.jobs.send(Scan::Files(root, id, files))?,
             History(id) => self.history(id)?,

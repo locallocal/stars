@@ -31,6 +31,7 @@ pub(super) enum Field {
 }
 #[derive(Clone)]
 pub(super) enum Dialog {
+    Space(spaces::Form),
     FileChanges(Option<PathBuf>),
     Field(String, Field),
     Note,
@@ -51,6 +52,7 @@ pub(super) enum Dialog {
         target: Option<i64>,
         ports: Vec<u16>,
         unknown: bool,
+        running: usize,
     },
     Paste(i64, String),
 }
@@ -61,6 +63,7 @@ impl Dialog {
             // Field titles are already localized at the call site and may
             // contain user data. Never use them as language-pack keys.
             Dialog::Field(title, _) => return title.clone().into(),
+            Dialog::Space(f) => f.title(),
             Dialog::Note => "批注",
             Dialog::FileChanges(_) => "有未保存的更改",
             Dialog::AddProfile => "新建独立账号",
@@ -148,6 +151,7 @@ impl Workspace {
                     Field::Bots(a) => self.bots_field(a, value, cx),
                 }
             }
+            Some(Dialog::Space(f)) => self.submit_space(f),
             Some(Dialog::Note) => self.note_submit(cx),
             Some(Dialog::AddProfile) => {
                 self.send(Cmd::AddProfile(self.dialog.form.text.clone()));

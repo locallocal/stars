@@ -23,6 +23,7 @@ impl Core {
                 s.metrics = l.stats.snapshot();
             }
         }
+        self.send(Update::Workspace(Box::new(self.db.catalog()?)));
         self.send(Update::Library(self.db.roots()?, sessions));
         Ok(())
     }

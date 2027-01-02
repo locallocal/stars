@@ -50,7 +50,7 @@ pub(super) fn changes(path: &Path) -> (usize, usize) {
     .unwrap_or_default()
 }
 fn repository(db: &Store, id: i64) -> Result<PathBuf> {
-    let path:String=db.0.query_row("SELECT root FROM session WHERE id=?1 AND NOT EXISTS (SELECT 1 FROM host_session WHERE session=?1)",[id],|r|r.get(0)).context("请连接目标工作树所在的 starsd")?;
+    let path:String=db.0.query_row("SELECT root FROM session WHERE id=?1 AND root IN (SELECT root FROM current_project) AND NOT EXISTS (SELECT 1 FROM host_session WHERE session=?1)",[id],|r|r.get(0)).context("请连接目标工作树所在的 starsd")?;
     let root = PathBuf::from(path);
     ensure!(root.canonicalize()? == root, "工作树路径已改变");
     let top = output(&root, &["rev-parse", "--show-toplevel"])?;

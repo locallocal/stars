@@ -16,7 +16,7 @@ impl Workspace {
                     .gap(px(9.))
                     .child(label("创建你的第一个任务助手", MAIN, Role::Page).whitespace_normal())
                     .child(deck_text(
-                        "为常用任务绑定项目、Agent 和账号。每个助手都有独立的角色和长期记忆。",
+                        "选择运行环境、Agent 和账号。助手在工作区内共享，拥有独立的角色和长期记忆。",
                         SUB,
                     ))
                     .child(
@@ -168,7 +168,7 @@ impl Workspace {
             body = body.child(self.bot_gallery(width, cx));
         }
         if !empty {
-            let mut bots = state.data.bots.iter().collect::<Vec<_>>();
+            let mut bots = state.assistants().collect::<Vec<_>>();
             bots.sort_by_key(|b| Some(b.id) != state.recent);
             let columns = if px(width) > Role::Body.width_for(100) + px(200.) {
                 2
@@ -192,10 +192,11 @@ impl Workspace {
     fn bot_controls(&self, b: &Bot, active: Option<&Record>, cx: &Cx) -> Div {
         let id = b.id as usize;
         let mut actions = row().flex_wrap().gap(px(6.));
-        if b.enabled && active.is_none() {
+        if b.enabled {
             actions =
                 actions.child(self.bot_main(("bot-run", id), Action::Run(b.id), "分配任务", cx));
-        } else if let Some(j) = active {
+        }
+        if let Some(j) = active {
             if j.waiting() {
                 actions =
                     actions.child(self.bot_main(("bot-answer", id), Action::Inbox, "处理请求", cx));
@@ -208,6 +209,21 @@ impl Workspace {
                 );
             }
         }
+        actions = actions
+            .child(self.bot_btn(
+                ("bot-queue", id),
+                Action::Queue(b.id),
+                tr!("任务队列 · {0}", self.bots.queue_len(b.id)),
+                NAV_ACCENT,
+                cx,
+            ))
+            .child(self.bot_btn(
+                ("bot-config", id),
+                Action::Configure(b.id),
+                "运行配置",
+                SUB,
+                cx,
+            ));
         for (key, doc) in [
             ("bot-soul", Document::Soul),
             ("bot-memory", Document::Memory),
@@ -264,7 +280,14 @@ impl Workspace {
                 SUB,
                 cx,
             ));
-        if !b.enabled && active.is_none() {
+        if !b.enabled
+            && !self
+                .bots
+                .data
+                .jobs
+                .iter()
+                .any(|j| j.bot == b.id && j.active())
+        {
             actions = actions.child(self.bot_btn(
                 ("bot-archive", id),
                 Action::Ask(Change::Archive(b.id)),
@@ -279,7 +302,11 @@ impl Workspace {
     fn bot_card(&self, b: &Bot, cx: &Cx) -> Div {
         let id = b.id as usize;
         let agent = preset(&b.agent);
-        let latest = self.bots.data.jobs.iter().find(|j| j.bot == b.id);
+        let latest = self
+            .bots
+            .latest_jobs
+            .get(&b.id)
+            .map(|&index| &self.bots.data.jobs[index]);
         let active = self.bots.active_job(b.id);
         let (status, ink) = if let Some(j) = active {
             (j.label(), tone(j))
@@ -313,7 +340,7 @@ impl Workspace {
                             .child(label(format!("@{}", b.name), MAIN, Role::Heading).truncate())
                             .child(
                                 label(
-                                    format!("{}  ·  {}", agent.name, self.profile_label(b.profile)),
+                                    format!("{}  ·  {}", agent.name, self.bot_profile_name(b)),
                                     SUB,
                                     Role::Caption,
                                 )
@@ -329,10 +356,17 @@ impl Workspace {
             .child(
                 row()
                     .gap(px(6.))
-                    .child(icon("folder", MUTED, 14.))
-                    .child(label(b.root.display().to_string(), SUB, Role::Code).truncate()),
+                    .child(icon("hosts", MUTED, 14.))
+                    .child(label(self.bot_host_name(b.host), SUB, Role::Body).truncate())
+                    .when_some(active, |d, job| {
+                        d.child(icon("folder", MUTED, 14.)).child(fitted_label(
+                            name(&job.root),
+                            SUB,
+                            Role::Body,
+                        ))
+                    }),
             );
-        if let Some(job) = latest {
+        if let Some(job) = active.or(latest) {
             card = card.child(
                 row().gap(px(7.)).child(dot(tone(job))).child(
                     label(

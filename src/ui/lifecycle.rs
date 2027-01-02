@@ -109,6 +109,7 @@ impl Workspace {
             settings: settings::State::load(cx),
             library: Default::default(),
             dialog: Default::default(),
+            workspace: Default::default(),
             dropdown: None,
             inspector: Default::default(),
             terminal: Default::default(),
@@ -209,6 +210,7 @@ impl Workspace {
     }
     pub(super) fn operation_failed(&mut self, message: String) {
         self.error = Some(crate::extensions::locale::diagnostic(&message));
+        self.workspace.pending = None;
         self.note_failed();
         self.launcher.loading_project = false;
         self.busy = false;
@@ -219,6 +221,9 @@ impl Workspace {
         }
     }
     pub(super) fn request_close(&mut self, target: Option<i64>, cx: &mut Cx) {
+        if target.is_none() {
+            self.save_space_view();
+        }
         if target.is_none() && !self.inspector.unsaved_paths().is_empty() {
             if self.inspector.saving() {
                 self.error = Some("正在保存文件，请稍候".ui_text().to_string());

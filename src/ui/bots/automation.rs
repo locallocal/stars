@@ -45,7 +45,7 @@ impl Workspace {
 
     fn schedule_targets(&self, target: &Bot, cx: &Cx) -> Div {
         let mut bots = row().flex_wrap().gap(px(8.));
-        for b in &self.bots.data.bots {
+        for b in self.bots.assistants() {
             bots = bots.child(self.bot_member_button(
                 ("schedule-bot", b.id as usize),
                 b,
@@ -59,13 +59,15 @@ impl Workspace {
                 .gap(px(7.))
                 .child(icon("folder", MUTED, 15.))
                 .child(fitted_label(
-                    target.root.display().to_string(),
+                    self.assignment_root()
+                        .map(|root| root.display().to_string())
+                        .unwrap_or_default(),
                     SUB,
                     Role::Code,
                 ))
                 .child(icon("profile", MUTED, 15.))
                 .child(
-                    label(self.profile_label(target.profile), SUB, Role::Hint)
+                    label(self.bot_profile_name(target), SUB, Role::Hint)
                         .max_w(relative(0.36))
                         .truncate(),
                 )
@@ -239,6 +241,7 @@ impl Workspace {
                         .whitespace_normal(),
                 ),
             )
+            .child(label(p.root.display().to_string(), SUB, Role::Code).truncate())
             .child(deck_text(cut(&p.goal, 250), MAIN));
         if !p.filter.is_empty() {
             panel = panel.child(deck_text(tr!("事件包含「{0}」", p.filter), BLUE));

@@ -39,6 +39,7 @@ mod scrollbars;
 mod sessions;
 mod settings;
 mod single_line;
+mod spaces;
 mod typography;
 
 use actions::Act;
@@ -115,6 +116,8 @@ fn compact(n: u64) -> String {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Deck {
+    ProjectBot,
+    Tasks,
     Settings,
     Hosts,
     Runs,
@@ -123,6 +126,7 @@ enum Deck {
     Issues,
 }
 struct Workspace {
+    workspace: spaces::State,
     settings: settings::State,
     library: sessions::State,
     dialog: dialog::State,

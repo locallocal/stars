@@ -9,9 +9,11 @@ impl Scheduler {
     pub(super) fn open(db: Store, tx: Sender) -> Result<Self> {
         db.0.busy_timeout(Duration::from_secs(5))?;
         db.0.execute_batch("CREATE TABLE IF NOT EXISTS rc_runs(
-          id INTEGER PRIMARY KEY AUTOINCREMENT, closed INTEGER NOT NULL, plan TEXT NOT NULL);
+          id INTEGER PRIMARY KEY AUTOINCREMENT, root TEXT NOT NULL REFERENCES project(root) ON DELETE CASCADE,
+          closed INTEGER NOT NULL, plan TEXT NOT NULL);
+          CREATE INDEX IF NOT EXISTS rc_by_project ON rc_runs(root,closed,id DESC);
           CREATE TABLE IF NOT EXISTS rc_attempt(
-          id INTEGER PRIMARY KEY AUTOINCREMENT, flow INTEGER NOT NULL REFERENCES rc_runs(id), task TEXT NOT NULL);")?;
+          id INTEGER PRIMARY KEY AUTOINCREMENT, flow INTEGER NOT NULL REFERENCES rc_runs(id) ON DELETE CASCADE, task TEXT NOT NULL);")?;
         let scheduler = Self { db, tx };
         for mut run in scheduler.list(true)? {
             run.recover();
@@ -20,10 +22,12 @@ impl Scheduler {
         Ok(scheduler)
     }
     pub(super) fn list(&self, open: bool) -> Result<Vec<Run>> {
-        let mut stmt=self.db.0.prepare(if open {
+        let mut stmt = self.db.0.prepare(if open {
             "SELECT plan FROM rc_runs WHERE closed=0 ORDER BY id DESC"
         } else {
-            "SELECT plan FROM rc_runs WHERE closed=0 OR id IN (SELECT id FROM rc_runs WHERE closed=1 ORDER BY id DESC LIMIT 32) ORDER BY id DESC"
+            "SELECT r.plan FROM current_project p JOIN rc_runs r ON r.root=p.root
+             WHERE r.closed=0 OR r.id IN (SELECT k.id FROM rc_runs k
+             WHERE k.root=p.root AND k.closed=1 ORDER BY k.id DESC LIMIT 32) ORDER BY r.id DESC"
         })?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
         rows.map(|v| Ok(serde_json::from_str(&v?)?)).collect()
@@ -49,7 +53,15 @@ impl Scheduler {
     }
     pub(super) fn insert(&self, mut run: Run) -> Result<i64> {
         let tx = self.db.0.unchecked_transaction()?;
-        tx.execute("INSERT INTO rc_runs(closed,plan) VALUES(0,'')", [])?;
+        // A CLI dispatch can be the first use of a repository.
+        if !self.db.contains_project(&run.root)? {
+            self.db.visit(&run.root)?;
+            ensure!(self.db.contains_project(&run.root)?, "项目不在此工作区");
+        }
+        tx.execute(
+            "INSERT INTO rc_runs(root,closed,plan) VALUES(?1,0,'')",
+            [run.root.to_string_lossy()],
+        )?;
         // Git preparation may have taken long enough for an account change.
         ensure!(self.db.has_profile(run.profile)?, "账号不存在");
         let id = tx.last_insert_rowid();

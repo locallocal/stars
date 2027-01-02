@@ -15,7 +15,7 @@ fn periods_stay_reachable_while_the_dashboard_scrolls(cx: &mut TestAppContext) {
     let header = cx.debug_bounds("tool-header").unwrap();
     let period = cx.debug_bounds("obs-period-1").unwrap();
     let first = cx.debug_bounds("obs-filter-0").unwrap();
-    let last = cx.debug_bounds("obs-filter-3").unwrap();
+    let last = cx.debug_bounds("obs-filter-4").unwrap();
     let monitor = cx.debug_bounds("observatory-monitor").unwrap();
     assert!(header.bottom() <= period.top() && period.bottom() <= first.top());
     assert!(first.bottom() < last.top() && last.bottom() < monitor.top());
@@ -24,7 +24,7 @@ fn periods_stay_reachable_while_the_dashboard_scrolls(cx: &mut TestAppContext) {
     assert!(monitor.top() > cx.debug_bounds("observatory-ticket").unwrap().bottom());
     cx.simulate_click(last.center(), Modifiers::none());
     assert!(view.read_with(cx, |w, _| {
-        w.dropdown_open(crate::ui::dropdown::Kind::Usage(3))
+        w.dropdown_open(crate::ui::dropdown::Kind::Usage(4))
     }));
     cx.simulate_keystrokes("escape");
     cx.simulate_event(ScrollWheelEvent {
@@ -118,6 +118,7 @@ fn filter_popups_leave_charts_in_place_and_scroll_independently(cx: &mut TestApp
         "obs-filter-0",
         "obs-filter-1",
         "obs-filter-2",
+        "obs-filter-4",
         "obs-filter-3",
     ] {
         let field = cx.debug_bounds(name).unwrap();
@@ -157,7 +158,10 @@ fn filter_popups_leave_charts_in_place_and_scroll_independently(cx: &mut TestApp
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |w, _| {
         assert!(w.dropdown.is_none());
-        assert_eq!(w.obs.filters, [None, None, None, Some("model-74".into())]);
+        assert_eq!(
+            w.obs.filters,
+            [None, None, None, Some("model-74".into()), None]
+        );
     });
     let field = cx.debug_bounds("obs-filter-3").unwrap();
     cx.simulate_click(field.center(), Modifiers::none());

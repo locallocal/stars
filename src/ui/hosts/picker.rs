@@ -8,6 +8,15 @@ pub(super) struct ProjectPicker {
 
 impl Workspace {
     pub(super) fn host_project_field(&self, draft: &Draft, cx: &Cx) -> Div {
+        if draft.root.as_os_str().is_empty() {
+            return col()
+                .gap(px(7.))
+                .child(label("工作区", MAIN, Role::Emphasis))
+                .child(
+                    label("可在添加项目后设置目录映射".ui_text(), SUB, Role::Hint)
+                        .whitespace_normal(),
+                );
+        }
         let bounds = Rc::new(Cell::new(Bounds::default()));
         let measured = bounds.clone();
         let trigger = editor::control("host-project", self.hosts.picker.is_some(), false)
@@ -80,6 +89,18 @@ impl Workspace {
                     self.hosts.picker = None;
                 }
             }
+            "tab" if self.hosts.mapping.is_some() => self.host_edit(
+                if self
+                    .hosts
+                    .draft
+                    .as_ref()
+                    .is_some_and(|d| d.kind == Kind::Starsd)
+                {
+                    Edit::Session
+                } else {
+                    Edit::Directory
+                },
+            ),
             "tab" => self.host_edit(if k.modifiers.shift {
                 Edit::Name
             } else {

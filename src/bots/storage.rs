@@ -2,7 +2,7 @@
 use super::{Batch, Bot, Crew, Data, Desk, Plan, Record, memory, now};
 use crate::{engine::Sender, store::Store};
 use anyhow::{Context, Result};
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use std::{
     fs::{File, OpenOptions},
     path::PathBuf,
@@ -12,31 +12,56 @@ use std::{
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS bot_config(
  id INTEGER PRIMARY KEY AUTOINCREMENT,
- name TEXT UNIQUE COLLATE NOCASE NOT NULL,
- root TEXT NOT NULL, agent TEXT NOT NULL, profile INTEGER NOT NULL REFERENCES profile(id),
- enabled INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0);
+ name TEXT COLLATE NOCASE NOT NULL,
+ workspace INTEGER NOT NULL REFERENCES workspace(id) ON DELETE CASCADE,
+ root TEXT UNIQUE REFERENCES project(root) ON DELETE CASCADE,
+ host INTEGER, agent TEXT NOT NULL, profile INTEGER NOT NULL REFERENCES profile(id),
+ enabled INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0,
+ UNIQUE(workspace,name));
+CREATE TABLE IF NOT EXISTS bot_resume(
+ bot INTEGER PRIMARY KEY REFERENCES bot_config(id) ON DELETE CASCADE,
+ session INTEGER NOT NULL UNIQUE REFERENCES session(id) ON DELETE CASCADE);
 CREATE TABLE IF NOT EXISTS bot_template(
  bot INTEGER PRIMARY KEY REFERENCES bot_config(id) ON DELETE CASCADE,
  handle TEXT NOT NULL, goal TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS bot_crew(
- id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE COLLATE NOCASE NOT NULL);
+ id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT COLLATE NOCASE NOT NULL,
+ workspace INTEGER NOT NULL REFERENCES workspace(id) ON DELETE CASCADE, UNIQUE(workspace,name));
 CREATE TABLE IF NOT EXISTS bot_member(
  crew INTEGER REFERENCES bot_crew(id) ON DELETE CASCADE,
- bot INTEGER REFERENCES bot_config(id), PRIMARY KEY(crew,bot));
+ bot INTEGER REFERENCES bot_config(id) ON DELETE CASCADE, PRIMARY KEY(crew,bot));
 CREATE TABLE IF NOT EXISTS bot_batch(
- id INTEGER PRIMARY KEY AUTOINCREMENT, crew INTEGER REFERENCES bot_crew(id) ON DELETE SET NULL,
+ id INTEGER PRIMARY KEY AUTOINCREMENT, root TEXT NOT NULL REFERENCES project(root) ON DELETE CASCADE, crew INTEGER REFERENCES bot_crew(id) ON DELETE SET NULL,
  goal TEXT NOT NULL, started INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS bot_plan(
- id INTEGER PRIMARY KEY AUTOINCREMENT, bot INTEGER NOT NULL REFERENCES bot_config(id),
+ id INTEGER PRIMARY KEY AUTOINCREMENT, root TEXT NOT NULL REFERENCES project(root) ON DELETE CASCADE,
+ bot INTEGER NOT NULL REFERENCES bot_config(id) ON DELETE CASCADE,
  rule TEXT NOT NULL, goal TEXT NOT NULL, filter TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
  anchor INTEGER NOT NULL, next INTEGER, last INTEGER, note TEXT NOT NULL DEFAULT '', receipt BLOB,
- UNIQUE(bot, rule, goal, filter));
+ UNIQUE(root, bot, rule, goal, filter));
 CREATE INDEX IF NOT EXISTS bot_due ON bot_plan(next) WHERE enabled=1;
 CREATE TABLE IF NOT EXISTS bot_job(
- id INTEGER PRIMARY KEY AUTOINCREMENT, bot INTEGER NOT NULL REFERENCES bot_config(id),
+ id INTEGER PRIMARY KEY AUTOINCREMENT, bot INTEGER REFERENCES bot_config(id) ON DELETE CASCADE,
+ root TEXT NOT NULL REFERENCES project(root) ON DELETE CASCADE,
+ parent INTEGER REFERENCES bot_job(id) ON DELETE CASCADE, ticket INTEGER NOT NULL DEFAULT 0,
+ cancelled INTEGER NOT NULL DEFAULT 0,
+ tree TEXT, execution_host INTEGER, write_files INTEGER NOT NULL DEFAULT 0, isolate TEXT, delegate TEXT, attempt INTEGER, previous INTEGER UNIQUE,
  source TEXT NOT NULL, goal TEXT NOT NULL, started INTEGER NOT NULL, session INTEGER,
- state TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', batch INTEGER REFERENCES bot_batch(id));
-CREATE UNIQUE INDEX IF NOT EXISTS bot_active ON bot_job(bot) WHERE state IN ('launching','running','waiting','approval');
+ state TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', batch INTEGER REFERENCES bot_batch(id) ON DELETE CASCADE, UNIQUE(delegate,attempt));
+CREATE TABLE IF NOT EXISTS bot_dependency(
+ job INTEGER NOT NULL REFERENCES bot_job(id) ON DELETE CASCADE,
+ predecessor INTEGER NOT NULL REFERENCES bot_job(id) ON DELETE CASCADE, PRIMARY KEY(job,predecessor));
+CREATE INDEX IF NOT EXISTS bot_reverse ON bot_dependency(predecessor);
+CREATE UNIQUE INDEX IF NOT EXISTS bot_writer ON bot_job(root)
+ WHERE write_files=1 AND isolate IS NULL AND state IN ('launching','running','waiting','approval');
+CREATE INDEX IF NOT EXISTS bot_children ON bot_job(parent);
+CREATE INDEX IF NOT EXISTS bot_recent ON bot_job(root,id DESC);
+CREATE INDEX IF NOT EXISTS bot_tickets ON bot_job(ticket);
+CREATE INDEX IF NOT EXISTS bot_queued ON bot_job(bot,ticket,id) WHERE state='queued';
+CREATE INDEX IF NOT EXISTS bot_progress ON bot_job(state,root);
+CREATE VIEW IF NOT EXISTS visible_bot_job AS SELECT j.* FROM bot_job j
+ JOIN project p ON p.root=j.root JOIN active_workspace a ON p.workspace=a.id;
+CREATE UNIQUE INDEX IF NOT EXISTS bot_active ON bot_job(bot) WHERE state IN ('launching','running','waiting','approval','planning');
 CREATE INDEX IF NOT EXISTS bot_results ON bot_job(batch);
 CREATE TABLE IF NOT EXISTS bot_question(
  job INTEGER PRIMARY KEY REFERENCES bot_job(id) ON DELETE CASCADE, text TEXT NOT NULL);
@@ -44,7 +69,7 @@ CREATE TABLE IF NOT EXISTS bot_question(
 
 impl Desk {
     pub(super) fn open(tx: Sender) -> Result<(Self, File)> {
-        let base = Store::directory()?.join("bots");
+        let base = Store::directory()?.join("workspaces");
         memory::private_dir(&base)?;
         let mut options = OpenOptions::new();
         options.read(true).write(true).create(true).truncate(false);
@@ -70,44 +95,82 @@ impl Desk {
             [],
         )?;
         db.execute("DELETE FROM bot_question", [])?;
-        let desk = Self { db, base, tx };
+        db.execute("DELETE FROM bot_resume", [])?;
+        // Run recovery owns the retry decision for delegated DAG attempts.
+        db.execute("UPDATE bot_job SET state='interrupted',detail='请在任务编排中恢复' WHERE delegate='run' AND state IN ('queued','blocked')",[])?;
+        let desk = Self {
+            db,
+            base,
+            tx,
+            events: Default::default(),
+        };
+        desk.ensure_projects()?;
         desk.advance(now(), true)?;
+        desk.pump()?;
         Ok(desk)
     }
 
+    pub(super) fn workspace(&self) -> Result<i64> {
+        Ok(self
+            .db
+            .query_row("SELECT id FROM active_workspace", [], |row| row.get(0))?)
+    }
+
     pub(super) fn bots(&self) -> Result<Vec<Bot>> {
-        let mut q = self.db.prepare(
-            "SELECT b.id,b.name,b.root,b.agent,b.profile,b.enabled,
-                    coalesce(t.handle,''),coalesce(t.goal,'')
+        self.list_bots(Some(self.workspace()?), None)
+    }
+
+    pub(super) fn list_bots(
+        &self,
+        workspace: Option<i64>,
+        selected: Option<i64>,
+    ) -> Result<Vec<Bot>> {
+        let mut q = self.db.prepare_cached(
+            "SELECT b.id,b.name,coalesce(b.root,''),b.agent,b.profile,b.enabled,
+                    coalesce(t.handle,''),coalesce(t.goal,''),b.workspace,b.host,p.id
              FROM bot_config b LEFT JOIN bot_template t ON t.bot=b.id
-             WHERE b.archived=0 ORDER BY b.id",
+             LEFT JOIN project p ON p.root=b.root
+             WHERE b.archived=0 AND (?1 IS NULL OR b.workspace=?1)
+               AND (?2 IS NULL OR b.id=?2) ORDER BY b.id",
         )?;
-        Ok(q.query_map([], |r| {
+        Ok(q.query_map(params![workspace, selected], |r| {
             let id = r.get(0)?;
+            let workspace = r.get(8)?;
+            let base = memory::scope(&self.base, workspace, r.get(10)?);
             Ok(Bot {
                 id,
+                workspace,
+                host: r.get(9)?,
                 name: r.get(1)?,
                 root: PathBuf::from(r.get::<_, String>(2)?),
                 agent: r.get(3)?,
                 profile: r.get(4)?,
                 enabled: r.get(5)?,
-                home: memory::directory(&self.base, id),
+                home: memory::directory(&base, id),
                 template: r.get(6)?,
                 goal: r.get(7)?,
             })
         })?
         .collect::<Result<_, _>>()?)
     }
+
+    // UI requests are scoped to the selected workspace. Existing workers may
+    // continue making authenticated tool calls after the user switches away.
     pub(super) fn bot(&self, id: i64) -> Result<Bot> {
-        self.bots()?
-            .into_iter()
-            .find(|b| b.id == id)
+        self.list_bots(Some(self.workspace()?), Some(id))?
+            .pop()
             .context("未找到该助手")
     }
+    pub(super) fn worker(&self, id: i64) -> Result<Bot> {
+        self.list_bots(None, Some(id))?
+            .pop()
+            .context("未找到该助手")
+    }
+
     pub(super) fn crews(&self) -> Result<Vec<Crew>> {
         let mut q = self
             .db
-            .prepare("SELECT id,name FROM bot_crew ORDER BY id")?;
+            .prepare("SELECT id,name FROM bot_crew WHERE workspace=(SELECT id FROM active_workspace) ORDER BY id")?;
         let mut members = self
             .db
             .prepare("SELECT bot FROM bot_member WHERE crew=?1 ORDER BY bot")?;
@@ -125,11 +188,15 @@ impl Desk {
         .collect::<Result<_, _>>()?)
     }
     pub(super) fn plans(&self) -> Result<Vec<Plan>> {
+        self.read_plans(Some(self.workspace()?))
+    }
+    pub(super) fn read_plans(&self, workspace: Option<i64>) -> Result<Vec<Plan>> {
         let mut q = self.db.prepare(
-            "SELECT id,bot,rule,goal,filter,enabled,next,last,note,anchor FROM bot_plan ORDER BY id DESC",
+            "SELECT id,bot,rule,goal,filter,enabled,next,last,note,anchor,root FROM bot_plan WHERE ?1 IS NULL OR bot IN (SELECT id FROM bot_config WHERE workspace=?1) ORDER BY id DESC",
         )?;
-        Ok(q.query_map([], |r| {
+        Ok(q.query_map([workspace], |r| {
             Ok(Plan {
+                root: PathBuf::from(r.get::<_, String>(10)?),
                 id: r.get(0)?,
                 bot: r.get(1)?,
                 rule: r.get(2)?,
@@ -150,15 +217,38 @@ impl Desk {
             .find(|p| p.id == id)
             .context("未找到该自动化")
     }
-    pub(super) fn jobs(&self, batch: Option<i64>) -> Result<Vec<Record>> {
-        let mut q = self.db.prepare(
-            "SELECT j.id,j.bot,b.name,j.session,j.state,j.source,j.goal,j.detail,j.started,j.batch
-            FROM bot_job j JOIN bot_config b ON b.id=j.bot
-            WHERE (j.batch=?1 OR (?1 IS NULL AND (j.id > (SELECT coalesce(max(id),0)-80 FROM bot_job)
-               OR j.state IN ('launching','running','waiting','approval')))) ORDER BY j.id DESC",
+    pub(super) fn jobs(&self) -> Result<Vec<Record>> {
+        let mut q = self.db.prepare_cached(
+            "WITH current AS (
+                SELECT id FROM visible_bot_job WHERE state IN
+                    ('launching','running','waiting','approval','queued','blocked','unassigned','planning')
+                UNION SELECT j.id FROM current_project p CROSS JOIN bot_job j
+                WHERE j.id IN (SELECT k.id FROM bot_job k WHERE k.root=p.root ORDER BY k.id DESC LIMIT 80)
+            ), position AS (
+                SELECT id,row_number() OVER(PARTITION BY bot ORDER BY ticket,id) pos
+                FROM visible_bot_job WHERE state='queued'
+            )
+            SELECT j.id,coalesce(j.bot,0),coalesce(b.name,''),j.session,j.state,j.source,j.goal,j.detail,j.started,j.batch,
+                   j.root,j.parent,coalesce(position.pos,0),
+                   (SELECT group_concat(predecessor) FROM bot_dependency d WHERE d.job=j.id)
+            FROM bot_job j LEFT JOIN bot_config b ON b.id=j.bot
+            LEFT JOIN position ON position.id=j.id
+            WHERE j.id IN (
+                SELECT id FROM current UNION SELECT j.parent FROM bot_job j JOIN current c ON c.id=j.id
+                UNION SELECT j.id FROM bot_job j JOIN visible_bot_job p ON j.parent=p.id WHERE p.state='planning'
+            ) ORDER BY j.id DESC",
         )?;
-        Ok(q.query_map([batch], |r| {
+        Ok(q.query_map([], |r| {
             Ok(Record {
+                parent: r.get(11)?,
+                root: PathBuf::from(r.get::<_, String>(10)?),
+                position: r.get(12)?,
+                dependencies: r
+                    .get::<_, Option<String>>(13)?
+                    .unwrap_or_default()
+                    .split(',')
+                    .filter_map(|s| s.parse().ok())
+                    .collect(),
                 id: r.get(0)?,
                 bot: r.get(1)?,
                 name: r.get(2)?,
@@ -175,7 +265,7 @@ impl Desk {
     }
     pub(super) fn batches(&self) -> Result<Vec<Batch>> {
         let mut q = self.db.prepare(
-            "SELECT id,crew,goal,started FROM bot_batch WHERE crew IS NOT NULL ORDER BY id DESC LIMIT 40",
+            "SELECT id,crew,goal,started FROM bot_batch WHERE crew IN (SELECT id FROM bot_crew WHERE workspace=(SELECT id FROM active_workspace)) ORDER BY id DESC LIMIT 40",
         )?;
         let mut items: Vec<Batch> = q
             .query_map([], |r| {
@@ -189,10 +279,23 @@ impl Desk {
                 })
             })?
             .collect::<Result<_, _>>()?;
+        let mut summaries=self.db.prepare_cached(
+            "SELECT j.state,b.name,j.detail FROM bot_job j JOIN bot_config b ON b.id=j.bot WHERE j.batch=?1 ORDER BY j.id DESC"
+        )?;
         for item in &mut items {
-            let jobs = self.jobs(Some(item.id))?;
-            let done = jobs.iter().filter(|j| j.state == "done").count();
-            item.pending = jobs.iter().any(|j| j.active());
+            let jobs = summaries
+                .query_map([item.id], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            let done = jobs.iter().filter(|(state, _, _)| state == "done").count();
+            item.pending = jobs
+                .iter()
+                .any(|(state, _, _)| Record::pending_state(state));
             let verdict = if item.pending {
                 "协作中"
             } else if done == jobs.len() {
@@ -202,14 +305,13 @@ impl Desk {
             };
             let reports = jobs
                 .iter()
-                .map(|j| {
+                .map(|(state, name, detail)| {
                     format!(
-                        "@{} · {}",
-                        j.name,
-                        if j.detail.is_empty() {
-                            j.label()
+                        "@{name} · {}",
+                        if detail.is_empty() {
+                            Record::state_label(state)
                         } else {
-                            &j.detail
+                            detail
                         }
                     )
                 })
@@ -220,17 +322,22 @@ impl Desk {
         Ok(items)
     }
     pub(super) fn snapshot(&self) -> Result<Data> {
-        Ok(Data {
+        // All sections must describe the same workspace even if another
+        // connection commits a switch in the middle of this snapshot.
+        let tx = self.db.unchecked_transaction()?;
+        let data = Data {
             bots: self.bots()?,
             crews: self.crews()?,
             plans: self.plans()?,
-            jobs: self.jobs(None)?,
+            jobs: self.jobs()?,
             batches: self.batches()?,
-        })
+        };
+        tx.commit()?;
+        Ok(data)
     }
     pub(super) fn busy(&self, id: i64) -> Result<bool> {
         Ok(self.db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM bot_job WHERE bot=?1 AND state IN ('launching','running','waiting','approval'))",
+            "SELECT EXISTS(SELECT 1 FROM bot_resume WHERE bot=?1) OR EXISTS(SELECT 1 FROM bot_job WHERE bot=?1 AND state IN ('launching','running','waiting','approval','planning','queued','blocked','unassigned'))",
             [id],
             |r| r.get(0),
         )?)

@@ -64,6 +64,7 @@ pub(crate) fn inventory(home: &Path, agent: &str) -> Result<Inventory> {
 
 impl Runtime {
     pub(crate) fn prepare(
+        db: &crate::store::Store,
         id: i64,
         agent: &str,
         profile: i64,
@@ -73,7 +74,16 @@ impl Runtime {
             id > 0 && crate::agents::is_agent(agent) && (profile == 0) == profile_home.is_none(),
             "助手账号不可用"
         );
-        let home = memory::directory(&crate::store::Store::directory()?.join("bots"), id);
+        let (workspace,project)=db.0.query_row(
+            "SELECT b.workspace,p.id FROM bot_config b LEFT JOIN project p ON p.root=b.root WHERE b.id=?1 AND b.archived=0",
+            [id],|row| Ok((row.get(0)?,row.get(1)?))
+        )?;
+        let base = memory::scope(
+            &crate::store::Store::directory()?.join("workspaces"),
+            workspace,
+            project,
+        );
+        let home = memory::directory(&base, id);
         check_home(&home)?;
         skills::ensure_directory(&home)?;
         let file = config::config_file(&home, agent)?;

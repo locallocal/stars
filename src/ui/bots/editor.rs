@@ -1,28 +1,32 @@
-//! Creation shares the workspace's IME-aware field editor. Project and account
+//! Creation shares the workspace's IME-aware field editor. Environment and account
 //! selections are local to the form and never switch the active workspace.
 use super::*;
-use crate::ui::actions::PathTarget;
+
 mod view;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::ui) enum Picker {
     Project,
+    Host,
     Account,
+    TaskBot,
+    TaskSource,
+    Assign(i64),
 }
 
 #[derive(Clone)]
 pub(in crate::ui) enum Edit {
     Template(Option<usize>),
     Agent(&'static str),
-    Browse,
-    Root(PathBuf),
+    Host(Option<i64>),
     Profile(i64),
     Programs,
 }
 
 #[derive(Default)]
 pub(super) struct Creator {
-    root: Option<PathBuf>,
+    host: Option<i64>,
+    editing: Option<i64>,
     agent: Option<&'static str>,
     profile: i64,
     template: Option<usize>,
@@ -66,7 +70,8 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn bot_confirming(&self) -> bool {
-        self.deck == Some(Deck::Bots) && (self.bots.pending.is_some() || self.bots.tools.is_some())
+        matches!(self.deck, Some(Deck::Bots | Deck::ProjectBot | Deck::Tasks))
+            && (self.bots.pending.is_some() || self.bots.tools.is_some())
     }
 
     pub(in crate::ui) fn dismiss_bot_panel(&mut self) -> bool {
@@ -87,7 +92,7 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn edit_bot_name(&mut self, value: &str) {
-        if self.bots.creator.saving {
+        if self.bots.creator.saving || self.bots.creator.editing.is_some() {
             return;
         }
         // Keep one extra character so a long paste is rejected, never saved as a truncated name.
@@ -97,25 +102,41 @@ impl Workspace {
         }
     }
 
-    pub(in crate::ui) fn set_bot_root(&mut self, path: PathBuf) {
-        if self.bot_editor_open() && !self.bots.creator.saving {
-            self.bots.creator.root = Some(path);
-            self.bots.creator.error = None;
+    fn agent_available_for_bot(&self, id: &str) -> bool {
+        if self.bots.creator.host.is_some() {
+            crate::hosts::managed_agent(id)
+        } else {
+            self.launcher.available.contains(&id)
         }
     }
 
     fn bot_agent(&self) -> Option<&'static str> {
-        self.bots
-            .creator
-            .agent
-            .filter(|id| self.launcher.available.contains(id))
-            .or_else(|| {
-                AGENTS
-                    .iter()
-                    .filter(|p| self.launcher.available.contains(&p.id))
-                    .min_by_key(|p| p.id != self.settings.prefs.default_agent)
-                    .map(|p| p.id)
-            })
+        if let Some(agent) = self.bots.creator.agent {
+            return self.agent_available_for_bot(agent).then_some(agent);
+        }
+        AGENTS
+            .iter()
+            .filter(|p| self.agent_available_for_bot(p.id))
+            .min_by_key(|p| p.id != self.settings.prefs.default_agent)
+            .map(|p| p.id)
+    }
+
+    pub(super) fn configure_bot(&mut self, id: i64) {
+        let Some(bot) = self.bots.data.bot(id) else {
+            return;
+        };
+        self.bots.creator = Creator {
+            host: bot.host,
+            profile: bot.profile,
+            editing: Some(id),
+            agent: AGENTS.iter().find(|p| p.id == bot.agent).map(|p| p.id),
+            ..Default::default()
+        };
+        self.dialog.active = Some(create_dialog());
+        self.dialog.form = Default::default();
+        self.dialog.form_scroll = ScrollHandle::new();
+        self.marked.clear();
+        self.send(Cmd::Detect);
     }
 
     pub(super) fn start_bot_editor(&mut self, index: Option<usize>) {
@@ -126,7 +147,6 @@ impl Workspace {
         self.bots.recent = None;
         self.bots.creator = Creator {
             profile: self.profile,
-            root: self.root().or_else(|| self.roots.first().cloned()),
             ..Default::default()
         };
         self.bots.creator.agent = self.bot_agent();
@@ -175,8 +195,14 @@ impl Workspace {
         match action {
             Edit::Template(index) => self.choose_template(index),
             Edit::Agent(id) => form.agent = Some(id),
-            Edit::Root(root) => self.set_bot_root(root),
-            Edit::Browse => self.choose_path(PathTarget::BotProject, cx),
+            Edit::Host(host) => {
+                if form.host != host {
+                    form.host = host;
+                    form.profile = if host.is_some() { 0 } else { self.profile };
+                    form.agent = None;
+                    self.bots.creator.agent = self.bot_agent();
+                }
+            }
             Edit::Profile(id) => form.profile = id,
             Edit::Programs => {
                 form.configuring = true;
@@ -190,6 +216,30 @@ impl Workspace {
         if let Some(reason) = &self.bots.stopped {
             return Err(reason.clone());
         }
+        let host = c.host;
+        if let Some(id) = host
+            && !self
+                .hosts
+                .configs()
+                .iter()
+                .any(|cfg| cfg.id == id && cfg.managed())
+        {
+            return Err("已移除环境".ui_text().to_string());
+        }
+        let agent = self
+            .bot_agent()
+            .ok_or_else(|| "请先配置可用的 Agent".ui_text().to_string())?;
+        if c.profile != 0 && !self.profiles.iter().any(|p| p.id == c.profile) {
+            return Err("账号不存在".ui_text().to_string());
+        }
+        if let Some(bot) = c.editing {
+            return Ok(Change::Configure {
+                bot,
+                host,
+                agent: agent.into(),
+                profile: c.profile,
+            });
+        }
         let name = crate::bots::validate_name(&self.dialog.form.text)
             .map_err(|e| message(&e.to_string()))?;
         if self
@@ -201,20 +251,10 @@ impl Workspace {
         {
             return Err("助手名称已存在".ui_text().to_string());
         }
-        let root = c
-            .root
-            .clone()
-            .ok_or_else(|| "请先打开项目或工作树".ui_text().to_string())?;
-        let agent = self
-            .bot_agent()
-            .ok_or_else(|| "请先配置可用的 Agent".ui_text().to_string())?;
-        if c.profile != 0 && !self.profiles.iter().any(|p| p.id == c.profile) {
-            return Err("账号不存在".ui_text().to_string());
-        }
         let template = c.template.map(|i| &TEMPLATES[i]);
         Ok(Change::Create {
             name: name.to_owned(),
-            root,
+            host,
             agent: agent.into(),
             profile: c.profile,
             template: template.map_or("", |t| t.handle).into(),
@@ -239,6 +279,7 @@ impl Workspace {
         };
         self.bots.creator.saving = true;
         self.bots.creator.error = None;
+        let editing = self.bots.creator.editing.is_some();
         if let Err(err) = self.tx.try_send(Cmd::Bots(Request::Change(change))) {
             let message = match err {
                 std::sync::mpsc::TrySendError::Full(_) => "后台忙，请重试",
@@ -248,6 +289,9 @@ impl Workspace {
                 }
             };
             self.bot_created(Err(message.into()));
+        } else if editing {
+            self.bots.creator = Default::default();
+            self.dismiss_dialog();
         }
     }
 

@@ -294,7 +294,10 @@ function sessionCard(host,s,v,detail=false){
  (v.live&&v.agent!=='shell'&&!locked?button('reply',t('回复'),'message',ref,'primary fill'):'')+'</div></article>'
 }
 function botCard({host,v}){
- return '<article class="card"><div class="row"><div class="tile gold">'+icon('Bots',v.agent)+'</div><div class="fill"><h2>'+e(v.name)+'</h2>'+small(name(host)+' · '+v.agent)+'</div>'+badge(v.enabled?t('已启用'):t('暂停'),v.enabled?'green':'')+'</div>'+
+ const state=snapshots.get(host)
+ const project=state.projects.find(p=>p.id===v.project)
+ const label=project?project.name+' · '+t('项目 Bot'):v.name
+ return '<article class="card"><div class="row"><div class="tile gold">'+icon('Bots',v.agent)+'</div><div class="fill"><h2>'+e(label)+'</h2>'+small(name(host)+' · '+state.workspace.name+' · '+v.agent)+'</div>'+badge(v.enabled?t('已启用'):t('暂停'),v.enabled?'green':'')+'</div>'+
  (v.enabled?button('bot',t('分配任务'),'send',{host,id:v.id},'primary full'):'')+'</article>'
 }
 function meter(label,value){
@@ -475,7 +478,10 @@ async function act(action,data){
  if(action==='bot'){
    const bot=state.bots.find(b=>b.id===id&&b.enabled)
    if(!bot)throw Error(t('此助手已停用'))
-   return composer(t('分配任务'),small(name(host)+' · '+bot.name),t('发送给助手'),text=>perform(host,{action:'bot',bot:id,text}))
+   const projects=state.projects.filter(p=>!bot.project||p.id===bot.project)
+   if(!projects.length)throw Error(t('请先在桌面端添加项目'))
+   const select='<label>'+e(state.workspace.name)+'<select id="task-project">'+projects.map(p=>'<option value="'+p.id+'">'+e(p.name)+'</option>').join('')+'</select></label>'
+   return composer(t('分配任务'),small(name(host)+' · '+bot.name)+select,t('发送给助手'),text=>perform(host,{action:'bot',bot:id,project:Number(contents.querySelector('#task-project').value),text}))
  }
  if(action==='reply'&&session){
    return composer(t('回复会话'),small(name(host)+' · '+session.agent+' #'+id),t('发送'),text=>perform(host,{action:'reply',session:id,text}))

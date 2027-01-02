@@ -38,7 +38,9 @@ fn demo() -> Event {
         .map(|(i, &name)| Bot {
             id: i as i64 + 1,
             name: name.into(),
-            root: "/test".into(),
+            root: Default::default(),
+            workspace: 1,
+            host: None,
             agent: if i == 0 { "codex" } else { "claude" }.into(),
             profile: 0,
             enabled: true,
@@ -50,6 +52,10 @@ fn demo() -> Event {
     Event::Snapshot(Box::new(Data {
         bots,
         jobs: vec![Record {
+            root: "/test".into(),
+            position: 0,
+            dependencies: Vec::new(),
+            parent: None,
             id: 8,
             bot: 1,
             name: "Scout".into(),
@@ -67,6 +73,7 @@ fn demo() -> Event {
             members: vec![1, 2],
         }],
         plans: vec![Plan {
+            root: "/test".into(),
             id: 3,
             bot: 2,
             rule: "event:github.ci".into(),
@@ -180,7 +187,7 @@ fn edit_original_schedule_and_crew_selection_use_real_fields(cx: &mut TestAppCon
     cx.simulate_input("准备发布");
     cx.simulate_keystrokes("enter");
     act(&view, cx, Act::Bots(Action::Confirm));
-    assert!(recv.try_iter().any(|cmd|matches!(cmd,Cmd::Bots(Request::Change(Change::Group(2,goal))) if goal=="@everyone 准备发布")));
+    assert!(recv.try_iter().any(|cmd|matches!(cmd,Cmd::Bots(Request::Change(Change::Group(2,goal, root))) if root==std::path::Path::new("/test") && goal=="@everyone 准备发布")));
 }
 
 fn click(cx: &mut gpui::VisualTestContext, name: &'static str) {
@@ -202,20 +209,19 @@ fn changes(recv: &std::sync::mpsc::Receiver<Cmd>) -> Vec<Change> {
 }
 
 #[gpui::test]
-fn project_popup_stays_inside_a_short_window_and_protects_the_draft(cx: &mut TestAppContext) {
+fn environment_popup_stays_inside_a_short_window_and_protects_the_draft(cx: &mut TestAppContext) {
     let (view, cx, _) = fixture(cx);
     cx.simulate_resize(size(px(800.), px(480.)));
     view.update(cx, |w, cx| {
         w.change_prefs(cx, |p| p.ui_size = 19);
-        w.roots
-            .extend((0..50).map(|i| std::path::PathBuf::from(format!("/repo/{i}"))));
+        w.hosts_event(crate::hosts::Event::Snapshot(fleet(50)), cx);
     });
     act(&view, cx, Act::Bots(Action::Home));
     click(cx, "bots-add");
     cx.simulate_input("Draft");
-    let trigger = cx.debug_bounds("bot-project").unwrap();
+    let trigger = cx.debug_bounds("bot-host").unwrap();
     let agent = cx.debug_bounds("bot-agent-claude").unwrap();
-    click(cx, "bot-project");
+    click(cx, "bot-host");
     let panel = cx.debug_bounds("dropdown-panel").unwrap();
     assert!(
         panel.top() >= px(9.) && panel.bottom() < trigger.top(),
@@ -262,8 +268,8 @@ fn create_from_empty_state_preserves_choices_on_retry_and_never_dispatches(
     for id in [
         "bot-preset-2",
         "bot-agent-claude",
-        "bot-project",
-        "bot-option-2",
+        "bot-host",
+        "bot-option-0",
         "bot-account",
         "bot-option-1",
     ] {
@@ -278,7 +284,7 @@ fn create_from_empty_state_preserves_choices_on_retry_and_never_dispatches(
     let [
         Change::Create {
             name,
-            root,
+            host,
             agent,
             profile,
             template,
@@ -290,7 +296,7 @@ fn create_from_empty_state_preserves_choices_on_retry_and_never_dispatches(
         panic!("expected one create, got {requests:?}");
     };
     assert_eq!(name, "Alpha");
-    assert_eq!(root.to_str(), Some("/other"));
+    assert_eq!(*host, None);
     assert_eq!(agent, "claude");
     assert_eq!(*profile, 9);
     assert_eq!(template, "Daily");
@@ -307,15 +313,17 @@ fn create_from_empty_state_preserves_choices_on_retry_and_never_dispatches(
     cx.simulate_input("2");
     cx.simulate_keystrokes("enter");
     assert!(
-        matches!(changes(&recv).as_slice(),[Change::Create{name,root:r,agent:a,profile:9,template:t,soul:Some(s),goal:g}]
-        if name == "Alpha2" && r == root && a == agent && t == template && s == soul && g == goal)
+        matches!(changes(&recv).as_slice(),[Change::Create{name,host:r,agent:a,profile:9,template:t,soul:Some(s),goal:g}]
+        if name == "Alpha2" && r == host && a == agent && t == template && s == soul && g == goal)
     );
     let bot = Bot {
         id: 42,
         name: "Alpha2".into(),
         agent: agent.clone(),
         home: "/test/bots/bot-42".into(),
-        root: root.clone(),
+        root: Default::default(),
+        host: *host,
+        workspace: 1,
         profile: 9,
         enabled: true,
         template: template.clone(),
@@ -359,7 +367,7 @@ fn template_and_cli_configuration_preserve_a_custom_name(cx: &mut TestAppContext
     cx.simulate_keystrokes("escape");
     assert!(view.read_with(cx, |w, _| w.bot_editor_open()
         && w.dialog.form.text == "构建检查"));
-    click(cx, "bot-project");
+    click(cx, "bot-host");
     cx.simulate_keystrokes("escape");
     assert!(view.read_with(cx, |w, _| w.bot_editor_open()));
     click(cx, "bot-preset-0");
@@ -380,7 +388,7 @@ fn template_and_cli_configuration_preserve_a_custom_name(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn compact_editor_rejects_missing_project_shell_and_invalid_names(cx: &mut TestAppContext) {
+fn compact_editor_rejects_shell_and_invalid_names(cx: &mut TestAppContext) {
     let (view, cx, recv) = fixture(cx);
     cx.simulate_resize(size(px(720.), px(480.)));
     view.update(cx, |w, cx| {
@@ -393,12 +401,6 @@ fn compact_editor_rejects_missing_project_shell_and_invalid_names(cx: &mut TestA
     click(cx, "bots-add");
     cx.simulate_input("测试");
     click(cx, "bot-create-submit");
-    assert!(cx.debug_bounds("bot-create-error").is_some());
-    view.update(cx, |w, cx| {
-        w.set_bot_root("/test".into());
-        cx.notify();
-    });
-    cx.simulate_keystrokes("enter");
     assert!(cx.debug_bounds("bot-create-error").is_some());
     view.update(cx, |w, cx| {
         w.launcher.available = vec!["codex"];
@@ -462,7 +464,7 @@ fn new_bot_layout_and_readability_across_themes(cx: &mut TestAppContext) {
             locale::activate(index % locale::LANGUAGES.len(), Default::default());
             typography::activate(if narrow { 19 } else { 13 }, "", &w.settings.fonts);
             w.launcher.available = crate::agents::AGENTS.iter().map(|p| p.id).collect();
-            w.set_bot_root("/project/目录".repeat(25).into());
+            w.hosts_event(crate::hosts::Event::Snapshot(fleet(25)), cx);
             cx.notify();
         });
         cx.run_until_parked();
@@ -470,7 +472,7 @@ fn new_bot_layout_and_readability_across_themes(cx: &mut TestAppContext) {
             "bot-editor",
             "bot-name",
             "bot-preset-0",
-            "bot-project",
+            "bot-host",
             "bot-account",
             "bot-create-cancel",
             "bot-create-submit",
@@ -568,11 +570,14 @@ fn bot_tools_refresh_only_the_selected_home_and_use_normal_task_confirmation(
         && w.dialog.form.text.is_empty()));
     cx.simulate_input("请添加发布检查技能");
     cx.simulate_keystrokes("enter");
-    assert!(view.read_with(cx, |w, _| matches!(w.bots.pending, Some(Change::Run(2, _)))));
+    assert!(view.read_with(cx, |w, _| matches!(
+        w.bots.pending,
+        Some(Change::Run(2, _, _))
+    )));
     assert!(changes(&recv).is_empty());
     click(cx, "bot-confirm");
     assert!(
-        matches!(changes(&recv).as_slice(), [Change::Run(2, text)] if text == "请添加发布检查技能")
+        matches!(changes(&recv).as_slice(), [Change::Run(2, text,_)] if text == "请添加发布检查技能")
     );
 }
 
@@ -676,4 +681,280 @@ fn bot_tools_remain_scrollable_and_dismissible_when_narrow(cx: &mut TestAppConte
     assert!(view.read_with(cx, |w, _| w.bots.tools.is_none()
         && w.deck == Some(super::Deck::Bots)));
     assert!(changes(&recv).is_empty());
+}
+
+fn fleet(count: i64) -> crate::hosts::Fleet {
+    let configs = (1..=count).map(|id|serde_json::from_value(serde_json::json!({
+        "id":id, "name":format!("Host {id}"),"kind":"Ssh","root":"","directory":"","target":"demo","session":"","network":false,"digest":null
+    })).unwrap()).collect();
+    crate::hosts::Fleet {
+        configs,
+        ..Default::default()
+    }
+}
+
+#[gpui::test]
+fn workspace_assistant_can_be_created_without_a_project_or_local_login(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    cx.simulate_resize(size(px(1360.), px(820.)));
+    view.update(cx, |w, cx| {
+        w.project = None;
+        w.roots.clear();
+        w.launcher.available.clear();
+        w.hosts_event(crate::hosts::Event::Snapshot(fleet(1)), cx);
+    });
+    act(&view, cx, Act::Bots(Action::New));
+    cx.simulate_input("Builder");
+    click(cx, "bot-host");
+    click(cx, "bot-option-1");
+    click(cx, "bot-agent-codex");
+    click(cx, "bot-create-submit");
+    assert!(
+        matches!(changes(&commands).as_slice(),[Change::Create{name,agent,host:Some(1),profile:0,..}] if name=="Builder" && agent=="codex")
+    );
+}
+
+fn project_data() -> Event {
+    let Event::Snapshot(mut data) = demo() else {
+        unreachable!()
+    };
+    let mut project = data.bots[1].clone();
+    project.root = "/test".into();
+    project.id = 20;
+    project.name = "Project #2".into();
+    data.bots.push(project);
+    let mut worker = data.jobs[0].clone();
+    worker.id = 12;
+    worker.state = "queued".into();
+    worker.detail = String::new();
+    worker.parent = Some(10);
+    worker.position = 1;
+    worker.session = None;
+    worker.source = "项目 Bot".into();
+    let mut foreign = worker.clone();
+    foreign.id = 13;
+    foreign.position = 2;
+    foreign.root = "/different".into();
+    foreign.parent = None;
+    let mut parent = worker.clone();
+    parent.id = 10;
+    parent.bot = 20;
+    parent.name = "Project #2".into();
+    parent.parent = None;
+    parent.source = "手动".into();
+    parent.state = "planning".into();
+    parent.position = 0;
+    let mut unassigned = worker.clone();
+    unassigned.id = 11;
+    unassigned.bot = 0;
+    unassigned.position = 0;
+    unassigned.state = "unassigned".into();
+    data.jobs
+        .splice(0..0, [foreign, worker, unassigned, parent]);
+    Event::Snapshot(data)
+}
+
+#[gpui::test]
+fn project_thread_links_to_scoped_tasks_and_keeps_drafts(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    cx.simulate_resize(size(px(1480.), px(860.)));
+    view.update(cx, |w, cx| w.bots_event(project_data(), cx));
+    act(&view, cx, Act::Deck(Some(super::Deck::ProjectBot)));
+    assert!(view.read_with(cx, |w, _| w.bots.count() == 2
+        && w.bots.task_count(std::path::Path::new("/test")) == 3
+        && w.bots.queue_len(1) == 2
+        && w.bots.busy(1)
+        && !w.bots.busy(20)));
+    click(cx, "project-input");
+    cx.simulate_input("请拆分项目任务");
+    click(cx, "project-step-12");
+    assert!(cx.debug_bounds("job-detail-12").is_some());
+    assert!(cx.debug_bounds("task-job-13").is_none());
+    assert!(cx.debug_bounds("task-job-10").is_none());
+    assert!(cx.debug_bounds("task-job-11").is_some());
+    act(&view, cx, Act::Deck(Some(super::Deck::ProjectBot)));
+    click(cx, "project-input");
+    assert!(view.read_with(cx, |w, _| w.project_composing()
+        && w.dialog.form.text == "请拆分项目任务"));
+    cx.simulate_keystrokes("shift-enter");
+    cx.simulate_input("先分析依赖");
+    assert!(changes(&commands).is_empty());
+    cx.simulate_keystrokes("enter");
+    assert!(
+        matches!(changes(&commands).as_slice(),[Change::Run(20, value, root)]
+        if value=="请拆分项目任务\n先分析依赖" && root==std::path::Path::new("/test"))
+    );
+}
+
+#[gpui::test]
+fn board_filters_and_assignment_require_explicit_confirmation(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    view.update(cx, |w, cx| w.bots_event(project_data(), cx));
+    cx.simulate_resize(size(px(1080.), px(740.)));
+    act(&view, cx, Act::Deck(Some(super::Deck::Tasks)));
+    click(cx, "task-filter-3");
+    assert_eq!(view.read_with(cx, |w, _| w.bots.board.tab), 3);
+    click(cx, "task-job-11");
+    click(cx, "task-assign-11");
+    click(cx, "bot-option-1");
+    assert!(changes(&commands).is_empty());
+    click(cx, "bot-confirm");
+    assert!(matches!(
+        changes(&commands).as_slice(),
+        [Change::Assign(11, 2)]
+    ));
+    click(cx, "add-task");
+    cx.simulate_input("安排验收测试");
+    cx.simulate_keystrokes("enter");
+    assert!(changes(&commands).is_empty());
+    click(cx, "bot-confirm");
+    assert!(
+        matches!(changes(&commands).as_slice(),[Change::Run(0, goal, root)]
+        if goal=="安排验收测试" && root==std::path::Path::new("/test"))
+    );
+}
+
+#[gpui::test]
+fn project_configuration_keeps_identity_and_never_dispatches(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    view.update(cx, |w, cx| w.bots_event(project_data(), cx));
+    act(&view, cx, Act::Deck(Some(super::Deck::ProjectBot)));
+    click(cx, "project-config");
+    assert!(cx.debug_bounds("bot-name").is_none());
+    click(cx, "bot-agent-codex");
+    click(cx, "bot-create-submit");
+    assert!(view.read_with(cx, |w, _| !w.bot_editor_open()));
+    assert!(
+        matches!(changes(&commands).as_slice(),[Change::Configure{bot:20,agent,profile:0,host:None}] if agent=="codex")
+    );
+}
+
+#[gpui::test]
+fn busy_assistant_accepts_queued_work_and_shows_all_project_tickets(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    view.update(cx, |w, cx| w.bots_event(project_data(), cx));
+    act(&view, cx, Act::Bots(Action::Queue(1)));
+    assert!(
+        cx.debug_bounds("job-detail-12").is_some() && cx.debug_bounds("job-detail-13").is_some()
+    );
+    assert!(cx.debug_bounds("job-detail-10").is_none());
+    act(&view, cx, Act::Bots(Action::Run(1)));
+    cx.simulate_input("准备另一个版本");
+    cx.simulate_keystrokes("enter");
+    click(cx, "bot-confirm");
+    assert!(
+        matches!(changes(&commands).as_slice(),[Change::Run(1,_,root)] if root==std::path::Path::new("/test"))
+    );
+}
+
+#[gpui::test]
+fn worktree_and_external_tasks_resolve_to_parent_project(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    view.update(cx, |w, cx| {
+        let tree = crate::store::workspace::Project {
+            parent: Some("/test".into()),
+            ..Default::default()
+        };
+        w.workspace
+            .catalog
+            .projects
+            .insert("/different".into(), tree);
+        w.bots_event(project_data(), cx);
+    });
+    act(&view, cx, Act::Deck(Some(super::Deck::Tasks)));
+    assert!(cx.debug_bounds("task-job-13").is_some());
+    assert_eq!(
+        view.read_with(cx, |w, _| w.bots.task_count(std::path::Path::new("/test"))),
+        4
+    );
+    act(&view, cx, Act::Bots(Action::ImportIssue("issue 1".into())));
+    cx.simulate_keystrokes("enter");
+    click(cx, "bot-confirm");
+    assert!(
+        matches!(changes(&commands).as_slice(),[Change::External(goal,root)]
+        if goal=="issue 1" && root==std::path::Path::new("/test"))
+    );
+}
+
+#[gpui::test]
+fn late_snapshots_cannot_expose_assistants_after_workspace_switch(cx: &mut TestAppContext) {
+    let (view, cx, _) = fixture(cx);
+    view.update(cx, |w, cx| {
+        w.workspace.catalog.active = 2;
+        w.bots_event(project_data(), cx);
+    });
+    assert!(view.read_with(cx, |w, _| w.bots.count() == 0 && w.bots.needs() == 0));
+}
+
+#[gpui::test]
+fn project_and_board_keep_controls_visible_across_locales_and_themes(cx: &mut TestAppContext) {
+    use crate::extensions::{locale, themes};
+    let (view, cx, _) = fixture(cx);
+    view.update(cx, |w, cx| w.bots_event(project_data(), cx));
+    for (i, lang) in locale::LANGUAGES.iter().enumerate() {
+        let (width, height) = if i % 2 == 1 {
+            (760., 520.)
+        } else {
+            (1360., 820.)
+        };
+        cx.simulate_resize(size(px(width), px(height)));
+        view.update(cx, |w, cx| {
+            w.extensions.settings.choose_theme(i % themes::THEMES.len());
+            w.extensions.settings.choose_language(Some(i));
+            w.extensions.settings.apply();
+            w.change_prefs(cx, |p| p.ui_size = if i % 2 == 1 { 18 } else { 13 });
+            cx.notify();
+        });
+        act(&view, cx, Act::Deck(Some(super::Deck::ProjectBot)));
+        for key in [
+            "project-input",
+            "submit-project-message",
+            "project-open-tasks",
+            "project-config",
+        ] {
+            let bounds = cx.debug_bounds(key).unwrap();
+            assert!(
+                bounds.left() >= px(0.)
+                    && bounds.right() <= px(width)
+                    && bounds.top() >= px(0.)
+                    && bounds.bottom() <= px(height)
+                    && bounds.size.height > px(0.),
+                "{key} · {} {bounds:?}",
+                lang.code
+            );
+        }
+        click(cx, "project-open-tasks");
+        let row = cx.debug_bounds("task-job-12").unwrap();
+        let add = cx.debug_bounds("add-task").unwrap();
+        assert!(
+            row.top() >= add.bottom() && row.bottom() <= px(height) && row.right() <= px(width),
+            "{} {row:?}",
+            lang.code
+        );
+    }
+}
+
+#[gpui::test]
+fn project_documents_are_bound_to_the_original_coordinator(cx: &mut TestAppContext) {
+    let (view, cx, commands) = fixture(cx);
+    view.update(cx, |w, cx| w.bots_event(project_data(), cx));
+    act(&view, cx, Act::Deck(Some(super::Deck::ProjectBot)));
+    act(&view, cx, Act::Bots(Action::Read(20, Document::Memory)));
+    assert!(
+        commands
+            .try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Bots(Request::Read(20, Document::Memory))))
+    );
+    view.update(cx, |w, cx| {
+        w.bots_event(Event::Document(1, Document::Memory, "other".into()), cx)
+    });
+    assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
+    view.update(cx, |w, cx| {
+        w.bots_event(Event::Document(20, Document::Memory, "project".into()), cx)
+    });
+    cx.simulate_input("-notes");
+    cx.simulate_keystrokes("enter");
+    assert!(
+        matches!(changes(&commands).as_slice(),[Change::Save{bot:20,doc:Document::Memory,text,original}] if original=="project" && text=="project-notes")
+    );
 }

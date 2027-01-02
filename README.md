@@ -37,8 +37,10 @@ The first build downloads Cargo dependencies and the Ghostty VT framework. You c
 
 **Switch languages** in [Settings → General → Interface language](docs/images/languages.png). Choose Simplified Chinese, English, French, German, Japanese or Korean, or follow the system. If Stars opens in Chinese, press **⌘,** on macOS and select **通用 → 界面语言 → English**. Stars Mobile saves its own language on each device.
 
-1. **Open a project.** Press **⌘O** to choose a folder, then **⌘T** to start your shell. In a Git repository, try `git status`.
-2. **Start an agent.** Install and sign in to your preferred CLI separately. Press **⌘N** and choose a CLI with a green dot. If Stars cannot find it, use **Configure → Choose program**.
+Use the [project Bot](docs/workspace.en.md#workspaces-and-projects) to coordinate work. It can break a request into tasks and assign them to assistants in the workspace. Track progress on the project’s task board. Each assistant runs one task at a time, including when other projects share it.
+
+1. **Add a project.** Choose a workspace in the title bar. Press **⌘O** to select a folder and configure the project Bot’s environment, CLI and account. Use **⌘T** to start a shell.
+2. **Start a temporary session.** Install and sign in to your preferred CLI separately. Press **⌘N** and choose a CLI with a green dot. If Stars cannot find it, use **Configure → Choose program**.
 3. **Inspect the result.** Press **⌘⇧J** to switch between Terminal and Chat in the same agent session. Open **Diff** on the right and select a file. Drag across code to select it, or click the line number or **+** beside a change to leave a comment. **Esc** returns to the session.
 
 Stars has [10 CLI presets](docs/workspace.en.md#connect-a-cli). Both Qoder editions share one preset. Each CLI handles its own authentication, model requests and billing.

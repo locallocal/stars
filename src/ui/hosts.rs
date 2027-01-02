@@ -1,5 +1,5 @@
-//! Native fleet. Saving and searching never connect to a host. Only the
-//! explicit confirmation action can open a transport or start sampling.
+//! Workspace connections and checkout-specific remote locations. Saving a
+//! connection does not contact the remote server.
 use super::*;
 use crate::extensions::themes::NAV_ACCENT;
 use crate::hosts::{Config, Draft, Event, Fleet, Kind, Request, Sample};
@@ -19,12 +19,17 @@ pub(super) struct State {
     fleet: Fleet,
     selected: Option<i64>,
     draft: Option<Draft>,
+    mapping: Option<i64>,
+    pub(super) launcher: HashMap<PathBuf, Option<i64>>,
+    review: Option<Draft>,
     input: input::HostInput,
     invalid: Option<(Edit, &'static str)>,
     picker: Option<picker::ProjectPicker>,
     form_scroll: ScrollHandle,
     pending: Option<Pending>,
     watching: HashSet<i64>,
+    scanning: HashSet<i64>,
+    pub(super) detected: HashMap<i64, Vec<&'static str>>,
     samples: HashMap<i64, Vec<Sample>>,
     failures: HashMap<i64, String>,
     notice: Option<(String, u32)>,
@@ -46,7 +51,11 @@ impl State {
         })
     }
 
-    fn get(&self, id: i64) -> Option<&Config> {
+    pub(super) fn configs(&self) -> &[Config] {
+        &self.fleet.configs
+    }
+
+    pub(super) fn get(&self, id: i64) -> Option<&Config> {
         self.fleet.configs.iter().find(|cfg| cfg.id == id)
     }
 
@@ -62,13 +71,14 @@ impl State {
 enum Pending {
     Launch(i64, &'static str),
     Watch(i64),
+    Detect(i64),
     Remove(i64),
 }
 
 impl Pending {
     fn id(self) -> i64 {
         match self {
-            Self::Launch(id, _) | Self::Watch(id) | Self::Remove(id) => id,
+            Self::Launch(id, _) | Self::Watch(id) | Self::Detect(id) | Self::Remove(id) => id,
         }
     }
 }
@@ -84,6 +94,9 @@ pub(super) enum Edit {
 #[derive(Clone)]
 pub(super) enum Action {
     Select(Option<i64>),
+    SelectLauncher(Option<i64>),
+    LaunchLocal,
+    Map(i64),
     Refresh,
     New,
     Duplicate(i64),
@@ -95,6 +108,7 @@ pub(super) enum Action {
     Close,
     Launch(i64, &'static str),
     Watch(i64),
+    Detect(i64),
     Remove(i64),
     Confirm,
     Cancel,
@@ -153,6 +167,19 @@ fn info(kind: Kind, network: bool) -> &'static str {
     }
 }
 
+fn location(cfg: &Config, root: PathBuf) -> Draft {
+    let mut target = cfg.draft();
+    target.root = root;
+    if let Some((dir, session)) = cfg.mappings.get(&target.root) {
+        target.directory.clone_from(dir);
+        target.session.clone_from(session);
+    } else {
+        target.directory.clear();
+        target.session.clear();
+    }
+    target
+}
+
 impl Workspace {
     pub(super) fn host_results(&self) -> Vec<(String, Act)> {
         self.hosts
@@ -162,11 +189,10 @@ impl Workspace {
             .map(|c| {
                 (
                     format!(
-                        "{} · {} · {} · {}",
+                        "{} · {} · {}",
                         c.kind.title().ui_text(),
                         c.name,
-                        endpoint(c),
-                        name(&c.root)
+                        endpoint(c)
                     ),
                     Act::Hosts(Action::Select(Some(c.id))),
                 )
@@ -204,7 +230,7 @@ impl Workspace {
             .filter(move |s| s.pid.is_some() && self.hosts.belongs(s.id, id))
     }
 
-    fn host_status(&self, id: Option<i64>) -> (&'static str, u32) {
+    pub(super) fn host_status(&self, id: Option<i64>) -> (&'static str, u32) {
         if let Some(id) = id {
             if self.hosts.watching.contains(&id) {
                 if self.hosts.failures.contains_key(&id) {

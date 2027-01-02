@@ -23,13 +23,13 @@ impl Workspace {
             && self.inspector.preview.is_none();
         let new_session = self
             .plain_button("new-session", Act::New, cx)
-            .debug_selector(|| "sidebar-first".into());
+            .debug_selector(|| "new-temp-session".into());
         let item = if wide {
             Sidebar::item
         } else {
             Sidebar::rail_item
         };
-        item(new_session, "plus", "新建会话", new_active)
+        item(new_session, "plus", "新建临时会话", new_active)
     }
 
     pub(super) fn sidebar_panel(&mut self, wide: bool, width: f32, height: f32, cx: &Cx) -> Div {
@@ -92,47 +92,116 @@ impl Workspace {
             "快速搜索".ui_text(),
             false,
         );
-        let nav = Sidebar::section()
-            .flex_shrink_0()
-            .child(sidebar.with_shortcut(
-                self.new_session_link(true, cx),
-                self.shortcut_label(Binding::New),
-            ))
-            .child(self.navigation(Some(sidebar), cx))
-            .child(Sidebar::divider())
-            .child(
-                row()
+        let active = self
+            .library
+            .items
+            .iter()
+            .filter(|s| self.session_activity(s).active())
+            .count();
+        let count = self
+            .roots
+            .iter()
+            .filter(|r| self.workspace.project_root(r) == r.as_path())
+            .count();
+        let mut nav = Sidebar::section().id("workspace-nav").child(
+            self.section_header(1, "项目", count, cx)
+                .debug_selector(|| "sidebar-first".into()),
+        );
+        if self.workspace.open(1) {
+            nav = nav.child(self.project_list(sidebar, cx).flex_shrink_0());
+        }
+        nav = nav.child(Sidebar::divider()).child(self.section_header(
+            2,
+            "助手",
+            self.bots.count(),
+            cx,
+        ));
+        if self.workspace.open(2) {
+            for bot in self.bots.assistants() {
+                let id = bot.id;
+                let queued = self.bots.queue_len(id);
+                let busy = self.bots.busy(id);
+                let action = if busy || queued > 0 || !bot.enabled {
+                    bots::Action::Queue(id)
+                } else {
+                    bots::Action::Run(id)
+                };
+                nav = nav.child(
+                    Sidebar::interactive(
+                        self.plain_button(("workspace-bot", id as usize), Act::Bots(action), cx),
+                        false,
+                    )
+                    .ml(px(INSET))
                     .h(px(ROW))
-                    .flex_shrink_0()
-                    .px(px(7.))
-                    .gap(px(7.))
-                    .child(label("项目", SUB, Role::Emphasis))
-                    .child(tag(self.roots.len().to_string()))
-                    .child(grow())
-                    .child(self.nav_glyph("open", "plus", Act::Open, cx)),
-            );
-        // Keep the project list independently scrollable if it has room for
-        // several rows. On shorter windows all navigation scrolls together.
-        let (projects, active) = self.project_list(sidebar, cx);
-        let content =
+                    .min_w_0()
+                    .child(preset(&bot.agent).icon(ICON))
+                    .child(fitted_label(
+                        bot.name.clone(),
+                        if bot.enabled { MAIN } else { MUTED },
+                        Role::Body,
+                    ))
+                    .when(queued > 0, |d| d.child(tag(queued.to_string())))
+                    .child(dot(if busy {
+                        GREEN
+                    } else if bot.enabled {
+                        BLUE
+                    } else {
+                        MUTED
+                    })),
+                );
+            }
+        }
+        nav = nav.child(Sidebar::divider()).child(self.section_header(
+            4,
+            "运行环境",
+            self.hosts.configs().len() + 1,
+            cx,
+        ));
+        if self.workspace.open(4) {
+            let local = "本机".ui_text();
+            for (id, title) in std::iter::once((None, local.as_str())).chain(
+                self.hosts
+                    .configs()
+                    .iter()
+                    .map(|h| (Some(h.id), h.name.as_str())),
+            ) {
+                let (status, ink) = self.host_status(id);
+                nav = nav.child(
+                    Sidebar::interactive(
+                        self.plain_button(
+                            ("workspace-host", id.unwrap_or(0) as usize),
+                            Act::Hosts(hosts::Action::Select(id)),
+                            cx,
+                        ),
+                        false,
+                    )
+                    .tooltip(navigation::hint(status.ui_text(), None))
+                    .ml(px(INSET))
+                    .h(px(ROW))
+                    .min_w_0()
+                    .child(Sidebar::symbol(
+                        if id.is_none() {
+                            "terminal"
+                        } else {
+                            "host-rack"
+                        },
+                        false,
+                        ICON,
+                    ))
+                    .child(fitted_label(title.to_owned(), MAIN, Role::Body))
+                    .child(dot(ink)),
+                );
+            }
+        }
+        let content = scrollbars::vertical_viewport(
+            nav,
             if height >= 780. {
-                Sidebar::section().min_h_0().flex_1().child(nav).child(
-                    scrollbars::vertical_viewport(
-                        projects.id("project-list"),
-                        &self.layout.project_scroll,
-                        cx,
-                    ),
-                )
+                &self.layout.project_scroll
             } else {
-                scrollbars::vertical_viewport(
-                    Sidebar::section()
-                        .id("workspace-nav")
-                        .child(nav)
-                        .child(projects.flex_shrink_0()),
-                    &self.layout.navigation_scroll,
-                    cx,
-                )
-            };
+                &self.layout.navigation_scroll
+            },
+            cx,
+        );
         let running_width =
             width - 2. * INSET - 1. - controls.len() as f32 * (GLYPH_BUTTON + FOOTER_GAP);
         sidebar
@@ -150,6 +219,85 @@ impl Workspace {
                     .child(self.running_button(active, running_width, cycle, cx))
                     .children(controls),
             )
+    }
+
+    fn section_header(
+        &self,
+        section: u8,
+        title: &'static str,
+        count: usize,
+        cx: &Cx,
+    ) -> Stateful<Div> {
+        let (symbol, selected, action, add) = match section {
+            1 => (
+                "folder",
+                false,
+                Act::Space(spaces::Action::Fold(1)),
+                Act::Open,
+            ),
+            2 => (
+                "bots",
+                self.deck == Some(Deck::Bots),
+                Act::Bots(bots::Action::Home),
+                Act::Bots(bots::Action::New),
+            ),
+            _ => (
+                "hosts",
+                self.deck == Some(Deck::Hosts),
+                Act::Deck(Some(Deck::Hosts)),
+                Act::Hosts(hosts::Action::New),
+            ),
+        };
+        let open = self.workspace.open(section);
+        Sidebar::interactive(
+            row()
+                .id(("section", section as usize))
+                .h(px(ROW))
+                .flex_none()
+                .rounded(px(6.))
+                .gap(px(2.)),
+            selected,
+        )
+        .child(
+            self.plain_button(
+                ("fold-section", section as usize),
+                Act::Space(spaces::Action::Fold(section)),
+                cx,
+            )
+            .w(px(22.))
+            .px_0()
+            .justify_center()
+            .child(Sidebar::symbol(
+                if open { "down" } else { "right" },
+                false,
+                12.,
+            )),
+        )
+        .child(
+            self.plain_button(("section-link", section as usize), action, cx)
+                .debug_selector(move || format!("nav-{symbol}"))
+                .h(px(ROW))
+                .min_w_0()
+                .flex_1()
+                .px(px(3.))
+                .child(Sidebar::symbol(symbol, selected, ICON))
+                .child(fitted_label(
+                    title,
+                    if selected { NAV_ACCENT } else { MAIN },
+                    Role::Emphasis,
+                ))
+                .child(tag(count.to_string())),
+        )
+        .child(self.nav_glyph(
+            match section {
+                1 => "open",
+                2 => "add-bot",
+                _ => "add-host",
+            },
+            "plus",
+            add,
+            cx,
+        ))
     }
 
     fn running_button(
@@ -348,34 +496,42 @@ impl Workspace {
         })
     }
 
-    fn project_list(&self, sidebar: Sidebar, cx: &Cx) -> (Div, usize) {
+    fn project_list(&self, sidebar: Sidebar, cx: &Cx) -> Div {
         let now = self.project.as_ref();
-        let mut running = 0;
         let mut list = Sidebar::section();
-        for (index, root) in self.roots.iter().enumerate() {
-            let active = now.is_some_and(|p| &p.root == root);
-            let collapsed = self.layout.collapsed_projects.contains(root);
-            let mut has_children = active;
-            let sessions = if collapsed {
-                // Keep the footer count accurate without building hidden session trees.
-                for session in self.library.items.iter().filter(|s| &s.root == root) {
-                    has_children = true;
-                    running += usize::from(self.session_activity(session).active());
-                }
-                Vec::new()
-            } else {
-                let sessions = panels::tree(&self.library.items, root);
-                has_children |= !sessions.is_empty();
-                sessions
-            };
-            let expanded = has_children && !collapsed;
-            let toggle = if has_children {
+        let mut sessions_by_project: HashMap<&Path, Vec<usize>> = HashMap::new();
+        for (index, session) in self.library.items.iter().enumerate() {
+            sessions_by_project
+                .entry(self.workspace.project_root(&session.root))
+                .or_default()
+                .push(index);
+        }
+        for (index, root) in self
+            .roots
+            .iter()
+            .filter(|root| self.workspace.project_root(root) == root.as_path())
+            .enumerate()
+        {
+            let active = now.is_some_and(|p| self.workspace.project_root(&p.root) == root);
+            let indices = sessions_by_project
+                .remove(root.as_path())
+                .unwrap_or_default();
+            let expanded =
+                (active || !indices.is_empty()) && !self.layout.collapsed_projects.contains(root);
+            let toggle = if active || !indices.is_empty() {
                 Act::ToggleProject(root.clone())
             } else {
                 Act::Inspect(root.clone())
             };
-            let root_name: SharedString = name(root).into();
-            let selected = active && self.on_workspace();
+            let root_name: SharedString = self.workspace.project_name(root).into();
+            let selected = active
+                && (self.on_workspace()
+                    || matches!(
+                        self.deck,
+                        Some(
+                            Deck::Tasks | Deck::ProjectBot | Deck::Runs | Deck::Race | Deck::Issues
+                        )
+                    ));
             let mut title = self
                 .plain_button(("project", index), Act::Inspect(root.clone()), cx)
                 .tooltip(navigation::hint(root_name.clone(), None))
@@ -385,7 +541,19 @@ impl Workspace {
                 .pl_0()
                 .gap(px(7.))
                 .overflow_hidden()
-                .child(Sidebar::symbol("folder", selected, ICON))
+                .child(
+                    if self
+                        .workspace
+                        .catalog
+                        .projects
+                        .get(root)
+                        .is_some_and(|p| p.pinned)
+                    {
+                        icon("folder", GOLD, ICON)
+                    } else {
+                        Sidebar::symbol("folder", selected, ICON)
+                    },
+                )
                 .child(fitted_label(
                     root_name,
                     if active { MAIN } else { SUB },
@@ -426,6 +594,22 @@ impl Workspace {
                         )),
                 )
                 .child(title)
+                .when(active, |d| {
+                    d.child(
+                        self.dropdown_button(
+                            "project-options",
+                            dropdown::Kind::Space(spaces::Picker::Project),
+                            cx,
+                        )
+                        .debug_selector(|| "project-options".into())
+                        .size(px(23.))
+                        .px_0()
+                        .justify_center()
+                        .border_0()
+                        .bg(transparent_black())
+                        .child(label("···", SUB, Role::Emphasis)),
+                    )
+                })
                 .child(
                     self.plain_button(
                         ("remove", index),
@@ -446,6 +630,7 @@ impl Workspace {
             }
             let mut group = Sidebar::section().relative().flex_shrink_0();
             if active && let Some(p) = now {
+                group = group.child(self.navigation(Some(sidebar), cx).ml(px(INSET)));
                 group = group.child(
                     Sidebar::interactive(
                         self.plain_button(
@@ -483,12 +668,18 @@ impl Workspace {
                     );
                 }
             }
-            if !sessions.is_empty() {
+            if active {
+                group = group.child(div().ml(px(INSET)).child(sidebar.with_shortcut(
+                    self.new_session_link(true, cx),
+                    self.shortcut_label(Binding::New),
+                )));
+            }
+            if !indices.is_empty() {
+                let sessions = panels::tree(&self.library.items, indices);
                 let mut branches = Vec::with_capacity(sessions.len());
                 for (i, depth) in sessions {
                     let session = &self.library.items[i];
                     let (state, text) = self.session_status(session);
-                    running += usize::from(state.active());
                     let signal = state.signal(preset(&session.agent), session.id);
                     branches.push((depth, signal));
                     group = group.child(self.session_row(session, depth, signal, text, cx));
@@ -508,7 +699,7 @@ impl Workspace {
                 false,
             ));
         }
-        (list, running)
+        list
     }
 
     fn session_row(

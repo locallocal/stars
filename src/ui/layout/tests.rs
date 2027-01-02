@@ -336,7 +336,7 @@ fn navigation_preserves_sidebar_width_and_manual_collapse(cx: &mut TestAppContex
     assert_eq!(sidebar(cx), expanded);
     drag(cx, LEFT, 32.);
     let wider = sidebar(cx);
-    click(cx, "sidebar-first");
+    click(cx, "new-temp-session");
     assert_eq!(sidebar(cx), wider);
 }
 
@@ -395,7 +395,7 @@ fn new_session_returns_from_each_page_without_sending_terminal_input(cx: &mut Te
             view.read_with(cx, |w, _| w.deck.is_some() || w.obs.visible),
             "{name}"
         );
-        click(cx, "sidebar-first");
+        click(cx, "new-temp-session");
         click(cx, "profile-launch");
         view.read_with(cx, |w, _| {
             assert!(w.dialog.active.is_none(), "{name}");

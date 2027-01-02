@@ -19,6 +19,10 @@ fn fleet() -> Fleet {
             .unwrap(),
         );
     }
+    for cfg in &mut data.configs {
+        cfg.mappings
+            .insert("/test".into(), (cfg.directory.clone(), cfg.session.clone()));
+    }
     data.sessions.insert(7, Some(1));
     data
 }
@@ -76,7 +80,7 @@ fn fleet_and_launcher_require_explicit_confirmation(cx: &mut TestAppContext) {
     act(&view, cx, Act::Hosts(Action::Confirm));
     assert!(
         recv.try_iter()
-            .any(|cmd| matches!(cmd,Cmd::OpenHost(2,agent) if agent=="codex"))
+            .any(|cmd| matches!(cmd,Cmd::OpenHost(2,agent,root) if agent=="codex" && root==std::path::Path::new("/test")))
     );
 }
 
@@ -102,7 +106,7 @@ fn editor_uses_real_text_input_and_saves_without_connecting(cx: &mut TestAppCont
     let mut saved = false;
     for cmd in recv.try_iter() {
         match cmd {
-            Cmd::Hosts(Request::Add(d)) => {
+            Cmd::Hosts(Request::Add(_, d)) => {
                 assert_eq!(d.name, "测试机");
                 assert_eq!(d.root, PathBuf::from("/test"));
                 assert_eq!(d.session, "build-a");
@@ -197,8 +201,8 @@ fn inline_editor_binds_a_worktree_and_resumes_by_id_without_a_directory(cx: &mut
     let (view, cx, rx) = fixture(cx);
     cx.simulate_resize(size(px(1480.), px(960.)));
     let worktree = PathBuf::from("/other/test");
-    view.update(cx, |w, _| w.roots.push(worktree.clone()));
     click(cx, "nav-hosts");
+    view.update(cx, |w, _| w.roots.push(worktree.clone()));
     click(cx, "host-new");
     cx.simulate_input(" 开发机 ");
     click(cx, "host-new");
@@ -233,7 +237,7 @@ fn inline_editor_binds_a_worktree_and_resumes_by_id_without_a_directory(cx: &mut
     let mut saved = vec![];
     for command in rx.try_iter() {
         match command {
-            Cmd::Hosts(Request::Add(draft)) => saved.push(draft),
+            Cmd::Hosts(Request::Add(_, draft)) => saved.push(draft),
             Cmd::Input(..) | Cmd::OpenHost(..) | Cmd::Hosts(Request::Watch(..)) => {
                 panic!("unexpected terminal or network request")
             }
@@ -276,17 +280,19 @@ fn validation_selects_the_missing_field_and_keeps_the_draft_until_saved(cx: &mut
     }
     assert!(
         !rx.try_iter()
-            .any(|c| matches!(c, Cmd::Hosts(Request::Add(_))))
+            .any(|c| matches!(c, Cmd::Hosts(Request::Add(..))))
     );
     click(cx, "host-save");
     assert!(
         rx.try_iter()
-            .any(|c| matches!(c, Cmd::Hosts(Request::Add(_))))
+            .any(|c| matches!(c, Cmd::Hosts(Request::Add(..))))
     );
     view.update(cx, |w, cx| {
         w.hosts_event(Event::Error("failure".into()), cx);
         assert_eq!(w.hosts.draft.as_ref().unwrap().name, "开发机");
-        w.hosts_event(Event::Added(100), cx);
+        w.hosts_event(Event::Added(99, 100), cx);
+        assert_eq!(w.hosts.draft.as_ref().unwrap().name, "开发机");
+        w.hosts_event(Event::Added(w.workspace.catalog.active, 100), cx);
         assert!(w.hosts.draft.is_none());
         assert_eq!(w.hosts.selected, Some(100));
     });
@@ -321,7 +327,7 @@ fn changing_environment_clears_incompatible_values_and_cancel_discards_only_the_
     });
     assert!(
         !rx.try_iter()
-            .any(|c| matches!(c, Cmd::Hosts(Request::Add(_)) | Cmd::OpenHost(..)))
+            .any(|c| matches!(c, Cmd::Hosts(Request::Add(..)) | Cmd::OpenHost(..)))
     );
 }
 
@@ -403,7 +409,7 @@ fn host_layout_keeps_long_paths_on_one_line_and_reflows_cards_across_themes(
 }
 
 #[gpui::test]
-fn missing_projects_require_an_explicit_rebind_before_saving(cx: &mut TestAppContext) {
+fn standalone_connection_and_rebinding_a_removed_project(cx: &mut TestAppContext) {
     let (view, cx, rx) = fixture(cx);
     cx.simulate_resize(size(px(1380.), px(920.)));
     act(&view, cx, Act::Hosts(Action::Select(None)));
@@ -412,8 +418,15 @@ fn missing_projects_require_an_explicit_rebind_before_saving(cx: &mut TestAppCon
         w.roots.clear();
     });
     click(cx, "host-new");
-    assert!(view.read_with(cx, |w, _| w.hosts.draft.is_none()
-        && w.hosts.notice.is_some()));
+    assert!(view.read_with(cx, |w, _| {
+        w.hosts.draft.as_ref().unwrap().root.as_os_str().is_empty()
+    }));
+    cx.simulate_input("standalone");
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input("devbox");
+    click(cx, "host-save");
+    assert!(rx.try_iter().any(|c| matches!(c,Cmd::Hosts(Request::Add(_,d)) if d.name=="standalone" && d.root.as_os_str().is_empty() && d.directory.is_empty())));
+    click(cx, "host-cancel");
     view.update(cx, |w, _| w.roots.push("/old".into()));
     click(cx, "host-new");
     cx.simulate_input("test");
@@ -425,10 +438,120 @@ fn missing_projects_require_an_explicit_rebind_before_saving(cx: &mut TestAppCon
     click(cx, "host-save");
     assert!(
         !rx.try_iter()
-            .any(|c| matches!(c, Cmd::Hosts(Request::Add(_))))
+            .any(|c| matches!(c, Cmd::Hosts(Request::Add(..))))
     );
     click(cx, "host-project");
     cx.simulate_keystrokes("down enter");
     click(cx, "host-save");
-    assert!(rx.try_iter().any(|c| matches!(c, Cmd::Hosts(Request::Add(d)) if d.root == std::path::Path::new("/other") && d.name == "test")));
+    assert!(rx.try_iter().any(|c| matches!(c, Cmd::Hosts(Request::Add(_,d)) if d.root == std::path::Path::new("/other") && d.name == "test")));
+}
+
+#[gpui::test]
+fn temporary_session_uses_workspace_connection_and_confirms_current_mapping(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1480.), px(980.)));
+    view.update(cx, |w, cx| w.hosts_event(Event::Snapshot(fleet()), cx));
+    act(&view, cx, Act::New);
+    click(cx, "launch-host");
+    click(cx, "launcher-host-option-1");
+    assert_eq!(view.read_with(cx, |w, _| w.launch_target()), Some(1));
+    click(cx, "launch-agent-codex");
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Start(..) | Cmd::OpenHost(..)))
+    );
+    act(&view, cx, Act::Hosts(Action::Confirm));
+    assert!(rx.try_iter().any(|c|matches!(c,Cmd::OpenHost(1,agent,root) if agent=="codex" && root==std::path::Path::new("/test"))));
+    act(&view, cx, Act::Hosts(Action::Detect(1)));
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Hosts(Request::Detect(_))))
+    );
+    act(&view, cx, Act::Hosts(Action::Confirm));
+    assert!(
+        rx.try_iter()
+            .any(|c| matches!(c, Cmd::Hosts(Request::Detect(1))))
+    );
+    view.update(cx, |w, cx| {
+        w.hosts_event(Event::Detected(1, Ok(vec!["claude"])), cx)
+    });
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.hosts.detected.get(&1).unwrap(), &["claude"])
+    });
+}
+
+#[gpui::test]
+fn quick_launch_keeps_the_picker_open_and_requires_target_confirmation(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1440.), px(900.)));
+    view.update(cx, |w, cx| w.hosts_event(Event::Snapshot(fleet()), cx));
+    cx.simulate_keystrokes("alt-space");
+    click(cx, "quick-host");
+    click(cx, "launcher-host-option-1");
+    view.read_with(cx, |w, _| {
+        assert!(matches!(w.dialog.active, Some(crate::ui::Dialog::Quick)));
+        assert_eq!(w.launch_target(), Some(1));
+    });
+    click(cx, "quick-label-codex");
+    assert!(view.read_with(cx, |w, _| w.hosts.pending.is_some()));
+    assert!(
+        !rx.try_iter()
+            .any(|c| matches!(c, Cmd::Start(..) | Cmd::OpenHost(..)))
+    );
+    act(&view, cx, Act::Hosts(Action::Confirm));
+    assert!(rx.try_iter().any(|c|matches!(c,Cmd::OpenHost(1,agent,root) if agent=="codex" && root==std::path::Path::new("/test"))));
+    act(&view, cx, Act::Hosts(Action::Select(None)));
+    assert_eq!(view.read_with(cx, |w, _| w.launch_target()), Some(1));
+    act(&view, cx, Act::Hosts(Action::LaunchLocal));
+    assert_eq!(view.read_with(cx, |w, _| w.launch_target()), None);
+}
+
+#[gpui::test]
+fn quick_launch_without_a_project_only_offers_to_open_a_project(cx: &mut TestAppContext) {
+    let (view, cx, _rx) = fixture(cx);
+    view.update(cx, |w, cx| {
+        w.project = None;
+        w.roots.clear();
+        w.hosts_event(Event::Snapshot(fleet()), cx);
+    });
+    cx.simulate_keystrokes("alt-space");
+    assert!(cx.debug_bounds("quick-host").is_none());
+    view.read_with(cx, |w, _| {
+        assert!(matches!(w.quick_action(w.dialog.index), Some(Act::Open)));
+    });
+}
+
+#[gpui::test]
+fn mapping_a_second_project_keeps_connection_and_does_not_auto_connect(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    let second = PathBuf::from("/second");
+    view.update(cx, |w, cx| {
+        w.roots.push(second.clone());
+        w.hosts_event(Event::Snapshot(fleet()), cx);
+    });
+    act(&view, cx, Act::Hosts(Action::Select(Some(1))));
+    act(&view, cx, Act::Hosts(Action::Map(1)));
+    act(&view, cx, Act::Hosts(Action::Bind(second.clone())));
+    act(&view, cx, Act::Hosts(Action::Edit(Edit::Directory)));
+    cx.simulate_input("/srv/second");
+    act(&view, cx, Act::Hosts(Action::Save));
+    let mut mapped = false;
+    for command in rx.try_iter() {
+        match command {
+            Cmd::Hosts(Request::Bind(1, d)) => {
+                assert_eq!(d.root, second);
+                assert_eq!(d.directory, "/srv/second");
+                mapped = true;
+            }
+            Cmd::OpenHost(..)
+            | Cmd::Start(..)
+            | Cmd::Hosts(Request::Add(..) | Request::Detect(_)) => {
+                panic!("unexpected launch or connection creation")
+            }
+            _ => (),
+        }
+    }
+    assert!(mapped);
 }

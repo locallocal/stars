@@ -61,6 +61,19 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn quick_default(&self) -> usize {
+        if self.launch_target().is_some() {
+            let agent = self
+                .project
+                .as_ref()
+                .and_then(|project| {
+                    self.bots
+                        .project_bot(self.workspace.project_root(&project.root))
+                })
+                .map_or(self.settings.prefs.default_agent.as_str(), |bot| {
+                    bot.agent.as_str()
+                });
+            return AGENTS.iter().position(|p| p.id == agent).unwrap_or(0);
+        }
         AGENTS
             .iter()
             .enumerate()
@@ -87,13 +100,20 @@ impl Workspace {
         self.quick_agent(index).is_some()
     }
 
+    pub(super) fn quick_enabled(&self, index: usize) -> bool {
+        !self.launcher.loading_project && self.marked.is_empty() && self.quick_matches(index)
+    }
+
     pub(in crate::ui) fn quick_action(&self, index: usize) -> Option<Act> {
-        if self.launcher.loading_project || !self.marked.is_empty() {
+        if !self.quick_enabled(index) {
             return None;
         }
-        let agent = self.quick_agent(index)?;
-        Some(if self.launcher.available.contains(&agent.id) {
-            Act::Start(agent.id)
+        let agent = AGENTS[index];
+        let target = self.launch_target();
+        Some(if self.project.is_none() {
+            Act::Open
+        } else if target.is_some() || self.launcher.available.contains(&agent.id) {
+            Self::launch_on(target, agent.id)
         } else {
             Act::Modal(Dialog::Programs)
         })

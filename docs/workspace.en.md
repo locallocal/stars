@@ -6,6 +6,16 @@ This guide uses macOS shortcuts. If Stars opens in Chinese, press **⌘,** and c
 
 [Settings](#desktop-settings) · [Sessions](#sessions-and-worktrees) · [Agent setup](#connect-a-cli) · [Review](#chat-and-code-review) · [Automation](#use-the-stars-cli) · [Shortcuts](#macos-shortcuts) · [Data](#what-stars-reads-and-stores) · [Verification](#verification)
 
+## Workspaces and projects
+
+Stars starts with **My Workspace**. Click its name in the title bar to create, switch, rename or delete workspaces. Switching restores your selection and sidebar state while jobs keep running. To delete a workspace, first remove its projects, assistants and environments, then switch to another workspace.
+
+- **Projects** own their main conversation, task board, temporary sessions, orchestration, comparisons and external issues. Choose an environment, CLI and account when adding a project. Stars creates one project Bot for the folder and all its worktrees. A folder belongs to one workspace.
+- **Assistants** can work for any project in their workspace. Each has a separate role, memory, skills and MCP configuration. Describe a goal to the project Bot to request a plan. Track assignments, dependencies and results on the task board. Assign unclaimed tasks there. Each assistant has a single queue across projects. Different assistants can run concurrently.
+- **Environments** belong to the workspace. Map each project to its own remote path. Temporary sessions can override the project’s environment.
+
+Accounts, quotas, appearance, language and data location apply to the entire app. Workspace boundaries organize the interface and scheduling. Local processes retain the file access of the user running Stars.
+
 ## Sessions and worktrees
 
 1. Press **⌘O** to open a folder. Any folder supports a shell, agents and file previews. A Git repository also shows branches, worktrees and diffs.
@@ -341,14 +351,14 @@ View or open the current folder in **Settings → General → App data directory
 
 New worktrees go under `<data>/worktrees/<repo>-<short-path-hash>/<worktree-name>`. This also applies to worktrees created through the CLI, **Issues & Reviews**, **Orchestration** and **Compare Agents**. The path hash distinguishes repositories with the same name. **Existing worktrees stay in place. Keep their directories intact while you use them.**
 
-Keep `data-location.json` in the default directory. It records the active directory and any pending change. The CLI and daemon use the active directory for the current user. Setting `STARS_DATA_DIR` before launch overrides the location for that process and leaves the saved choice intact. Programs connecting to the same instance need to use the same data directory.
+Keep `workspace-location.json` in the default directory. It records the active directory and any pending change. The CLI and daemon use the active directory for the current user. Setting `STARS_DATA_DIR` before launch overrides the location for that process and leaves the saved choice intact. Programs connecting to the same instance need to use the same data directory.
 
-Stars stores its database in `stars.sqlite3` and uses SQLite in WAL mode.
+Stars uses a fresh `workspaces.sqlite3` database in SQLite WAL mode. This release starts with an empty workspace and leaves earlier databases untouched.
 
 - The database stores projects, environment bindings, pairing-token digests, optional push subscriptions, executable paths, account aliases, session relationships, log paths, preview URLs, notes and aggregate metrics.
 - Stars keeps terminal scrollback in memory and omits ordinary conversation bodies and terminal output from the database. Agent CLIs may keep their own logs.
-- Recovery data includes orchestration goals, tasks, human instructions, up to 96 recent redacted reports, agent comparison metadata and test results, bot schedules and task summaries. Each bot keeps its `SOUL.md`, `MEMORY.md`, skills and MCP configuration under `<data>/bots/bot-<id>/`.
-- **Pause related schedules before removing a project.** Removing the project clears local session, note and usage indexes. Automation records are managed separately. Source files, Git worktrees, branches and CLI logs remain on disk.
+- Recovery data includes orchestration goals, tasks, human instructions, up to 96 recent redacted reports, agent comparison metadata and test results, bot schedules, task prompts, dependencies, queue state and summaries. Each bot keeps its `SOUL.md`, `MEMORY.md`, skills and MCP configuration under `<data>/workspaces/<workspace-id>/bots/bot-<id>/`. Project Bots use `projects/<project-id>/bot-<id>/` under the same workspace directory.
+- **Pause related schedules before removing a project.** Removing the project clears local session, note and usage indexes. The project Bot, tasks and project schedules are also removed. Source files, Git worktrees, branches and CLI logs remain on disk.
 
 The file index lists up to 20,000 items. **Files** can preview and edit UTF-8 text up to 512 KiB. In **Diff**, the working file and the patch can each be up to 2 MiB.
 

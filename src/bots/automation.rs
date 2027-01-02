@@ -11,8 +11,11 @@ impl Desk {
         rule: &str,
         goal: &str,
         filter: &str,
+        root: &std::path::Path,
     ) -> Result<String> {
-        self.bot(bot)?;
+        let target = self.bot(bot)?;
+        ensure!(!target.is_project(), "请选择工作区助手");
+        self.validate_root(root, target.workspace)?;
         let goal = prompt(goal)?;
         let filter = filter.trim();
         let rule = schedule::normalize(rule)?;
@@ -33,8 +36,8 @@ impl Desk {
         );
         self.db
             .execute(
-                "INSERT INTO bot_plan(bot,rule,goal,filter,anchor,next) VALUES(?1,?2,?3,?4,?5,?6)",
-                params![bot, rule, goal, filter, anchor, next],
+                "INSERT INTO bot_plan(bot,rule,goal,filter,anchor,next,root) VALUES(?1,?2,?3,?4,?5,?6,?7)",
+                params![bot, rule, goal, filter, anchor, next,root.to_string_lossy()],
             )
             .context("无法保存，请检查是否已有相同的自动化")?;
         Ok(format!(
@@ -67,13 +70,14 @@ impl Desk {
     }
 
     pub(super) fn fire(&self, plan: &Plan, event: Option<&str>) -> Result<String> {
-        let bot = self.bot(plan.bot)?;
+        let bot = self.worker(plan.bot)?;
         self.launch(
             vec![bot],
             &plan.goal,
             &format!("计划 #{} · {}", plan.id, schedule::label(&plan.rule)),
             None,
             event,
+            &plan.root,
         )
     }
     fn log_fire(&self, plan: &Plan, ts: i64, event: Option<&str>) -> Result<()> {
@@ -130,7 +134,7 @@ impl Desk {
         }
         let mut any = false;
         for plan in self
-            .plans()?
+            .read_plans(None)?
             .into_iter()
             .filter(|p| p.enabled && p.next.is_some_and(|due| due <= ts))
         {

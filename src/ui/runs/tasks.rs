@@ -125,7 +125,7 @@ impl Workspace {
 
     fn run_task_header(&self, r: &Run, t: &Task, i: usize, cx: &Cx) -> Div {
         let key = &t.spec.id;
-        let agent = preset(&t.spec.agent);
+        let (agent, target) = self.execution_target(&t.spec.agent);
         let (name, color) = metric(t);
         let mut top = row()
             .flex_wrap()
@@ -136,7 +136,7 @@ impl Workspace {
                     .max_w(relative(0.28))
                     .truncate(),
             )
-            .child(small(agent.name))
+            .child(small(target))
             .child(grow())
             .child(dot(color))
             .child(label(name, color, Role::Badge))

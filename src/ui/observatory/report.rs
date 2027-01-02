@@ -127,7 +127,7 @@ pub(super) struct Report {
     pub(super) end: NaiveDate,
     pub(super) today: NaiveDate,
     pub(super) active_days: usize,
-    pub(super) options: [BTreeSet<String>; 4],
+    pub(super) options: [BTreeSet<String>; 5],
 }
 
 impl Period {
@@ -184,7 +184,8 @@ impl Report {
             return;
         };
         let profile = b.profile.to_string();
-        let values = [b.agent.as_str(), &b.root, &profile, &b.model];
+        let bot = b.bot.map(|id| id.to_string()).unwrap_or_default();
+        let values = [b.agent.as_str(), &b.root, &profile, &b.model, &bot];
         for (k, v) in values.iter().enumerate() {
             if !v.is_empty() {
                 self.options[k].insert(v.to_string());

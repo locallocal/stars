@@ -60,31 +60,24 @@ pub(super) fn remaining(q: Quota) -> String {
         format!("{}h{:02}m", t / 3600, t % 3600 / 60)
     }
 }
-pub(super) fn tree(sessions: &[Session], root: &Path) -> Vec<(usize, usize)> {
-    let mut children: HashMap<Option<i64>, Vec<usize>> = HashMap::new();
-    for (i, s) in sessions.iter().enumerate().filter(|(_, s)| s.root == root) {
-        let parent = s
-            .link
-            .parent
-            .filter(|p| sessions.iter().any(|s| s.id == *p && s.root == root));
+pub(super) fn tree(sessions: &[Session], indices: Vec<usize>) -> Vec<(usize, usize)> {
+    let index: HashMap<i64, usize> = indices.iter().map(|&i| (sessions[i].id, i)).collect();
+    let mut children: HashMap<Option<usize>, Vec<usize>> = HashMap::new();
+    for i in indices {
+        let parent = sessions[i].link.parent.and_then(|p| index.get(&p).copied());
         children.entry(parent).or_default().push(i);
     }
-    let mut seen = HashSet::new();
-    let mut stack = vec![(None, 0)];
-    let mut out = vec![];
-    while let Some((id, depth)) = stack.pop() {
-        if let Some(indices) = children.get(&id) {
-            for &i in indices.iter().rev() {
-                if seen.insert(i) {
-                    stack.push((Some(sessions[i].id), depth + 1));
-                }
-            }
+    let mut stack = Vec::new();
+    let mut out = Vec::with_capacity(index.len());
+    let mut push = |parent, depth, stack: &mut Vec<_>| {
+        if let Some(kids) = children.remove(&parent) {
+            stack.extend(kids.into_iter().rev().map(|i| (i, depth)));
         }
-        if let Some(id) = id
-            && let Some(i) = sessions.iter().position(|s| s.id == id)
-        {
-            out.push((i, depth - 1));
-        }
+    };
+    push(None, 0, &mut stack);
+    while let Some((index, depth)) = stack.pop() {
+        out.push((index, depth));
+        push(Some(index), depth + 1, &mut stack);
     }
     out
 }

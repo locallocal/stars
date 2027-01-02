@@ -5,6 +5,7 @@ use anyhow::{Context, Result, bail, ensure};
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 use std::collections::BTreeMap;
+use std::path::Path;
 
 fn json(value: impl Serialize) -> Result<String> {
     Ok(serde_json::to_string_pretty(&value)?)
@@ -61,21 +62,19 @@ impl Desk {
         let action = args.get(1).map_or("list", String::as_str);
         let rest = args.get(2..).unwrap_or_default();
         match domain {
-            Some("schedule") => self.schedule_cli(action, rest),
+            Some("schedule") => self.schedule_cli(action, rest, &c.cwd),
             Some("bot") => match action {
                 "list" => json(self.bots()?),
                 "inbox" | "needs" => json(
-                    self.jobs(None)?
+                    self.jobs()?
                         .into_iter()
                         .filter(Record::waiting)
                         .collect::<Vec<_>>(),
                 ),
-                "history" | "jobs" => json(self.jobs(None)?),
+                "history" | "jobs" => json(self.jobs()?),
                 "create" | "add" => {
-                    let opts = Options::parse(rest, &["--name", "--root", "--agent", "--profile"])?;
-                    let root = opts
-                        .get("--root")
-                        .map_or_else(|| c.cwd.clone(), |s| c.cwd.join(s));
+                    let opts = Options::parse(rest, &["--name", "--host", "--agent", "--profile"])?;
+                    let host = opts.get("--host").map(str::parse).transpose()?;
                     let profile = match opts.get("--profile") {
                         Some(value) => value.parse().context("请使用数字账号 ID")?,
                         None => self.db.query_row(
@@ -84,13 +83,22 @@ impl Desk {
                             |r| r.get(0),
                         ).optional()?.unwrap_or_default(),
                     };
-                    self.add(opts.need("--name")?, &root, opts.need("--agent")?, profile)
+                    self.change(Change::Create {
+                        name: opts.need("--name")?.into(),
+                        host,
+                        agent: opts.need("--agent")?.into(),
+                        profile,
+                        template: String::new(),
+                        goal: String::new(),
+                        soul: None,
+                    })
                 }
                 "run" => {
                     let opts = Options::parse(rest, &["--bot", "--prompt"])?;
                     self.change(Change::Run(
                         self.cli_bot(opts.need("--bot")?)?,
                         opts.need("--prompt")?.into(),
+                        c.cwd.canonicalize()?,
                     ))
                 }
                 "pause" | "resume" | "archive" => {
@@ -106,7 +114,26 @@ impl Desk {
                     let opts = Options::parse(rest, &["--id", "--text"])?;
                     self.reply(opts.id()?, opts.need("--text")?)
                 }
-                "crew" => self.crew_cli(rest),
+                "cancel" | "retry" | "prioritize" | "assign" => {
+                    let opts = Options::parse(rest, &["--id", "--bot"])?;
+                    let id = opts.id()?;
+                    self.change(match action {
+                        "cancel" => Change::Cancel(id),
+                        "retry" => Change::Retry(id),
+                        "prioritize" => Change::Prioritize(id),
+                        _ => Change::Assign(id, self.cli_bot(opts.need("--bot")?)?),
+                    })
+                }
+                "configure" => {
+                    let opts = Options::parse(rest, &["--bot", "--host", "--agent", "--profile"])?;
+                    self.change(Change::Configure {
+                        bot: self.cli_bot(opts.need("--bot")?)?,
+                        agent: opts.need("--agent")?.into(),
+                        profile: opts.need("--profile")?.parse()?,
+                        host: opts.get("--host").map(str::parse).transpose()?,
+                    })
+                }
+                "crew" => self.crew_cli(rest, &c.cwd),
                 _ => {
                     bail!("stars bot list|create|run|pause|resume|archive|needs|reply|history|crew")
                 }
@@ -114,7 +141,7 @@ impl Desk {
             _ => bail!("未知自动化命令"),
         }
     }
-    fn crew_cli(&self, args: &[String]) -> Result<String> {
+    fn crew_cli(&self, args: &[String], cwd: &Path) -> Result<String> {
         let action = args.first().map_or("list", String::as_str);
         let rest = args.get(1..).unwrap_or_default();
         match action {
@@ -131,7 +158,11 @@ impl Desk {
             }
             "send" | "run" => {
                 let opts = Options::parse(rest, &["--id", "--prompt"])?;
-                self.group(opts.id()?, opts.need("--prompt")?)
+                self.change(Change::Group(
+                    opts.id()?,
+                    opts.need("--prompt")?.into(),
+                    cwd.canonicalize()?,
+                ))
             }
             "disband" => {
                 let opts = Options::parse(rest, &["--id"])?;
@@ -140,7 +171,7 @@ impl Desk {
             _ => bail!("stars bot crew list|create|send|history|disband"),
         }
     }
-    fn schedule_cli(&self, action: &str, args: &[String]) -> Result<String> {
+    fn schedule_cli(&self, action: &str, args: &[String], cwd: &Path) -> Result<String> {
         match action {
             "list" => json(self.plans()?),
             "add" => {
@@ -178,6 +209,7 @@ impl Desk {
                     &rule,
                     opts.need("--prompt")?,
                     opts.get("--match").unwrap_or_default(),
+                    &cwd.canonicalize()?,
                 )
             }
             "pause" | "resume" | "remove" | "run" => {

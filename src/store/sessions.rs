@@ -17,7 +17,9 @@ impl Store {
             .query_row(
                 "SELECT b.id FROM bot_job j JOIN bot_config b ON b.id=j.bot
                  WHERE j.id=?1 AND j.state='launching' AND j.session IS NULL
-                   AND b.root=?2 AND b.agent=?3 AND b.profile=?4 AND b.archived=0",
+                   AND coalesce(j.tree,j.root)=?2 AND (b.root IS NULL OR b.root=j.root)
+                   AND b.workspace=(SELECT workspace FROM project WHERE root=j.root)
+                   AND b.agent=?3 AND b.profile=?4 AND b.archived=0",
                 params![job, root.to_string_lossy(), agent, profile],
                 |row| row.get(0),
             )
@@ -25,30 +27,19 @@ impl Store {
     }
 
     pub(crate) fn session_bot_id(&self, session: i64) -> Result<i64> {
-        // Pre-binding sessions can be recovered only from one unambiguous job.
-        // Never infer an assistant from a name, a project, or the active account.
-        let (bot, legacy): (i64, bool) = self
-            .0
+        self.0
             .query_row(
-                "SELECT b.id, sb.bot IS NULL FROM session s
-                 JOIN session_detail d ON d.session=s.id
-                 LEFT JOIN session_bot sb ON sb.session=s.id
-                 JOIN bot_config b ON b.id=coalesce(sb.bot, (
-                     SELECT min(bot) FROM bot_job WHERE session=s.id HAVING count(*)=1
-                 ))
-                 WHERE s.id=?1 AND d.kind='bot' AND b.archived=0
-                   AND b.root=s.root AND b.agent=s.agent AND b.profile=d.profile",
+                "SELECT b.id FROM session s JOIN project p ON p.root=s.root
+             JOIN session_detail d ON d.session=s.id
+             JOIN session_bot sb ON sb.session=s.id
+             JOIN bot_config b ON b.id=sb.bot AND b.workspace=p.workspace
+             WHERE s.id=?1 AND d.kind='bot' AND b.archived=0
+               AND (b.root IS NULL OR b.root=coalesce(p.parent,p.root))
+               AND b.agent=s.agent AND b.profile=d.profile",
                 [session],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| row.get(0),
             )
-            .context("无法验证此会话所属的助手")?;
-        if legacy {
-            self.0.execute(
-                "INSERT INTO session_bot(session,bot) VALUES(?1,?2)",
-                [session, bot],
-            )?;
-        }
-        Ok(bot)
+            .context("无法验证此会话所属的助手")
     }
 
     pub fn create(&self, root: &Path, agent: &str, link: &Link) -> Result<i64> {
@@ -114,20 +105,24 @@ impl Store {
     // Keep historical records when a preset is retired, but never offer
     // those sessions as launch targets on the desktop or companion.
     pub fn launchable_sessions(&self) -> Result<Vec<Session>> {
-        let mut sessions = self.sessions()?;
+        let mut sessions = self.read_sessions(true)?;
         sessions.retain(|s| crate::agents::is_program(&s.agent));
         Ok(sessions)
     }
 
     pub fn sessions(&self) -> Result<Vec<Session>> {
+        self.read_sessions(false)
+    }
+
+    fn read_sessions(&self, scoped: bool) -> Result<Vec<Session>> {
         let mut stmt = self.0.prepare(
             "SELECT id,root,agent,model,tokens,input,output,cache_read,cache_write,cost,
                     transcript_path,d.profile,d.parent,d.kind,d.chat
              FROM session JOIN session_detail d ON d.session=session.id
-             ORDER BY id",
+             WHERE NOT ?1 OR root IN (SELECT root FROM current_project) ORDER BY id",
         )?;
         Ok(stmt
-            .query_map([], |r| {
+            .query_map([scoped], |r| {
                 Ok(Session {
                     id: r.get(0)?,
                     link: Link {

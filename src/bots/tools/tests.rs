@@ -55,6 +55,8 @@ fn identical_names_belong_to_the_bot_not_the_project_or_profile() -> Result<()> 
         agent: "codex".into(),
         name: format!("bot{id}"),
         profile: 7,
+        workspace: 1,
+        host: None,
         enabled: true,
         template: String::new(),
         goal: String::new(),
