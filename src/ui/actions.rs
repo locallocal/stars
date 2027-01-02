@@ -189,6 +189,12 @@ impl Workspace {
         match action {
             Space(a) => self.space_action(a, cx),
             Settings(a) => self.settings_action(a, cx),
+            Deck(None)
+                if self.deck == Some(super::Deck::Bots) && self.bots.detail_id().is_some() =>
+            {
+                self.dialog.active = None;
+                self.bots_action(bots::Action::Home, cx);
+            }
             Deck(d) => {
                 if matches!(d, Some(super::Deck::ProjectHome)) && self.project.is_none() {
                     self.open_project_picker(cx);
@@ -211,7 +217,7 @@ impl Workspace {
                 self.dialog.index = 0;
             }
             Bots(a) => {
-                if !matches!(a, bots::Action::Edit(_)) {
+                if !matches!(a, bots::Action::Edit(_) | bots::Action::Avatar(_)) {
                     self.dialog.active = None;
                 }
                 self.bots_action(a, cx);

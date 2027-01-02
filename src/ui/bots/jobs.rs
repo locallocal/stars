@@ -28,79 +28,23 @@ fn history_excerpt(s: &str) -> &str {
 }
 
 impl Workspace {
-    pub(super) fn bots_jobs(
+    pub(super) fn assistant_queue(
         &self,
         mut body: Stateful<Div>,
-        needs: usize,
+        bot: &Bot,
         cx: &Cx,
     ) -> Stateful<Div> {
         let state = &self.bots;
-        let inbox = state.page == Page::Inbox;
-        let mut records: Vec<_> = state
-            .data
-            .jobs
-            .iter()
-            .filter(|j| (!inbox || j.waiting()) && state.queue.is_none_or(|id| id == j.bot))
-            .collect();
-        if let Some(bot) = state.queue.and_then(|id| state.data.bot(id)) {
-            records.sort_by_key(|j| {
-                (
-                    if j.executing() {
-                        0
-                    } else if j.state == "queued" {
-                        1
-                    } else if j.active() {
-                        2
-                    } else {
-                        3
-                    },
-                    j.position,
-                )
-            });
-            body = body.child(
-                row()
-                    .flex_none()
-                    .gap(px(10.))
-                    .child(title(format!("@{}", bot.name)))
-                    .child(pill(
-                        tr!("任务队列 · {0}", state.queue_len(bot.id)),
-                        NAV_ACCENT,
-                    ))
-                    .child(grow())
-                    .when(bot.enabled, |d| {
-                        d.child(self.bot_main("queue-new", Action::Run(bot.id), "分配任务", cx))
-                    })
-                    .child(self.bot_btn(
-                        "all-assistant-history",
-                        Action::History,
-                        "全部助手",
-                        SUB,
-                        cx,
-                    )),
-            );
+        let Some(queue) = state.queues.get(&bot.id) else {
+            return body;
+        };
+        let indices = &queue.active;
+        let limit = 32 + state.queue_more;
+        body = body.child(title(tr!("任务队列 · {0}", indices.len())));
+        for &index in indices.iter().take(limit) {
+            body = body.child(self.bot_job_card(&state.data.jobs[index], cx));
         }
-        if (inbox && needs == 0) || records.is_empty() {
-            return body.child(if inbox {
-                info(
-                    "check",
-                    "暂无待办请求",
-                    "助手发来的问题和授权请求会在此集中显示。",
-                )
-            } else {
-                info(
-                    "activity",
-                    "暂无执行记录",
-                    "分配任务后，可在这里查看进度和执行结果。",
-                )
-                .when(state.count() == 0, |d| {
-                    d.child(self.bot_main("history-add-bot", Action::New, "新建助手", cx))
-                })
-            });
-        }
-        for job in records.iter().take(32 + state.board.more) {
-            body = body.child(self.bot_job_card(job, cx));
-        }
-        body.when(records.len() > 32 + state.board.more, |d| {
+        body.when(indices.len() > limit, |d| {
             d.child(self.bot_btn(
                 "show-more-jobs",
                 Action::ShowMore,
@@ -129,7 +73,7 @@ impl Workspace {
             .rounded(px(9.))
             .bg(rgb(CODE));
         let identity = match self.bots.data.bot(j.bot) {
-            Some(bot) => identity.child(preset(&bot.agent).icon(20.)),
+            Some(bot) => identity.child(self.bot_avatar(bot, 32.)),
             None => identity.child(icon("bots", MUTED, 18.)),
         };
         let mut panel = card()
@@ -147,11 +91,15 @@ impl Workspace {
                             .child(title(assignee(j)))
                             .child(
                                 label(
-                                    format!(
-                                        "{} · {}",
-                                        self.workspace.project_name(&j.root),
+                                    if self.deck == Some(Deck::Bots) {
                                         source
-                                    ),
+                                    } else {
+                                        format!(
+                                            "{} · {}",
+                                            self.workspace.project_name(&j.root),
+                                            source
+                                        )
+                                    },
                                     SUB,
                                     Role::Caption,
                                 )

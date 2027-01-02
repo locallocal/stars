@@ -47,6 +47,7 @@ fn report(title: &str, text: &str) -> jobs::Event {
 fn reviewer(_root: &std::path::Path, soul: &str, goal: &str) -> Change {
     Change::Create {
         name: " 审查员 ".into(),
+        avatar: Avatar::Builtin(3),
         host: None,
         agent: "codex".into(),
         profile: 0,
@@ -76,6 +77,7 @@ fn desktop_creation_reports_each_result_and_never_runs_a_suggestion() -> Result<
     assert_eq!(bot.name, "审查员");
     assert!(!bot.is_project());
     assert_eq!(bot.profile, 0);
+    assert_eq!(bot.avatar, Avatar::Builtin(3));
     assert_eq!(bot.template, "review");
     assert_eq!(bot.goal, "检查今天的提交");
     assert_eq!(
@@ -95,6 +97,7 @@ fn desktop_creation_reports_each_result_and_never_runs_a_suggestion() -> Result<
     let saved = desk.bot(bot.id)?;
     assert_eq!(saved.goal, bot.goal);
     assert_eq!(saved.template, bot.template);
+    assert_eq!(saved.avatar, bot.avatar);
     let listing = serde_json::to_value(&saved)?;
     assert!(listing.get("goal").is_none() && listing.get("template").is_none());
     assert!(desk.plans()?.is_empty() && desk.jobs()?.is_empty() && engine.try_recv().is_err());
@@ -106,6 +109,103 @@ fn desktop_creation_reports_each_result_and_never_runs_a_suggestion() -> Result<
     let (_, job) = launch(&engine)?;
     assert!(job.prompt.contains("只读核对变更") && job.prompt.contains("仅检查说明"));
     assert!(!job.prompt.contains(&bot.goal));
+    Ok(())
+}
+
+// A single, opaque black pixel.
+const AVATAR_PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\
+    \x08\x04\0\0\0\xb5\x1c\x0c\x02\0\0\0\x0bIDATx\xdacd\xf8\x0f\0\x01\x05\x01\x01\
+    \x27\x18\xe3\x66\0\0\0\0IEND\xaeB\x60\x82";
+
+#[test]
+fn assistant_avatar_is_durable_shared_across_snapshots_and_kept_out_of_cli_data() -> Result<()> {
+    let (_dir, desk, _rx) = fixture()?;
+    let custom = Avatar::Custom(AVATAR_PNG.into());
+    desk.change(Change::Avatar(1, custom.clone()))?;
+    desk.change(Change::Configure {
+        bot: 1,
+        agent: "claude".into(),
+        profile: 0,
+        host: None,
+    })?;
+    let desk = Desk::init(desk.db, desk.base, desk.tx)?;
+    let saved = desk.bot(1)?;
+    assert_eq!(saved.avatar, custom);
+    assert_eq!(saved.agent, "claude");
+    assert_eq!(desk.bot(2)?.avatar, Avatar::Agent);
+    assert!(serde_json::to_value(&saved)?.get("avatar").is_none());
+    assert_eq!(desk.worker(1)?.avatar, Avatar::Agent);
+    let data = desk.snapshot()?;
+    let (Avatar::Custom(a), Avatar::Custom(b)) = (&saved.avatar, &data.bots[0].avatar) else {
+        bail!("expected custom thumbnails");
+    };
+    assert!(std::sync::Arc::ptr_eq(a, b));
+    desk.change(Change::Avatar(1, Avatar::Agent))?;
+    assert_eq!(desk.bot(1)?.avatar, Avatar::Agent);
+    let desk = Desk::init(desk.db, desk.base, desk.tx)?;
+    assert_eq!(desk.bot(1)?.avatar, Avatar::Agent);
+    Ok(())
+}
+
+#[test]
+fn avatar_edits_are_independent_of_jobs_and_restricted_to_visible_assistants() -> Result<()> {
+    let (dir, desk, rx) = fixture()?;
+    desk.ensure_projects()?;
+    let root = dir.path().canonicalize()?;
+    let project = desk.snapshot()?.project(&root).context("缺少项目助手")?.id;
+    assert!(
+        desk.change(Change::Avatar(project, Avatar::Builtin(1)))
+            .is_err()
+    );
+    desk.change(Change::Run(1, "检查文档".into(), root))?;
+    let _running = launch(&rx)?;
+    desk.change(Change::Avatar(1, Avatar::Builtin(7)))?;
+    assert!(desk.busy(1)?);
+    assert!(rx.try_recv().is_err());
+    desk.db.execute_batch(
+        "INSERT INTO workspace(name) VALUES('第二'); UPDATE desktop SET workspace=2;",
+    )?;
+    assert!(desk.change(Change::Avatar(1, Avatar::Agent)).is_err());
+    desk.add("Scout", dir.path(), "codex", 0)?;
+    assert_eq!(desk.bots()?[0].avatar, Avatar::Agent);
+    desk.db.execute("UPDATE desktop SET workspace=1", [])?;
+    assert_eq!(desk.bot(1)?.avatar, Avatar::Builtin(7));
+    Ok(())
+}
+
+#[test]
+fn invalid_avatars_do_not_overwrite_images_or_leave_partial_creations() -> Result<()> {
+    let (dir, desk, _rx) = fixture()?;
+    desk.change(Change::Avatar(1, Avatar::Builtin(0)))?;
+    let mut wide = AVATAR_PNG.to_vec();
+    wide[16..20].copy_from_slice(&(Avatar::MAX_SIDE + 1).to_be_bytes());
+    let mut big = AVATAR_PNG.to_vec();
+    big.splice(33..33, vec![0; Avatar::MAX_BYTES]);
+    for avatar in [
+        Avatar::Builtin(Avatar::BUILTIN_COUNT),
+        Avatar::Custom(b"not an image".as_slice().into()),
+        Avatar::Custom(wide.into()),
+        Avatar::Custom(big.into()),
+    ] {
+        assert!(desk.change(Change::Avatar(1, avatar.clone())).is_err());
+        let mut create = reviewer(dir.path(), "测试", "");
+        if let Change::Create {
+            avatar: selected, ..
+        } = &mut create
+        {
+            *selected = avatar;
+        }
+        assert!(desk.change(create).is_err());
+    }
+    assert_eq!(desk.bot(1)?.avatar, Avatar::Builtin(0));
+    assert_eq!(desk.bots()?.len(), 2);
+    assert!(!memory::directory(&memory::scope(&desk.base, 1, None), 3).exists());
+    desk.db.execute_batch(
+        "UPDATE bot_avatar SET builtin=-1 WHERE bot=1;
+         INSERT INTO bot_avatar(bot,png) VALUES(2,zeroblob(131073));",
+    )?;
+    let desk = Desk::init(desk.db, desk.base, desk.tx)?;
+    assert!(desk.bots()?.iter().all(|b| b.avatar == Avatar::Agent));
     Ok(())
 }
 

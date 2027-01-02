@@ -260,7 +260,7 @@ impl Workspace {
                 Some(preview) => self.preview_panel(preview, cx).into_any_element(),
                 None => self.project_home(page_width, height - HEADER, cx),
             },
-            Some(Deck::Bots) => self.bots_view(page_width, cx),
+            Some(Deck::Bots) => self.bots_view(cx),
             None if self.obs.visible => self.observatory(page_width, height - HEADER, cx),
             None => self.tiling(columns.center, height - HEADER, cx),
         };

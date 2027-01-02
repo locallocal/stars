@@ -588,7 +588,7 @@ fn localized_search_routes_to_the_same_pages_and_inspectors(cx: &mut TestAppCont
                 for (name, action) in w.results() {
                     let key = match action {
                         Act::Dashboard => "用量与监控",
-                        Act::Deck(Some(Deck::Bots)) => "助手",
+                        Act::Bots(super::bots::Action::Home) => "助手",
                         Act::Deck(Some(Deck::ProjectHome)) => "项目主页",
                         Act::Deck(Some(Deck::Hosts)) => "运行环境",
                         Act::Settings(settings::Action::Open(settings::Page::Remote)) => {
@@ -643,6 +643,7 @@ fn jump_filters_hosts_sessions_bots_and_commands(cx: &mut TestAppContext) {
                 crate::bots::Event::Snapshot(Box::new(crate::bots::Data {
                     bots: vec![crate::bots::Bot {
                         id: 3,
+                        avatar: Default::default(),
                         name: "Reviewer".into(),
                         workspace: 1,
                         host: None,
@@ -669,7 +670,7 @@ fn jump_filters_hosts_sessions_bots_and_commands(cx: &mut TestAppContext) {
     cx.simulate_input("@rvwr");
     assert!(view.read_with(cx, |w, _| matches!(
         w.results().as_slice(),
-        [(_, Act::Bots(super::bots::Action::Run(3)))]
+        [(_, Act::Bots(super::bots::Action::Detail(3)))]
     )));
     cx.simulate_keystrokes("escape");
     act(&view, cx, Act::Modal(Dialog::Jump));

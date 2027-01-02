@@ -130,7 +130,7 @@ impl Workspace {
         let header = row()
             .flex_none()
             .gap(px(10.))
-            .child(preset(&bot.agent).icon(24.))
+            .child(self.bot_avatar(bot, 32.))
             .child(
                 col()
                     .flex_1()

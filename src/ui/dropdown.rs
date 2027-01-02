@@ -25,7 +25,7 @@ impl Kind {
 
     fn minimum_width(self) -> Pixels {
         match self {
-            Self::Usage(1) | Self::Bot(bots::Picker::Project) => px(380.),
+            Self::Usage(1) => px(380.),
             _ => px(212.),
         }
     }

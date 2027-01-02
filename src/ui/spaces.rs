@@ -60,6 +60,7 @@ fn form(f: Form) -> Act {
 
 pub(super) enum ProjectPage {
     Home,
+    Task(i64),
     NewSession,
 }
 
@@ -203,10 +204,12 @@ impl Workspace {
             self.collapse_project_chat();
             self.route_deck(Some(Deck::ProjectHome));
             self.obs.visible = false;
-            if matches!(page, ProjectPage::NewSession)
-                && self.project.as_ref().is_some_and(|p| p.root == root)
-            {
-                self.open_dialog(Dialog::Quick, cx);
+            if self.project.as_ref().is_some_and(|p| p.root == root) {
+                match page {
+                    ProjectPage::Home => (),
+                    ProjectPage::NewSession => self.open_dialog(Dialog::Quick, cx),
+                    ProjectPage::Task(id) => self.bots_action(bots::Action::SelectTask(id), cx),
+                }
             }
         } else if let Some(view) = self.workspace.restore.take() {
             if let Some(id) = view.session

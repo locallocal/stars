@@ -323,7 +323,7 @@ impl Workspace {
             .h(Role::Hint.line_height() + px(7.));
         let bot = self.bots.data.bot(job.bot);
         if let Some(bot) = bot {
-            meta = meta.child(preset(&bot.agent).icon(15.));
+            meta = meta.child(self.bot_avatar(bot, 18.));
         } else {
             meta = meta.child(icon("profile", MUTED, 15.));
         }

@@ -1,13 +1,13 @@
-use super::{Act, Action, Bot, Change, Cmd, Data, Document, Event, Page, Plan, Record, Request};
+use super::{Act, Action, Avatar, Bot, Change, Cmd, Data, Document, Edit, Event, Record, Request};
 use crate::{
-    bots::{Batch, Crew},
+    bots::{Batch, Crew, Plan},
     ui::tests::{act, fixture},
 };
 use gpui::{TestAppContext, px, size};
 
 #[test]
 fn bot_notices_keep_filenames_and_user_content_separate_from_translated_labels() {
-    use super::{bot_notice, crew::group_summary, document_label};
+    use super::{bot_notice, document_label};
     use crate::extensions::locale;
 
     for (index, language) in locale::LANGUAGES.iter().enumerate() {
@@ -21,11 +21,6 @@ fn bot_notices_keep_filenames_and_user_content_separate_from_translated_labels()
                 assert!(!notice.starts_with("已更新"), "{}", language.code);
             }
         }
-        let report = group_summary("协作中 · 0/1\n@任务助手 · 协作中");
-        assert!(report.ends_with(" · 0/1\n@任务助手 · 协作中"));
-        if index != 0 {
-            assert!(!report.starts_with("协作中"), "{}", language.code);
-        }
         assert!(bot_notice("已创建助手群组 · 执行记录").ends_with(" · 执行记录"));
     }
     locale::activate(0, Default::default());
@@ -37,6 +32,7 @@ fn demo() -> Event {
         .enumerate()
         .map(|(i, &name)| Bot {
             id: i as i64 + 1,
+            avatar: Avatar::Agent,
             name: name.into(),
             root: Default::default(),
             workspace: 1,
@@ -100,23 +96,32 @@ fn demo() -> Event {
 fn cards_and_replies_stay_bound_to_the_job(cx: &mut TestAppContext) {
     let (view, cx, recv) = fixture(cx);
     cx.update(|_, app| view.update(app, |w, cx| w.bots_event(demo(), cx)));
-    assert_eq!(
-        view.read_with(cx, |w, _| (w.bots.needs(), w.bots.count())),
-        (1, 2)
-    );
     for (width, height) in [(1440., 900.), (800., 600.)] {
         cx.simulate_resize(size(px(width), px(height)));
-        for tab in [
-            Action::Home,
-            Action::Schedule,
-            Action::Crew,
-            Action::History,
-            Action::Inbox,
-        ] {
-            act(&view, cx, Act::Bots(tab));
+        act(&view, cx, Act::Bots(Action::Home));
+        assert!(cx.debug_bounds("bots-add").is_some());
+        if width == 1440. {
+            for selector in [
+                "tool-tabs",
+                "bot-tools-1",
+                "bot-template-0",
+                "job-detail-8",
+                "bot-target-project",
+            ] {
+                assert!(cx.debug_bounds(selector).is_none(), "{selector}");
+            }
         }
+        click(cx, "bot-card-1");
+        assert!(cx.debug_bounds("bot-detail-1").is_some());
+        assert!(cx.debug_bounds("job-detail-8").is_some());
+        assert_eq!(view.read_with(cx, |w, _| w.bots.detail), Some(1));
+        cx.simulate_keystrokes("escape");
+        assert!(view.read_with(cx, |w, _| w.deck == Some(super::Deck::Bots)
+            && w.bots.detail.is_none()));
+        click(cx, "bot-card-2");
+        assert_eq!(view.read_with(cx, |w, _| w.bots.detail), Some(2));
     }
-    assert_eq!(view.read_with(cx, |w, _| w.bots.page), Page::Inbox);
+    act(&view, cx, Act::Bots(Action::Detail(1)));
     act(&view, cx, Act::Bots(Action::Reply(8)));
     cx.simulate_input("v0.6");
     cx.simulate_keystrokes("enter");
@@ -133,32 +138,115 @@ fn cards_and_replies_stay_bound_to_the_job(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn cancellation_and_invalid_mentions_never_dispatch(cx: &mut TestAppContext) {
+fn sidebar_limits_only_visible_assistants_and_never_launches_on_selection(cx: &mut TestAppContext) {
     let (view, cx, recv) = fixture(cx);
-    cx.update(|_, app| view.update(app, |w, cx| w.bots_event(demo(), cx)));
-    act(&view, cx, Act::Bots(Action::Schedule));
-    act(&view, cx, Act::Bots(Action::Ask(Change::Fire(3))));
-    act(&view, cx, Act::Bots(Action::Cancel));
-    act(&view, cx, Act::Bots(Action::Crew));
-    act(&view, cx, Act::Bots(Action::SendGroup(2, "Ghost".into())));
-    cx.simulate_input("验证版本");
-    cx.simulate_keystrokes("enter");
-    assert!(view.read_with(cx, |w, _| w.dialog.active.is_some()
-        && w.dialog.form.text == "@Ghost 验证版本"
-        && w.bots.pending.is_none()));
-    cx.simulate_keystrokes("escape");
+    cx.simulate_resize(size(px(1440.), px(1100.)));
+    let Event::Snapshot(mut data) = project_data() else {
+        unreachable!()
+    };
+    data.bots[1].enabled = false;
+    for i in 3..=12 {
+        let mut bot = data.bots[0].clone();
+        bot.id = i;
+        bot.name = format!("Helper{i}");
+        data.bots.push(bot);
+    }
+    view.update(cx, |w, cx| w.bots_event(Event::Snapshot(data), cx));
+    act(&view, cx, Act::Bots(Action::Home));
+    assert!(view.read_with(cx, |w, _| w.bots.count() == 12
+        && w.bots.jump_bots().len() == 12));
+    assert!(cx.debug_bounds("workspace-bot-10").is_some());
+    assert!(cx.debug_bounds("workspace-bot-11").is_none());
+    assert!(cx.debug_bounds("workspace-bot-20").is_none());
+    assert!(cx.debug_bounds("bot-card-12").is_some());
+    assert!(cx.debug_bounds("bot-card-20").is_none());
+    click(cx, "workspace-bot-1");
+    assert!(cx.debug_bounds("bot-detail-1").is_some());
+    click(cx, "workspace-bot-2");
+    assert!(cx.debug_bounds("bot-detail-2").is_some());
+    assert_eq!(view.read_with(cx, |w, _| w.bots.detail), Some(2));
+    assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
+    click(cx, "nav-bots");
+    assert!(cx.debug_bounds("bots-add").is_some());
+    assert!(changes(&recv).is_empty());
+}
+
+#[gpui::test]
+fn avatars_are_drafts_until_saved_and_do_not_reconfigure_running_tasks(cx: &mut TestAppContext) {
+    let (view, cx, recv) = fixture(cx);
+    cx.simulate_resize(size(px(1400.), px(960.)));
+    view.update(cx, |w, cx| w.bots_event(demo(), cx));
+    act(&view, cx, Act::Bots(Action::Detail(1)));
+    click(cx, "bot-avatar-edit");
+    click(cx, "bot-avatar-3");
+    click(cx, "bot-avatar-cancel");
+    assert!(changes(&recv).is_empty());
+    click(cx, "bot-avatar-edit");
+    click(cx, "bot-avatar-7");
+    click(cx, "bot-avatar-save");
+    assert!(matches!(
+        changes(&recv).as_slice(),
+        [Change::Avatar(1, Avatar::Builtin(7))]
+    ));
+    assert!(view.read_with(cx, |w, _| !w.bots.avatars.open()));
+    assert!(cx.debug_bounds("job-detail-8").is_some());
+    act(&view, cx, Act::Bots(Action::Home));
+    click(cx, "bots-add");
+    cx.simulate_input("Aria");
+    click(cx, "bot-avatar-0");
+    click(cx, "bot-preset-1");
+    click(cx, "bot-create-submit");
     assert!(
-        !recv
-            .try_iter()
-            .any(|c| matches!(c, Cmd::Bots(Request::Change(_))))
+        matches!(changes(&recv).as_slice(), [Change::Create { avatar: Avatar::Builtin(0), name, template, .. }] if name=="Aria" && template=="Reviewer")
     );
 }
 
 #[gpui::test]
-fn edit_original_schedule_and_crew_selection_use_real_fields(cx: &mut TestAppContext) {
+fn late_documents_and_archived_assistants_cannot_reopen_detail(cx: &mut TestAppContext) {
+    let (view, cx, recv) = fixture(cx);
+    view.update(cx, |w, cx| w.bots_event(demo(), cx));
+    act(&view, cx, Act::Bots(Action::Detail(2)));
+    view.update(cx, |w, cx| {
+        w.bots_event(Event::Document(1, Document::Memory, "other".into()), cx)
+    });
+    assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
+    click(cx, "bot-avatar-edit");
+    let Event::Snapshot(mut data) = demo() else {
+        unreachable!()
+    };
+    data.bots.pop();
+    view.update(cx, |w, cx| w.bots_event(Event::Snapshot(data), cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("bots-add").is_some());
+    assert!(view.read_with(cx, |w, _| !w.bots.avatars.open()));
+    assert!(changes(&recv).is_empty());
+}
+
+#[gpui::test]
+fn notifications_distinguish_project_turns_from_assigned_tasks(cx: &mut TestAppContext) {
+    let (view, cx, recv) = fixture(cx);
+    view.update(cx, |w, cx| {
+        w.bots_event(project_data(), cx);
+        w.open_bot_job(12, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("job-detail-12").is_some());
+    view.update(cx, |w, cx| w.open_bot_job(10, cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("project-turn-10").is_some());
+    assert!(view.read_with(cx, |w, _| w.bots.selected_task().is_none()));
+    view.update(cx, |w, cx| w.open_bot_job(13, cx));
+    assert!(
+        recv.try_iter()
+            .any(|c| matches!(c, Cmd::Inspect(path) if path == std::path::Path::new("/different")))
+    );
+}
+
+#[gpui::test]
+fn edit_original_document_from_detail_uses_real_fields(cx: &mut TestAppContext) {
     let (view, cx, recv) = fixture(cx);
     cx.update(|_, app| view.update(app, |w, cx| w.bots_event(demo(), cx)));
-    act(&view, cx, Act::Bots(Action::Home));
+    act(&view, cx, Act::Bots(Action::Detail(2)));
     cx.update(|_, app| {
         view.update(app, |w, cx| {
             w.bots_event(Event::Document(2, Document::Memory, "初稿".into()), cx)
@@ -168,26 +256,6 @@ fn edit_original_schedule_and_crew_selection_use_real_fields(cx: &mut TestAppCon
     cx.simulate_input("补充测试");
     cx.simulate_keystrokes("enter");
     assert!(recv.try_iter().any(|cmd|matches!(cmd,Cmd::Bots(Request::Change(Change::Save{bot:2,original,text,..})) if original=="初稿" && text=="初稿\n补充测试")));
-    act(&view, cx, Act::Bots(Action::Target(2)));
-    act(
-        &view,
-        cx,
-        Act::Bots(Action::Goal(2, "event:github.ci".into(), "stars".into())),
-    );
-    cx.simulate_input("检查失败项");
-    cx.simulate_keystrokes("enter");
-    act(&view, cx, Act::Bots(Action::Confirm));
-    assert!(recv.try_iter().any(|cmd|matches!(cmd,Cmd::Bots(Request::Change(Change::Schedule{bot:2,filter,goal,..})) if filter=="stars" && goal=="检查失败项")));
-    act(&view, cx, Act::Bots(Action::Crew));
-    act(
-        &view,
-        cx,
-        Act::Bots(Action::SendGroup(2, "everyone".into())),
-    );
-    cx.simulate_input("准备发布");
-    cx.simulate_keystrokes("enter");
-    act(&view, cx, Act::Bots(Action::Confirm));
-    assert!(recv.try_iter().any(|cmd|matches!(cmd,Cmd::Bots(Request::Change(Change::Group(2,goal, root))) if root==std::path::Path::new("/test") && goal=="@everyone 准备发布")));
 }
 
 pub(super) fn click(cx: &mut gpui::VisualTestContext, name: &'static str) {
@@ -284,6 +352,7 @@ fn create_from_empty_state_preserves_choices_on_retry_and_never_dispatches(
     let [
         Change::Create {
             name,
+            avatar: Avatar::Agent,
             host,
             agent,
             profile,
@@ -313,11 +382,12 @@ fn create_from_empty_state_preserves_choices_on_retry_and_never_dispatches(
     cx.simulate_input("2");
     cx.simulate_keystrokes("enter");
     assert!(
-        matches!(changes(&recv).as_slice(),[Change::Create{name,host:r,agent:a,profile:9,template:t,soul:Some(s),goal:g}]
+        matches!(changes(&recv).as_slice(),[Change::Create{name,host:r,agent:a,profile:9,template:t,soul:Some(s),goal:g,..}]
         if name == "Alpha2" && r == host && a == agent && t == template && s == soul && g == goal)
     );
     let bot = Bot {
         id: 42,
+        avatar: Avatar::Agent,
         name: "Alpha2".into(),
         agent: agent.clone(),
         home: "/test/bots/bot-42".into(),
@@ -333,14 +403,8 @@ fn create_from_empty_state_preserves_choices_on_retry_and_never_dispatches(
     cx.run_until_parked();
     assert!(view.read_with(cx, |w, _| !w.bot_editor_open() && w.bots.count() == 1));
     assert!(cx.debug_bounds("bot-card-42").is_some());
-    act(&view, cx, Act::Bots(Action::Target(42)));
-    assert!(view.read_with(cx, |w, _| w.bots.selected_rule() == "0 9 * * *"));
-    click(cx, "schedule-goal");
-    assert!(view.read_with(cx, |w, _| &w.dialog.form.text == goal));
-    cx.simulate_keystrokes("enter escape");
-    assert!(view.read_with(cx, |w, _| !w.bot_confirming()));
-    act(&view, cx, Act::Deck(None));
-    act(&view, cx, Act::Bots(Action::Run(42)));
+    click(cx, "bot-card-42");
+    click(cx, "bot-run");
     assert!(view.read_with(cx, |w, _| &w.dialog.form.text == goal));
     cx.simulate_keystrokes("enter");
     assert!(view.read_with(cx, |w, _| w.bot_confirming()));
@@ -360,7 +424,12 @@ fn development_and_design_templates_send_distinct_roles_without_starting_a_task(
             .position(|t| t.handle == handle)
             .unwrap();
         act(&view, cx, Act::Bots(Action::Home));
-        act(&view, cx, Act::Bots(Action::Template(index)));
+        act(&view, cx, Act::Bots(Action::New));
+        act(
+            &view,
+            cx,
+            Act::Bots(Action::Edit(Edit::Template(Some(index)))),
+        );
         cx.simulate_keystrokes("enter");
         let requests = changes(&recv);
         let [
@@ -388,7 +457,8 @@ fn template_and_cli_configuration_preserve_a_custom_name(cx: &mut TestAppContext
     let (view, cx, recv) = fixture(cx);
     cx.simulate_resize(size(px(1220.), px(820.)));
     act(&view, cx, Act::Bots(Action::Home));
-    click(cx, "bot-template-0");
+    click(cx, "bots-add");
+    click(cx, "bot-preset-1");
     assert!(view.read_with(cx, |w, _| w.dialog.form.text == "Reviewer"));
     click(cx, "bot-preset-3");
     assert!(view.read_with(cx, |w, _| w.dialog.form.text == "CIAnalyst"));
@@ -457,7 +527,8 @@ fn name_uses_the_ime_and_measured_mouse_position(cx: &mut TestAppContext) {
     let (view, cx, recv) = fixture(cx);
     cx.simulate_resize(size(px(890.), px(600.)));
     act(&view, cx, Act::Bots(Action::Home));
-    act(&view, cx, Act::Bots(Action::Template(0)));
+    act(&view, cx, Act::Bots(Action::New));
+    act(&view, cx, Act::Bots(Action::Edit(Edit::Template(Some(0)))));
     cx.update(|win, app| {
         view.update(app, |w, cx| {
             w.replace_and_mark_text_in_range(None, "shen", None, win, cx);
@@ -481,6 +552,56 @@ fn name_uses_the_ime_and_measured_mouse_position(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn assistant_details_and_avatar_picker_fit_all_languages(cx: &mut TestAppContext) {
+    use crate::extensions::locale;
+    let (view, cx, recv) = fixture(cx);
+    let Event::Snapshot(mut data) = demo() else {
+        unreachable!()
+    };
+    data.bots[1].name = "助手".repeat(12);
+    data.bots[1].avatar = Avatar::Builtin(4);
+    view.update(cx, |w, cx| w.bots_event(Event::Snapshot(data), cx));
+    cx.simulate_resize(size(px(720.), px(480.)));
+    for (i, lang) in locale::LANGUAGES.iter().enumerate() {
+        view.update(cx, |w, cx| {
+            w.extensions.settings.choose_language(Some(i));
+            w.extensions
+                .settings
+                .choose_theme(if i % 2 == 0 { 0 } else { 8 });
+            w.extensions.settings.apply();
+            w.change_prefs(cx, |p| p.ui_size = 19);
+            cx.notify();
+        });
+        act(&view, cx, Act::Bots(Action::Home));
+        click(cx, "bot-card-2");
+        let profile = cx.debug_bounds("bot-detail-2").unwrap();
+        let avatar = cx.debug_bounds("bot-avatar-edit").unwrap();
+        assert!(avatar.is_contained_within(&profile), "{}", lang.code);
+        click(cx, "bot-avatar-edit");
+        let panel = cx.debug_bounds("bot-avatar-picker").unwrap();
+        for trigger in [
+            "bot-avatar-custom",
+            "bot-avatar-7",
+            "bot-avatar-save",
+            "bot-avatar-cancel",
+        ] {
+            let bounds = cx.debug_bounds(trigger).unwrap();
+            assert!(
+                bounds.is_contained_within(&panel),
+                "{} {trigger} {bounds:?} {panel:?}",
+                lang.code
+            );
+        }
+        click(cx, "bot-avatar-0");
+        cx.simulate_keystrokes("escape");
+        assert!(view.read_with(cx, |w, _| !w.bot_confirming()
+            && w.bots.detail_id() == Some(2)));
+    }
+    assert!(changes(&recv).is_empty());
+    locale::activate(0, Default::default());
+}
+
+#[gpui::test]
 fn new_bot_layout_and_readability_across_themes(cx: &mut TestAppContext) {
     use crate::{
         extensions::{locale, themes},
@@ -488,7 +609,8 @@ fn new_bot_layout_and_readability_across_themes(cx: &mut TestAppContext) {
     };
     let (view, cx, _recv) = fixture(cx);
     act(&view, cx, Act::Bots(Action::Home));
-    act(&view, cx, Act::Bots(Action::Template(4)));
+    act(&view, cx, Act::Bots(Action::New));
+    act(&view, cx, Act::Bots(Action::Edit(Edit::Template(Some(4)))));
     for (index, (name, palette)) in themes::THEMES.into_iter().enumerate() {
         let narrow = index % 2 == 1;
         let (width, height) = if narrow { (720., 480.) } else { (1360., 850.) };
@@ -570,6 +692,7 @@ fn bot_tools_refresh_only_the_selected_home_and_use_normal_task_confirmation(
     cx.simulate_resize(size(px(1760.), px(960.)));
     view.update(cx, |w, cx| w.bots_event(snapshot, cx));
     act(&view, cx, Act::Bots(Action::Home));
+    click(cx, "bot-card-1");
     click(cx, "bot-tools-1");
     let selected = |w: &super::Workspace| {
         let panel = w.bots.tools.as_ref().unwrap();
@@ -595,6 +718,7 @@ fn bot_tools_refresh_only_the_selected_home_and_use_normal_task_confirmation(
     assert!(changes(&recv).is_empty());
 
     act(&view, cx, Act::Bots(Action::Home));
+    click(cx, "bot-card-2");
     click(cx, "bot-tools-2");
     let (id, skills, _) = view.read_with(cx, |w, _| selected(w));
     assert_eq!(id, 2);
@@ -922,7 +1046,7 @@ fn project_configuration_keeps_identity_and_never_dispatches(cx: &mut TestAppCon
 fn busy_assistant_accepts_queued_work_and_shows_all_project_tickets(cx: &mut TestAppContext) {
     let (view, cx, commands) = fixture(cx);
     view.update(cx, |w, cx| w.bots_event(project_data(), cx));
-    act(&view, cx, Act::Bots(Action::Queue(1)));
+    act(&view, cx, Act::Bots(Action::Detail(1)));
     assert!(
         cx.debug_bounds("job-detail-12").is_some() && cx.debug_bounds("job-detail-13").is_some()
     );
@@ -943,7 +1067,7 @@ fn late_snapshots_cannot_expose_assistants_after_workspace_switch(cx: &mut TestA
         w.workspace.catalog.active = 2;
         w.bots_event(project_data(), cx);
     });
-    assert!(view.read_with(cx, |w, _| w.bots.count() == 0 && w.bots.needs() == 0));
+    assert!(view.read_with(cx, |w, _| w.bots.count() == 0 && w.bots.queues.is_empty()));
 }
 
 #[gpui::test]

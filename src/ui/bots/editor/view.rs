@@ -29,6 +29,9 @@ impl Workspace {
             let button = self
                 .plain_button(("bot-preset", key), edit(Edit::Template(index)), cx)
                 .debug_selector(move || format!("bot-preset-{key}"))
+                .when_some(index, |button, i| {
+                    button.tooltip(layout::hint(TEMPLATES[i].summary.ui_text(), None))
+                })
                 .min_h(button_height() + px(8.))
                 .h_auto()
                 .py(px(7.))
@@ -186,7 +189,6 @@ impl Workspace {
     pub(in crate::ui) fn bot_dropdown_available(&self, kind: Picker) -> bool {
         match kind {
             Picker::Host | Picker::Account => self.bot_editor_open() && !self.bot_editor_locked(),
-            Picker::Project => self.deck == Some(Deck::Bots) && self.dialog.active.is_none(),
             _ => {
                 matches!(self.deck, Some(Deck::ProjectHome | Deck::Bots))
                     && !self.bot_confirming()
@@ -240,17 +242,6 @@ impl Workspace {
                     );
                 }
             }
-            Picker::Project => {
-                let selected = self.assignment_root();
-                for bot in self.bots.data.bots.iter().filter(|b| b.is_project()) {
-                    add(
-                        "folder",
-                        bot.root.display().to_string(),
-                        selected.as_ref() == Some(&bot.root),
-                        Act::Bots(Action::SelectRoot(bot.root.clone())),
-                    );
-                }
-            }
             Picker::MentionAssistant | Picker::CiteTask => {
                 return self.project_reference_choices(kind);
             }
@@ -290,7 +281,7 @@ impl Workspace {
         let h = (viewport.height - px(42.)).min(if c.editing.is_some() {
             Role::Body.line_height() * 8. + px(254.)
         } else {
-            Role::Body.line_height() * 12. + px(398.)
+            Role::Body.line_height() * 12. + px(490.)
         });
         let heading = row()
             .flex_none()
@@ -320,7 +311,13 @@ impl Workspace {
             .overflow_y_scroll()
             .p(px(20.))
             .gap(px(15.))
-            .when(c.editing.is_none(), |d| d.child(self.bot_name_field(cx)))
+            .when(c.editing.is_none(), |d| {
+                d.child(self.bot_name_field(cx)).child(self.avatar_options(
+                    &c.avatar,
+                    self.bot_agent(),
+                    cx,
+                ))
+            })
             .when_some(c.editing.and_then(|id| self.bots.data.bot(id)), |d, bot| {
                 d.child(title(format!("@{}", bot.name)))
             })
@@ -405,7 +402,7 @@ impl Workspace {
                 .child(
                     self.page_primary("bot-create-submit", Act::Submit, cx)
                         .debug_selector(|| "bot-create-submit".into())
-                        .when(c.saving, |d| d.opacity(0.65))
+                        .when(c.saving || c.avatar.loading(), |d| d.opacity(0.65))
                         .child(label(
                             if c.editing.is_some() {
                                 "保存"

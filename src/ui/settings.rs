@@ -335,6 +335,9 @@ fn act(a: Action) -> Act {
 
 impl Workspace {
     pub(super) fn route_deck(&mut self, next: Option<Deck>) {
+        if next != self.deck && (self.deck == Some(Deck::Bots) || next == Some(Deck::Bots)) {
+            self.bots.close_detail();
+        }
         if next == Some(Deck::ProjectHome) {
             self.inspector.park_preview();
         }
