@@ -5,8 +5,15 @@ impl Workspace {
     pub(in crate::ui) fn viewport(&self, w: f32, h: f32, cx: &Cx) -> Div {
         // A split can temporarily fit just one pane. Keep input routed to the
         // same side as the visible view without changing the user's focus.
-        let split = self.split && self.is_chat() && w >= 620.;
-        let show_chat = self.is_chat() && (!self.split || self.chat_focus);
+        let chat = self.is_chat();
+        let split = self.split && chat && w >= 620.;
+        let show_chat = chat && (!self.split || self.chat_focus);
+        let tool_hint = |title, key| action_hint(title, key, cx);
+        let pane_button = |id: &'static str, symbol, action, title, key| {
+            self.glyph(id, symbol, Act::Pane(action), cx)
+                .debug_selector(move || id.into())
+                .tooltip(tool_hint(title, Some(key)))
+        };
         let mut bar = row()
             .overflow_hidden()
             .h(px(44.))
@@ -16,25 +23,33 @@ impl Workspace {
             .border_b_1()
             .border_color(rgb(BORDER))
             .child(
-                self.button("terminal-tab", Act::Chat(Chat::Terminal), cx)
-                    .px(px(6.))
-                    .h(px(26.))
-                    .when(self.inspector.preview.is_none() && !show_chat, |d| {
-                        d.bg(rgb(RAISED))
+                self.button(
+                    ("terminal-tab", usize::from(chat)),
+                    Act::Chat(Chat::Terminal),
+                    cx,
+                )
+                .debug_selector(|| "terminal-tab".into())
+                .tooltip(tool_hint("切换到终端", chat.then_some(Binding::Chat)))
+                .px(px(6.))
+                .h(px(26.))
+                .when(self.inspector.preview.is_none() && !show_chat, |d| {
+                    d.bg(rgb(RAISED))
+                })
+                .child(icon("terminal", SUB, 14.))
+                .when_some(self.library.active(), |el, s| {
+                    el.on_drag(panes::Tab(s.id, preset(&s.agent)), |t, _, _, cx| {
+                        cx.new(|_| *t)
                     })
-                    .child(icon("terminal", SUB, 14.))
-                    .when_some(self.library.active(), |el, s| {
-                        el.on_drag(panes::Tab(s.id, preset(&s.agent)), |t, _, _, cx| {
-                            cx.new(|_| *t)
-                        })
-                    })
-                    .when(w > 510., |el| el.child(label("终端", MAIN, Role::Body))),
+                })
+                .when(w > 510., |el| el.child(label("终端", MAIN, Role::Body))),
             );
         if let Some(s) = self.library.active() {
             let p = preset(&s.agent);
             bar = bar
                 .child(
-                    self.button("chat-tab", Act::Chat(Chat::Chat), cx)
+                    self.button(("chat-tab", usize::from(chat)), Act::Chat(Chat::Chat), cx)
+                        .debug_selector(|| "chat-tab".into())
+                        .tooltip(tool_hint("切换到对话", (!chat).then_some(Binding::Chat)))
                         .px(px(6.))
                         .h(px(26.))
                         .when(show_chat && self.inspector.preview.is_none(), |d| {
@@ -45,7 +60,16 @@ impl Workspace {
                         .when(w > 510., |el| el.child(label("对话", MAIN, Role::Body))),
                 )
                 .when(w > 650., |d| {
-                    d.child(self.glyph("pair", "pair", Act::Chat(Chat::Split), cx))
+                    let (id, title) = if self.split {
+                        ("unpair", "仅显示对话")
+                    } else {
+                        ("pair", "并排显示终端与对话")
+                    };
+                    d.child(
+                        self.glyph(id, "pair", Act::Chat(Chat::Split), cx)
+                            .debug_selector(|| "pair".into())
+                            .tooltip(tool_hint(title, None)),
+                    )
                 })
                 .child(
                     self.tab_handle(s.id, p)
@@ -66,34 +90,53 @@ impl Workspace {
             }
             bar = bar
                 .child(grow())
-                .child(self.glyph(
+                .child(pane_button(
                     "pane-right",
                     "split",
-                    Act::Pane(panes::Action::Split(false)),
-                    cx,
+                    panes::Action::Split(false),
+                    "左右分屏",
+                    Binding::Split,
                 ))
                 .when(w > 330., |d| {
-                    d.child(self.glyph(
+                    d.child(pane_button(
                         "pane-down",
                         "stack",
-                        Act::Pane(panes::Action::Split(true)),
-                        cx,
+                        panes::Action::Split(true),
+                        "上下分屏",
+                        Binding::Stack,
                     ))
                 })
                 .when(w > 290., |d| {
-                    d.child(self.glyph("pane-pop", "open", Act::Pane(panes::Action::Detach), cx))
+                    d.child(pane_button(
+                        "pane-pop",
+                        "open",
+                        panes::Action::Detach,
+                        "移至独立窗口",
+                        Binding::Detach,
+                    ))
                 })
                 .when(self.panes.multi(), |d| {
-                    d.child(self.glyph("pane-zoom", "max", Act::Pane(panes::Action::Zoom), cx))
+                    let (id, title) = if self.panes.zoomed() {
+                        ("pane-restore", "还原分屏布局")
+                    } else {
+                        ("pane-zoom", "放大当前分屏")
+                    };
+                    d.child(
+                        self.glyph(id, "max", Act::Pane(panes::Action::Zoom), cx)
+                            .debug_selector(|| "pane-zoom".into())
+                            .tooltip(tool_hint(title, None)),
+                    )
                 });
             if s.link.kind == "review" && s.link.parent.is_some() {
                 bar = bar.child(
                     self.button("return", Act::Chat(Chat::Return), cx)
+                        .debug_selector(|| "return".into())
+                        .tooltip(tool_hint("发回审查报告", None))
                         .px(px(4.))
                         .child(label("发回审查报告", BLUE, Role::Body)),
                 );
             }
-            for (key, title, symbol) in [
+            for (key, title, symbol, tip, binding) in [
                 (
                     "handoff",
                     if warn {
@@ -102,16 +145,25 @@ impl Workspace {
                         "会话交接"
                     },
                     "handoff",
+                    "会话交接",
+                    Some(Binding::Handoff),
                 ),
-                ("review", "审查", "review"),
-                ("fork", "分支会话", "branch"),
+                (
+                    "review",
+                    "审查",
+                    "review",
+                    "跨 Agent 审查",
+                    Some(Binding::Review),
+                ),
+                ("fork", "分支会话", "branch", "新建分支会话", None),
             ] {
                 if w < 490. || (key == "fork" && w < 630.) {
                     continue;
                 }
                 bar = bar.child(
                     self.button(key, Act::Modal(Dialog::Branch(key)), cx)
-                        .tooltip(hint(title.ui_text(), None))
+                        .debug_selector(move || key.into())
+                        .tooltip(tool_hint(tip, binding))
                         .px(px(4.))
                         .child(icon(
                             symbol,
@@ -144,20 +196,14 @@ impl Workspace {
                     ))
                 },
             )
-            .when(w > 580., |d| {
-                d.child(self.glyph("search-center", "search", Act::Modal(Dialog::Jump), cx))
-            })
-            .when(w > 325., |d| {
-                d.child(
-                    self.glyph("new-agent", "plus", Act::Modal(Dialog::Quick), cx)
-                        .tooltip(hint(
-                            "快速启动 Agent".ui_text(),
-                            Some(self.shortcut_label(Binding::Quick)),
-                        )),
-                )
-            })
             .when(self.panes.multi(), |d| {
-                d.child(self.glyph("pane-close", "x", Act::Pane(panes::Action::Close), cx))
+                d.child(pane_button(
+                    "pane-close",
+                    "x",
+                    panes::Action::Close,
+                    "关闭当前分屏",
+                    Binding::Close,
+                ))
             });
         let mut main = col()
             .flex_1()
@@ -182,6 +228,8 @@ impl Workspace {
             if s.exit.is_some() {
                 term = term.child(
                     self.button("restart", Act::Session(s.id), cx)
+                        .debug_selector(|| "restart".into())
+                        .tooltip(tool_hint("重新启动会话", None))
                         .absolute()
                         .bottom(px(12.))
                         .right(px(12.))
@@ -192,6 +240,8 @@ impl Workspace {
             } else if self.library.frame().scrolled && !self.library.frame().alternate {
                 term = term.child(
                     self.button("resume", Act::ScrollEnd, cx)
+                        .debug_selector(|| "resume".into())
+                        .tooltip(tool_hint("回到底部", None))
                         .absolute()
                         .bottom(px(12.))
                         .right(px(12.))

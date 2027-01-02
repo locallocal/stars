@@ -59,6 +59,7 @@ impl Workspace {
                                     cx,
                                 )
                                 .debug_selector(move || format!("inspector-refill-{i}"))
+                                .tooltip(layout::hint("填回输入框".into(), None))
                                 .child(label(
                                     "填回",
                                     GOLD,
@@ -71,6 +72,7 @@ impl Workspace {
                                     Act::Chat(Action::Copy(text.to_owned())),
                                     cx,
                                 )
+                                .tooltip(layout::hint("复制提示词".into(), None))
                                 .child(icon("copy", SUB, 13.)),
                             ),
                     ),
@@ -162,6 +164,7 @@ impl Workspace {
             return panel
                 .child(
                     self.button("chat-restore", Act::Chat(a), cx)
+                        .tooltip(layout::hint(title.into(), None))
                         .m(px(12.))
                         .bg(rgb(RAISED))
                         .justify_center()
@@ -200,10 +203,12 @@ impl Workspace {
                 }
             }));
         for (i, x) in self.suggestions().into_iter().enumerate() {
+            let suggestion = SharedString::from(x.clone());
             editor_box = editor_box.child(
-                self.button(("suggest", i), Act::Chat(Action::Pick(x.clone())), cx)
+                self.button(("suggest", i), Act::Chat(Action::Pick(x)), cx)
+                    .tooltip(layout::hint(suggestion.clone(), None))
                     .h(Role::Code.line_height() + px(6.))
-                    .child(label(x, SUB, Role::Code).min_w_0().truncate()),
+                    .child(label(suggestion, SUB, Role::Code).min_w_0().truncate()),
             );
         }
         let focused = self.composing();
@@ -245,20 +250,34 @@ impl Workspace {
                 row()
                     .flex_wrap()
                     .gap(px(3.))
-                    .child(self.glyph("attach", "plus", Act::Chat(Action::Attach), cx))
+                    .child(
+                        self.glyph("attach", "plus", Act::Chat(Action::Attach), cx)
+                            .debug_selector(|| "chat-attach".into())
+                            .tooltip(layout::hint("引用本机文件".into(), None)),
+                    )
                     .child(
                         self.button("mention", Act::Chat(Action::Insert("@".into())), cx)
+                            .debug_selector(|| "chat-mention".into())
+                            .tooltip(layout::hint("引用文件或符号".into(), None))
                             .child(label("@", BLUE, Role::Body)),
                     )
-                    .child(self.glyph("latest", "down", Act::Chat(Action::Latest), cx))
+                    .child(
+                        self.glyph("latest", "down", Act::Chat(Action::Latest), cx)
+                            .debug_selector(|| "chat-latest".into())
+                            .tooltip(layout::hint("回到底部".into(), None)),
+                    )
                     .child(grow())
                     .when(!short, |d| d.child(label("⇧↵ 换行", MUTED, Role::Key)))
                     .child(
                         self.button("stop-chat", Act::Chat(Action::Interrupt), cx)
+                            .debug_selector(|| "stop-chat".into())
+                            .tooltip(layout::hint("中断当前操作".into(), None))
                             .child(label("中断", SUB, Role::Body)),
                     )
                     .child(
                         self.button("send-chat", Act::Chat(Action::Send), cx)
+                            .debug_selector(|| "send-chat".into())
+                            .tooltip(layout::hint("发送消息".into(), focused.then(|| "↵".into())))
                             .bg(rgb(if empty { RAISED } else { GOLD }))
                             .child(label(
                                 if f.sending { "发送中" } else { "发送 ↵" },

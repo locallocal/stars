@@ -28,14 +28,12 @@ fn bounds(cx: &mut VisualTestContext, name: &'static str) -> Bounds<Pixels> {
         .unwrap_or_else(|| panic!("missing control {name}"))
 }
 
-fn sidebar(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 4] {
-    [
-        "sidebar-logo",
-        "sidebar-search",
-        "sidebar-first",
-        "sidebar-footer",
-    ]
-    .map(|name| bounds(cx, name))
+fn sidebar(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 3] {
+    ["sidebar-logo", "sidebar-first", "sidebar-footer"].map(|name| bounds(cx, name))
+}
+
+fn settings_sidebar(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 3] {
+    ["sidebar-logo", "sidebar-search", "sidebar-footer"].map(|name| bounds(cx, name))
 }
 
 fn workspace_rail(cx: &mut VisualTestContext) -> [Bounds<Pixels>; 6] {
@@ -403,7 +401,7 @@ fn project_scrollbar_reaches_the_last_project_without_resizing_the_sidebar(
         let track = bounds(cx, "sidebar-scrollbar");
         let grip = bounds(cx, LEFT);
         let footer = bounds(cx, "sidebar-footer");
-        let search = bounds(cx, "sidebar-search");
+        let search = bounds(cx, "header-search");
         assert_eq!(track.left(), scroll.bounds().right());
         assert_eq!(track.size.height, scroll.bounds().size.height);
         assert!(track.right() < grip.left() && track.bottom() < footer.top());
@@ -421,7 +419,7 @@ fn project_scrollbar_reaches_the_last_project_without_resizing_the_sidebar(
         assert!(bounds(cx, "sidebar-project-59").is_contained_within(&scroll.bounds()));
         assert_eq!(bounds(cx, LEFT), grip);
         assert_eq!(bounds(cx, "sidebar-footer"), footer);
-        assert_eq!(bounds(cx, "sidebar-search"), search);
+        assert_eq!(bounds(cx, "header-search"), search);
         assert!(view.read_with(cx, |w, _| w.dialog.active.is_none()));
 
         cx.simulate_click(start, Modifiers::none());
@@ -462,23 +460,56 @@ fn project_scrollbar_is_inactive_when_the_list_fits(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn workspace_and_settings_keep_the_same_sidebar_geometry(cx: &mut TestAppContext) {
+fn workspace_projects_use_the_space_occupied_by_search_in_settings(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
     resize(cx, 1440.);
     let original = sidebar(cx);
-    assert_eq!(original[2].size.height, px(38.));
-    assert_eq!(original[2].left(), px(14.));
+    assert!(cx.debug_bounds("sidebar-search").is_none());
+    assert_eq!(original[1].size.height, px(38.));
+    assert_eq!(original[1].left(), px(14.));
     act(&view, cx, settings::open());
-    assert_eq!(sidebar(cx), original);
+    assert_eq!(settings_sidebar(cx), original);
+    assert!(bounds(cx, "sidebar-first").top() > original[1].bottom());
 
     drag(cx, LEFT, 72.);
-    let wider = sidebar(cx);
-    assert_eq!(wider[2].size.width, original[2].size.width + px(72.));
+    let wider = settings_sidebar(cx);
+    assert_eq!(wider[1].size.width, original[1].size.width + px(72.));
     cx.simulate_keystrokes("escape");
     assert_eq!(sidebar(cx), wider);
     drag(cx, LEFT, -72.);
     act(&view, cx, settings::open());
-    assert_eq!(sidebar(cx), original);
+    assert_eq!(settings_sidebar(cx), original);
+}
+
+#[gpui::test]
+fn header_search_opens_quick_search_in_all_sidebar_modes(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    resize(cx, 1440.);
+    let search = bounds(cx, "header-search");
+    for mode in [SidebarMode::Full, SidebarMode::Rail, SidebarMode::Immersive] {
+        match mode {
+            SidebarMode::Full => (),
+            SidebarMode::Rail => click(cx, "toggle-rail"),
+            SidebarMode::Immersive => click(cx, "toggle-left"),
+        }
+        assert_eq!(bounds(cx, "header-search"), search);
+        click(cx, "header-search");
+        cx.simulate_input("codex");
+        view.read_with(cx, |w, _| {
+            assert!(matches!(w.dialog.active, Some(Dialog::Jump)));
+            assert_eq!(w.dialog.form.text, "codex");
+        });
+        cx.simulate_keystrokes("escape");
+        view.read_with(cx, |w, _| {
+            assert!(w.dialog.active.is_none());
+            assert_eq!(w.layout.mode(), mode);
+            assert_eq!(w.library.current, Some(7));
+        });
+    }
+    assert!(
+        !rx.try_iter()
+            .any(|cmd| matches!(cmd, Cmd::Input(..) | Cmd::Deliver(..)))
+    );
 }
 
 #[gpui::test]
@@ -710,7 +741,7 @@ fn switches_are_independent_and_immersive_mode_survives_settings(cx: &mut TestAp
     assert!(bounds(cx, "open-settings").is_contained_within(&bounds(cx, "telemetry-tools")));
     click(cx, "open-settings");
     assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::Settings));
-    assert_eq!(sidebar(cx), expanded);
+    assert_eq!(settings_sidebar(cx), expanded);
     cx.simulate_keystrokes("escape");
     assert!(view.read_with(cx, |w, _| w.layout.immersive()));
     click(cx, "toggle-left");
@@ -1062,8 +1093,12 @@ fn activity_aligns_with_nested_sessions_and_survives_rail_and_font_changes(
         let second = bounds(cx, "session-row-8");
         let tools = bounds(cx, "telemetry-tools");
         let toggle = bounds(cx, "toggle-left");
+        let search = bounds(cx, "header-search");
         let workspace = bounds(cx, "workspace-switch");
-        assert!(toggle.left() >= px(0.) && toggle.right() < workspace.left());
+        assert!(toggle.left() >= px(0.) && toggle.right() < search.left());
+        assert_eq!(search.size, toggle.size);
+        assert_eq!(search.center().y, toggle.center().y);
+        assert!(search.right() < workspace.left());
         assert_eq!(toggle.center().y, workspace.center().y);
         assert!(workspace.right() <= pill.left());
         assert_eq!(signal.size.width, px(14.));

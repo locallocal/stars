@@ -83,6 +83,9 @@ STARS_BIN_* 环境变量指定的路径无效。请检查变量或手动选择�
 选择会话	Choisir une session	Select session	セッションを選択	세션 선택	Sitzung wählen
 左右分屏	Scinder en colonnes	Split left/right	左右に分割	좌우 분할	Links und rechts
 上下分屏	Scinder en lignes	Split top/bottom	上下に分割	상하 분할	Oben und unten
+放大当前分屏	Agrandir le volet actif	Maximize current pane	現在のペインを最大化	현재 창 최대화	Aktiven Bereich maximieren
+还原分屏布局	Rétablir la disposition des volets	Restore pane layout	ペインの配置を元に戻す	분할 창 배치 복원	Bereichslayout wiederherstellen
+关闭当前分屏	Fermer le volet actif	Close current pane	現在のペインを閉じる	현재 분할 창 닫기	Aktiven Bereich schließen
 独立窗口	Fenêtre séparée	Separate window	別ウィンドウ	별도 창	Separates Fenster
 移至独立窗口	Déplacer dans une autre fenêtre	Move to separate window	別ウィンドウへ移動	독립 창으로 이동	In eigenes Fenster
 移回主窗	Replacer dans la fenêtre principale	Return to main window	メインに戻す	기본 창으로 이동	Zum Hauptfenster
@@ -113,6 +116,11 @@ localhost:3000 或项目内路径	localhost:3000 ou chemin dans le projet	localh
 待办请求	Demandes en attente	Pending requests	未対応のリクエスト	대기 중인 요청	Offene Anfragen
 终端	Terminal	Terminal	端末	터미널	Terminal
 对话	Discussion	Chat	チャット	대화	Chat
+切换到终端	Passer au terminal	Switch to terminal	端末に切り替え	터미널로 전환	Zum Terminal wechseln
+切换到对话	Passer à la discussion	Switch to chat	チャットに切り替え	대화로 전환	Zum Chat wechseln
+并排显示终端与对话	Afficher le terminal et la discussion côte à côte	Show terminal and chat side by side	端末とチャットを並べて表示	터미널과 대화 나란히 보기	Terminal und Chat nebeneinander anzeigen
+仅显示对话	Afficher uniquement la discussion	Show chat only	チャットのみ表示	대화만 표시	Nur Chat anzeigen
+重新启动会话	Redémarrer la session	Restart session	セッションを再起動	세션 다시 시작	Sitzung neu starten
 等待输入	En attente de saisie	Waiting	入力待ち	입력 대기	Eingabe nötig
 等待确认	En attente d’approbation	Awaiting approval	確認待ち	확인 대기	Bestätigung nötig
 输出中	Réponse en cours	Streaming	出力中	출력 중	Ausgabe
@@ -268,6 +276,17 @@ localhost:3000 或项目内路径	localhost:3000 ou chemin dans le projet	localh
 终端 · 实时画面	Terminal en direct	Live terminal	端末 · ライブ	실시간 터미널	Live-Terminal
 填回	Réinsérer	Restore	復元	복원	Einfügen
 引用文件	Référencer un fichier	Reference file	ファイルを参照	파일 참조	Datei einfügen
+引用文件或符号	Référencer un fichier ou un symbole	Reference a file or symbol	ファイルまたはシンボルを参照	파일 또는 심볼 참조	Datei oder Symbol referenzieren
+填回输入框	Réinsérer dans le champ de saisie	Insert into the message box	入力欄に戻す	입력란에 다시 넣기	Ins Eingabefeld einfügen
+复制提示词	Copier le prompt	Copy prompt	プロンプトをコピー	프롬프트 복사	Prompt kopieren
+复制消息	Copier le message	Copy message	メッセージをコピー	메시지 복사	Nachricht kopieren
+复制回复	Copier la réponse	Copy reply	返信をコピー	답변 복사	Antwort kopieren
+中断当前操作	Interrompre l’opération en cours	Interrupt current operation	現在の操作を中断	현재 작업 중단	Aktuellen Vorgang unterbrechen
+发送消息	Envoyer le message	Send message	メッセージを送信	메시지 보내기	Nachricht senden
+收起执行过程	Masquer les étapes	Hide execution steps	実行手順を折りたたむ	실행 단계 접기	Ausführungsschritte ausblenden
+展开执行过程	Afficher les étapes	Show execution steps	実行手順を展開	실행 단계 펼치기	Ausführungsschritte anzeigen
+关闭会话	Fermer la session	Close session	セッションを閉じる	세션 닫기	Sitzung schließen
+关闭预览	Fermer l’aperçu	Close preview	プレビューを閉じる	미리보기 닫기	Vorschau schließen
 展开	Développer	Expand	展開	펼치기	Einblenden
 收起	Réduire	Collapse	折りたたむ	접기	Ausblenden
 在原生终端核对并审批 →	Vérifier et approuver dans le terminal natif →	Review and approve in terminal →	端末で確認して承認 →	터미널에서 확인 및 승인 →	Im Terminal prüfen und bestätigen →

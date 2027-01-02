@@ -169,6 +169,9 @@ impl State {
     pub fn multi(&self) -> bool {
         matches!(self.root, Tree::Pair { .. })
     }
+    pub(super) fn zoomed(&self) -> bool {
+        self.zoom
+    }
     pub fn size_for(&self, id: i64) -> Rc<Cell<(u16, u16)>> {
         self.sizes.borrow_mut().entry(id).or_default().clone()
     }
@@ -283,6 +286,7 @@ impl Workspace {
             .id(("tab-handle", id as usize))
             .gap(px(5.))
             .cursor_move()
+            .tooltip(layout::hint(tr!("#{0}  ·  拖至边缘分屏", id).into(), None))
             .on_drag(Tab(id, agent), |tab, _, _, cx| cx.new(|_| *tab))
     }
     fn drop_tab(&mut self, id: i64, target: Option<i64>, cx: &mut Cx) {

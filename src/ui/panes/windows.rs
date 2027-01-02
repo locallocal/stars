@@ -1,5 +1,6 @@
 //! Transfer session views between the workspace and detached GPUI windows.
 use super::*;
+use crate::ui::settings::shortcuts::Binding;
 
 impl Workspace {
     pub(in crate::ui) fn sync_children(&mut self, cx: &mut Cx) {
@@ -150,6 +151,7 @@ impl Workspace {
             .child(grow())
             .child(
                 self.button("reattach", Act::Pane(Action::Dock), cx)
+                    .tooltip(layout::action_hint("移回主窗", Some(Binding::Close), cx))
                     .child(icon("back", BLUE, 14.))
                     .child(label("移回主窗", BLUE, Role::Body)),
             )

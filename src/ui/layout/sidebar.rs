@@ -51,11 +51,6 @@ impl Workspace {
             );
         }
         let cycle = self.shortcut_label(Binding::Cycle);
-        let search = Sidebar::search(
-            self.plain_button("quick-search", Act::Modal(Dialog::Jump), cx),
-            "快速搜索".ui_text(),
-            false,
-        );
         let active = self
             .library
             .items
@@ -176,7 +171,6 @@ impl Workspace {
         sidebar
             .frame(false, self.background_options())
             .child(sidebar.brand("工作区", &self.layout.logo))
-            .child(sidebar.with_shortcut(search, self.shortcut_label(Binding::Jump)))
             .child(content)
             .child(
                 row()
@@ -580,6 +574,7 @@ impl Workspace {
                     self.plain_button(("stop", s.id as usize), Act::Close(Some(s.id)), cx),
                     false,
                 )
+                .tooltip(navigation::hint("关闭会话".into(), None))
                 .size(px(22.))
                 .mr(px(4.))
                 .px_0()

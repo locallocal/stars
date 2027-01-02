@@ -1,6 +1,7 @@
 //! Expanded navigation uses the same geometry in the workspace and settings.
 use super::*;
 use crate::extensions::themes::{self, NAV_ACCENT, NAV_ICON};
+use crate::ui::settings::shortcuts::Binding;
 
 pub(super) const INSET: f32 = 14.;
 pub(super) const GAP: f32 = 12.;
@@ -43,6 +44,22 @@ pub(in crate::ui) fn hint(
             key: key.clone(),
         })
         .into()
+    }
+}
+
+// Resolve customized shortcuts on hover, so streaming terminal output
+// doesn't trigger repeated keystroke parsing on every frame.
+pub(in crate::ui) fn action_hint(
+    title: &'static str,
+    binding: Option<Binding>,
+    cx: &Cx,
+) -> impl Fn(&mut Window, &mut App) -> AnyView + use<> {
+    let source = binding.map(|key| (cx.weak_entity(), key));
+    move |window, cx| {
+        let key = source
+            .as_ref()
+            .and_then(|(view, key)| view.read_with(cx, |w, _| w.shortcut_label(*key)).ok());
+        hint(title.into(), key)(window, cx)
     }
 }
 
@@ -189,18 +206,6 @@ impl Sidebar {
             .group_hover(NAV_BUTTON, |d| d.text_color(rgb(NAV_ACCENT)))
     }
 
-    pub(in crate::ui) fn search(
-        button: Stateful<Div>,
-        text: SharedString,
-        active: bool,
-    ) -> Stateful<Div> {
-        Self::search_field(button, active).child(fitted_label(
-            text,
-            if active { MAIN } else { NAV_ICON },
-            Role::Body,
-        ))
-    }
-
     pub(in crate::ui) fn search_field(button: Stateful<Div>, active: bool) -> Stateful<Div> {
         Self::interactive(Self::control(button), false)
             .debug_selector(|| "sidebar-search".into())
@@ -248,30 +253,105 @@ impl Sidebar {
     pub(in crate::ui) fn footer(button: Stateful<Div>) -> Stateful<Div> {
         Self::interactive(Self::control(button), false).debug_selector(|| "sidebar-footer".into())
     }
-
-    pub(in crate::ui) fn with_shortcut(
-        self,
-        item: Stateful<Div>,
-        shortcut: String,
-    ) -> Stateful<Div> {
-        item.when(
-            !self.compact && Role::Key.width_for(shortcut.chars().count()) < px(self.width * 0.25),
-            |d| d.child(keycap(shortcut).flex_shrink_0()),
-        )
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::ui::tests::fixture;
-    use gpui::{Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, point, px, size};
+    use super::{Binding, Hint};
+    use crate::ui::{
+        Act, UiText, chat, panes,
+        tests::{act, fixture},
+    };
+    use gpui::{
+        Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext, point, px,
+        size,
+    };
     use std::time::Duration;
+
+    fn hover(cx: &mut VisualTestContext, control: &'static str) -> (String, Option<String>) {
+        let target = cx
+            .debug_bounds(control)
+            .unwrap_or_else(|| panic!("missing {control}"));
+        // Selector bounds can survive the previous frame. Observe a fresh tooltip.
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _sub = cx.update(|_, app| {
+            app.observe_new::<Hint>(move |hint, _, _| {
+                tx.send((hint.title.clone().ui_text().to_string(), hint.key.clone()))
+                    .unwrap();
+            })
+        });
+        cx.simulate_mouse_move(target.center(), None, Modifiers::none());
+        cx.cx
+            .background_executor
+            .advance_clock(Duration::from_millis(600));
+        cx.run_until_parked();
+        cx.simulate_mouse_move(point(px(490.), px(270.)), None, Modifiers::none());
+        rx.try_recv()
+            .unwrap_or_else(|_| panic!("missing hint for {control}"))
+    }
+
+    #[gpui::test]
+    fn session_controls_show_the_action_and_current_shortcut_on_hover(cx: &mut TestAppContext) {
+        let (view, cx, _rx) = fixture(cx);
+        cx.simulate_resize(size(px(1480.), px(900.)));
+        for (control, title, key) in [
+            ("header-search", "快速搜索", Some(Binding::Jump)),
+            ("terminal-tab", "切换到终端", None),
+            ("chat-tab", "切换到对话", Some(Binding::Chat)),
+            ("pair", "并排显示终端与对话", None),
+            ("pane-right", "左右分屏", Some(Binding::Split)),
+            ("pane-down", "上下分屏", Some(Binding::Stack)),
+            ("pane-pop", "移至独立窗口", Some(Binding::Detach)),
+            ("handoff", "会话交接", Some(Binding::Handoff)),
+            ("review", "跨 Agent 审查", Some(Binding::Review)),
+            ("fork", "新建分支会话", None),
+        ] {
+            let shortcut = key.map(|id| view.read_with(cx, |w, _| w.shortcut_label(id)));
+            assert_eq!(
+                hover(cx, control),
+                (title.ui_text().to_string(), shortcut),
+                "{control}"
+            );
+        }
+        act(&view, cx, Act::Chat(chat::Action::Split));
+        assert_eq!(hover(cx, "pair").0, "仅显示对话".ui_text().as_str());
+        // Splitting without a second live session would focus an empty pane.
+        view.update(cx, |w, _| {
+            let mut second = w.library.items[0].clone();
+            second.id = 8;
+            w.library.items.push(second);
+        });
+        act(&view, cx, Act::Pane(panes::Action::Split(false)));
+        assert_eq!(hover(cx, "pane-zoom").0, "放大当前分屏".ui_text().as_str());
+        act(&view, cx, Act::Pane(panes::Action::Zoom));
+        assert_eq!(hover(cx, "pane-zoom").0, "还原分屏布局".ui_text().as_str());
+        assert_eq!(hover(cx, "pane-close").0, "关闭当前分屏".ui_text().as_str());
+    }
+
+    #[gpui::test]
+    fn chat_message_and_composer_controls_explain_their_actions(cx: &mut TestAppContext) {
+        let (view, cx, _rx) = fixture(cx);
+        cx.simulate_resize(size(px(1280.), px(860.)));
+        act(&view, cx, Act::Chat(chat::Action::Chat));
+        for (control, title) in [
+            ("copy-msg-0", "复制消息"),
+            ("copy-answer-0", "复制回复"),
+            ("chat-attach", "引用本机文件"),
+            ("chat-mention", "引用文件或符号"),
+            ("chat-latest", "回到底部"),
+            ("stop-chat", "中断当前操作"),
+            ("send-chat", "发送消息"),
+        ] {
+            assert_eq!(hover(cx, control).0, title.ui_text().as_str(), "{control}");
+        }
+    }
 
     #[gpui::test]
     fn sidebar_controls_and_workspace_sections_show_hints(cx: &mut TestAppContext) {
         let (_view, cx, _rx) = fixture(cx);
         for (width, control) in [
             (1280., "toggle-left"),
+            (1280., "header-search"),
             (1280., "nav-observatory"),
             (1280., "open-settings"),
             (1280., "toggle-rail"),
@@ -283,17 +363,7 @@ mod tests {
             (800., "nav-hosts"),
         ] {
             cx.simulate_resize(size(px(width), px(880.)));
-            let target = cx.debug_bounds(control).unwrap();
-            cx.simulate_mouse_move(target.center(), None, Modifiers::none());
-            cx.cx
-                .background_executor
-                .advance_clock(Duration::from_millis(600));
-            cx.run_until_parked();
-            assert!(
-                cx.debug_bounds("navigation-hint").is_some(),
-                "{width} {control}"
-            );
-            cx.simulate_mouse_move(point(px(490.), px(270.)), None, Modifiers::none());
+            assert!(!hover(cx, control).0.is_empty(), "{width} {control}");
         }
     }
 

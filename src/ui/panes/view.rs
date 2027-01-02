@@ -215,6 +215,7 @@ impl Workspace {
                 .items_center()
                 .child(
                     self.button("blank-tile", Act::New, cx)
+                        .tooltip(layout::hint("快速启动 Agent".into(), None))
                         .child(icon("plus", GOLD, 16.))
                         .child(label("选择会话", MAIN, Role::Body)),
                 )
