@@ -182,6 +182,7 @@ fn project_turns_share_one_agent_and_keep_their_session_after_restart() -> Resul
 [ "$STARS_PROJECT_BOT" = 1 ] || exit 2
 stty raw -echo
 printf '%s' "$STARS_EVENT_SOCKET" > inbox
+printf 'project-terminal-ready\r\n'
 exec cat > /dev/null
 "#,
         )?;
@@ -231,6 +232,16 @@ exec cat > /dev/null
         assert_eq!(old, Some(session));
         assert!(first.contains("已补充说明"));
     }
+    // Opening and leaving the project terminal only changes visibility.
+    // The scheduler keeps the same live process across both turns.
+    tx.send(Command::Visible(vec![session]))?;
+    tx.send(Command::Size(session, 96, 18))?;
+    until(&|e| {
+        matches!(e, Update::Frame(id, frame) if *id == session
+        && frame.rows.len() == 18
+        && frame.copy((0, 0), (17, 95)).contains("project-terminal-ready"))
+    })?;
+    tx.send(Command::Visible(vec![]))?;
     tx.send(Command::Check(None))?;
     until(&|e| matches!(e, Update::Guard(None, _, _, 1)))?;
     let socket = UnixDatagram::unbound()?;

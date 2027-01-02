@@ -121,7 +121,7 @@ impl Workspace {
     }
     fn space_view(&self) -> View {
         let page = match self.deck {
-            Some(Deck::ProjectHome) => "project",
+            Some(Deck::ProjectHome | Deck::ProjectAgent) => "project",
             Some(Deck::Bots) => "assistants",
             Some(Deck::Hosts) => "hosts",
             _ if self.library.current.is_some() => "session",

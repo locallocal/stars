@@ -41,7 +41,7 @@ fn expanding_and_resizing_chat_keeps_the_composer_pinned(cx: &mut TestAppContext
     act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
     assert!(cx.debug_bounds("project-thread").is_none());
     let base = cx.debug_bounds("submit-project-message").unwrap();
-    click(cx, "project-chat-history");
+    click(cx, "toggle-project-chat");
     let panel = cx.debug_bounds("project-chat").unwrap();
     assert!(cx.debug_bounds("project-turn-10").is_some());
     assert!(cx.debug_bounds("project-turn-12").is_none());
@@ -185,7 +185,7 @@ fn expanded_chat_remains_usable_with_large_type_and_long_drafts(cx: &mut TestApp
         w.bots_event(project_data(), cx)
     });
     act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
-    click(cx, "project-chat-history");
+    click(cx, "toggle-project-chat");
     act(&view, cx, Act::Bots(Action::CiteTask(12)));
     cx.simulate_input(&"Long draft\n".repeat(50));
     cx.run_until_parked();
@@ -203,4 +203,154 @@ fn expanded_chat_remains_usable_with_large_type_and_long_drafts(cx: &mut TestApp
             "{key} {bounds:?} in {panel:?}"
         );
     }
+}
+
+#[gpui::test]
+fn project_agent_reuses_its_own_pty_and_keeps_the_ordinary_session_parked(cx: &mut TestAppContext) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1440.), px(900.)));
+    view.update(cx, |w, cx| {
+        w.bots_event(project_data(), cx);
+        // Neither session has a job in the current history. The newer one
+        // runs the same agent in the same repository for a different bot.
+        let mut session = w.library.items[0].clone();
+        session.id = 98;
+        session.agent = "claude".into();
+        session.link.kind = "bot".into();
+        session.bot_id = Some(20);
+        w.library.items.push(session.clone());
+        session.id = 99;
+        session.bot_id = Some(1);
+        w.library.items.push(session);
+    });
+    act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
+    act(&view, cx, Act::Bots(Action::CiteTask(12)));
+    cx.simulate_input("保存这条草稿");
+    click(cx, "project-open-agent");
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.deck, Some(Deck::ProjectAgent));
+        assert_eq!(w.library.current, Some(7));
+        assert_eq!(w.terminal_session().unwrap().id, 98);
+        assert!(
+            !w.results()
+                .iter()
+                .any(|(_, a)| matches!(a, Act::Pane(_) | Act::Modal(crate::ui::Dialog::Branch(_))))
+        );
+    });
+    assert!(cx.debug_bounds("project-agent-terminal").is_some());
+    cx.simulate_input("x");
+    cx.simulate_keystrokes("escape");
+    cx.simulate_keystrokes("secondary-shift-h secondary-shift-r secondary-shift-d secondary-alt-shift-d secondary-shift-w");
+    view.read_with(cx, |w, _| {
+        assert!(w.dialog.active.is_none());
+        assert!(!w.panes.multi());
+        assert!(w.project_terminal_visible());
+    });
+    click(cx, "chat-tab");
+    assert!(view.read_with(cx, |w, _| w.terminal_session().is_none()));
+    assert!(cx.debug_bounds("project-thread").is_some());
+    cx.simulate_keystrokes("secondary-shift-j");
+    assert!(view.read_with(cx, |w, _| w.project_terminal_visible()));
+    click(cx, "project-agent-back");
+    view.read_with(cx, |w, _| {
+        assert_eq!(w.deck, Some(Deck::ProjectHome));
+        let draft = &w.workspace.project_drafts[&20];
+        assert_eq!(draft.text, "保存这条草稿");
+        assert_eq!(draft.references.len(), 1);
+        assert_eq!(w.library.current, Some(7));
+    });
+    click(cx, "project-open-agent");
+    cx.simulate_keystrokes("secondary-w");
+    assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::ProjectHome));
+    let mut subscribed = false;
+    let mut input = vec![];
+    for cmd in rx.try_iter() {
+        match cmd {
+            Cmd::Visible(ids) => subscribed |= ids == [98],
+            Cmd::Input(id, _) => input.push(id),
+            Cmd::Close(..) | Cmd::Start(..) | Cmd::Deliver(..) | Cmd::Bots(Request::Change(_)) => {
+                panic!("viewing the coordinator must not start, stop or dispatch a task")
+            }
+            _ => (),
+        }
+    }
+    assert!(subscribed);
+    assert_eq!(input, [98, 98]);
+    act(&view, cx, Act::Session(7));
+    assert!(view.read_with(cx, |w, _| {
+        w.results().iter().any(|(_, a)| matches!(a, Act::Pane(_)))
+    }));
+}
+
+#[gpui::test]
+fn project_agent_without_a_live_binding_uses_the_scheduler_and_rejects_stale_input(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, rx) = fixture(cx);
+    cx.simulate_resize(size(px(1360.), px(850.)));
+    view.update(cx, |w, cx| {
+        w.bots_event(project_data(), cx);
+        let mut session = w.library.items[0].clone();
+        session.id = 98;
+        session.agent = "claude".into();
+        session.link.kind = "bot".into();
+        session.bot_id = Some(20);
+        session.link.profile = 123;
+        w.library.items.push(session);
+    });
+    act(&view, cx, Act::Deck(Some(Deck::ProjectHome)));
+    click(cx, "project-open-agent");
+    assert!(cx.debug_bounds("project-thread").is_some());
+    assert!(view.read_with(cx, |w, _| w.terminal_session().is_none()));
+    cx.simulate_input("ignored");
+    assert!(!rx.try_iter().any(|c| matches!(
+        c,
+        Cmd::Start(..) | Cmd::Input(..) | Cmd::Bots(Request::Change(_))
+    )));
+    click(cx, "project-input");
+    cx.simulate_input("检查构建");
+    click(cx, "submit-project-message");
+    let mut sent = 0;
+    for cmd in rx.try_iter() {
+        match cmd {
+            Cmd::Bots(Request::Change(Change::Run(20, message, root))) => {
+                assert_eq!(message, "检查构建");
+                assert_eq!(root, Path::new("/test"));
+                sent += 1;
+            }
+            Cmd::Start(..) | Cmd::Input(..) | Cmd::Deliver(..) | Cmd::Bots(Request::Change(_)) => {
+                panic!("only the project bot can receive this message")
+            }
+            _ => (),
+        }
+    }
+    assert_eq!(sent, 1);
+    view.update(cx, |w, cx| {
+        w.library.items[1].link.profile = 0;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |w, _| w.project_terminal_visible()));
+    view.update(cx, |w, cx| {
+        w.dialog.active = Some(crate::ui::Dialog::Paste(98, "late".into()));
+        w.library.items[1].pid = None;
+        w.library.items[1].exit = Some(0);
+        cx.notify();
+    });
+    act(&view, cx, Act::ConfirmPaste);
+    assert!(view.read_with(cx, |w, _| w.terminal_session().is_none()));
+    assert!(!rx.try_iter().any(|cmd| matches!(cmd, Cmd::Input(..))));
+    // The scheduler restarts a stopped project agent using the original id.
+    view.update(cx, |w, cx| {
+        let mut snapshot = w.library.items.clone();
+        snapshot[1].pid = Some(456);
+        snapshot[1].exit = None;
+        w.library.replace(snapshot);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |w, _| w.project_terminal_visible()));
+    click(cx, "chat-tab");
+    cx.simulate_keystrokes("escape");
+    assert_eq!(view.read_with(cx, |w, _| w.deck), Some(Deck::ProjectHome));
 }

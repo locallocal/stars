@@ -44,8 +44,15 @@ impl Workspace {
         }
     }
 
-    pub(super) fn obs_header(&self, r: &Report, compact: bool, cx: &Cx) -> Div {
+    pub(super) fn obs_header(
+        &self,
+        r: &Report,
+        page: deck::PageLayout,
+        compact: bool,
+        cx: &Cx,
+    ) -> Div {
         deck::header(
+            page,
             "activity",
             "用量与监控",
             "查看 Agent 用量、费用和配额，监控系统资源。",
@@ -58,8 +65,8 @@ impl Workspace {
         )
     }
 
-    pub(super) fn obs_periods(&self, width: f32, cx: &Cx) -> Stateful<Div> {
-        let mut periods = deck::tabs("obs-periods", width);
+    pub(super) fn obs_periods(&self, page: deck::PageLayout, cx: &Cx) -> Stateful<Div> {
+        let mut periods = deck::tabs("obs-periods", page);
         for (i, (period, name)) in Period::CHOICES.into_iter().enumerate() {
             let active = period == self.obs.period;
             periods = periods.child(

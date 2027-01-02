@@ -338,7 +338,7 @@ impl Workspace {
         if next != self.deck && (self.deck == Some(Deck::Bots) || next == Some(Deck::Bots)) {
             self.bots.close_detail();
         }
-        if next == Some(Deck::ProjectHome) {
+        if matches!(next, Some(Deck::ProjectHome | Deck::ProjectAgent)) {
             self.inspector.park_preview();
         }
         if self.deck == Some(Deck::Settings) {

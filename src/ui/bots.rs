@@ -259,7 +259,6 @@ pub(super) enum Action {
     Create,
     Run(i64),
     Configure(i64),
-    ChatHistory(i64),
     Message(i64),
     Chat(project::Chat),
     CiteTask(i64),
@@ -357,40 +356,45 @@ impl Workspace {
             .child(label(text, CANVAS, Role::Emphasis))
     }
 
-    pub(super) fn bots_view(&self, cx: &Cx) -> AnyElement {
+    pub(super) fn bots_view(&self, layout: deck::PageLayout, cx: &Cx) -> AnyElement {
         let state = &self.bots;
-        let (header, content) =
-            if let Some(bot) = state.detail.and_then(|id| state.data.bot(id)) {
-                let header = deck::header("bots", "助手详情", "管理助手的运行配置、角色和任务。")
-                    .when(bot.enabled, |d| {
-                        d.child(
-                            self.bot_main("bot-run", Action::Run(bot.id), "分配任务", cx)
-                                .debug_selector(|| "bot-run".into()),
-                        )
-                    });
-                let body = self.assistant_detail(bot, cx);
-                (header, scrollbars::page_viewport(body, cx))
-            } else {
-                let header = deck::header(
-                    "bots",
-                    "助手",
-                    "工作区内的项目可共享助手。每位助手逐一执行任务。",
+        let (header, content) = if let Some(bot) = state.detail.and_then(|id| state.data.bot(id)) {
+            let header = deck::header(
+                layout,
+                "bots",
+                "助手详情",
+                "管理助手的运行配置、角色和任务。",
+            )
+            .when(bot.enabled, |d| {
+                d.child(
+                    self.bot_main("bot-run", Action::Run(bot.id), "分配任务", cx)
+                        .debug_selector(|| "bot-run".into()),
                 )
-                .child(
-                    self.page_primary("bots-add", Act::Bots(Action::New), cx)
-                        .debug_selector(|| "bots-add".into())
-                        .h(button_height() + px(4.))
-                        .child(icon("plus", CANVAS, 16.))
-                        .child(label("新建助手", CANVAS, Role::Emphasis)),
-                );
-                let body = self.assistant_list(cx);
-                (
-                    header,
-                    scrollbars::tracked_page_viewport(body, &state.team_scroll, cx),
-                )
-            };
+            });
+            let body = self.assistant_detail(bot, layout, cx);
+            (header, scrollbars::page_viewport(body, cx))
+        } else {
+            let header = deck::header(
+                layout,
+                "bots",
+                "助手",
+                "工作区内的项目可共享助手。每位助手逐一执行任务。",
+            )
+            .child(
+                self.page_primary("bots-add", Act::Bots(Action::New), cx)
+                    .debug_selector(|| "bots-add".into())
+                    .h(button_height() + px(4.))
+                    .child(icon("plus", CANVAS, 16.))
+                    .child(label("新建助手", CANVAS, Role::Emphasis)),
+            );
+            let body = self.assistant_list(layout, cx);
+            (
+                header,
+                scrollbars::tracked_page_viewport(body, &state.team_scroll, cx),
+            )
+        };
         let page = deck::page().child(header.border_color(rgb(BORDER)));
-        self.bot_overlays(self.bot_notices(page, cx).child(content), cx)
+        self.bot_overlays(self.bot_notices(page, layout, cx).child(content), cx)
     }
 
     pub(super) fn bot_profile_name(&self, bot: &Bot) -> String {
@@ -412,13 +416,13 @@ impl Workspace {
             .map_or_else(|| "已移除环境".ui_text().to_string(), |c| c.name.clone())
     }
 
-    fn bot_notices(&self, mut root: Div, cx: &Cx) -> Div {
+    fn bot_notices(&self, mut root: Div, layout: deck::PageLayout, cx: &Cx) -> Div {
         if let Some((message, ink)) = &self.bots.notice {
             root = root.child(
                 row()
                     .flex_none()
                     .bg(tint(*ink, 0.08))
-                    .px(px(24.))
+                    .px(px(layout.inset))
                     .py(px(6.))
                     .gap(px(8.))
                     .child(icon(

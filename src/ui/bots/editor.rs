@@ -73,7 +73,7 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn bot_confirming(&self) -> bool {
-        matches!(self.deck, Some(Deck::Bots | Deck::ProjectHome))
+        (self.deck == Some(Deck::Bots) || self.on_project())
             && (self.bots.pending.is_some()
                 || self.bots.tools.is_some()
                 || self.bots.avatars.open())

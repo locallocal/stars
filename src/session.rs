@@ -6,6 +6,8 @@ use std::path::PathBuf;
 pub struct Session {
     pub id: i64,
     pub link: Link,
+    /// Immutable owner from session_bot, independent of the current job snapshot.
+    pub bot_id: Option<i64>,
     pub root: PathBuf,
     pub agent: String,
     pub metrics: Metrics,
@@ -16,7 +18,7 @@ pub struct Session {
 impl Session {
     /// Managed terminals remain available to their job, outside user session navigation.
     pub fn bot_managed(&self) -> bool {
-        self.link.kind == "bot"
+        self.bot_id.is_some() || self.link.kind == "bot"
     }
 }
 

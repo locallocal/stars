@@ -4,7 +4,7 @@ impl Workspace {
     // An active terminal may be parked behind the project page. Its draft
     // must not receive excerpts, prompt history, review notes or browser picks.
     pub(in crate::ui) fn stage_inspector_feedback(&mut self, text: &str) -> bool {
-        if self.deck != Some(Deck::ProjectHome) {
+        if !self.on_project() {
             return self.stage_feedback(text);
         }
         let Some(id) = self.home_coordinator().map(|bot| bot.id) else {
@@ -29,7 +29,7 @@ impl Workspace {
     }
 
     pub(in crate::ui) fn project_composing(&self) -> bool {
-        self.deck == Some(Deck::ProjectHome)
+        self.on_project()
             && matches!(
                 self.dialog.active,
                 Some(Dialog::Field(_, Field::Bots(Action::Message(_))))
@@ -48,6 +48,9 @@ impl Workspace {
 
     pub(in crate::ui::bots) fn begin_project_message(&mut self, id: i64) {
         if self.home_coordinator().is_some_and(|b| b.id == id) {
+            if self.deck == Some(Deck::ProjectAgent) {
+                self.bots.conversation.show_chat = true;
+            }
             let draft = self.workspace.project_drafts.entry(id).or_default();
             let value = std::mem::take(&mut draft.text);
             self.field(
@@ -97,9 +100,17 @@ impl Workspace {
             self.bot_submit(Change::Run(id, message, root));
             if self.error.is_none() {
                 self.workspace.project_drafts.remove(&id);
+                if self.deck == Some(Deck::ProjectAgent) && self.project_live_session().is_none() {
+                    // Follow the first live PTY unless the user starts another draft.
+                    self.bots.conversation.show_chat = false;
+                }
             }
         }
-        self.expand_project_chat(id);
+        if self.deck == Some(Deck::ProjectAgent) {
+            self.bots.project_scroll.scroll_to_bottom();
+        } else {
+            self.expand_project_chat(id);
+        }
     }
 
     pub(in crate::ui::bots) fn confirmed_project_reply(&mut self, job: i64) {
@@ -136,7 +147,7 @@ impl Workspace {
         let max_input = if height > 550. { 90. } else { 45. };
         let mut panel = col()
             .flex_none()
-            .mx(px(16.))
+            .debug_selector(|| "project-composer".into())
             .mb(px(14.))
             .p(px(10.))
             .gap(px(6.))
@@ -271,8 +282,17 @@ impl Workspace {
                     None,
                 )),
             )
+            .when(self.deck == Some(Deck::ProjectHome), |d| {
+                d.child(
+                    self.page_secondary("project-open-agent", action(Chat::Agent), cx)
+                        .debug_selector(|| "project-open-agent".into())
+                        .child(icon("terminal", NAV_ACCENT, 16.))
+                        .when(width > 650., |d| d.child(label("Agent", SUB, Role::Hint)))
+                        .tooltip(layout::hint("打开项目 Agent".ui_text(), None)),
+                )
+            })
             .child(grow())
-            .when(focused && width > 650., |d| {
+            .when(focused && width > 760., |d| {
                 d.child(label("⇧↵ 换行", MUTED, Role::Key))
             })
             .child(

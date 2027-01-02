@@ -89,9 +89,7 @@ impl Render for Workspace {
         if !allow_motion || self.deck == Some(Deck::Settings) {
             self.layout.slide = None;
         }
-        let columns = self
-            .layout
-            .measure(width, self.deck == Some(Deck::ProjectHome));
+        let columns = self.layout.measure(width, self.on_project());
         self.layout.logo.begin_frame(
             allow_motion && !self.layout.sliding() && self.dialog.active.is_none(),
             columns.overlay.then(|| viewport.width - px(columns.drawer)),
@@ -233,7 +231,7 @@ impl Workspace {
     }
 
     pub(super) fn has_inspector(&self) -> bool {
-        self.on_workspace() || self.deck == Some(Deck::ProjectHome)
+        self.on_workspace() || self.on_project()
     }
 
     fn main_body(
@@ -253,19 +251,31 @@ impl Workspace {
             width - columns.sidebar
         }
         .max(MIN_TOOL_WIDTH);
+        let page = deck::PageLayout::new(width, page_width);
         let content = match self.deck {
             Some(Deck::Settings) => return self.settings_view(width, height, cx),
-            Some(Deck::Hosts) => self.hosts_view(page_width, cx),
+            Some(Deck::Hosts) => self.hosts_view(page, cx),
+            Some(Deck::ProjectAgent) => match &self.inspector.preview {
+                Some(preview) => self.preview_panel(preview, cx).into_any_element(),
+                None => self.project_agent(
+                    deck::PageLayout::new(width, columns.center),
+                    height - HEADER,
+                    cx,
+                ),
+            },
             Some(Deck::ProjectHome) => match &self.inspector.preview {
                 Some(preview) => self.preview_panel(preview, cx).into_any_element(),
-                None => self.project_home(page_width, height - HEADER, cx),
+                None => self.project_home(page, height - HEADER, cx),
             },
-            Some(Deck::Bots) => self.bots_view(cx),
-            None if self.obs.visible => self.observatory(page_width, height - HEADER, cx),
+            Some(Deck::Bots) => self.bots_view(page, cx),
+            None if self.obs.visible => self.observatory(page, cx),
             None => self.tiling(columns.center, height - HEADER, cx),
         };
         let center = div().flex_1().min_w_0().h_full();
-        let center = if self.on_workspace() || (inspect && self.inspector.preview.is_some()) {
+        let center = if self.on_workspace()
+            || self.deck == Some(Deck::ProjectAgent)
+            || (inspect && self.inspector.preview.is_some())
+        {
             center.child(content).into_any_element()
         } else {
             let mut viewport = center

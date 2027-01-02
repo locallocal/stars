@@ -10,7 +10,7 @@ impl Workspace {
             .overflow_y_scroll()
             .p(px(12.))
             .gap(px(9.));
-        let items: Vec<&str> = if self.deck == Some(Deck::ProjectHome) {
+        let items: Vec<&str> = if self.on_project() {
             let mut turns: Vec<_> = self
                 .home_coordinator()
                 .into_iter()

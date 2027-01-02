@@ -142,6 +142,24 @@ impl Workspace {
         {
             return;
         }
+        if self.deck == Some(super::Deck::ProjectAgent) {
+            match action {
+                // The coordinator is owned by its scheduler and is never a pane
+                // or a branch of the ordinary session parked behind this page.
+                Pane(_) | Modal(Dialog::Branch(_)) => return,
+                Chat(chat::Action::Toggle) => {
+                    if self.project_live_session().is_none() || self.inspector.preview.is_some() {
+                        return;
+                    }
+                    self.save_project_draft();
+                    self.dismiss_dialog();
+                    self.set_project_agent_tab(self.project_terminal_visible());
+                    cx.notify();
+                    return;
+                }
+                _ => (),
+            }
+        }
         if !matches!(action, Submit | ToggleDrawer) {
             self.save_project_draft();
         }
@@ -153,7 +171,7 @@ impl Workspace {
         }
         // A project can use the same inspector as the session workspace
         // without selecting the terminal underneath it.
-        let project_inspector = self.deck == Some(super::Deck::ProjectHome)
+        let project_inspector = self.on_project()
             && matches!(
                 action,
                 Tab(_)
@@ -189,6 +207,9 @@ impl Workspace {
         match action {
             Space(a) => self.space_action(a, cx),
             Settings(a) => self.settings_action(a, cx),
+            Deck(None) if self.deck == Some(super::Deck::ProjectAgent) => {
+                self.route_deck(Some(super::Deck::ProjectHome));
+            }
             Deck(None)
                 if self.deck == Some(super::Deck::Bots) && self.bots.detail_id().is_some() =>
             {
@@ -368,7 +389,7 @@ impl Workspace {
                         self.terminal
                             .selected_text
                             .take()
-                            .unwrap_or_else(|| self.library.frame().copy(a, b))
+                            .unwrap_or_else(|| self.terminal_frame().copy(a, b))
                     })
                 };
                 if let Some(t) = text {
@@ -378,7 +399,11 @@ impl Workspace {
             ScrollEnd => self.input(Input::Scroll(1_000_000)),
             Detect => self.send(Cmd::Detect),
             ConfirmPaste => {
-                if let Some(Dialog::Paste(id, text)) = self.dialog.active.take() {
+                if let Some(Dialog::Paste(id, text)) = self.dialog.active.take()
+                    && self
+                        .terminal_session()
+                        .is_some_and(|s| s.id == id && s.pid.is_some())
+                {
                     self.send(Cmd::Input(id, Input::Paste(text)));
                 }
             }

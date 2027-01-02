@@ -114,6 +114,7 @@ fn compact(n: u64) -> String {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Deck {
     ProjectHome,
+    ProjectAgent,
     Settings,
     Hosts,
     Bots,

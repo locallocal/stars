@@ -178,7 +178,7 @@ impl Workspace {
                         drag.initial - dx,
                         State::available_drawer(
                             width - w.layout.sidebar_size(width),
-                            w.deck == Some(Deck::ProjectHome),
+                            w.on_project(),
                         )
                         .1,
                     ),

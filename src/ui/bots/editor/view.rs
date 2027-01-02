@@ -190,7 +190,7 @@ impl Workspace {
         match kind {
             Picker::Host | Picker::Account => self.bot_editor_open() && !self.bot_editor_locked(),
             _ => {
-                matches!(self.deck, Some(Deck::ProjectHome | Deck::Bots))
+                (self.on_project() || self.deck == Some(Deck::Bots))
                     && !self.bot_confirming()
                     && self.dialog.active.is_none()
             }

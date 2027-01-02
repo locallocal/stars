@@ -208,6 +208,7 @@ impl Workspace {
         if !self.obs.visible && self.deck.is_none() && !self.panes.zoom {
             self.panes.root.ids(&mut ids);
         }
+        ids.extend(self.sync_project_terminal());
         ids.extend(self.panes.windows.keys().copied());
         ids.sort_unstable();
         ids.dedup();

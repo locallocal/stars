@@ -19,10 +19,20 @@ pub(super) struct State {
 }
 
 impl Workspace {
+    // Entering a project terminal changes the input target without changing
+    // the selected ordinary session. Discard coordinates from the previous PTY.
+    pub(super) fn reset_terminal_input(&mut self) {
+        self.terminal.last_size.set((0, 0));
+        self.terminal.selection = None;
+        self.terminal.selected_text = None;
+        self.terminal.selecting = false;
+        self.terminal.wheel = 0.;
+        self.marked.clear();
+    }
+
     pub(super) fn input(&mut self, event: Input) {
-        if let Some(id) = self.library.current
-            && self.library.active().is_some_and(|s| s.pid.is_some())
-        {
+        if let Some(session) = self.terminal_session().filter(|s| s.pid.is_some()) {
+            let id = session.id;
             self.terminal.selection = None;
             self.terminal.selected_text = None;
             self.send(Cmd::Input(id, event));
@@ -56,8 +66,8 @@ impl Workspace {
             self.settings_text(text);
         } else if self.host_editor_active() {
             self.host_text(text);
-        } else if self.obs.visible || self.deck.is_some() {
-            // Dashboard shortcuts are handled in key(), never forward text to a hidden PTY.
+        } else if !self.on_workspace() && !self.project_terminal_visible() {
+            // The IME may commit after navigation. Never type into a parked PTY.
         } else if self.composing() {
             if let Some(id) = self.library.current {
                 let f = self.library.feeds.entry(id).or_default();
@@ -118,10 +128,14 @@ impl Workspace {
         }
         // The project composer uses the same input state as a modal.
         // Let navigation preserve the draft before opening the launcher.
+        let project_agent = self.deck == Some(Deck::ProjectAgent);
         if self.project_composing() && self.marked.is_empty() {
             let action = match self.settings.prefs.shortcuts.resolve(k) {
                 Some(Binding::New | Binding::Quick) => Some(Act::New),
                 Some(Binding::Drawer) => Some(Act::ToggleDrawer),
+                Some(Binding::Chat) if project_agent => Some(Act::Chat(Chat::Toggle)),
+                Some(Binding::Close) if project_agent => Some(Act::Deck(Some(Deck::ProjectHome))),
+                None if project_agent && key == "escape" => Some(Act::Deck(None)),
                 _ => None,
             };
             if let Some(action) = action {
@@ -239,15 +253,22 @@ impl Workspace {
                     | Binding::Open
             )
         );
-        let project_preview =
-            self.deck == Some(Deck::ProjectHome) && self.inspector.preview.is_some();
-        let inspector_shortcut = self.deck == Some(Deck::ProjectHome)
+        let project_preview = self.on_project() && self.inspector.preview.is_some();
+        let inspector_shortcut = self.on_project()
             && matches!(
                 binding,
                 Some(Binding::Drawer | Binding::Refresh | Binding::Shell)
             )
             || project_preview && matches!(binding, None | Some(Binding::Close));
-        if !self.on_workspace() && !sidebar_shortcut && !inspector_shortcut {
+        // Project terminals accept PTY input, but never ordinary session
+        // shortcuts such as handoff, review, splitting or detaching a pane.
+        let agent_input = project_agent
+            && match binding {
+                Some(Binding::Chat | Binding::Close) => true,
+                None => self.terminal_session().is_some(),
+                _ => false,
+            };
+        if !self.on_workspace() && !sidebar_shortcut && !inspector_shortcut && !agent_input {
             if self.host_editor_active() {
                 if self.host_input_key(k, cx) {
                     cx.stop_propagation();
@@ -316,6 +337,7 @@ impl Workspace {
                 }
                 Binding::Detach => Act::Pane(panes::Action::Detach),
                 Binding::Close if project_preview => Act::Back,
+                Binding::Close if project_agent => Act::Deck(Some(Deck::ProjectHome)),
                 Binding::Close if self.panes.multi() => Act::Pane(panes::Action::Close),
                 Binding::Close if self.inspector.preview.is_some() => Act::Back,
                 Binding::Close => Act::Close(self.library.current),
@@ -335,7 +357,7 @@ impl Workspace {
             Some(Act::Copy)
         } else if key == "escape" && self.inspector.preview.is_some() {
             Some(Act::Back)
-        } else if key == "escape" && self.error.is_some() {
+        } else if key == "escape" && self.error.is_some() && !project_agent {
             Some(Act::Acknowledge)
         } else if m.control && key == "c" && self.terminal.selection.is_some() {
             Some(Act::Copy)
@@ -400,8 +422,11 @@ impl Workspace {
             return;
         }
         if cmd && key == "v" {
-            if let Some(t) = cx.read_from_clipboard().and_then(|c| c.text())
-                && let Some(id) = self.library.current
+            if let Some(id) = self
+                .terminal_session()
+                .filter(|s| s.pid.is_some())
+                .map(|s| s.id)
+                && let Some(t) = cx.read_from_clipboard().and_then(|c| c.text())
             {
                 if !ghostty_vt::paste::is_safe(&t) || t.contains('\r') {
                     self.dialog.active = Some(Dialog::Paste(id, t));
@@ -411,10 +436,11 @@ impl Workspace {
             }
         } else if m.platform {
             return;
-        } else if self.library.active().is_some_and(|s| s.exit.is_some()) && key == "enter" {
-            if let Some(id) = self.library.current {
-                self.activate(id);
-            }
+        } else if !project_agent
+            && key == "enter"
+            && let Some(session) = self.terminal_session().filter(|s| s.exit.is_some())
+        {
+            self.activate(session.id);
         } else if m.shift && matches!(key, "pageup" | "pagedown") {
             let amount = self.terminal.last_size.get().1 as isize;
             self.input(Input::Scroll(if key == "pageup" {
@@ -557,7 +583,7 @@ impl EntityInputHandler for Workspace {
         if let Some(caret) = self.field_caret() {
             return Some(caret);
         }
-        let (x, y) = self.library.frame().cursor.unwrap_or_default();
+        let (x, y) = self.terminal_frame().cursor.unwrap_or_default();
         let pos = if self.dialog.active.is_some() || self.deck == Some(Deck::Settings) {
             bounds.center()
         } else if self.composing() {

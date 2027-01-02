@@ -216,7 +216,14 @@ impl Workspace {
             ("设置", settings::open()),
             ("新建会话", Act::New),
             ("用量与监控", Act::Dashboard),
-            ("项目主页", Act::Deck(Some(Deck::ProjectHome))),
+            (
+                if self.deck == Some(Deck::ProjectAgent) {
+                    "返回项目"
+                } else {
+                    "项目主页"
+                },
+                Act::Deck(Some(Deck::ProjectHome)),
+            ),
             ("助手", Act::Bots(bots::Action::Home)),
             ("运行环境", Act::Deck(Some(Deck::Hosts))),
             (
@@ -243,7 +250,12 @@ impl Workspace {
             ("文件", Act::Tab(InspectorTab::Files)),
             ("变更", Act::Tab(InspectorTab::Diff)),
         ];
-        if self.library.active().is_some() {
+        if self.deck == Some(Deck::ProjectAgent) {
+            commands.retain(|(_, act)| !matches!(act, Act::Pane(_)));
+            if self.project_live_session().is_some() {
+                commands.push(("终端 ↔ 对话", Act::Chat(chat::Action::Toggle)));
+            }
+        } else if self.library.active().is_some() {
             commands.extend([
                 ("终端 ↔ 对话", Act::Chat(chat::Action::Toggle)),
                 ("会话交接", Act::Modal(Dialog::Branch("handoff"))),

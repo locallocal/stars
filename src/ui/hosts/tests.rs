@@ -148,7 +148,10 @@ fn fleet_list_and_draft_scroll_below_the_fixed_actions(cx: &mut TestAppContext) 
     let rows = cx.debug_bounds("host-list").unwrap();
     let detail = cx.debug_bounds("host-detail").unwrap();
     assert!(add.is_contained_within(&header));
-    assert!(list.top() > header.bottom() && list.left() == header.left() + px(super::deck::INSET));
+    assert!(
+        list.top() > header.bottom()
+            && (list.left() - header.left() - (header.right() - add.right())).abs() <= px(1.)
+    );
     assert!(list.right() < detail.left() && list.bottom() <= detail.bottom());
     assert!(rows.is_contained_within(&list));
     assert!(

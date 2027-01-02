@@ -22,7 +22,7 @@ impl Workspace {
                     // A scheduler refresh can finish just after switching workspaces.
                     return;
                 }
-                if self.deck == Some(Deck::ProjectHome) {
+                if self.on_project() {
                     let scroll = &self.bots.project_scroll;
                     if scroll.max_offset().height + scroll.offset().y <= px(10.) {
                         scroll.scroll_to_bottom();
@@ -207,7 +207,6 @@ impl Workspace {
                     self.bots.notice = Some(("请先打开项目".ui_text().to_string(), GOLD));
                 }
             }
-            ChatHistory(id) => self.expand_project_chat(id),
             Message(id) => self.begin_project_message(id),
             Chat(edit) => self.edit_project_chat(edit, cx),
             CiteTask(id) => self.edit_project_chat(project::Chat::Cite(id), cx),

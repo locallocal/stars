@@ -236,7 +236,7 @@ impl Workspace {
         true
     }
     pub(super) fn can_insert_selection(&self) -> bool {
-        if self.deck == Some(Deck::ProjectHome) {
+        if self.on_project() {
             return self.home_coordinator().is_some();
         }
         self.library.active().is_some_and(|s| {

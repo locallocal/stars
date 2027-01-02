@@ -2,6 +2,7 @@
 //! strip only resolves the last coordinator turn, never builds the history.
 use super::*;
 
+mod agent;
 mod composer;
 mod references;
 #[cfg(test)]
@@ -15,6 +16,8 @@ const PAGE: usize = 20;
 #[derive(Default)]
 pub(super) struct Conversation {
     expanded: Option<i64>,
+    show_chat: bool,
+    terminal_id: Option<i64>,
     height: Option<f32>,
     older: usize,
 }
@@ -22,6 +25,8 @@ pub(super) struct Conversation {
 #[derive(Clone)]
 pub(in crate::ui) enum Chat {
     Toggle,
+    Agent,
+    Tab(bool),
     More,
     Send,
     PickFiles,
@@ -64,6 +69,8 @@ impl Workspace {
         };
         let id = bot.id;
         match command {
+            Chat::Agent => self.open_project_agent(),
+            Chat::Tab(chat) => self.set_project_agent_tab(chat),
             Chat::Toggle if self.bots.conversation.expanded == Some(id) => {
                 self.collapse_project_chat();
             }
@@ -93,7 +100,13 @@ impl Workspace {
         }
     }
 
-    pub(super) fn project_conversation(&self, bot: &Bot, width: f32, height: f32, cx: &Cx) -> Div {
+    pub(super) fn project_conversation(
+        &self,
+        bot: &Bot,
+        page: deck::PageLayout,
+        height: f32,
+        cx: &Cx,
+    ) -> Div {
         let chat = &self.bots.conversation;
         let expanded = chat.expanded == Some(bot.id);
         let mut panel = col()
@@ -142,11 +155,18 @@ impl Workspace {
                 .bg(self.background_options().chat_surface())
                 .child(handle);
         }
-        panel = panel.child(self.conversation_header(bot, width, expanded, cx));
+        let inset = page.inset - if expanded { 1. } else { 0. };
+        panel = panel.child(
+            self.conversation_header(bot, page.width, expanded, cx)
+                .px(px(inset)),
+        );
         if expanded {
-            panel = panel.child(self.project_history(bot, cx));
+            panel = panel.child(self.project_history(bot, inset, cx));
         }
-        panel.child(self.project_composer(bot, width, height, cx))
+        panel.child(
+            self.project_composer(bot, page.width, height, cx)
+                .mx(px(inset)),
+        )
     }
 
     fn conversation_header(&self, bot: &Bot, width: f32, expanded: bool, cx: &Cx) -> Div {
@@ -159,7 +179,6 @@ impl Workspace {
         let mut header = row()
             .flex_none()
             .gap(px(9.))
-            .px(px(18.))
             .h(button_height() + px(if expanded { 7. } else { 15. }))
             .child(icon("logo", NAV_ACCENT, 18.))
             .child(
@@ -228,11 +247,11 @@ impl Workspace {
         )
     }
 
-    fn project_history(&self, bot: &Bot, cx: &Cx) -> Div {
+    fn project_history(&self, bot: &Bot, inset: f32, cx: &Cx) -> Div {
         let mut body = col()
             .id(("project-thread", bot.id as usize))
             .debug_selector(|| "project-thread".into())
-            .px(px(20.))
+            .px(px(inset))
             .py(px(12.))
             .gap(px(16.));
         let mut children: HashMap<i64, Vec<&Record>> = HashMap::new();
@@ -327,8 +346,16 @@ impl Workspace {
             );
         }
         let mut actions = row().flex_wrap().gap(px(6.));
-        if job.state == "approval" {
-            actions = actions.children(self.bot_job_session(job, cx));
+        if job.state == "approval"
+            && self
+                .project_live_session()
+                .is_some_and(|s| Some(s.id) == job.session)
+        {
+            actions = actions.child(
+                self.page_primary(("project-approval", id), action(Chat::Agent), cx)
+                    .child(icon("shield", CANVAS, 15.))
+                    .child(label("在原生会话确认", CANVAS, Role::Emphasis)),
+            );
         }
         if job.state == "waiting" {
             actions = actions.child(self.bot_main(
