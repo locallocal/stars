@@ -39,6 +39,7 @@ const COST: usize = 10;
 const CPU: usize = 8;
 const MEMORY: usize = 10;
 const LEADING: f32 = if cfg!(target_os = "macos") { 82. } else { 12. };
+const WORKSPACE_GAP: f32 = 5.;
 const INDICATOR: f32 = 14.;
 const MODEL_ICONS: f32 = INDICATOR + 14. + 2. * 6.;
 const TOOL_GAP: f32 = 6.;
@@ -56,8 +57,9 @@ struct HeaderFit {
 impl HeaderFit {
     fn new(width: Pixels, compact: bool, show_settings: bool) -> Self {
         let cells = |n| Role::Number.width_for(n);
-        let left = px(LEADING + 35.) + Role::Body.width_for(6);
-        let tools = if show_settings { 4. } else { 3. };
+        let left =
+            px(LEADING + navigation::GLYPH_BUTTON + WORKSPACE_GAP + 35.) + Role::Body.width_for(6);
+        let tools = if show_settings { 3. } else { 2. };
         let mut right = px(TOOL_INSET + tools * navigation::GLYPH_BUTTON + (tools - 1.) * TOOL_GAP);
         let detailed = width >= px(950.);
         let desired = if detailed {
@@ -135,7 +137,7 @@ impl Workspace {
             .map_or("—".into(), |v| format!("{v:.1}"));
         let immersive = self.layout.immersive();
         // The previous sidebar stays mounted until its closing slide finishes.
-        let show_settings = self.layout.mode() != SidebarMode::Full && !self.layout.sliding();
+        let show_settings = immersive && !self.layout.sliding();
         let fit = HeaderFit::new(px(width), self.layout.compact, show_settings);
         let host = current.and_then(|s| self.hosts.name(s.id));
         let caption = if fit.detailed {
@@ -170,8 +172,15 @@ impl Workspace {
             .flex_1()
             .min_w_0()
             .overflow_hidden()
-            .gap(px(5.))
+            .gap(px(WORKSPACE_GAP))
             .pl(px(LEADING))
+            .child(
+                self.sidebar_switch("toggle-left", Act::ToggleSide, immersive, cx)
+                    .tooltip(navigation::hint(
+                        side_action.ui_text(),
+                        Some(self.shortcut_label(Binding::Side)),
+                    )),
+            )
             .child(
                 self.dropdown_button(
                     "root-menu",
@@ -267,13 +276,6 @@ impl Workspace {
                         BLUE,
                     ))
             })
-            .child(
-                self.sidebar_switch("toggle-left", Act::ToggleSide, immersive, cx)
-                    .tooltip(navigation::hint(
-                        side_action.ui_text(),
-                        Some(self.shortcut_label(Binding::Side)),
-                    )),
-            )
             .when(show_settings, |r| r.child(self.settings_button(cx)))
             .child(self.nav_glyph("help", "info", Act::Modal(Dialog::Info), cx))
             .child(if self.on_workspace() {

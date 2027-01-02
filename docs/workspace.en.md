@@ -52,14 +52,17 @@ To give an agent context, choose a running agent in the current project. Select 
 
 ### Switch sidebar modes
 
-Use the workspace selector on the left of the title bar to switch workspaces. The sidebar controls on the right of the title bar and at the bottom of the sidebar use the same icon.
+The title bar and the sidebar footer use the same sidebar icon for two different controls.
 
-- **Right side of the title bar** — Hide the entire sidebar in immersive mode. Click again to restore the full sidebar at its saved width. The default shortcut is `⌘\` on macOS or `Ctrl+\` on Windows and Linux. Change it under **Settings → Keyboard shortcuts → Toggle immersive mode**.
-- **Bottom of the sidebar** — Switch to a 56 px rail with three icons. **Projects** expands the full sidebar and reveals the project list. **Assistants** and **Environments** open their pages while keeping the rail in place.
+- **Left of the workspace selector** — Click the icon in the title bar to hide the entire sidebar in immersive mode. Click again to restore the full sidebar at its saved width. The default shortcut is `⌘\` on macOS or `Ctrl+\` on Windows and Linux. Change it under **Settings → Keyboard shortcuts → Toggle immersive mode**.
+- **Bottom of the sidebar** — Click **Switch to icon rail** to collapse the sidebar to a 56 px rail. The top three icons are **Projects**, **Assistants** and **Environments**. **Projects** expands the full sidebar and reveals the project list. **Assistants** and **Environments** open their pages while keeping the rail in place.
+
+| Footer icon order | First | Second | Third |
+| --- | --- | --- | --- |
+| Full sidebar, left to right | Usage & Monitoring | Settings | Switch to icon rail |
+| Icon rail, top to bottom | Usage & Monitoring | Settings | Expand sidebar |
 
 Click the arrow beside a project to collapse or expand its task board and sessions. Agents keep running while the project is collapsed and still count toward the total in the sidebar footer. Press **⌘D** to see files and changes in the inspector on the right.
-
-The full sidebar shows **Usage & Monitoring**, **Settings** and the **sidebar switch** at the bottom, from left to right.
 
 In immersive mode, hover over or click a colored strip at the left edge to open **Session overview**. Cyan marks running, thinking or streaming sessions. Amber flags a request for input, a failure or a suggested handoff. Green marks idle sessions and completed tasks. Only sessions with a live process appear in the list. When all processes have exited, the strips disappear.
 
@@ -88,7 +91,7 @@ After restarting Stars, previous sessions appear as stopped. Select **Stopped ·
 
 ## Desktop settings
 
-Click the gear at the bottom of the sidebar. When the icon rail is visible or immersive mode is active, the gear moves to the top right of the window. You can also press **⌘,** on macOS or **Ctrl+,** on other desktops. Search by setting or agent name with **⌘F** or **Ctrl+F**. Arrow keys and Enter select a result. Esc closes the picker or search before returning to the workspace.
+Click the gear at the bottom of the full sidebar or icon rail. In immersive mode, the gear moves to the top right of the window. You can also press **⌘,** on macOS or **Ctrl+,** on other desktops. Search by setting or agent name with **⌘F** or **Ctrl+F**. Arrow keys and Enter select a result. Esc closes the picker or search before returning to the workspace.
 
 ![General settings in Stars with theme previews and separate interface and terminal fonts](images/settings.png)
 

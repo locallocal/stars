@@ -28,12 +28,14 @@ impl Workspace {
 
     pub(super) fn sidebar_panel(&self, wide: bool, width: f32, height: f32, cx: &Cx) -> Div {
         let sidebar = Sidebar::new(width);
-        if !wide {
-            return self.rail_navigation(sidebar, cx);
-        }
+        let switch_hint = if wide {
+            "切为图标栏"
+        } else {
+            "展开侧栏"
+        };
         let switch = self
-            .sidebar_switch("toggle-rail", Act::ToggleRail, false, cx)
-            .tooltip(navigation::hint("切为图标栏".ui_text(), None));
+            .sidebar_switch("toggle-rail", Act::ToggleRail, !wide, cx)
+            .tooltip(navigation::hint(switch_hint.ui_text(), None));
         let controls = [
             Sidebar::glyph(
                 self.plain_button("observatory", Act::Dashboard, cx),
@@ -48,6 +50,16 @@ impl Workspace {
             self.settings_button(cx),
             switch,
         ];
+        if !wide {
+            return self.rail_navigation(sidebar, cx).child(grow()).child(
+                col()
+                    .debug_selector(|| "sidebar-footer".into())
+                    .flex_none()
+                    .items_center()
+                    .gap(px(FOOTER_GAP))
+                    .children(controls.map(|button| button.size(px(ROW)))),
+            );
+        }
         let cycle = self.shortcut_label(Binding::Cycle);
         let search = Sidebar::search(
             self.plain_button("quick-search", Act::Modal(Dialog::Jump), cx),
@@ -299,8 +311,7 @@ impl Workspace {
         })
     }
 
-    // Only workspace sections belong on the rail. Project actions and
-    // sessions are built when the full sidebar is visible.
+    // Build project actions and session rows only for the expanded sidebar.
     fn rail_navigation(&self, sidebar: Sidebar, cx: &Cx) -> Div {
         let selected = match self.deck {
             _ if self.obs.visible => None,
