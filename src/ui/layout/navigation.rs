@@ -64,19 +64,16 @@ impl Workspace {
     ) -> Stateful<Div> {
         // GPUI stores pending hover hints by element ID. Switching direction
         // must drop the previous hint even if the pointer hasn't moved.
-        Sidebar::interactive(
+        Sidebar::glyph(
             self.plain_button((id, usize::from(active)), action, cx),
+            "sidebar",
             active,
         )
         .debug_selector(move || id.into())
-        .size(px(GLYPH_BUTTON))
-        .px_0()
-        .justify_center()
         .when(active, |b| {
             b.border_1()
                 .border_color(Hsla::from(rgb(NAV_ACCENT)).opacity(0.42))
         })
-        .child(Sidebar::symbol("sidebar", active, 15.))
     }
 
     pub(in crate::ui) fn nav_glyph(
@@ -86,11 +83,7 @@ impl Workspace {
         act: Act,
         cx: &Cx,
     ) -> Stateful<Div> {
-        Sidebar::interactive(self.plain_button(id, act, cx), false)
-            .size(px(GLYPH_BUTTON))
-            .px_0()
-            .justify_center()
-            .child(Sidebar::symbol(symbol, false, 15.))
+        Sidebar::glyph(self.plain_button(id, act, cx), symbol, false)
     }
 
     pub(super) fn settings_button(&self, cx: &Cx) -> Stateful<Div> {
@@ -101,6 +94,18 @@ impl Workspace {
 }
 
 impl Sidebar {
+    pub(super) fn glyph(
+        button: Stateful<Div>,
+        symbol: &'static str,
+        selected: bool,
+    ) -> Stateful<Div> {
+        Self::interactive(button, selected)
+            .size(px(GLYPH_BUTTON))
+            .px_0()
+            .justify_center()
+            .child(Self::symbol(symbol, selected, 15.))
+    }
+
     pub(in crate::ui) fn new(width: f32) -> Self {
         Self {
             width,
@@ -268,12 +273,14 @@ mod tests {
         let (_view, cx, _rx) = fixture(cx);
         for (width, control) in [
             (1280., "toggle-left"),
-            (1280., "toggle-rail"),
+            (1280., "nav-observatory"),
             (1280., "accounts"),
             (1280., "open-settings"),
-            (800., "toggle-rail"),
+            (1280., "toggle-rail"),
+            (800., "nav-observatory"),
             (800., "accounts"),
             (800., "open-settings"),
+            (800., "toggle-rail"),
             (800., "rail-session-7"),
         ] {
             cx.simulate_resize(size(px(width), px(880.)));
@@ -295,24 +302,27 @@ mod tests {
     fn compact_footer_stays_reachable_when_scrolling(cx: &mut TestAppContext) {
         let (_view, cx, _rx) = fixture(cx);
         cx.simulate_resize(size(px(720.), px(480.)));
-        let before = cx.debug_bounds("toggle-rail").unwrap();
-        assert!(before.bottom() <= px(480.));
-        let cycle = cx.debug_bounds("cycle-sessions").unwrap();
-        assert!(cycle.bottom() < before.top());
-        let accounts = cx.debug_bounds("accounts").unwrap();
-        let settings = cx.debug_bounds("open-settings").unwrap();
-        assert!(before.bottom() < accounts.top() && accounts.bottom() < settings.top());
-        assert!(settings.bottom() <= px(480.));
+        let controls = [
+            "cycle-sessions",
+            "nav-observatory",
+            "accounts",
+            "open-settings",
+            "toggle-rail",
+        ];
+        let before = controls.map(|id| cx.debug_bounds(id).unwrap());
+        assert!(
+            before
+                .windows(2)
+                .all(|pair| pair[0].bottom() < pair[1].top())
+        );
+        assert!(before.last().unwrap().bottom() <= px(480.));
         cx.simulate_event(ScrollWheelEvent {
             position: point(px(26.), px(180.)),
             delta: ScrollDelta::Pixels(point(px(0.), px(-420.))),
             ..Default::default()
         });
         cx.run_until_parked();
-        assert_eq!(cx.debug_bounds("toggle-rail"), Some(before));
-        assert_eq!(cx.debug_bounds("cycle-sessions"), Some(cycle));
-        assert_eq!(cx.debug_bounds("accounts"), Some(accounts));
-        assert_eq!(cx.debug_bounds("open-settings"), Some(settings));
-        assert!(cx.debug_bounds("rail-session-7").unwrap().bottom() < cycle.top());
+        assert_eq!(controls.map(|id| cx.debug_bounds(id).unwrap()), before);
+        assert!(cx.debug_bounds("rail-session-7").unwrap().bottom() < before[0].top());
     }
 }

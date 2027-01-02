@@ -49,7 +49,7 @@ The title bar and the bottom of the sidebar use the same icon. Choose the button
 
 Click the arrow beside a project to collapse or expand its file changes, worktree action and all agent sessions. Agents keep running while the project is collapsed and still count toward the total in the sidebar footer. Click the project name to open it.
 
-**Accounts & quotas** and **Settings** stay at the bottom of the sidebar. They sit to the right of the sidebar switch in the full sidebar and below it in the icon rail.
+The four icons at the bottom of the sidebar are **Usage & Monitoring**, **Accounts & quotas**, **Settings** and the **sidebar switch**, from left to right. The icon rail keeps this order from top to bottom. The last icon expands the sidebar.
 
 In immersive mode, hover over or click a colored strip at the left edge to open **Session overview**. Cyan marks running, thinking or streaming sessions. Amber flags a request for input, a failure or a suggested handoff. Green marks idle sessions and completed tasks. Only sessions with a live process appear in the list. When all processes have exited, the strips disappear.
 
@@ -145,7 +145,7 @@ The top bar and quota cards prefer CLI-reported usage for the five-hour and seve
 
 ### Usage & Monitoring
 
-Select **Usage & Monitoring** in the sidebar or press **⌘⇧O**. Use **1–6** for overview, today, yesterday, seven days, 30 days and one year. **T**, **C** and **S** select tokens, cost and sessions. Press **R** to refresh or **Esc** to return.
+Click the pulse icon at the bottom of the sidebar or press **⌘⇧O** to open **Usage & Monitoring**. Use **1–6** for overview, today, yesterday, seven days, 30 days and one year. **T**, **C** and **S** select tokens, cost and sessions. Press **R** to refresh or **Esc** to return.
 
 Click the agent, project, account or model filter to open a list that scrolls independently of the charts. Use **↑** and **↓** to move, **Enter** to select and **Esc** to close the list. Select a heatmap cell or chart bar for that day's model breakdown. Quotas always reflect current usage. You can copy the **Annual usage report**.
 

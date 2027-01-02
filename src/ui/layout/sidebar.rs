@@ -17,25 +17,19 @@ fn session_action(s: &Session) -> Act {
 }
 
 impl Workspace {
-    fn primary_links(&self, wide: bool, cx: &Cx) -> (Stateful<Div>, Stateful<Div>) {
+    fn new_session_link(&self, wide: bool, cx: &Cx) -> Stateful<Div> {
         let new_active = self.on_workspace()
             && self.library.current.is_none()
             && self.inspector.preview.is_none();
         let new_session = self
             .plain_button("new-session", Act::New, cx)
             .debug_selector(|| "sidebar-first".into());
-        let observatory = self
-            .plain_button("observatory", Act::Dashboard, cx)
-            .debug_selector(|| "nav-observatory".into());
         let item = if wide {
             Sidebar::item
         } else {
             Sidebar::rail_item
         };
-        (
-            item(new_session, "plus", "新建会话", new_active),
-            item(observatory, "activity", "用量与监控", self.obs.visible),
-        )
+        item(new_session, "plus", "新建会话", new_active)
     }
 
     pub(super) fn sidebar_panel(&mut self, wide: bool, width: f32, height: f32, cx: &Cx) -> Div {
@@ -51,15 +45,25 @@ impl Workspace {
                 None,
             ));
         let controls = [
-            switch,
+            Sidebar::glyph(
+                self.plain_button("observatory", Act::Dashboard, cx),
+                "activity",
+                self.obs.visible,
+            )
+            .debug_selector(|| "nav-observatory".into())
+            .tooltip(navigation::hint(
+                "用量与监控".ui_text(),
+                Some(self.shortcut_label(Binding::Dashboard)),
+            )),
             self.nav_glyph("accounts", "profile", Act::Modal(Dialog::Profiles), cx)
                 .debug_selector(|| "accounts".into())
                 .tooltip(navigation::hint("账号与配额".ui_text(), None)),
             self.settings_button(cx),
+            switch,
         ];
         let cycle = self.shortcut_label(Binding::Cycle);
         if !wide {
-            // Keep all four controls outside the scrollable session list.
+            // Keep the session switcher and footer actions outside the scrollable list.
             let footer = col()
                 .debug_selector(|| "sidebar-footer".into())
                 .items_center()
@@ -70,7 +74,7 @@ impl Workspace {
                 .pb(px(12.))
                 .gap(px(FOOTER_GAP))
                 .child(
-                    self.nav_glyph("run-rail", "activity", Act::Cycle, cx)
+                    self.nav_glyph("run-rail", "switch-sessions", Act::Cycle, cx)
                         .debug_selector(|| "cycle-sessions".into())
                         .tooltip(navigation::hint("切换活跃会话".ui_text(), Some(cycle))),
                 )
@@ -91,11 +95,12 @@ impl Workspace {
             "快速搜索".ui_text(),
             false,
         );
-        let (new_session, observatory) = self.primary_links(true, cx);
         let nav = Sidebar::section()
             .flex_shrink_0()
-            .child(sidebar.with_shortcut(new_session, self.shortcut_label(Binding::New)))
-            .child(sidebar.with_shortcut(observatory, self.shortcut_label(Binding::Dashboard)))
+            .child(sidebar.with_shortcut(
+                self.new_session_link(true, cx),
+                self.shortcut_label(Binding::New),
+            ))
             .child(self.navigation(Some(sidebar), cx))
             .child(Sidebar::divider())
             .child(
@@ -247,7 +252,6 @@ impl Workspace {
     }
 
     fn rail_navigation(&self, cx: &Cx) -> Stateful<Div> {
-        let (new_session, observatory) = self.primary_links(false, cx);
         col()
             .id("compact-nav")
             .w_full()
@@ -263,8 +267,7 @@ impl Workspace {
                         Some(self.shortcut_label(Binding::Jump)),
                     )),
             )
-            .child(new_session)
-            .child(observatory)
+            .child(self.new_session_link(false, cx))
             .child(self.navigation(None, cx))
             .child(
                 self.nav_glyph("open-folder", "folder", Act::Open, cx)

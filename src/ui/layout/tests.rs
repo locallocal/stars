@@ -11,6 +11,12 @@ use std::sync::Arc;
 
 const LEFT: &str = "resize-sidebar";
 const RIGHT: &str = "resize-drawer";
+const FOOTER_ACTIONS: [&str; 4] = [
+    "nav-observatory",
+    "accounts",
+    "open-settings",
+    "toggle-rail",
+];
 const NAVIGATION: [(&str, Option<Deck>); 6] = [
     ("nav-observatory", None),
     ("nav-runs", Some(Deck::Runs)),
@@ -448,7 +454,7 @@ fn narrow_tools_scroll_separately_and_keep_the_sidebar_reachable(cx: &mut TestAp
 }
 
 #[gpui::test]
-fn narrow_footer_preserves_the_three_buttons_at_maximum_font_size(cx: &mut TestAppContext) {
+fn narrow_footer_preserves_all_four_buttons_at_maximum_font_size(cx: &mut TestAppContext) {
     let (view, cx, _rx) = fixture(cx);
     resize(cx, 1440.);
     drag(cx, LEFT, -60.);
@@ -463,7 +469,7 @@ fn narrow_footer_preserves_the_three_buttons_at_maximum_font_size(cx: &mut TestA
     assert!(previous.size.width >= side);
     // The label takes all remaining space when the keycap is omitted.
     assert!(previous.right() - bounds(cx, "cycle-label").right() < px(10.));
-    for name in ["toggle-rail", "accounts", "open-settings"] {
+    for name in FOOTER_ACTIONS {
         let button = bounds(cx, name);
         assert_eq!(button.size, size(side, side), "{name}");
         assert!(button.is_contained_within(&footer));
@@ -487,8 +493,10 @@ fn switches_are_independent_and_immersive_mode_survives_settings(cx: &mut TestAp
     let rail = view.read_with(cx, |w, _| w.terminal.bounds.get());
     assert_eq!(full.left() - rail.left(), px(338. - super::RAIL));
     let mut previous = bounds(cx, "cycle-sessions");
-    for name in ["toggle-rail", "accounts", "open-settings"] {
+    let footer = bounds(cx, "sidebar-footer");
+    for name in FOOTER_ACTIONS {
         let button = bounds(cx, name);
+        assert!(button.is_contained_within(&footer), "{name}");
         assert!(button.right() <= px(super::RAIL));
         assert_eq!(button.size, previous.size);
         assert!(previous.bottom() < button.top());
